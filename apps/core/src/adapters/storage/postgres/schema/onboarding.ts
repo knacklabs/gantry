@@ -39,7 +39,7 @@ export const onboardingSetupsPostgres = pgTable(
       .references(() => appsPostgres.id, { onDelete: 'cascade' }),
     agentId: text('agent_id')
       .notNull()
-      .references(() => agentsPostgres.id),
+      .references(() => agentsPostgres.id, { onDelete: 'cascade' }),
     version: integer('version').notNull().default(1),
     modelChoiceFingerprint: text('model_choice_fingerprint'),
     modelValidationFingerprint: text('model_validation_fingerprint'),
@@ -48,14 +48,17 @@ export const onboardingSetupsPostgres = pgTable(
     workspaceVersion: integer('workspace_version'),
     providerAccountId: text('provider_account_id').references(
       () => providerAccountsPostgres.id,
+      { onDelete: 'set null' },
     ),
     assignmentChoiceFingerprint: text('assignment_choice_fingerprint'),
     assignmentVersion: integer('assignment_version'),
     conversationId: text('conversation_id').references(
       () => conversationsPostgres.id,
+      { onDelete: 'set null' },
     ),
     installationId: text('installation_id').references(
       () => conversationInstallsPostgres.id,
+      { onDelete: 'set null' },
     ),
     installationCreatedByOnboarding: boolean(
       'installation_created_by_onboarding',
@@ -64,6 +67,7 @@ export const onboardingSetupsPostgres = pgTable(
       .default(false),
     approverPersonId: text('approver_person_id').references(
       () => usersPostgres.id,
+      { onDelete: 'set null' },
     ),
     completedAt: timestamp('completed_at', {
       withTimezone: true,
@@ -105,7 +109,7 @@ export const onboardingSetupsPostgres = pgTable(
     ),
     assignmentCheck: check(
       'onboarding_setups_assignment_check',
-      sql`(${table.assignmentVersion} IS NULL AND ${table.assignmentChoiceFingerprint} IS NULL) OR (${table.assignmentVersion} IS NOT NULL AND ${table.assignmentChoiceFingerprint} IS NOT NULL AND ${table.assignmentVersion} BETWEEN 1 AND ${table.version})`,
+      sql`(${table.assignmentVersion} IS NULL AND ${table.assignmentChoiceFingerprint} IS NULL) OR (${table.installationId} IS NOT NULL AND ${table.assignmentVersion} IS NOT NULL AND ${table.assignmentChoiceFingerprint} IS NOT NULL AND ${table.assignmentVersion} BETWEEN 1 AND ${table.version})`,
     ),
   }),
 );
@@ -145,23 +149,28 @@ export const onboardingVerificationsPostgres = pgTable(
     challengeHash: text('challenge_hash').notNull(),
     agentId: text('agent_id')
       .notNull()
-      .references(() => agentsPostgres.id),
+      .references(() => agentsPostgres.id, { onDelete: 'cascade' }),
     providerAccountId: text('provider_account_id')
       .notNull()
-      .references(() => providerAccountsPostgres.id),
+      .references(() => providerAccountsPostgres.id, { onDelete: 'cascade' }),
     conversationId: text('conversation_id')
       .notNull()
-      .references(() => conversationsPostgres.id),
+      .references(() => conversationsPostgres.id, { onDelete: 'cascade' }),
     threadId: text('thread_id').references(
       () => conversationThreadsPostgres.id,
+      { onDelete: 'cascade' },
     ),
     inboundMessageId: text('inbound_message_id').references(
       () => messagesPostgres.id,
+      { onDelete: 'cascade' },
     ),
     outboundMessageId: text('outbound_message_id').references(
       () => messagesPostgres.id,
+      { onDelete: 'cascade' },
     ),
-    runId: text('run_id').references(() => agentRunsPostgres.id),
+    runId: text('run_id').references(() => agentRunsPostgres.id, {
+      onDelete: 'cascade',
+    }),
     status: text('status')
       .$type<OnboardingVerificationStatus>()
       .notNull()

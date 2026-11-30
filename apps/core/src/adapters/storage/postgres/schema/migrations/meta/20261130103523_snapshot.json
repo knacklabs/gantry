@@ -1,5 +1,5 @@
 {
-  "id": "dd36b8a2-206f-4c51-9207-15e02bda7be1",
+  "id": "ad7ef26a-737f-4195-9abc-e6ccdf1ba4f6",
   "prevId": "764c2f90-8484-4999-b676-9ccef9a1b683",
   "version": "7",
   "dialect": "postgresql",
@@ -14555,7 +14555,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
+          "onDelete": "cascade",
           "onUpdate": "no action"
         },
         "onboarding_setups_provider_account_id_provider_accounts_id_fk": {
@@ -14568,7 +14568,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
+          "onDelete": "set null",
           "onUpdate": "no action"
         },
         "onboarding_setups_conversation_id_conversations_id_fk": {
@@ -14581,7 +14581,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
+          "onDelete": "set null",
           "onUpdate": "no action"
         },
         "onboarding_setups_installation_id_conversation_installs_id_fk": {
@@ -14594,7 +14594,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
+          "onDelete": "set null",
           "onUpdate": "no action"
         },
         "onboarding_setups_approver_person_id_users_id_fk": {
@@ -14607,7 +14607,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
@@ -14629,7 +14629,7 @@
         },
         "onboarding_setups_assignment_check": {
           "name": "onboarding_setups_assignment_check",
-          "value": "(\"onboarding_setups\".\"assignment_version\" IS NULL AND \"onboarding_setups\".\"assignment_choice_fingerprint\" IS NULL) OR (\"onboarding_setups\".\"assignment_version\" IS NOT NULL AND \"onboarding_setups\".\"assignment_choice_fingerprint\" IS NOT NULL AND \"onboarding_setups\".\"assignment_version\" BETWEEN 1 AND \"onboarding_setups\".\"version\")"
+          "value": "(\"onboarding_setups\".\"assignment_version\" IS NULL AND \"onboarding_setups\".\"assignment_choice_fingerprint\" IS NULL) OR (\"onboarding_setups\".\"installation_id\" IS NOT NULL AND \"onboarding_setups\".\"assignment_version\" IS NOT NULL AND \"onboarding_setups\".\"assignment_choice_fingerprint\" IS NOT NULL AND \"onboarding_setups\".\"assignment_version\" BETWEEN 1 AND \"onboarding_setups\".\"version\")"
         }
       },
       "isRLSEnabled": false
@@ -14946,7 +14946,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
+          "onDelete": "cascade",
           "onUpdate": "no action"
         },
         "onboarding_verifications_provider_account_id_provider_accounts_id_fk": {
@@ -14959,7 +14959,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
+          "onDelete": "cascade",
           "onUpdate": "no action"
         },
         "onboarding_verifications_conversation_id_conversations_id_fk": {
@@ -14972,7 +14972,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
+          "onDelete": "cascade",
           "onUpdate": "no action"
         },
         "onboarding_verifications_thread_id_conversation_threads_id_fk": {
@@ -14985,7 +14985,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
+          "onDelete": "cascade",
           "onUpdate": "no action"
         },
         "onboarding_verifications_inbound_message_id_messages_id_fk": {
@@ -14998,7 +14998,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
+          "onDelete": "cascade",
           "onUpdate": "no action"
         },
         "onboarding_verifications_outbound_message_id_messages_id_fk": {
@@ -15011,7 +15011,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
+          "onDelete": "cascade",
           "onUpdate": "no action"
         },
         "onboarding_verifications_run_id_agent_runs_id_fk": {
@@ -15024,7 +15024,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
+          "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },
