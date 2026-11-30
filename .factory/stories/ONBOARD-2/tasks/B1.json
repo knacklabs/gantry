@@ -1,11 +1,43 @@
 {
   "branch": "task/ONBOARD-2-B1",
+  "flagged": [
+    "apps/core/src/adapters/storage/postgres/schema/migrations/20261130103523_onboarding.sql"
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "8ed7872bf0711e7824facf51921a5c0f4ebf2bb42ac621113b37657ea00b8d8d",
+    "changed": "a3d1887b1c2f8c653f82c43b4a4d16fd9f51895731c82a33ba1fe680d9b4263f",
+    "commit": "b51b1eb6442e41b31cfe7c945fd86e5c8e4460d2",
+    "dismissals": [],
+    "findings": [
+      {
+        "body": "Once a setup references an installation, this `ON DELETE no action` foreign key prevents that installation from being removed, including after onboarding completes. Existing agent offboarding deletes installations before disabling accounts and the employee (`apps/core/src/adapters/storage/postgres/repositories/agent-offboarding-repository.postgres.ts:100`), so it now fails with a foreign-key violation and rolls back. Route removal also deletes installations (`apps/core/src/adapters/storage/postgres/repositories/canonical-binding-repository.postgres.ts:207`). Make onboarding references compatible with these existing deletion paths and add a Postgres regression with a referenced installation.",
+        "file": "apps/core/src/adapters/storage/postgres/schema/migrations/20261130103523_onboarding.sql",
+        "line": 78,
+        "priority": "P1",
+        "title": "Preserve installation removal when onboarding references it"
+      },
+      {
+        "body": "B1 provides storage and port declarations, so the remaining Done-when 5 behavior and proof remain deferred: repository version fencing in B2; atomic creation, replay and `IDEMPOTENCY_CONFLICT` in B3; version increments and the full dependent-invalidation matrix in B4; rejection of stale verification completion and projection results in B11; and resume after reload plus navigation without writes in W4/W5/W8. The schema tests do not exercise those runtime behaviors. These are follow-ups for the named tasks, rather than additional B1 implementation requirements.",
+        "file": "apps/core/src/domain/onboarding/ports.ts",
+        "line": 43,
+        "priority": "P2",
+        "title": "Later: complete Done-when 5 in its assigned backend and browser tasks"
+      }
+    ],
+    "id": "e54d74f7-9fe1-4df5-9a5d-c339c07d4cb2",
+    "status": "blocked"
+  },
   "round": 1,
-  "status": "working",
+  "status": "fixing",
   "steps": [
     {
       "at": "2026-11-30T10:30:12+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-11-30T10:59:53+00:00",
+      "step": "review"
     }
   ],
   "worker": "codex"
