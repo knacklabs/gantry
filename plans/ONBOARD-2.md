@@ -33,7 +33,7 @@ Today the first AI employee can only be set up from the terminal, which blocks n
 
 ## Risks
 
-- **One new database migration.** It adds three onboarding tables and one nullable column on messages. It is additive only: no data is deleted or rewritten, and the previous app version keeps working against it.
+- **One new database migration.** It adds four onboarding tables and one nullable column on messages. It is additive only: no data is deleted or rewritten, and the previous app version keeps working against it.
 - **Joining public channels needs Slack's `channels:join` permission.** Workspaces whose Slack app predates this must update the app's permissions before Join works. Until then, onboarding shows guidance to invite the bot.
 - **New dependencies:** Sonner for on-screen notifications, and locally packaged onboarding fonts, both as the approved design requires. Nothing is loaded from the internet at runtime.
 - **The existing web unit tests are removed** (owner decision, 2026-11-26). Coverage for non-onboarding web pages returns in later work. Core, Postgres and end-to-end tests keep the sign-in and runtime proof.
