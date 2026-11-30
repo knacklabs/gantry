@@ -1,10 +1,30 @@
 {
   "doc": "plans/ONBOARD-2.md",
-  "status": "planning",
+  "status": "read",
   "steps": [
     {
       "at": "2026-11-30T09:54:29+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-11-30T10:00:58+00:00",
+      "step": "read"
+    },
+    {
+      "at": "2026-11-30T10:06:04+00:00",
+      "step": "read"
+    },
+    {
+      "at": "2026-11-30T10:07:59+00:00",
+      "step": "read"
+    },
+    {
+      "at": "2026-11-30T10:09:39+00:00",
+      "step": "read"
+    },
+    {
+      "at": "2026-11-30T10:16:01+00:00",
+      "step": "read"
     }
   ],
   "title": "Browser onboarding for the first AI employee",
