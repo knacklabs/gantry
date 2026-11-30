@@ -1,5 +1,5 @@
 {
-  "id": "ad7ef26a-737f-4195-9abc-e6ccdf1ba4f6",
+  "id": "23167cd4-feaf-42ed-8de2-04d3a8f4b5cf",
   "prevId": "764c2f90-8484-4999-b676-9ccef9a1b683",
   "version": "7",
   "dialect": "postgresql",
@@ -14629,7 +14629,7 @@
         },
         "onboarding_setups_assignment_check": {
           "name": "onboarding_setups_assignment_check",
-          "value": "(\"onboarding_setups\".\"assignment_version\" IS NULL AND \"onboarding_setups\".\"assignment_choice_fingerprint\" IS NULL) OR (\"onboarding_setups\".\"installation_id\" IS NOT NULL AND \"onboarding_setups\".\"assignment_version\" IS NOT NULL AND \"onboarding_setups\".\"assignment_choice_fingerprint\" IS NOT NULL AND \"onboarding_setups\".\"assignment_version\" BETWEEN 1 AND \"onboarding_setups\".\"version\")"
+          "value": "(\"onboarding_setups\".\"assignment_version\" IS NULL AND \"onboarding_setups\".\"assignment_choice_fingerprint\" IS NULL) OR (\"onboarding_setups\".\"assignment_version\" IS NOT NULL AND \"onboarding_setups\".\"assignment_choice_fingerprint\" IS NOT NULL AND \"onboarding_setups\".\"assignment_version\" BETWEEN 1 AND \"onboarding_setups\".\"version\")"
         }
       },
       "isRLSEnabled": false

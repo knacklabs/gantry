@@ -219,6 +219,11 @@ describe.skipIf(!hasPostgresIntegrationDatabase)('onboarding schema', () => {
     'preserves %s with a referenced onboarding installation',
     async (operation) => {
       await assign();
+      const completedAt = (
+        await query(
+          `SELECT completed_at FROM onboarding_setups WHERE id = 'single'`,
+        )
+      ).rows[0].completed_at;
       if (operation === 'offboarding') {
         await query(
           `INSERT INTO users (id, app_id, kind, agent_id) VALUES ('employee-person', 'app', 'service', 'agent')`,
@@ -258,63 +263,41 @@ describe.skipIf(!hasPostgresIntegrationDatabase)('onboarding schema', () => {
       ).toEqual([]);
       expect(
         (
-          await query(`SELECT installation_id, assignment_version, assignment_choice_fingerprint,
-      installation_created_by_onboarding, completed_at, version, model_validation_version, workspace_version
-      FROM onboarding_setups WHERE id = 'single'`)
-        ).rows,
-      ).toEqual([
-        {
-          installation_id: null,
-          assignment_version: null,
-          assignment_choice_fingerprint: null,
-          installation_created_by_onboarding: false,
-          completed_at: null,
-          version: 2,
-          model_validation_version: 1,
-          workspace_version: 1,
-        },
-      ]);
-      expect(
-        (
           await query(
-            `SELECT status FROM onboarding_verifications WHERE id = 'verification'`,
+            `SELECT installation_id, completed_at FROM onboarding_setups WHERE id = 'single'`,
           )
         ).rows,
-      ).toEqual([{ status: 'invalidated' }]);
+      ).toEqual([{ installation_id: null, completed_at: completedAt }]);
     },
   );
 
   it.each([
-    ['provider account', `DELETE FROM provider_accounts WHERE id = 'account'`],
-    ['conversation', `DELETE FROM conversations WHERE id = 'conversation'`],
-    ['approver', `DELETE FROM users WHERE id = 'admin'`],
+    [
+      'provider account',
+      `DELETE FROM provider_accounts WHERE id = 'account'`,
+      'provider_account_id',
+    ],
+    [
+      'conversation',
+      `DELETE FROM conversations WHERE id = 'conversation'`,
+      'conversation_id',
+    ],
+    ['approver', `DELETE FROM users WHERE id = 'admin'`, 'approver_person_id'],
   ])(
-    'clears dependent choice pairs when the %s is deleted',
-    async (_label, deletion) => {
+    'allows deleting the %s while onboarding references it',
+    async (_label, deletion, column) => {
       await assign();
+      const completedAt = (
+        await query(
+          `SELECT completed_at FROM onboarding_setups WHERE id = 'single'`,
+        )
+      ).rows[0].completed_at;
       await query(deletion);
       const { rows } =
-        await query(`SELECT assignment_version, assignment_choice_fingerprint, completed_at,
-      workspace_version, workspace_choice_fingerprint, provider_account_id, version
+        await query(`SELECT provider_account_id, conversation_id, approver_person_id, completed_at
       FROM onboarding_setups WHERE id = 'single'`);
-      expect(rows[0]).toMatchObject({
-        assignment_version: null,
-        assignment_choice_fingerprint: null,
-        completed_at: null,
-      });
-      expect(rows[0].version).toBeGreaterThan(1);
-      if (_label === 'provider account') {
-        expect(rows[0]).toMatchObject({
-          workspace_version: null,
-          workspace_choice_fingerprint: null,
-          provider_account_id: null,
-        });
-      } else {
-        expect(rows[0]).toMatchObject({
-          workspace_version: 1,
-          workspace_choice_fingerprint: 'workspace',
-        });
-      }
+      expect(rows[0][column]).toBeNull();
+      expect(rows[0].completed_at).toEqual(completedAt);
     },
   );
 

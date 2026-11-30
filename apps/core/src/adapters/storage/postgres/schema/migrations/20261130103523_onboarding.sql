@@ -38,7 +38,7 @@ CREATE TABLE "onboarding_setups" (
 	CONSTRAINT "onboarding_setups_version_check" CHECK ("onboarding_setups"."version" > 0),
 	CONSTRAINT "onboarding_setups_validation_check" CHECK (("onboarding_setups"."model_validation_version" IS NULL AND "onboarding_setups"."model_validation_fingerprint" IS NULL) OR ("onboarding_setups"."model_validation_version" IS NOT NULL AND "onboarding_setups"."model_validation_fingerprint" IS NOT NULL AND "onboarding_setups"."model_validation_version" BETWEEN 1 AND "onboarding_setups"."version")),
 	CONSTRAINT "onboarding_setups_workspace_check" CHECK (("onboarding_setups"."workspace_version" IS NULL AND "onboarding_setups"."workspace_choice_fingerprint" IS NULL) OR ("onboarding_setups"."workspace_version" IS NOT NULL AND "onboarding_setups"."workspace_choice_fingerprint" IS NOT NULL AND "onboarding_setups"."workspace_version" BETWEEN 1 AND "onboarding_setups"."version")),
-	CONSTRAINT "onboarding_setups_assignment_check" CHECK (("onboarding_setups"."assignment_version" IS NULL AND "onboarding_setups"."assignment_choice_fingerprint" IS NULL) OR ("onboarding_setups"."installation_id" IS NOT NULL AND "onboarding_setups"."assignment_version" IS NOT NULL AND "onboarding_setups"."assignment_choice_fingerprint" IS NOT NULL AND "onboarding_setups"."assignment_version" BETWEEN 1 AND "onboarding_setups"."version"))
+	CONSTRAINT "onboarding_setups_assignment_check" CHECK (("onboarding_setups"."assignment_version" IS NULL AND "onboarding_setups"."assignment_choice_fingerprint" IS NULL) OR ("onboarding_setups"."assignment_version" IS NOT NULL AND "onboarding_setups"."assignment_choice_fingerprint" IS NOT NULL AND "onboarding_setups"."assignment_version" BETWEEN 1 AND "onboarding_setups"."version"))
 );
 --> statement-breakpoint
 CREATE TABLE "onboarding_verifications" (
@@ -102,44 +102,3 @@ CREATE INDEX "idx_onboarding_verifications_thread" ON "onboarding_verifications"
 CREATE INDEX "idx_onboarding_verifications_inbound" ON "onboarding_verifications" USING btree ("inbound_message_id");--> statement-breakpoint
 CREATE INDEX "idx_onboarding_verifications_outbound" ON "onboarding_verifications" USING btree ("outbound_message_id");--> statement-breakpoint
 CREATE INDEX "idx_onboarding_verifications_run" ON "onboarding_verifications" USING btree ("run_id");
---> statement-breakpoint
--- FK SET NULL must also retire the dependent choice pair, even for callers outside onboarding.
-CREATE FUNCTION onboarding_invalidate_deleted_choices() RETURNS trigger
-LANGUAGE plpgsql AS $$
-BEGIN
-  IF OLD.provider_account_id IS NOT NULL AND NEW.provider_account_id IS NULL THEN
-    NEW.workspace_version := NULL;
-    NEW.workspace_choice_fingerprint := NULL;
-    NEW.conversation_id := NULL;
-    NEW.installation_id := NULL;
-    NEW.approver_person_id := NULL;
-  END IF;
-  IF OLD.conversation_id IS NOT NULL AND NEW.conversation_id IS NULL THEN
-    NEW.installation_id := NULL;
-    NEW.approver_person_id := NULL;
-  END IF;
-  IF (OLD.provider_account_id IS NOT NULL AND NEW.provider_account_id IS NULL)
-    OR (OLD.conversation_id IS NOT NULL AND NEW.conversation_id IS NULL)
-    OR (OLD.installation_id IS NOT NULL AND NEW.installation_id IS NULL)
-    OR (OLD.approver_person_id IS NOT NULL AND NEW.approver_person_id IS NULL) THEN
-    NEW.assignment_version := NULL;
-    NEW.assignment_choice_fingerprint := NULL;
-    IF NEW.installation_id IS NULL THEN
-      NEW.installation_created_by_onboarding := false;
-      NEW.approver_person_id := NULL;
-    END IF;
-    NEW.completed_at := NULL;
-    NEW.version := GREATEST(NEW.version, OLD.version + 1);
-    NEW.updated_at := clock_timestamp();
-    EXECUTE format(
-      'UPDATE %I.onboarding_verifications SET status = ''invalidated'', updated_at = $2 WHERE setup_id = $1 AND status IN (''pending'', ''inbound_received'', ''satisfied'')',
-      TG_TABLE_SCHEMA
-    ) USING OLD.id, NEW.updated_at;
-  END IF;
-  RETURN NEW;
-END;
-$$;
---> statement-breakpoint
-CREATE TRIGGER onboarding_invalidate_deleted_choices
-BEFORE UPDATE OF provider_account_id, conversation_id, installation_id, approver_person_id
-ON onboarding_setups FOR EACH ROW EXECUTE FUNCTION onboarding_invalidate_deleted_choices();

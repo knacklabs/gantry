@@ -109,7 +109,7 @@ export const onboardingSetupsPostgres = pgTable(
     ),
     assignmentCheck: check(
       'onboarding_setups_assignment_check',
-      sql`(${table.assignmentVersion} IS NULL AND ${table.assignmentChoiceFingerprint} IS NULL) OR (${table.installationId} IS NOT NULL AND ${table.assignmentVersion} IS NOT NULL AND ${table.assignmentChoiceFingerprint} IS NOT NULL AND ${table.assignmentVersion} BETWEEN 1 AND ${table.version})`,
+      sql`(${table.assignmentVersion} IS NULL AND ${table.assignmentChoiceFingerprint} IS NULL) OR (${table.assignmentVersion} IS NOT NULL AND ${table.assignmentChoiceFingerprint} IS NOT NULL AND ${table.assignmentVersion} BETWEEN 1 AND ${table.version})`,
     ),
   }),
 );
