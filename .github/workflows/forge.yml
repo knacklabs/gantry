@@ -81,7 +81,7 @@ jobs:
             exit 1
           fi
           echo "FORGE_RELEASE=$release" >> "$GITHUB_ENV"
-      - run: uv tool install git+https://github.com/knacklabs/symphony-forge@v${FORGE_RELEASE#v}
+      - run: uv tool install symphony-forge==1.2.45
       - env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
