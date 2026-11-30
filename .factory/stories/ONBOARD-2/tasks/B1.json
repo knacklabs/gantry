@@ -5,31 +5,24 @@
   ],
   "review": {
     "blocking_level": "P1",
-    "branch_diff": "8ed7872bf0711e7824facf51921a5c0f4ebf2bb42ac621113b37657ea00b8d8d",
-    "changed": "a3d1887b1c2f8c653f82c43b4a4d16fd9f51895731c82a33ba1fe680d9b4263f",
-    "commit": "b51b1eb6442e41b31cfe7c945fd86e5c8e4460d2",
+    "branch_diff": "f3252a208014131a36e2c6c0bb476821875bae62deb7ceb07611c663e10f3482",
+    "changed": "ef4e7abceb7ac64c0f6658d12b85d2d9e4c61abcef266c4ed7955a8426ed3035",
+    "commit": "1f372eefea93f1639f8b9bf05cc95cdd2ab540e0",
     "dismissals": [],
     "findings": [
       {
-        "body": "Once a setup references an installation, this `ON DELETE no action` foreign key prevents that installation from being removed, including after onboarding completes. Existing agent offboarding deletes installations before disabling accounts and the employee (`apps/core/src/adapters/storage/postgres/repositories/agent-offboarding-repository.postgres.ts:100`), so it now fails with a foreign-key violation and rolls back. Route removal also deletes installations (`apps/core/src/adapters/storage/postgres/repositories/canonical-binding-repository.postgres.ts:207`). Make onboarding references compatible with these existing deletion paths and add a Postgres regression with a referenced installation.",
-        "file": "apps/core/src/adapters/storage/postgres/schema/migrations/20261130103523_onboarding.sql",
-        "line": 78,
-        "priority": "P1",
-        "title": "Preserve installation removal when onboarding references it"
-      },
-      {
-        "body": "B1 provides storage and port declarations, so the remaining Done-when 5 behavior and proof remain deferred: repository version fencing in B2; atomic creation, replay and `IDEMPOTENCY_CONFLICT` in B3; version increments and the full dependent-invalidation matrix in B4; rejection of stale verification completion and projection results in B11; and resume after reload plus navigation without writes in W4/W5/W8. The schema tests do not exercise those runtime behaviors. These are follow-ups for the named tasks, rather than additional B1 implementation requirements.",
+        "body": "The previously identified follow-up remains open: B2 owns repository version fencing; B3 owns atomic creation, replay and IDEMPOTENCY_CONFLICT; B4 owns version increments and dependent invalidation; B11 owns rejection of stale completion and projection results; W4/W5/W8 own browser resume and navigation without writes. B1 supplies their storage and ports, and its schema tests do not prove those runtime behaviors. These remain advice for the assigned tasks, not blockers for this storage slice.",
         "file": "apps/core/src/domain/onboarding/ports.ts",
         "line": 43,
         "priority": "P2",
         "title": "Later: complete Done-when 5 in its assigned backend and browser tasks"
       }
     ],
-    "id": "e54d74f7-9fe1-4df5-9a5d-c339c07d4cb2",
-    "status": "blocked"
+    "id": "9ee190af-d406-4b5c-87f3-0064542a164e",
+    "status": "clean"
   },
   "round": 3,
-  "status": "fixing",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-11-30T10:30:12+00:00",
@@ -37,6 +30,10 @@
     },
     {
       "at": "2026-11-30T10:59:53+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-11-30T11:15:22+00:00",
       "step": "review"
     }
   ],
