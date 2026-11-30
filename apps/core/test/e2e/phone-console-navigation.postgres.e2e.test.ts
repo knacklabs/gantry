@@ -166,7 +166,9 @@ describe('phone console navigation (Postgres)', () => {
     await onboarding.waitFor();
     await page.evaluate(() => document.fonts.ready);
     expect(
-      await page.evaluate(() => document.fonts.check('15px "Gantry DM Sans"')),
+      await onboarding.evaluate((element) =>
+        document.fonts.check(getComputedStyle(element).font),
+      ),
     ).toBe(true);
     expect(
       await onboarding.evaluate(

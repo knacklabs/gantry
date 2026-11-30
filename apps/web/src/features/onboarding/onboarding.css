@@ -1,44 +1,14 @@
-@font-face {
-  font-family: 'Gantry DM Sans';
-  font-style: normal;
-  font-weight: 100 1000;
-  font-display: swap;
-  src: url('/ui/onboarding/fonts/dm-sans-latin-standard-normal.woff2')
-    format('woff2');
-}
-
-@font-face {
-  font-family: 'Gantry Schibsted Grotesk';
-  font-style: normal;
-  font-weight: 400 900;
-  font-display: swap;
-  src: url('/ui/onboarding/fonts/schibsted-grotesk-latin-wght-normal.woff2')
-    format('woff2');
-}
-
-@font-face {
-  font-family: 'Gantry DM Mono';
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-  src: url('/ui/onboarding/fonts/dm-mono-latin-400-normal.woff2')
-    format('woff2');
-}
-
-@font-face {
-  font-family: 'Gantry DM Mono';
-  font-style: normal;
-  font-weight: 500;
-  font-display: swap;
-  src: url('/ui/onboarding/fonts/dm-mono-latin-500-normal.woff2')
-    format('woff2');
-}
+@import '@fontsource/dm-sans/latin-400.css';
+@import '@fontsource/dm-sans/latin-500.css';
+@import '@fontsource/dm-sans/latin-600.css';
+@import '@fontsource/dm-mono/latin-400.css';
+@import '@fontsource/schibsted-grotesk/latin-700.css';
 
 .onboarding,
 [data-sonner-toaster].onboarding-notifications {
-  --font-sans: 'Gantry DM Sans', system-ui, sans-serif;
-  --font-mono: 'Gantry DM Mono', ui-monospace, monospace;
-  --font-display: 'Gantry Schibsted Grotesk', var(--font-sans);
+  --font-sans: 'DM Sans', system-ui, sans-serif;
+  --font-mono: 'DM Mono', ui-monospace, monospace;
+  --font-display: 'Schibsted Grotesk', var(--font-sans);
   --onboarding-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   font-family: var(--font-sans);
   font-size: 15px;
