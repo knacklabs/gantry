@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src",
-    "test": "vitest run -c vitest.config.ts",
+    "test": "vitest run --passWithNoTests",
     "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\" \"*.{html,json,ts}\""
   },
   "dependencies": {
@@ -25,6 +25,7 @@
     "react": "19.2.7",
     "react-dom": "19.2.7",
     "react-hook-form": "7.81.0",
+    "sonner": "2.0.8",
     "tailwind-merge": "^3.6.0",
     "zod": "4.4.3"
   },

@@ -152,4 +152,59 @@ describe('phone console navigation (Postgres)', () => {
       ),
     ).toBe(true);
   });
+
+  it('scopes onboarding typography outside the Console and preserves the phone drawer on return', async () => {
+    await page.goto(`${origin}/ui/profile`);
+    const consoleFont = await page
+      .locator('body')
+      .evaluate((element) => getComputedStyle(element).fontFamily);
+    expect(consoleFont).toContain('Spline Sans');
+    await page.goto(`${origin}/ui/onboarding`);
+    const onboarding = page.getByRole('region', {
+      name: 'Employee onboarding',
+    });
+    await onboarding.waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    expect(
+      await page.evaluate(() => document.fonts.check('15px "Gantry DM Sans"')),
+    ).toBe(true);
+    expect(
+      await onboarding.evaluate(
+        (element) => getComputedStyle(element).fontFamily,
+      ),
+    ).toContain('DM Sans');
+    expect(
+      await page
+        .getByRole('complementary', { name: 'Primary navigation' })
+        .count(),
+    ).toBe(0);
+    expect(
+      await page.getByRole('button', { name: 'Open navigation' }).count(),
+    ).toBe(0);
+    for (const width of [1920, 1469, 1280, 1024, 768, 375]) {
+      await page.setViewportSize({ width, height: 812 });
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth,
+        ),
+      ).toBe(true);
+    }
+    await page.goto(`${origin}/ui/profile`);
+    await page.getByRole('heading', { name: 'Profile', exact: true }).waitFor();
+    expect(
+      await page
+        .locator('body')
+        .evaluate((element) => getComputedStyle(element).fontFamily),
+    ).toBe(consoleFont);
+    const menu = page.getByRole('button', { name: 'Open navigation' });
+    await menu.focus();
+    await page.keyboard.press('Enter');
+    await page.getByRole('dialog', { name: 'Navigation' }).waitFor();
+    await page.keyboard.press('Escape');
+    await expect
+      .poll(() =>
+        menu.evaluate((element) => element === document.activeElement),
+      )
+      .toBe(true);
+  });
 });
