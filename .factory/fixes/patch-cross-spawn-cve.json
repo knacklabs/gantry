@@ -1,0 +1,14 @@
+{
+  "base": "f9da4c594132b8274d61f4636e652f378005214b",
+  "branch": "fix/patch-cross-spawn-cve",
+  "done_when": "package-lock.json resolves cross-spawn to a patched 7.1.x release, no other dependency changes, and the Trivy image scan reports no critical or high findings",
+  "kind": "fix",
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-01T07:41:35+00:00",
+      "step": "start"
+    }
+  ],
+  "why": "Patch the critical cross-spawn command-injection CVE that fails the image scan on every pull request"
+}
