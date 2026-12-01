@@ -1,6 +1,7 @@
 import { createRouter } from '@tanstack/react-router';
 
 import { rootRoute } from './root-route';
+import { RouteErrorRecovery } from './error-recovery';
 import { administrationRoutes } from './routes/administration-routes';
 import { conversationRoutes } from './routes/conversation-routes';
 import {
@@ -32,6 +33,7 @@ const routeTree = developmentRoutes.length
 export const router = createRouter({
   basepath: '/ui',
   defaultPreload: 'intent',
+  defaultErrorComponent: RouteErrorRecovery,
   routeTree,
 });
 
