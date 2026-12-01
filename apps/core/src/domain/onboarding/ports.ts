@@ -1,6 +1,5 @@
 import type {
   OnboardingOperation,
-  OnboardingReminderDismissal,
   OnboardingSetup,
   OnboardingVerification,
   OnboardingVerificationStatus,
@@ -104,13 +103,4 @@ export interface OnboardingVerificationRepository {
       now: string;
     },
   ): Promise<OnboardingVerification | null>;
-}
-
-export interface OnboardingReminderRepository {
-  get(
-    input: OnboardingScope & { personId: string },
-  ): Promise<OnboardingReminderDismissal | null>;
-  dismiss(
-    input: OnboardingScope & { personId: string; now: string },
-  ): Promise<OnboardingReminderDismissal>;
 }

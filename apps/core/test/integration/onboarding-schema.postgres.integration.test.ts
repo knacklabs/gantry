@@ -69,6 +69,18 @@ describe.skipIf(!hasPostgresIntegrationDatabase)('onboarding schema', () => {
       [id, setupId, hash, createdAt],
     );
 
+  it('applies the migration chain with only the three durable onboarding records', async () => {
+    const { rows } = await query(
+      `SELECT tablename FROM pg_tables WHERE schemaname = $1 AND tablename LIKE 'onboarding_%' ORDER BY tablename`,
+      [runtime.schemaName],
+    );
+    expect(rows.map((row) => row.tablename)).toEqual([
+      'onboarding_operations',
+      'onboarding_setups',
+      'onboarding_verifications',
+    ]);
+  });
+
   it('allows only one setup per app, including after completion', async () => {
     await expect(setup('duplicate')).rejects.toMatchObject({ code: '23505' });
     await query(
@@ -172,20 +184,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)('onboarding schema', () => {
     expect(latest.rows).toEqual([{ id: 'third' }]);
   });
 
-  it('stores reminder dismissal per person and adds nullable message run correlation', async () => {
-    await query(
-      `INSERT INTO onboarding_reminder_dismissals (setup_id, person_id, dismissed_at) VALUES ('single', 'admin', now()), ('single', 'another-admin', now())`,
-    );
-    await expect(
-      query(
-        `INSERT INTO onboarding_reminder_dismissals (setup_id, person_id, dismissed_at) VALUES ('single', 'admin', now())`,
-      ),
-    ).rejects.toMatchObject({ code: '23505' });
-    await expect(
-      query(
-        `INSERT INTO onboarding_reminder_dismissals (setup_id, person_id, dismissed_at) VALUES ('single', 'absent', now())`,
-      ),
-    ).rejects.toMatchObject({ code: '23503' });
+  it('adds nullable message run correlation', async () => {
     await query(
       `INSERT INTO messages (id, app_id, provider, provider_account_id, conversation_id, direction, trust, created_at) VALUES ('message', 'app', 'slack-test', 'account', 'conversation', 'outbound', 'trusted', now())`,
     );

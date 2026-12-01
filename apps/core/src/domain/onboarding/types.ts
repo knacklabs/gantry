@@ -70,9 +70,3 @@ export interface OnboardingVerification {
   createdAt: string;
   updatedAt: string;
 }
-
-export interface OnboardingReminderDismissal {
-  setupId: string;
-  personId: string;
-  dismissedAt: string;
-}

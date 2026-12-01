@@ -1,6 +1,6 @@
 {
-  "id": "23167cd4-feaf-42ed-8de2-04d3a8f4b5cf",
-  "prevId": "764c2f90-8484-4999-b676-9ccef9a1b683",
+  "id": "8d02403a-1356-4883-bfe8-41322efe68cd",
+  "prevId": "23167cd4-feaf-42ed-8de2-04d3a8f4b5cf",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -14232,88 +14232,6 @@
           "value": "jsonb_typeof(\"onboarding_operations\".\"result_json\") = 'object'"
         }
       },
-      "isRLSEnabled": false
-    },
-    "public.onboarding_reminder_dismissals": {
-      "name": "onboarding_reminder_dismissals",
-      "schema": "",
-      "columns": {
-        "setup_id": {
-          "name": "setup_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "person_id": {
-          "name": "person_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "dismissed_at": {
-          "name": "dismissed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "idx_onboarding_reminder_dismissals_person": {
-          "name": "idx_onboarding_reminder_dismissals_person",
-          "columns": [
-            {
-              "expression": "person_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "onboarding_reminder_dismissals_setup_id_onboarding_setups_id_fk": {
-          "name": "onboarding_reminder_dismissals_setup_id_onboarding_setups_id_fk",
-          "tableFrom": "onboarding_reminder_dismissals",
-          "tableTo": "onboarding_setups",
-          "columnsFrom": [
-            "setup_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "onboarding_reminder_dismissals_person_id_users_id_fk": {
-          "name": "onboarding_reminder_dismissals_person_id_users_id_fk",
-          "tableFrom": "onboarding_reminder_dismissals",
-          "tableTo": "users",
-          "columnsFrom": [
-            "person_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "onboarding_reminder_dismissals_setup_id_person_id_pk": {
-          "name": "onboarding_reminder_dismissals_setup_id_person_id_pk",
-          "columns": [
-            "setup_id",
-            "person_id"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.onboarding_setups": {
