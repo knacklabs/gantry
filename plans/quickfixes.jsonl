@@ -49,3 +49,5 @@
 {"event": "done", "id": "Q-0025-5104", "reason": "Persist the proven ATS reviewed-skill runtime projection fixes validated in dev ECS", "started_at": "2026-08-13T09:33:33+00:00", "completed_at": "2026-08-13T09:43:04+00:00", "files": []}
 {"event": "open", "id": "Q-0026-01e7", "reason": "Port reviewed ambient no-reply fix onto ATS dev deployed base", "started_at": "2026-08-27T11:22:21+00:00", "max_files": 5, "files": []}
 {"event": "done", "id": "Q-0026-01e7", "reason": "Port reviewed ambient no-reply fix onto ATS dev deployed base", "started_at": "2026-08-27T11:22:21+00:00", "completed_at": "2026-08-27T11:27:12+00:00", "files": []}
+{"event": "open", "id": "Q-0027-cd18", "reason": "Cap request_agent_profile_update model-facing string maxLength at Bedrock's 1,000,000-character limit and add regression coverage", "started_at": "2026-12-01T12:20:30+00:00", "max_files": 5, "files": []}
+{"event": "done", "id": "Q-0027-cd18", "reason": "Cap request_agent_profile_update model-facing string maxLength at Bedrock's 1,000,000-character limit and add regression coverage", "started_at": "2026-12-01T12:20:30+00:00", "completed_at": "2026-12-01T12:24:49+00:00", "files": []}
