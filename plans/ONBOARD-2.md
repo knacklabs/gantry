@@ -1,6 +1,6 @@
 # Browser onboarding for the first AI employee
 
-20 parts · Risks: one new database migration, a Slack permission for joining channels, new notification and font libraries, removing the existing web unit tests · New moving parts: onboarding records, Sonner, local onboarding fonts
+19 parts · Risks: one new database migration, a Slack permission for joining channels, new notification and font libraries, removing the existing web unit tests · New moving parts: onboarding records, Sonner, local onboarding fonts
 
 ## What changes for you
 
@@ -33,7 +33,7 @@ Today the first AI employee can only be set up from the terminal, which blocks n
 
 ## Risks
 
-- **One new database migration.** It adds four onboarding tables and one nullable column on messages. It is additive only: no data is deleted or rewritten, and the previous app version keeps working against it.
+- **Database migrations.** The first adds the onboarding tables and one nullable column on messages, and is additive only. A second, small migration then drops one table the first added that turned out to be unneeded (reminder dismissals). Nothing ever wrote to that table, so no real data is lost, but the drop cannot be undone.
 - **Joining public channels needs Slack's `channels:join` permission.** Workspaces whose Slack app predates this must update the app's permissions before Join works. Until then, onboarding shows guidance to invite the bot.
 - **New dependencies:** Sonner for on-screen notifications, and locally packaged onboarding fonts, both as the approved design requires. Nothing is loaded from the internet at runtime.
 - **The existing web unit tests are removed** (owner decision, 2026-11-26). Coverage for non-onboarding web pages returns in later work. Core, Postgres and end-to-end tests keep the sign-in and runtime proof.
@@ -198,16 +198,17 @@ The known bloat in both branches must not return:
    Proof:
    - the visual acceptance cases in each screen's browser end-to-end file
    - `phone-console-navigation.postgres.e2e.test.ts` stays green
-8. Dismissal is stored per administrator, in `onboarding_reminder_dismissals (setup_id, person_id, dismissed_at)` from B1's migration. The status response reports whether the current administrator dismissed it.
+8. Dismissal is a per-browser preference, stored in the browser the same way as the existing theme and reduced-motion preferences (`apps/web/src/features/preferences/`). There is no table, column or API for it (owner decision, 2026-11-30).
 
-   - B12 owns the dismissal route.
-   - The reminder disappears for everyone on completion.
+   - The dismissal key is scoped to the app and setup, so a new setup shows the reminder again.
+   - Storage reads and writes are wrapped so that unavailable browser storage simply shows the reminder.
+   - The reminder disappears for everyone on completion, which comes from the server's status.
    - A status fetch failure shows retry and never counts as complete.
    - The brand mark and every other onboarding link stay gated until completion.
 
    Proof:
    - `apps/web/src/onboarding-step-one.test.ts`, for the Console-handoff gate (W8)
-   - browser end-to-end: `apps/core/test/e2e/onboarding-console-reminder.postgres.e2e.test.ts` (W9). It proves that one administrator's dismissal leaves another administrator's reminder visible.
+   - browser end-to-end: `apps/core/test/e2e/onboarding-console-reminder.postgres.e2e.test.ts` (W9). It proves that dismissing hides the reminder in that browser, that a second browser session still sees it, and that completion hides it everywhere.
 9. One recovery screen shows Retry (re-render) and Reload, with no stack traces, secrets or raw upstream bodies. It is used both as the app-level error boundary and as the router's default error component, because TanStack Router catches route-render errors itself.
 
    Proof: browser end-to-end `apps/core/test/e2e/web-error-recovery.postgres.e2e.test.ts` (W3). It forces a render error inside a routed page.
@@ -216,7 +217,7 @@ The known bloat in both branches must not return:
 
 - **B1** pins the table names, domain types and repository ports.
 - **B5** pins the whole onboarding API contract in `apps/core/src/control/server/routes/browser-onboarding-contract.ts`:
-  - every request and response type for status, setup, model, workspace (discover, join, connect), assignment, members, verification (create, get, project) and reminder dismissal
+  - every request and response type for status, setup, model, workspace (discover, join, connect), assignment, members, and verification (create, get, project)
   - the error codes
   - the one `browser-route-dispatch.ts` entry
   - every route's stub file, returning `NOT_IMPLEMENTED`
@@ -226,7 +227,7 @@ The known bloat in both branches must not return:
 - **W4** pins the web side:
   - `api.ts`, with one client method per B5 contract endpoint
   - the step controller and the step registry, with placeholders for all four steps
-  - the onboarding route
+  - the onboarding route and its single registration line in `apps/web/src/app/router.tsx` (after W3, which also edits that file)
   - the visual baseline harness
 
   The screen tasks own only their own step folders, baseline folders and end-to-end files, so W5–W8 can be built in parallel once their backend task merges.
@@ -242,28 +243,27 @@ The known bloat in both branches must not return:
 
 | ID | Name | What it delivers | Covers | Scope | Tests | After | User-facing |
 |---|---|---|---|---|---|---|---|
-| B1 | Onboarding schema and ports | The one migration (`onboarding_setups` with `version`, `onboarding_operations`, `onboarding_verifications`, `onboarding_reminder_dismissals`, `messages.run_id`), the schema files and the domain ports | 5 | `apps/core/src/adapters/storage/postgres/schema/onboarding.ts`, `schema/messages.ts`, `schema/index.ts`, `schema/migrations/**`, `apps/core/src/domain/onboarding/**`, `apps/core/test/integration/onboarding-schema.postgres.integration.test.ts` | Constraints, unique active setup and challenge, latest-verification index | - | No |
-| B2 | Onboarding repositories | Postgres implementations of B1's ports, with no facade | 5 | `apps/core/src/adapters/storage/postgres/repositories/onboarding/**` and their integration tests | Repository round-trips and version fencing | B1 | No |
+| B1 | Onboarding schema and ports | The one migration (`onboarding_setups` with `version`, `onboarding_operations`, `onboarding_verifications`, `messages.run_id`), the schema files and the domain ports | 5 | `apps/core/src/adapters/storage/postgres/schema/onboarding.ts`, `schema/messages.ts`, `schema/index.ts`, `schema/migrations/**`, `apps/core/src/domain/onboarding/**`, `apps/core/test/integration/onboarding-schema.postgres.integration.test.ts` | Constraints, unique active setup and challenge, latest-verification index | - | No |
+| B2 | Onboarding repositories | Postgres implementations of B1's ports, with no facade; removes the unused reminder-dismissals table that B1 merged, through one follow-up migration | 5 | `apps/core/src/adapters/storage/postgres/repositories/onboarding/**` and their integration tests; the follow-up migration that only drops `onboarding_reminder_dismissals` (with its snapshot and journal entry); removing that table from `schema/onboarding.ts`, `apps/core/src/domain/onboarding/**` and `onboarding-schema.postgres.integration.test.ts`; the amendment line in `docs/decisions/2027-onboarding-v2-fresh-rebuild.md`; the matching one-line Non-goals amendment in `docs/specs/v2-first-agent-onboarding.md`, re-confirmed by the owner | Repository round-trips and version fencing; the migration chain applies cleanly and the table is gone | B1 | No |
 | B3 | Atomic setup and idempotency | First save creating the Agent, Person, revision, audit and setup; operation replay and conflict | 1, 5 | `apps/core/src/application/onboarding/setup-*.ts`, `operations.ts`, tests | `creates one setup atomically and replays an identical retry`, `conflicts on a reused key with a changed payload` | B2 | No |
 | B4 | Model choice and invalidation | Model validation through main's preflight; choice fingerprints; dependent invalidation | 1, 5 | `apps/core/src/application/onboarding/model-*.ts`, `invalidation.ts`, tests | `accepts only supported harness values and compatible models`, `invalidates only dependent onboarding progress` | B3 | No |
 | B5 | Secure onboarding API and contract | The full API contract, the dispatch entry, every route stub, OpenAPI with browser auth, and live status, setup and model routes | 1, 6 | `apps/core/src/control/server/routes/browser-onboarding*.ts`, one entry in `browser-route-dispatch.ts`, `apps/core/src/control/server/openapi-onboarding-routes.ts`, `apps/core/test/unit/control/server/browser-onboarding.test.ts` | Trust-control and redaction unit tests across all routes | B4 | No |
 | B6 | Slack paged discovery and join | Paged discovery contract and its callers, the joined marker, join, typed Slack errors | 2 | `apps/core/src/application/provider-conversations/provider-conversation-control-use-cases.ts` (discovery port and callers), `apps/core/src/channels/slack/**` discovery and join, `apps/core/src/channels/control-provider-catalog.ts`, tests | One-page fetch, joined marking, join, error codes | - | No |
 | B7 | Workspace onboarding | Workspace orchestration and the workspace, discover and join routes | 2 | `apps/core/src/application/onboarding/workspace-*.ts`, `routes/browser-onboarding-workspace.ts`, tests | Workspace service unit tests | B5, B6 | No |
-| B8 | Assignment and reply list | Paged member contract and its callers; installation; approver binding; trigger-only reply list; disabling on switch | 3 | `apps/core/src/application/provider-conversations/conversation-administration-service.ts` (member paging), `apps/core/src/channels/conversation-membership-validation.ts`, `apps/core/src/application/onboarding/assignment-*.ts`, tests | `requesting one member page fetches one upstream page`, `switching conversation disables only the onboarding installation` | B2 | No |
+| B8 | Assignment and reply list | Paged member contract and its callers; installation; approver binding; trigger-only reply list; disabling on switch | 3 | `apps/core/src/application/provider-conversations/conversation-administration-service.ts` (member paging), `apps/core/src/channels/conversation-membership-validation.ts`, the existing member callers `apps/core/src/control/server/routes/browser-conversation-members.ts`, `apps/web/src/features/channel-accounts/channel-account-queries.ts` and `apps/web/src/features/agents/routes/agent-create-route.tsx`, `apps/core/src/application/onboarding/assignment-*.ts`, tests | `requesting one member page fetches one upstream page`, `switching conversation disables only the onboarding installation`, `the agent-create member picker still lists selectable members` (route boundary test) | B2 | No |
 | B9 | Assignment routes | Assignment and members browser routes | 3 | `routes/browser-onboarding-assignment.ts`, `routes/browser-onboarding-members.ts`, tests | Route unit tests | B5, B8 | No |
 | B10 | Run id on outbound messages | `NewMessage.runId` set by the outbound projection and streamed replies and kept on upsert | 4 | `apps/core/src/domain/types.ts` (`NewMessage`), `apps/core/src/app/bootstrap/conversation-outbound-projection.ts`, `apps/core/src/runtime/group-processing.ts`, `apps/core/src/application/messages/bot-message-persistence.ts`, `apps/core/src/adapters/storage/postgres/repositories/canonical-message-repository.postgres.ts`, tests | `a real runtime reply carries its run id from the first insert` | B1 | No |
 | B11 | Verification and runtime update | Challenge with reissue; correlation; version fence; monotonic projection with retry; verification routes | 4, 5 | `apps/core/src/application/onboarding/verification-*.ts`, `projection-*.ts`, `routes/browser-onboarding-verification.ts`, tests | `correlates challenge reply and run before projection`, `preserves a satisfied challenge while projection retries`, `a reissued challenge invalidates the lost one without recreating setup`, `a verification from an older setup version cannot complete`, `a repeated creation request cannot replace the active challenge` | B5, B9, B10 | No |
-| B12 | Reminder dismissal | Per-administrator dismissal route; status flag | 8 | `apps/core/src/application/onboarding/reminder-*.ts`, `routes/browser-onboarding-reminder.ts`, tests | Dismissal is per administrator | B5 | No |
 | W2 | Onboarding layout and web test lane | Onboarding layout outside the Console; scoped styles; local fonts and icons; Sonner host; web test reset; root test runs web tests | 7 | `apps/web/src/app/router.tsx`, `apps/web/src/app/root-route.tsx`, `apps/web/src/features/onboarding/shell/**`, `apps/web/src/features/onboarding/onboarding.css`, `apps/web/public/onboarding/**`, `apps/web/package.json`, root `package.json` test script, `package-lock.json`, deleting `apps/web/**/*.test.ts` | Web test script passes with no tests; `phone-console-navigation` stays green | - | Yes |
 | W3 | Web error recovery | Recovery screen used as the app error boundary and the router's default error component | 9 | `apps/web/src/app/error-recovery.tsx`, `apps/web/src/app/app.tsx`, the error-component wiring in `apps/web/src/app/router.tsx` and `apps/web/src/app/root-route.tsx`, `apps/core/test/e2e/web-error-recovery.postgres.e2e.test.ts` | Item 9 browser end-to-end, with the error thrown inside a routed page | W2 | Yes |
-| W4 | Onboarding client, controller and baselines | `api.ts` for every contract endpoint; step controller and registry; onboarding route; visual baseline harness | 5, 7 | `apps/web/src/features/onboarding/api.ts`, `state.ts`, `route.tsx`, `steps/registry.ts`, `apps/core/test/e2e/support/onboarding-visual.ts` | Controller unit test inside `onboarding-model-setup.test.ts`, which W5 extends; harness self-check | B5, W2 | Yes |
+| W4 | Onboarding client, controller and baselines | `api.ts` for every contract endpoint; step controller and registry; onboarding route; visual baseline harness | 5, 7 | `apps/web/src/features/onboarding/api.ts`, `state.ts`, `route.tsx` and its registration line in `apps/web/src/app/router.tsx`, `steps/registry.ts`, `apps/core/test/e2e/support/onboarding-visual.ts` | Controller unit test inside `onboarding-model-setup.test.ts`, which W5 extends; harness self-check | B5, W2, W3 | Yes |
 | W5 | Splash and step 1 | Splash and the identity and model step | 1, 7 | `apps/web/src/features/onboarding/splash/**`, `steps/model/**`, `apps/web/src/features/onboarding/onboarding-model-setup.test.ts`, `apps/web/visual-baselines/splash/**`, `apps/web/visual-baselines/model/**`, `apps/core/test/e2e/onboarding-step-one.postgres.e2e.test.ts` | Model-setup test; item 1 browser end-to-end with visual cases | W4 | Yes |
 | W6 | Step 2 | Slack workspace step with error guidance, the unjoined marker and Join | 2, 7 | `apps/web/src/features/onboarding/steps/workspace/**`, `apps/web/visual-baselines/workspace/**`, `apps/core/test/e2e/onboarding-workspace.postgres.e2e.test.ts` | Item 2 browser end-to-end with visual cases | W4, B7 | Yes |
 | W7 | Step 3 | Conversation, approver and reply-list step with paged lists | 3, 7 | `apps/web/src/features/onboarding/steps/assignment/**`, `apps/web/visual-baselines/assignment/**`, `apps/core/test/e2e/onboarding-assignment.postgres.e2e.test.ts` | Item 3 browser end-to-end with visual cases | W4, B9 | Yes |
 | W8 | Step 4 and Console gate | Verification step with "show code again"; gated Console handoff | 4, 7 | `apps/web/src/features/onboarding/steps/verification/**`, `apps/web/src/app/routes/foundation-routes.tsx`, `apps/web/src/onboarding-step-one.test.ts`, `apps/web/visual-baselines/verification/**`, `apps/core/test/e2e/onboarding-verification.postgres.e2e.test.ts` | Console-handoff test; item 4 browser end-to-end with visual cases | W4, B11 | Yes |
-| W9 | Console reminder | Dismissible Console reminder that resumes onboarding | 8 | `apps/web/src/features/onboarding/reminder/**`, the reminder mount point in `apps/web/src/app/app-shell.tsx`, `apps/core/test/e2e/onboarding-console-reminder.postgres.e2e.test.ts` | Item 8 browser end-to-end | W4, B12 | Yes |
+| W9 | Console reminder | Dismissible Console reminder that resumes onboarding | 8 | `apps/web/src/features/onboarding/reminder/**`, the reminder mount point in `apps/web/src/app/app-shell.tsx`, `apps/core/test/e2e/onboarding-console-reminder.postgres.e2e.test.ts` | Item 8 browser end-to-end | W4 | Yes |
 
-New moving parts: onboarding records (four tables and one nullable column, items 5 and 8); Sonner (item 7); locally packaged onboarding fonts (item 7).
+New moving parts: onboarding records (three tables and one nullable column, item 5); Sonner (item 7); locally packaged onboarding fonts (item 7).
 
 ## Notes
 
@@ -272,3 +272,5 @@ New moving parts: onboarding records (four tables and one nullable column, items
 - Decided: rebuild fresh on main; the two earlier branches are references only (owner, 2026-11-26).
 - Decided: the design reference HTML is not self-contained, so pixel proof uses owner-reviewed baselines rendered offline, as the spec permits (coordinator, from the spec's acceptance criteria, 2026-11-30).
 - Decided: keep ONBOARD-2 as one story; its parts still ship as separate small pull requests (owner, 2026-11-30).
+- Decided: the Console reminder's dismissal is stored in the browser like other UI preferences, with no table or API; B12 is cut (owner, 2026-11-30).
+- Decided: B1 merged with the reminder-dismissals table, before the switch to browser-stored dismissal landed. B2 removes it with one follow-up migration that only drops that table, and the fresh-rebuild decision is amended to allow exactly that second onboarding migration (owner, 2026-12-01).

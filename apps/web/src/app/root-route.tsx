@@ -13,6 +13,7 @@ import {
   type BrowserAuthenticationMode,
 } from '../lib/auth/browser-auth';
 import { AppShell } from './app-shell';
+import { RouteErrorRecovery } from './error-recovery';
 import { OnboardingLayout } from '../features/onboarding/shell/onboarding-layout';
 import { NotificationHost } from '../features/onboarding/shell/notification-host';
 
@@ -151,6 +152,7 @@ export const rootRoute = createRootRoute({
     return { session: bootstrap.session };
   },
   component: RootLayout,
+  errorComponent: RouteErrorRecovery,
   notFoundComponent: NotFoundRoute,
   pendingComponent: AuthLoadingPage,
   pendingMs: 0,
