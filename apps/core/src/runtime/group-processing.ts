@@ -522,6 +522,7 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
               is_bot_message: true,
               thread_id: activeThreadId,
               providerAccountId: group.providerAccountId,
+              runId: options.existingRunId,
               delivery_status: deliveryStatus,
               // Only claim a delivery time when something was actually delivered.
               delivered_at: deliveryStatus === 'failed' ? undefined : timestamp,
@@ -752,6 +753,7 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
                   ...message,
                   id: `streamed-outbound:${options.existingRunId ?? randomUUID()}:${randomUUID()}`,
                   providerAccountId: group.providerAccountId,
+                  runId: options.existingRunId,
                 },
                 outputBuffer.receiptsSnapshot(),
               ),

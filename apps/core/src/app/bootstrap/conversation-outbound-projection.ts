@@ -22,6 +22,7 @@ export function createConversationOutboundProjection(input: {
   channelName: string;
   providerId: string;
   providerAccountId?: string;
+  runId?: string;
   conversationJid: string;
   threadId?: string;
   appId: AppId;
@@ -50,6 +51,7 @@ export function createConversationOutboundProjection(input: {
     chat_jid: input.conversationJid,
     provider: input.providerId,
     providerAccountId: input.providerAccountId,
+    runId: input.runId,
     sender: 'gantry',
     sender_name: 'Gantry',
     content: formatted,
