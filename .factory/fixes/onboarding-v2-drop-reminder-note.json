@@ -1,0 +1,14 @@
+{
+  "base": "017986c131361ed5e078bb327f3c74503872f896",
+  "branch": "fix/onboarding-v2-drop-reminder-note",
+  "done_when": "The onboarding spec and the fresh-rebuild decision each allow exactly one second onboarding migration that only drops the unused reminder-dismissals table, and the owner has re-confirmed the spec",
+  "kind": "fix",
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-01T06:50:34+00:00",
+      "step": "start"
+    }
+  ],
+  "why": "Allow one follow-up onboarding migration that only drops the unused reminder-dismissals table"
+}
