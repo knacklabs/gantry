@@ -1,8 +1,10 @@
 ---
 slug: v2-first-agent-onboarding
 title: V2 first-agent onboarding
-status: draft
+status: confirmed
 saved: 2026-12-01T06:50:34+00:00
+confirmed_by: "Ashirwad Shetye"
+confirmed_hash: ec1255b2a1a017e33b593ed9ff6fc64d35b6726080c1cdb19fb350102eafd232
 ---
 
 # V2 first-agent onboarding
