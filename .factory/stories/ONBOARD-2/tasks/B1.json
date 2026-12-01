@@ -1,0 +1,45 @@
+{
+  "branch": "task/ONBOARD-2-B1",
+  "flagged": [
+    "apps/core/src/adapters/storage/postgres/schema/migrations/20261130103523_onboarding.sql"
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "8d96b7a2ba2ef0da589a7e8b37db6138d5cea79613ddb14d6d8d919b3a094082",
+    "changed": "4a024f5b0b62d4f2f4a425043c8f990b163b6b45c77c8321f404d650adf2ec65",
+    "commit": "16fb20d8f6af7b9b61e10185b75c9403f897636a",
+    "dismissals": [],
+    "findings": [
+      {
+        "body": "The previous follow-up remains open. B2 owns repository version fencing; B3 owns atomic creation, replay and IDEMPOTENCY_CONFLICT; B4 owns version increments and dependent invalidation; B11 owns rejection of stale completion and projection results; W4/W5/W8 own browser resume and navigation without writes. B1 provides their storage and ports, but its schema tests do not prove those runtime guarantees. Keep the named proofs with those assigned tasks; this does not block the storage slice.",
+        "file": "apps/core/src/domain/onboarding/ports.ts",
+        "line": 43,
+        "priority": "P2",
+        "title": "Later: complete Done-when 5 in its assigned backend and browser tasks"
+      }
+    ],
+    "id": "07a5f6f0-e808-4821-843d-b189bc1412f5",
+    "status": "clean"
+  },
+  "round": 4,
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-11-30T10:30:12+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-11-30T10:59:53+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-11-30T11:15:22+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-11-30T11:31:29+00:00",
+      "step": "review"
+    }
+  ],
+  "worker": "codex"
+}

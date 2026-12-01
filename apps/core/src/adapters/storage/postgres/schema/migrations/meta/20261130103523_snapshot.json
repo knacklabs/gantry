@@ -1,6 +1,6 @@
 {
-  "id": "764c2f90-8484-4999-b676-9ccef9a1b683",
-  "prevId": "a1df22a8-501a-47a8-b8d3-ed7714dc7011",
+  "id": "23167cd4-feaf-42ed-8de2-04d3a8f4b5cf",
+  "prevId": "764c2f90-8484-4999-b676-9ccef9a1b683",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -12454,6 +12454,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "run_id": {
+          "name": "run_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "external_message_id": {
           "name": "external_message_id",
           "type": "text",
@@ -14155,6 +14161,894 @@
       },
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.onboarding_operations": {
+      "name": "onboarding_operations",
+      "schema": "",
+      "columns": {
+        "setup_id": {
+          "name": "setup_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "idempotency_key": {
+          "name": "idempotency_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "request_hash": {
+          "name": "request_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "result_json": {
+          "name": "result_json",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "onboarding_operations_setup_id_onboarding_setups_id_fk": {
+          "name": "onboarding_operations_setup_id_onboarding_setups_id_fk",
+          "tableFrom": "onboarding_operations",
+          "tableTo": "onboarding_setups",
+          "columnsFrom": [
+            "setup_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "onboarding_operations_setup_id_idempotency_key_pk": {
+          "name": "onboarding_operations_setup_id_idempotency_key_pk",
+          "columns": [
+            "setup_id",
+            "idempotency_key"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "onboarding_operations_result_check": {
+          "name": "onboarding_operations_result_check",
+          "value": "jsonb_typeof(\"onboarding_operations\".\"result_json\") = 'object'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.onboarding_reminder_dismissals": {
+      "name": "onboarding_reminder_dismissals",
+      "schema": "",
+      "columns": {
+        "setup_id": {
+          "name": "setup_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "person_id": {
+          "name": "person_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "dismissed_at": {
+          "name": "dismissed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "idx_onboarding_reminder_dismissals_person": {
+          "name": "idx_onboarding_reminder_dismissals_person",
+          "columns": [
+            {
+              "expression": "person_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "onboarding_reminder_dismissals_setup_id_onboarding_setups_id_fk": {
+          "name": "onboarding_reminder_dismissals_setup_id_onboarding_setups_id_fk",
+          "tableFrom": "onboarding_reminder_dismissals",
+          "tableTo": "onboarding_setups",
+          "columnsFrom": [
+            "setup_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "onboarding_reminder_dismissals_person_id_users_id_fk": {
+          "name": "onboarding_reminder_dismissals_person_id_users_id_fk",
+          "tableFrom": "onboarding_reminder_dismissals",
+          "tableTo": "users",
+          "columnsFrom": [
+            "person_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "onboarding_reminder_dismissals_setup_id_person_id_pk": {
+          "name": "onboarding_reminder_dismissals_setup_id_person_id_pk",
+          "columns": [
+            "setup_id",
+            "person_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.onboarding_setups": {
+      "name": "onboarding_setups",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "app_id": {
+          "name": "app_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "agent_id": {
+          "name": "agent_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "model_choice_fingerprint": {
+          "name": "model_choice_fingerprint",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "model_validation_fingerprint": {
+          "name": "model_validation_fingerprint",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "model_validation_version": {
+          "name": "model_validation_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "workspace_choice_fingerprint": {
+          "name": "workspace_choice_fingerprint",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "workspace_version": {
+          "name": "workspace_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "provider_account_id": {
+          "name": "provider_account_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "assignment_choice_fingerprint": {
+          "name": "assignment_choice_fingerprint",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "assignment_version": {
+          "name": "assignment_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "conversation_id": {
+          "name": "conversation_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "installation_id": {
+          "name": "installation_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "installation_created_by_onboarding": {
+          "name": "installation_created_by_onboarding",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "approver_person_id": {
+          "name": "approver_person_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "completed_at": {
+          "name": "completed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "idx_onboarding_setups_app_unique": {
+          "name": "idx_onboarding_setups_app_unique",
+          "columns": [
+            {
+              "expression": "app_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_onboarding_setups_agent": {
+          "name": "idx_onboarding_setups_agent",
+          "columns": [
+            {
+              "expression": "agent_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_onboarding_setups_account": {
+          "name": "idx_onboarding_setups_account",
+          "columns": [
+            {
+              "expression": "provider_account_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_onboarding_setups_conversation": {
+          "name": "idx_onboarding_setups_conversation",
+          "columns": [
+            {
+              "expression": "conversation_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_onboarding_setups_installation": {
+          "name": "idx_onboarding_setups_installation",
+          "columns": [
+            {
+              "expression": "installation_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_onboarding_setups_approver": {
+          "name": "idx_onboarding_setups_approver",
+          "columns": [
+            {
+              "expression": "approver_person_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "onboarding_setups_app_id_apps_id_fk": {
+          "name": "onboarding_setups_app_id_apps_id_fk",
+          "tableFrom": "onboarding_setups",
+          "tableTo": "apps",
+          "columnsFrom": [
+            "app_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "onboarding_setups_agent_id_agents_id_fk": {
+          "name": "onboarding_setups_agent_id_agents_id_fk",
+          "tableFrom": "onboarding_setups",
+          "tableTo": "agents",
+          "columnsFrom": [
+            "agent_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "onboarding_setups_provider_account_id_provider_accounts_id_fk": {
+          "name": "onboarding_setups_provider_account_id_provider_accounts_id_fk",
+          "tableFrom": "onboarding_setups",
+          "tableTo": "provider_accounts",
+          "columnsFrom": [
+            "provider_account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "onboarding_setups_conversation_id_conversations_id_fk": {
+          "name": "onboarding_setups_conversation_id_conversations_id_fk",
+          "tableFrom": "onboarding_setups",
+          "tableTo": "conversations",
+          "columnsFrom": [
+            "conversation_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "onboarding_setups_installation_id_conversation_installs_id_fk": {
+          "name": "onboarding_setups_installation_id_conversation_installs_id_fk",
+          "tableFrom": "onboarding_setups",
+          "tableTo": "conversation_installs",
+          "columnsFrom": [
+            "installation_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "onboarding_setups_approver_person_id_users_id_fk": {
+          "name": "onboarding_setups_approver_person_id_users_id_fk",
+          "tableFrom": "onboarding_setups",
+          "tableTo": "users",
+          "columnsFrom": [
+            "approver_person_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "onboarding_setups_version_check": {
+          "name": "onboarding_setups_version_check",
+          "value": "\"onboarding_setups\".\"version\" > 0"
+        },
+        "onboarding_setups_validation_check": {
+          "name": "onboarding_setups_validation_check",
+          "value": "(\"onboarding_setups\".\"model_validation_version\" IS NULL AND \"onboarding_setups\".\"model_validation_fingerprint\" IS NULL) OR (\"onboarding_setups\".\"model_validation_version\" IS NOT NULL AND \"onboarding_setups\".\"model_validation_fingerprint\" IS NOT NULL AND \"onboarding_setups\".\"model_validation_version\" BETWEEN 1 AND \"onboarding_setups\".\"version\")"
+        },
+        "onboarding_setups_workspace_check": {
+          "name": "onboarding_setups_workspace_check",
+          "value": "(\"onboarding_setups\".\"workspace_version\" IS NULL AND \"onboarding_setups\".\"workspace_choice_fingerprint\" IS NULL) OR (\"onboarding_setups\".\"workspace_version\" IS NOT NULL AND \"onboarding_setups\".\"workspace_choice_fingerprint\" IS NOT NULL AND \"onboarding_setups\".\"workspace_version\" BETWEEN 1 AND \"onboarding_setups\".\"version\")"
+        },
+        "onboarding_setups_assignment_check": {
+          "name": "onboarding_setups_assignment_check",
+          "value": "(\"onboarding_setups\".\"assignment_version\" IS NULL AND \"onboarding_setups\".\"assignment_choice_fingerprint\" IS NULL) OR (\"onboarding_setups\".\"assignment_version\" IS NOT NULL AND \"onboarding_setups\".\"assignment_choice_fingerprint\" IS NOT NULL AND \"onboarding_setups\".\"assignment_version\" BETWEEN 1 AND \"onboarding_setups\".\"version\")"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.onboarding_verifications": {
+      "name": "onboarding_verifications",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "setup_id": {
+          "name": "setup_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "setup_version": {
+          "name": "setup_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "challenge_hash": {
+          "name": "challenge_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "agent_id": {
+          "name": "agent_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "provider_account_id": {
+          "name": "provider_account_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "conversation_id": {
+          "name": "conversation_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "thread_id": {
+          "name": "thread_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "inbound_message_id": {
+          "name": "inbound_message_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "outbound_message_id": {
+          "name": "outbound_message_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "run_id": {
+          "name": "run_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'pending'"
+        },
+        "projection_status": {
+          "name": "projection_status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'pending'"
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "satisfied_at": {
+          "name": "satisfied_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "projected_at": {
+          "name": "projected_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "completed_at": {
+          "name": "completed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "idx_onboarding_verifications_challenge_unique": {
+          "name": "idx_onboarding_verifications_challenge_unique",
+          "columns": [
+            {
+              "expression": "challenge_hash",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_onboarding_verifications_active_unique": {
+          "name": "idx_onboarding_verifications_active_unique",
+          "columns": [
+            {
+              "expression": "setup_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"onboarding_verifications\".\"status\" IN ('pending', 'inbound_received', 'satisfied')",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_onboarding_verifications_latest": {
+          "name": "idx_onboarding_verifications_latest",
+          "columns": [
+            {
+              "expression": "setup_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_onboarding_verifications_agent": {
+          "name": "idx_onboarding_verifications_agent",
+          "columns": [
+            {
+              "expression": "agent_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_onboarding_verifications_account": {
+          "name": "idx_onboarding_verifications_account",
+          "columns": [
+            {
+              "expression": "provider_account_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_onboarding_verifications_conversation": {
+          "name": "idx_onboarding_verifications_conversation",
+          "columns": [
+            {
+              "expression": "conversation_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_onboarding_verifications_thread": {
+          "name": "idx_onboarding_verifications_thread",
+          "columns": [
+            {
+              "expression": "thread_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_onboarding_verifications_inbound": {
+          "name": "idx_onboarding_verifications_inbound",
+          "columns": [
+            {
+              "expression": "inbound_message_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_onboarding_verifications_outbound": {
+          "name": "idx_onboarding_verifications_outbound",
+          "columns": [
+            {
+              "expression": "outbound_message_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_onboarding_verifications_run": {
+          "name": "idx_onboarding_verifications_run",
+          "columns": [
+            {
+              "expression": "run_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "onboarding_verifications_setup_id_onboarding_setups_id_fk": {
+          "name": "onboarding_verifications_setup_id_onboarding_setups_id_fk",
+          "tableFrom": "onboarding_verifications",
+          "tableTo": "onboarding_setups",
+          "columnsFrom": [
+            "setup_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "onboarding_verifications_agent_id_agents_id_fk": {
+          "name": "onboarding_verifications_agent_id_agents_id_fk",
+          "tableFrom": "onboarding_verifications",
+          "tableTo": "agents",
+          "columnsFrom": [
+            "agent_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "onboarding_verifications_provider_account_id_provider_accounts_id_fk": {
+          "name": "onboarding_verifications_provider_account_id_provider_accounts_id_fk",
+          "tableFrom": "onboarding_verifications",
+          "tableTo": "provider_accounts",
+          "columnsFrom": [
+            "provider_account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "onboarding_verifications_conversation_id_conversations_id_fk": {
+          "name": "onboarding_verifications_conversation_id_conversations_id_fk",
+          "tableFrom": "onboarding_verifications",
+          "tableTo": "conversations",
+          "columnsFrom": [
+            "conversation_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "onboarding_verifications_thread_id_conversation_threads_id_fk": {
+          "name": "onboarding_verifications_thread_id_conversation_threads_id_fk",
+          "tableFrom": "onboarding_verifications",
+          "tableTo": "conversation_threads",
+          "columnsFrom": [
+            "thread_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "onboarding_verifications_inbound_message_id_messages_id_fk": {
+          "name": "onboarding_verifications_inbound_message_id_messages_id_fk",
+          "tableFrom": "onboarding_verifications",
+          "tableTo": "messages",
+          "columnsFrom": [
+            "inbound_message_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "onboarding_verifications_outbound_message_id_messages_id_fk": {
+          "name": "onboarding_verifications_outbound_message_id_messages_id_fk",
+          "tableFrom": "onboarding_verifications",
+          "tableTo": "messages",
+          "columnsFrom": [
+            "outbound_message_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "onboarding_verifications_run_id_agent_runs_id_fk": {
+          "name": "onboarding_verifications_run_id_agent_runs_id_fk",
+          "tableFrom": "onboarding_verifications",
+          "tableTo": "agent_runs",
+          "columnsFrom": [
+            "run_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "onboarding_verifications_version_check": {
+          "name": "onboarding_verifications_version_check",
+          "value": "\"onboarding_verifications\".\"setup_version\" > 0"
+        },
+        "onboarding_verifications_expiry_check": {
+          "name": "onboarding_verifications_expiry_check",
+          "value": "\"onboarding_verifications\".\"expires_at\" > \"onboarding_verifications\".\"created_at\""
+        },
+        "onboarding_verifications_status_check": {
+          "name": "onboarding_verifications_status_check",
+          "value": "\"onboarding_verifications\".\"status\" IN ('pending', 'inbound_received', 'satisfied', 'completed', 'expired', 'invalidated')"
+        },
+        "onboarding_verifications_projection_check": {
+          "name": "onboarding_verifications_projection_check",
+          "value": "\"onboarding_verifications\".\"projection_status\" IN ('pending', 'failed', 'applied')"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.observer_deliveries": {

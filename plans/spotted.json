@@ -12,6 +12,17 @@
       "closed_by": null
     },
     {
+      "key": "bug\tapps/core/src/adapters/storage/postgres/schema/migrations/20261130103523_onboarding.sql\tPreserve installation removal when onboarding references it\tONBOARD-2/B1",
+      "kind": "bug",
+      "path": "apps/core/src/adapters/storage/postgres/schema/migrations/20261130103523_onboarding.sql",
+      "line": 78,
+      "text": "Preserve installation removal when onboarding references it",
+      "from": "blocking",
+      "item": "ONBOARD-2/B1",
+      "status": "open",
+      "closed_by": null
+    },
+    {
       "key": "bug\tapps/core/src/app/bootstrap/durable-inbound-messages.ts\tNot done: functional check\tTEAMS-1/T5",
       "kind": "bug",
       "path": "apps/core/src/app/bootstrap/durable-inbound-messages.ts",
