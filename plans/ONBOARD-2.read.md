@@ -1,12 +1,12 @@
 ---
 reader: codex (gpt-6.1-sol)
-read_at: 2026-11-30T10:29:39+00:00
-read_hash: 1acc9f50f762d295fa855b85265f4d486a3c20bb
-round: 6
+read_at: 2026-12-01T06:30:36+00:00
+read_hash: 46ec1670132418a74b0d54b93a45cbe7ffc62b26
+round: 14
 passed: yes
-doc_seen: 1acc9f50f762d295fa855b85265f4d486a3c20bb
+doc_seen: 46ec1670132418a74b0d54b93a45cbe7ffc62b26
 spec_seen: d6214df2008693420bbd44835e974c0326f833d5
-notes_seen: d8037f1569231365ba597db7dbbda28dd7e343c2
+notes_seen: eae87d864fdedd5722b2d4c5398104e8c78b4b8f
 ---
 # Cold read notes
 
@@ -118,5 +118,66 @@ No further review or tests run; no files changed.
 No findings.
 
 ## Round 6
+
+No findings.
+
+## Round 7
+
+17. No findings.
+
+    Disposition: keep. The reader reported no findings; this numbered entry is not a finding and needs no change.
+
+Skipped unchanged sections; no new risks found.
+
+## Round 8
+
+18. W2 and W4 leave the onboarding route registration seam unpinned.
+    W2 owns `app/router.tsx`, but W4 creates `features/onboarding/route.tsx` without permission to register it. Pin the route export and registration stub in W2, or give W4 ownership of that wiring; otherwise the screens can exist without a reachable route.
+
+    Disposition: keep. W4 now owns the onboarding route and its single registration line in `app/router.tsx`, and runs after W3, which also edits that file.
+
+19. B8 changes member paging without allowing its existing browser callers to migrate.
+    `browser-conversation-members.ts` wraps the service result as `{ memberIds }`, while `channel-account-queries.ts` and `agent-create-route.tsx` expect an array. Returning `{ members, nextCursor }` breaks that Console flow. Assign those caller changes to B8 and name a boundary test proving members remain selectable.
+
+    Disposition: keep. B8's scope now includes `browser-conversation-members.ts`, `channel-account-queries.ts` and `agent-create-route.tsx`, with the boundary test `the agent-create member picker still lists selectable members`.
+    Tests were not run; these are plan findings.
+
+## Round 9
+
+20. W4 now waits for W3 solely because both edit `router.tsx`.
+    The client, controller and baseline harness do not depend on error recovery. Move route registration and router error wiring into a small final wiring task, leaving W4 dependent on B5 and W2.
+    Tests were not run; this is a scheduling finding that otherwise delays all four screen tasks.
+
+    Disposition: keep. The W3 edge delays nothing: W4 also waits for B5, at the end of the B2→B3→B4→B5 chain, while W3 is a small task startable as soon as W2 merges, so it merges long before B5. Adding a separate wiring task would add a pull request without shortening the critical path.
+
+## Round 10
+
+21. No findings.
+
+    Disposition: keep. The reader reported no findings; this numbered entry is not a finding and needs no change.
+
+Tests were not run; this was a read-only plan review.
+
+## Round 11
+
+No findings.
+
+## Round 12
+
+22. B2’s second, destructive migration contradicts the confirmed spec and the story’s risk disclosure.
+    The new exception amends the decision only; the confirmed spec still requires exactly one migration, and Risks promises additive changes with no deletion. Update both to permit and disclose this specific table drop.
+    No migration was run. The drop permanently removes any stored reminder dismissals.
+
+    Disposition: keep. Risks now discloses the second migration and the irreversible drop of the never-written table. B2's scope now includes the one-line spec Non-goals amendment, which the owner re-confirms in that task, alongside the decision amendment.
+
+## Round 13
+
+23. No findings.
+
+    Disposition: keep. The reader reported no findings; this numbered entry is not a finding and needs no change.
+
+Document review only; no tests or migrations run.
+
+## Round 14
 
 No findings.
