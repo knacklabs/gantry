@@ -221,6 +221,17 @@
       "closed_by": null
     },
     {
+      "key": "bug\tapps/core/test/integration/onboarding-repositories.postgres.integration.test.ts\tNot done: proof list\tONBOARD-2/B2",
+      "kind": "bug",
+      "path": "apps/core/test/integration/onboarding-repositories.postgres.integration.test.ts",
+      "line": 111,
+      "text": "Not done: proof list",
+      "from": "blocking",
+      "item": "ONBOARD-2/B2",
+      "status": "open",
+      "closed_by": null
+    },
+    {
       "key": "bug\tapps/core/test/unit/channels/discord/discord.test.ts\tNot done: proof list\tdiscord-thread-messages-are-dropped-when",
       "kind": "bug",
       "path": "apps/core/test/unit/channels/discord/discord.test.ts",
@@ -430,6 +441,17 @@
       "closed_by": null
     },
     {
+      "key": "bug\tplans/ONBOARD-2.md\tStandard: Touch only what the task needs\tONBOARD-2/B2",
+      "kind": "bug",
+      "path": "plans/ONBOARD-2.md",
+      "line": 253,
+      "text": "Standard: Touch only what the task needs",
+      "from": "blocking",
+      "item": "ONBOARD-2/B2",
+      "status": "open",
+      "closed_by": null
+    },
+    {
       "key": "edge\tapps/core/src/adapters/storage/postgres/repositories/canonical-message-repository.postgres.ts\tPreserve bot reply references across the remaining delivery paths",
       "kind": "edge",
       "path": "apps/core/src/adapters/storage/postgres/repositories/canonical-message-repository.postgres.ts",
@@ -437,6 +459,17 @@
       "text": "Preserve bot reply references across the remaining delivery paths",
       "from": "review",
       "item": "TURN-1/T6",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "edge\tapps/core/src/adapters/storage/postgres/schema/migrations/20261201063742_drop_onboarding_reminder_dismissals.sql\tUpdate both migration policies to permit the follow-up drop",
+      "kind": "edge",
+      "path": "apps/core/src/adapters/storage/postgres/schema/migrations/20261201063742_drop_onboarding_reminder_dismissals.sql",
+      "line": 1,
+      "text": "Update both migration policies to permit the follow-up drop",
+      "from": "review",
+      "item": "ONBOARD-2/B2",
       "status": "open",
       "closed_by": null
     },

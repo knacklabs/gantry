@@ -249,25 +249,3 @@ export const onboardingVerificationsPostgres = pgTable(
     ),
   }),
 );
-
-export const onboardingReminderDismissalsPostgres = pgTable(
-  'onboarding_reminder_dismissals',
-  {
-    setupId: text('setup_id')
-      .notNull()
-      .references(() => onboardingSetupsPostgres.id, { onDelete: 'cascade' }),
-    personId: text('person_id')
-      .notNull()
-      .references(() => usersPostgres.id, { onDelete: 'cascade' }),
-    dismissedAt: timestamp('dismissed_at', {
-      withTimezone: true,
-      mode: 'string',
-    }).notNull(),
-  },
-  (table) => ({
-    key: primaryKey({ columns: [table.setupId, table.personId] }),
-    personIdx: index('idx_onboarding_reminder_dismissals_person').on(
-      table.personId,
-    ),
-  }),
-);
