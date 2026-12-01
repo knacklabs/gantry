@@ -1,12 +1,12 @@
 ---
 reader: codex (gpt-6.1-sol)
-read_at: 2026-11-26T09:57:44+00:00
-read_hash: fb5ee8cfebf8ee660540b810519bcb0c91720d0a
-round: 3
+read_at: 2026-12-01T06:51:33+00:00
+read_hash: c23042e3782432edb1a09351257ce2ff5fbb18a6
+round: 4
 passed: yes
-doc_seen: fb5ee8cfebf8ee660540b810519bcb0c91720d0a
+doc_seen: c23042e3782432edb1a09351257ce2ff5fbb18a6
 spec_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
-notes_seen: 1abe9b56c0ed1b8b3e9dcd08c692c734f56b1052
+notes_seen: e8978ce50018331ab406c255f29eff3068f3c267
 ---
 # Cold read notes
 
@@ -38,5 +38,9 @@ Only a genuine trade-off goes to the human, as a question with options.
 No findings.
 
 ## Round 3
+
+No findings.
+
+## Round 4
 
 No findings.
