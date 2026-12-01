@@ -16,8 +16,8 @@ const choice = {
   agentHarness: 'auto',
 };
 
-function fixture() {
-  let stored: ModelCredential | null = null;
+function fixture(initial: ModelCredential | null = null) {
+  let stored = initial;
   const repository: ModelCredentialRepository = {
     getModelCredential: async () => stored,
     listModelCredentials: async () => (stored ? [stored] : []),
@@ -95,6 +95,29 @@ describe('onboarding model configuration check', () => {
       appId,
       providerId: 'anthropic',
     });
+    if (!before) throw new Error('The healthy credential must be stored');
+    for (const stored of [
+      null,
+      { ...before, status: 'disabled' as const },
+      { ...before, authMode: 'claude_code_oauth' },
+    ]) {
+      const blocked = fixture(stored);
+      const writes = vi.spyOn(blocked.repository, 'upsertModelCredential');
+      expect(
+        await blocked.service.check({
+          appId,
+          choice,
+          credentialWritesAllowed: false,
+        }),
+      ).toMatchObject({ status: 'deployment-deferred', aliases: [] });
+      expect(writes).not.toHaveBeenCalled();
+      expect(
+        await blocked.repository.getModelCredential({
+          appId,
+          providerId: 'anthropic',
+        }),
+      ).toEqual(stored);
+    }
     const failing = new OnboardingModelService(repository, (input) =>
       preflightModelProvider({
         ...input,
@@ -102,6 +125,9 @@ describe('onboarding model configuration check', () => {
         settings: { credentialBroker: { mode: 'none' } },
       }),
     );
+    expect(
+      await failing.check({ appId, choice, credentialWritesAllowed: false }),
+    ).toMatchObject({ status: 'fail', aliases: [] });
     expect(
       await failing.check({
         appId,

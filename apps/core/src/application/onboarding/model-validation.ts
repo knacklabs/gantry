@@ -60,16 +60,17 @@ export class OnboardingModelService {
       message:
         'Gantry could not check this model configuration. Check Model Access and retry.',
     };
+    const deferred: OnboardingModelCheckResult = {
+      status: 'deployment-deferred',
+      aliases: [],
+      message:
+        'This deployment manages Model Access outside the browser. Ask its administrator to configure it, then retry.',
+    };
     if (
       input.credentialPayload !== undefined &&
       !input.credentialWritesAllowed
     ) {
-      return {
-        status: 'deployment-deferred',
-        aliases: [],
-        message:
-          'This deployment manages Model Access outside the browser. Ask its administrator to configure it, then retry.',
-      };
+      return deferred;
     }
     const existing = await this.facade.getActiveCredential({
       appId: input.appId,
@@ -104,7 +105,9 @@ export class OnboardingModelService {
         updatedAt: new Date().toISOString(),
       };
     }
-    if (!credential || credential.authMode !== choice.authMode) return fail;
+    if (!credential || credential.authMode !== choice.authMode) {
+      return input.credentialWritesAllowed ? fail : deferred;
+    }
     const candidate = credential;
     const readOnly = async (): Promise<never> => {
       throw new Error('Model preflight cannot mutate credentials.');
