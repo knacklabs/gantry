@@ -82,6 +82,7 @@ import {
   CANONICAL_APP_ID,
   jsonb,
   type CanonicalDb,
+  type CanonicalExecutor,
 } from './canonical-graph-repository.postgres.js';
 import {
   hasSameServiceAlias,
@@ -408,7 +409,7 @@ export class PostgresAppRepository implements AppRepository {
   }
 }
 export class PostgresAgentConfigRepository implements AgentConfigRepository {
-  constructor(private readonly db: CanonicalDb) {}
+  constructor(private readonly db: CanonicalExecutor) {}
   async getConfigVersion(
     id: AgentConfigVersion['id'],
   ): Promise<AgentConfigVersion | null> {

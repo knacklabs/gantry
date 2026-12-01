@@ -235,7 +235,9 @@ export function sendApplicationError(
       );
       return true;
     case 'CONFLICT':
-      sendError(res, 409, overrides?.CONFLICT ?? 'CONFLICT', error.message);
+    case 'IDEMPOTENCY_CONFLICT':
+    case 'ONBOARDING_SETUP_EXISTS':
+      sendError(res, 409, overrides?.[error.code] ?? error.code, error.message);
       return true;
     case 'RATE_LIMITED':
       sendError(
