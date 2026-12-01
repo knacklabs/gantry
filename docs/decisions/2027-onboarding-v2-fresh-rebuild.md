@@ -36,7 +36,7 @@ Main has since gained most of the infrastructure both branches built for themsel
 
 V2 first-agent onboarding is rebuilt fresh on current main as one Forge story of small tasks, each its own pull request. Both earlier branches are behaviour references only; no code is merged or transplanted wholesale. The flow reuses main's existing services and adds:
 
-- **Exactly one generated onboarding migration**, owned by the story's data-model task. Later tasks add no onboarding migrations. If one becomes unavoidable, this decision is amended first. The sole exception is exactly one second generated onboarding migration that only drops the unused `onboarding_reminder_dismissals` table (owner, 2026-12-01).
+- **Exactly one generated onboarding migration**, owned by the story's data-model task. Later tasks add no onboarding migrations. If one becomes unavoidable, this decision is amended first.
 - **Slack-only completion in this release.** Teams and the other providers stay setup-only.
 - **A trigger-only per-conversation reply list**, consistent with decision 0090. It never blocks or drops messages.
 
