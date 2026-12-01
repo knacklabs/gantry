@@ -1,0 +1,10 @@
+{
+  "branch": "task/ONBOARD-2-B4",
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-01T10:29:20+00:00",
+      "step": "start"
+    }
+  ]
+}
