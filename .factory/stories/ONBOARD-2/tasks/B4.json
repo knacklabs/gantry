@@ -5,24 +5,16 @@
   ],
   "review": {
     "blocking_level": "P1",
-    "branch_diff": "1f83b6832718421090fc29ba8d09a50a6798fafd2e43eba99ee1b55ca8e82a36",
-    "changed": "5f42c9e646268185aabc258db79436c4e431bf7db19909e03ed34525977b4be7",
-    "commit": "2e29acbd7dd14e92fe4a9053723b137022f06749",
+    "branch_diff": "de0750b29b54d24eed61160c692820bf502cc08b54ce89bd4880774aaf99238f",
+    "changed": "1545a5a8697a31285a489b4cbc5ed85cec2799c03404ab323cf7f2d2a1d76294",
+    "commit": "31d804a83d7c2a50988c89adafd143fb8a052353",
     "dismissals": [],
-    "findings": [
-      {
-        "body": "On a fresh deployment, calling `check` with `credentialWritesAllowed: false` and no credential payload returns `fail` here because no active credential exists. A disabled credential or incompatible stored auth mode follows the same path. The approved spec (`docs/specs/v2-first-agent-onboarding.md:52\u201354`) requires `deployment-deferred` when browser writes are disabled and no healthy credential is usable, so the administrator receives deployment guidance instead of an ineffective retry instruction. Return the deferred result for these cases and extend the existing policy test, which currently covers only requests containing a payload.",
-        "file": "apps/core/src/application/onboarding/model-validation.ts",
-        "line": 107,
-        "priority": "P1",
-        "title": "Not done: policy-disabled configuration reports deployment-deferred"
-      }
-    ],
-    "id": "d0e6059a-b74b-444a-831b-41a6d5a0d6da",
-    "status": "blocked"
+    "findings": [],
+    "id": "853f1ef3-bda5-4e9e-bd93-d5fdee8ae866",
+    "status": "clean"
   },
   "round": 2,
-  "status": "fixing",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-01T10:29:20+00:00",
@@ -30,6 +22,10 @@
     },
     {
       "at": "2026-12-01T10:45:46+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-01T10:52:30+00:00",
       "step": "review"
     }
   ],
