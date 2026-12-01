@@ -13,6 +13,8 @@ import {
   type BrowserAuthenticationMode,
 } from '../lib/auth/browser-auth';
 import { AppShell } from './app-shell';
+import { OnboardingLayout } from '../features/onboarding/shell/onboarding-layout';
+import { NotificationHost } from '../features/onboarding/shell/notification-host';
 
 type BrowserSession = {
   absoluteExpiresAt: string;
@@ -71,10 +73,22 @@ function RootLayout() {
     select: (state) => state.location.pathname,
   });
   const { session } = rootRoute.useRouteContext();
-  return isPublicAuthPath(pathname) || !session ? (
-    <Outlet />
-  ) : (
-    <ProtectedAppShell session={session} />
+  const onboarding = /^\/(?:ui\/)?onboarding(?:\/|$)/.test(pathname);
+  const content =
+    isPublicAuthPath(pathname) || !session ? (
+      <Outlet />
+    ) : onboarding ? (
+      <OnboardingLayout>
+        <Outlet />
+      </OnboardingLayout>
+    ) : (
+      <ProtectedAppShell session={session} />
+    );
+  return (
+    <>
+      {content}
+      <NotificationHost onboarding={onboarding} />
+    </>
   );
 }
 
