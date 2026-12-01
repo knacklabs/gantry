@@ -269,7 +269,7 @@ export function AgentCreateDialog({
   );
   const isSlackConversation =
     selectedAccount?.providerId === 'slack' && Boolean(conversationId);
-  const visibleSlackMemberIds = (loadSlackMembers.data?.memberIds ?? [])
+  const visibleSlackMemberIds = (loadSlackMembers.data?.members ?? [])
     .filter((memberId) =>
       memberId.toLowerCase().includes(slackMemberSearch.trim().toLowerCase()),
     )

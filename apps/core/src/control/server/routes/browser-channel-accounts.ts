@@ -243,7 +243,7 @@ export async function handleBrowserChannelAccountRoutes(
     const conversationId = decodeURIComponent(
       membersMatch[1]!,
     ) as ConversationId;
-    await sendBrowserConversationMembers(res, appId, conversationId);
+    await sendBrowserConversationMembers(req, res, appId, conversationId);
     return true;
   }
   const match = pathname.match(AGENT_INSTALLS_PATH);

@@ -4,6 +4,22 @@ import type {
   OnboardingVerification,
   OnboardingVerificationStatus,
 } from './types.js';
+import type { Conversation } from '../conversation/conversation.js';
+import type { ConversationInstall } from '../provider/provider.js';
+
+// Settings owns its document format; persistence supplies the canonical assignment records.
+export type OnboardingAssignmentSettingsEditor = (input: {
+  setupId: string;
+  document: Record<string, unknown>;
+  conversation: Conversation;
+  installation: ConversationInstall;
+  installationCreatedByOnboarding: boolean;
+  previousInstallation?: ConversationInstall;
+  previousConversation?: Conversation;
+  approverUserId: string;
+  replyUserIds: '*' | string[];
+  now: string;
+}) => Record<string, unknown> | null;
 
 export interface OnboardingScope {
   appId: string;
