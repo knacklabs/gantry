@@ -240,6 +240,7 @@ export class PostgresCanonicalMessageRepository {
         providerAccountId,
         conversationId,
         threadId: canonicalThreadId,
+        runId: msg.runId ?? null,
         externalMessageId,
         externalRefJson: jsonb(externalRefForMessage(msg)),
         direction,
@@ -255,6 +256,7 @@ export class PostgresCanonicalMessageRepository {
       .onConflictDoUpdate({
         target: pgSchema.messagesPostgres.id,
         set: {
+          runId: sql`COALESCE(${pgSchema.messagesPostgres.runId}, excluded.run_id)`,
           externalMessageId,
           externalRefJson: jsonb(externalRefForMessage(msg)),
           direction,
@@ -269,7 +271,6 @@ export class PostgresCanonicalMessageRepository {
       .returning({
         inserted: sql<boolean>`(xmax = 0)`,
       });
-    const messageInserted = messageUpsertResult?.inserted === true;
     await tx
       .insert(pgSchema.messagePartsPostgres)
       .values({
@@ -294,7 +295,7 @@ export class PostgresCanonicalMessageRepository {
         : await replaceCanonicalMessageAttachments(tx, {
             messageId: canonicalMessageId,
             incomingAttachments: msg.attachments,
-            messageInserted,
+            messageInserted: messageUpsertResult?.inserted === true,
             trust: msg.is_bot_message ? 'system' : 'trusted',
             deletionMarkerTimestamp:
               msg.attachments.length > 0
