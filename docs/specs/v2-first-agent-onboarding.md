@@ -1,10 +1,8 @@
 ---
 slug: v2-first-agent-onboarding
 title: V2 first-agent onboarding
-status: confirmed
-saved: 2026-11-26T09:57:02+00:00
-confirmed_by: "Ashirwad Shetye"
-confirmed_hash: bc64cda9f82d9b2085cdbb89abdb03cb71c1f8fa2da3c7495afb88c4cf5f693c
+status: draft
+saved: 2026-12-01T06:50:34+00:00
 ---
 
 # V2 first-agent onboarding
@@ -225,7 +223,7 @@ readiness decisions always win over prototype behavior.
   approver and Bedrock code. Onboarding adds exactly one generated migration
   from current main's schema, as the onboarding rebuild decision records; no
   historical snapshots are carried over and no back-compat path is added
-  (decision 0003).
+  (decision 0003). The sole exception is exactly one second generated onboarding migration that only drops the unused `onboarding_reminder_dismissals` table (owner, 2026-12-01).
 - Completing onboarding through Teams or any provider other than Slack.
 - Blocking or dropping messages from members who are not on the reply list
   (decision 0090 keeps the list trigger-only).
