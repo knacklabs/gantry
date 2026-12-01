@@ -6,34 +6,27 @@
   ],
   "review": {
     "blocking_level": "P1",
-    "branch_diff": "18e26ee0addbf232ed41b883e54802e5a7580f6c4bd9d80057417f35cdee38b9",
-    "changed": "e47b77966c521fbb4912d61ab7edfa1bde58a6b048190e5a0b2463c725adf097",
-    "commit": "f91b6ade21fcc7106b397adfaa13eceeee3ddc5d",
+    "branch_diff": "bc9b5b1044ea250fc9c2badb86c4d6cb665a6aa3f9175e6d10e63e4f3e8f6539",
+    "changed": "371eaedb4b307f0e4224df616dba59776c7350057a71c97f23088936fa5e72d4",
+    "commit": "559271b6cbfa007a4a745b12b72c74614c1fd4ff",
     "dismissals": [],
     "findings": [
       {
-        "body": "The supplied latest-commit proof list is missing. An earlier commit contains a detailed list, but the required handoff does not carry it forward. Restore the complete mapping of this part's requirements to named tests and results, explicitly identifying item 5 behavior assigned to later tasks.",
+        "body": "The required latest-commit proof list is still missing. An earlier commit contains detailed evidence, but the supplied latest handoff does not carry it forward. Restore the complete mapping of B2's requirements to named tests and results, explicitly assigning the remaining item 5 behavior to B3, B4, B11, W5 and W8.",
         "file": "apps/core/test/integration/onboarding-repositories.postgres.integration.test.ts",
-        "line": 111,
+        "line": 107,
         "priority": "P1",
         "title": "Not done: proof list"
       },
       {
-        "body": "The rule says: \"Every changed line should trace to the task.\" The changes to B8's member-picker callers and test here, and W4's router ownership and W3 dependency at lines 230 and 259, are unrelated to implementing onboarding repositories or removing the reminder table. Move these planning changes to their own change; retain the plan amendments needed for the table removal.",
-        "file": "plans/ONBOARD-2.md",
-        "line": 253,
-        "priority": "P1",
-        "title": "Standard: Touch only what the task needs"
-      },
-      {
-        "body": "The second migration is owner-authorized, but the required documentation amendments are absent. `docs/decisions/2027-onboarding-v2-fresh-rebuild.md:39` still prohibits later onboarding migrations and requires amendment first; `docs/specs/v2-first-agent-onboarding.md:225\u2013227` still promises exactly one migration. The commit says these amendments moved to a separate docs fix, but they are not present in this checkout. Land those amendments before this migration so the accepted documents describe the approved change.",
+        "body": "The owner-authorized second migration still lacks the two required documentation amendments. `docs/decisions/2027-onboarding-v2-fresh-rebuild.md:39` prohibits later onboarding migrations and requires amendment first; `docs/specs/v2-first-agent-onboarding.md:225\u2013228` still promises exactly one migration. Restore the narrowly scoped amendments here, or land their separate documentation change before merging this migration.",
         "file": "apps/core/src/adapters/storage/postgres/schema/migrations/20261201063742_drop_onboarding_reminder_dismissals.sql",
         "line": 1,
         "priority": "P2",
         "title": "Update both migration policies to permit the follow-up drop"
       }
     ],
-    "id": "d036cdae-6de7-4175-9145-f24d3fa036c5",
+    "id": "9360edd7-d011-43e2-b066-bb7ab06356ef",
     "status": "blocked"
   },
   "round": 1,
@@ -45,6 +38,10 @@
     },
     {
       "at": "2026-12-01T07:03:56+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-01T07:26:21+00:00",
       "step": "review"
     }
   ],
