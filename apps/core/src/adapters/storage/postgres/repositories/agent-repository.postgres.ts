@@ -26,7 +26,7 @@ import { stableId } from './person-identity-mappers.postgres.js';
 type AgentWriteDb = Parameters<Parameters<CanonicalDb['transaction']>[0]>[0];
 
 export class PostgresAgentRepository implements AgentRepository {
-  constructor(private readonly db: CanonicalDb) {}
+  constructor(private readonly db: CanonicalExecutor) {}
 
   async getAgent(id: Agent['id']): Promise<Agent | null> {
     const rows = await this.db

@@ -36,6 +36,7 @@ export interface OnboardingSetupRepository {
     id: string;
     appId: string;
     agentId: string;
+    modelChoiceFingerprint?: string;
     now: string;
   }): Promise<OnboardingSetup>;
   // Compare-and-swap, increment version once, clear completedAt; stale writes return null.
