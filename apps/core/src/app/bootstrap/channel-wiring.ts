@@ -375,6 +375,7 @@ export function createChannelWiring(
       providerId: providerForJid(jid)?.id ?? channel.name,
       conversationJid: jid,
       threadId: options.messageOptions?.threadId,
+      runId: options.messageOptions?.runId,
       providerAccountId:
         options.messageOptions?.providerAccountId ??
         connectedChannels.find(
@@ -388,7 +389,6 @@ export function createChannelWiring(
     const {
       formatted,
       provider,
-      messageId,
       baseMessage,
       publishEvent: publishConversationOutboundEvent,
     } = projection;
@@ -408,7 +408,7 @@ export function createChannelWiring(
           chatJid: jid,
           threadId: options.messageOptions?.threadId,
           providerAccountId: baseMessage.providerAccountId,
-          sourceMessageId: messageId,
+          sourceMessageId: baseMessage.id,
           provider,
           canonicalText: formatted,
         });
@@ -502,7 +502,7 @@ export function createChannelWiring(
             chatJid: jid,
             threadId: options.messageOptions?.threadId,
             providerAccountId: baseMessage.providerAccountId,
-            sourceMessageId: messageId,
+            sourceMessageId: baseMessage.id,
             provider,
             retryTail: sanitizedRetryTail,
           });
@@ -512,7 +512,7 @@ export function createChannelWiring(
               err: enqueueErr,
               jid,
               provider,
-              sourceMessageId: messageId,
+              sourceMessageId: baseMessage.id,
             },
             'Failed to enqueue durable retry-tail recovery item',
           );
@@ -594,7 +594,7 @@ export function createChannelWiring(
               err: ambiguousPersistErr,
               jid,
               provider,
-              sourceMessageId: messageId,
+              sourceMessageId: baseMessage.id,
             },
             'Failed to persist ambiguous durable outbound status after sent-status write failure',
           );
@@ -624,7 +624,7 @@ export function createChannelWiring(
               settleSentError: err,
               jid,
               provider,
-              sourceMessageId: messageId,
+              sourceMessageId: baseMessage.id,
             },
             'Failed to persist ambiguous durable outbound state after sent settlement failure',
           );

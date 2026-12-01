@@ -136,6 +136,7 @@ export interface NewMessage {
   provider?: string;
   providerAccountId?: string;
   agentId?: string;
+  runId?: string;
   sender: string;
   sender_name: string;
   content: string;
