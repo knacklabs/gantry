@@ -6,31 +6,24 @@
   ],
   "review": {
     "blocking_level": "P1",
-    "branch_diff": "bc9b5b1044ea250fc9c2badb86c4d6cb665a6aa3f9175e6d10e63e4f3e8f6539",
+    "branch_diff": "c619f70db003c02bb8a5b1be35c22b83df03bff8bff5eb59231ede33b90948a6",
     "changed": "371eaedb4b307f0e4224df616dba59776c7350057a71c97f23088936fa5e72d4",
-    "commit": "559271b6cbfa007a4a745b12b72c74614c1fd4ff",
+    "commit": "2de3baf218e7b1a8ad097e3e24edd0f8fafe5cd1",
     "dismissals": [],
     "findings": [
       {
-        "body": "The required latest-commit proof list is still missing. An earlier commit contains detailed evidence, but the supplied latest handoff does not carry it forward. Restore the complete mapping of B2's requirements to named tests and results, explicitly assigning the remaining item 5 behavior to B3, B4, B11, W5 and W8.",
-        "file": "apps/core/test/integration/onboarding-repositories.postgres.integration.test.ts",
-        "line": 107,
-        "priority": "P1",
-        "title": "Not done: proof list"
-      },
-      {
-        "body": "The owner-authorized second migration still lacks the two required documentation amendments. `docs/decisions/2027-onboarding-v2-fresh-rebuild.md:39` prohibits later onboarding migrations and requires amendment first; `docs/specs/v2-first-agent-onboarding.md:225\u2013228` still promises exactly one migration. Restore the narrowly scoped amendments here, or land their separate documentation change before merging this migration.",
+        "body": "The previous documentation gap remains: `docs/decisions/2027-onboarding-v2-fresh-rebuild.md:39` prohibits later onboarding migrations until amended, and `docs/specs/v2-first-agent-onboarding.md:225\u2013228` still promises exactly one migration. The handoff identifies separate documentation PR #643, but its amendments are absent from the reviewed tree. Land that amendment before this migration, or include the two narrowly scoped changes here.",
         "file": "apps/core/src/adapters/storage/postgres/schema/migrations/20261201063742_drop_onboarding_reminder_dismissals.sql",
         "line": 1,
         "priority": "P2",
         "title": "Update both migration policies to permit the follow-up drop"
       }
     ],
-    "id": "9360edd7-d011-43e2-b066-bb7ab06356ef",
-    "status": "blocked"
+    "id": "1bb1c54e-9f4e-4e1a-8908-5c9cf137f89c",
+    "status": "clean"
   },
   "round": 1,
-  "status": "fixing",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-01T06:31:18+00:00",
@@ -42,6 +35,10 @@
     },
     {
       "at": "2026-12-01T07:26:21+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-01T07:36:19+00:00",
       "step": "review"
     }
   ],
