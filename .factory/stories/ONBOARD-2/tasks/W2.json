@@ -1,0 +1,27 @@
+{
+  "branch": "task/ONBOARD-2-W2",
+  "flagged": [],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "4e5d9e66b6048bc5045e6de6730dd8458d98f2d93ffbaf5c22ae0a6bf0bef8f2",
+    "changed": "c639b40d40987dbcf7d2330b6198ed91f42617476f29561098273e2aff483aca",
+    "commit": "1a3fd03aa435d8b577b8213174fe5ed0bab0a480",
+    "dismissals": [],
+    "findings": [],
+    "id": "d60812ba-c437-4b9c-a84c-cf85649a7b76",
+    "status": "clean"
+  },
+  "round": 2,
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-11-30T10:30:14+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-11-30T11:06:33+00:00",
+      "step": "review"
+    }
+  ],
+  "worker": "codex"
+}
