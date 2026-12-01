@@ -1,0 +1,14 @@
+{
+  "base": "f9da4c594132b8274d61f4636e652f378005214b",
+  "branch": "fix/faster-pr-ci",
+  "done_when": "ci.yml runs web checks, the migration check, Postgres integration in three shards, and build/container/security checks as parallel jobs aggregated under one job still named ci; docs-only pull requests skip the heavy jobs while ci still reports success; ci.yml no longer reruns format, architecture, changed-file lint, typecheck or npm test, which Forge's tests job runs; the runtime image build uses the GitHub Actions layer cache; required check names are unchanged",
+  "kind": "fix",
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-01T08:19:03+00:00",
+      "step": "start"
+    }
+  ],
+  "why": "Cut pull request CI from about 15 minutes to about 6 by running independent checks in parallel and removing work Forge's tests job already does"
+}
