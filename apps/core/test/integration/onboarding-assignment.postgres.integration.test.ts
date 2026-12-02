@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { PostgresOnboardingAssignmentStore } from '@core/adapters/storage/postgres/repositories/onboarding/assignment-store.postgres.js';
@@ -11,6 +14,9 @@ import { applyConversationInstallToSettings } from '@core/config/settings/conver
 import { editOnboardingAssignmentSettings } from '@core/config/settings/onboarding-assignment-settings.js';
 import { SettingsDesiredStateService } from '@core/config/settings/desired-state-service.js';
 import { parseRuntimeSettings } from '@core/config/settings/runtime-settings.js';
+import { renderRuntimeSettingsYaml } from '@core/config/settings/runtime-settings-renderer.js';
+import { loadSenderAllowlist } from '@core/platform/sender-allowlist.js';
+import { senderMayTrigger } from '@core/runtime/group-trigger-policy.js';
 import { CURRENT_SETTINGS_READER_VERSION } from '@core/config/settings/settings-import-service.js';
 import {
   settingsFromRevisionDocument,
@@ -353,6 +359,43 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         input(keptConversation),
       );
       expect(first.installationId).toBe(keptInstallId);
+      const assignedSettings = await latestSettings();
+      expect(
+        (await desired().reconcile(assignedSettings)).invalidReferences,
+      ).toEqual([]);
+      const route = Object.values(
+        await runtime.ops.getAllConversationRoutes(),
+      ).find((entry) => entry.conversationId === keptConversation.id);
+      if (!route) throw new Error('Missing assigned conversation route');
+      expect(route.requiresTrigger).toBe(false);
+      const settingsPath = path.join(
+        runtime.artifactRoot,
+        'assignment-settings.yaml',
+      );
+      fs.writeFileSync(
+        settingsPath,
+        renderRuntimeSettingsYaml(assignedSettings),
+      );
+      const allowlist = loadSenderAllowlist(settingsPath);
+      // The saved reply policy still gates senders when this installation needs no mention.
+      expect(
+        senderMayTrigger(
+          route,
+          'sl:CKEEP',
+          { sender: 'UOUTSIDER', is_from_me: false },
+          allowlist,
+        ),
+      ).toBe(false);
+      for (const sender of ['UREPLIER', 'UAPPROVER']) {
+        expect(
+          senderMayTrigger(
+            route,
+            'sl:CKEEP',
+            { sender, is_from_me: false },
+            allowlist,
+          ),
+        ).toBe(true);
+      }
       expect(
         Object.values((await latestSettings()).conversations).find(
           (entry) => entry.externalId === 'CKEEP',
