@@ -64,6 +64,7 @@ export function applyConversationInstallToSettings(input: {
     : (existing?.controlApprovers ?? []);
 
   settings.conversations[conversationKey] = {
+    ...existing,
     providerAccount: providerAccountId,
     externalId,
     kind: conversation.kind === 'direct' ? 'dm' : conversation.kind,

@@ -1,4 +1,4 @@
-import type { ServerResponse } from 'node:http';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 
 import {
   getRuntimeStorage,
@@ -12,15 +12,22 @@ import type { ConversationId } from '../../../domain/conversation/conversation.j
 import { sendApplicationError, sendJson } from '../http.js';
 
 export async function sendBrowserConversationMembers(
+  req: IncomingMessage,
   res: ServerResponse,
   appId: AppId,
   conversationId: ConversationId,
 ): Promise<void> {
   try {
-    const memberIds = await createBrowserConversationAdministrationService(
+    const params = new URL(req.url || '/', 'http://localhost').searchParams;
+    const page = await createBrowserConversationAdministrationService(
       appId,
-    ).listConversationMemberIds({ appId, conversationId });
-    sendJson(res, 200, { memberIds });
+    ).listConversationMemberIds({
+      appId,
+      conversationId,
+      cursor: params.get('cursor') || undefined,
+      limit: Number(params.get('limit') ?? 100),
+    });
+    sendJson(res, 200, page);
   } catch (error) {
     if (!sendApplicationError(res, error)) throw error;
   }

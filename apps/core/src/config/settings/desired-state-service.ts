@@ -51,7 +51,10 @@ import { nowIso } from '../../shared/time/datetime.js';
 import { makeAgentThreadQueueKey } from '../../shared/thread-queue-key.js';
 import { validateDesiredStateCapabilityReferences } from './desired-state-capability-validation.js';
 import { reconcileDesiredConversations } from './desired-state-conversation-reconcile.js';
-import { stripProviderPrefix } from './desired-state-provider-conversations.js';
+import {
+  jidForConfiguredConversation,
+  stripProviderPrefix,
+} from './desired-state-provider-conversations.js';
 
 export class SettingsDesiredStateService {
   private readonly appId: AppId;
@@ -374,6 +377,22 @@ export class SettingsDesiredStateService {
       applied,
       skipped,
     });
+
+    // Explicitly disabled installs retire their routes even in non-authoritative settings.
+    for (const conversation of Object.values(settings.conversations)) {
+      for (const install of Object.values(conversation.installedAgents ?? {})) {
+        if (install.status !== 'disabled') continue;
+        const routeKey = makeAgentThreadQueueKey(
+          jidForConfiguredConversation(conversation, settings.providerAccounts),
+          agentIdForFolder(install.agentId),
+          install.threadId,
+          install.providerAccountId,
+        );
+        if (!configuredJids.has(routeKey)) {
+          await this.deps.ops.deleteConversationRoute?.(routeKey);
+        }
+      }
+    }
 
     if (
       settings.desiredState.authoritative &&

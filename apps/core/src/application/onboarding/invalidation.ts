@@ -13,7 +13,11 @@ type AssignmentChoice = Pick<
 export type OnboardingChoiceChange =
   | { kind: 'model'; fingerprint: string }
   | { kind: 'workspace'; channel: string; providerAccountId: string }
-  | ({ kind: 'assignment' } & AssignmentChoice);
+  | ({
+      kind: 'assignment';
+      approverUserId: string;
+      replyUserIds: string[];
+    } & AssignmentChoice);
 
 // A null result means navigation or an unchanged choice: do not call updateChoices.
 // updateChoices owns the version increment, completion reset and verification retirement.
@@ -42,7 +46,13 @@ export function invalidateOnboardingChoices(
       installationCreatedByOnboarding: change.installationCreatedByOnboarding,
       approverPersonId: change.approverPersonId,
     };
-    const fingerprint = stableSha256Json(assignment);
+    const fingerprint = stableSha256Json({
+      ...assignment,
+      approverUserId: change.approverUserId.trim(),
+      replyUserIds: [
+        ...new Set(change.replyUserIds.map((value) => value.trim())),
+      ].sort(),
+    });
     if (setup.assignmentChoiceFingerprint === fingerprint) return null;
     return {
       ...choices,

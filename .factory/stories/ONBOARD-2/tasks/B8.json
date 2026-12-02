@@ -1,0 +1,38 @@
+{
+  "branch": "task/ONBOARD-2-B8",
+  "flagged": [
+    "apps/core/src/config/settings/onboarding-assignment-settings.ts",
+    "apps/web/src/features/channel-accounts/channel-account-queries.ts"
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "c6aa4d028b4823dfe67bd2beb374af239dd9a155c46f0946f03c6ed10aa62d20",
+    "changed": "a14c0e737fc1837bec978ec4a3365863e1ecb7f5c5c414d933743226b30fe5f7",
+    "commit": "e467e16d070915a0253ef00a253b118688a620d8",
+    "dismissals": [],
+    "findings": [],
+    "id": "924b0c97-1ce6-4813-b6ff-e07013763570",
+    "status": "clean"
+  },
+  "round": 4,
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-01T11:01:16+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-02T08:45:13+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-02T09:06:59+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-02T09:23:24+00:00",
+      "step": "review"
+    }
+  ],
+  "worker": "codex"
+}

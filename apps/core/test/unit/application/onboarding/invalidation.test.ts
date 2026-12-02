@@ -63,6 +63,8 @@ describe('onboarding dependency rules', () => {
     });
     const assignment = invalidateOnboardingChoices(setup, {
       kind: 'assignment',
+      approverUserId: 'UAPPROVER',
+      replyUserIds: [],
       conversationId: 'new-conversation',
       installationId: 'new-installation',
       installationCreatedByOnboarding: false,
@@ -89,6 +91,8 @@ describe('onboarding dependency rules', () => {
         { ...setup, ...assignment },
         {
           kind: 'assignment',
+          approverUserId: 'UAPPROVER',
+          replyUserIds: [],
           conversationId: 'new-conversation',
           installationId: 'new-installation',
           installationCreatedByOnboarding: false,
@@ -146,6 +150,8 @@ describe('onboarding dependency rules', () => {
         { ...setup, ...assignment },
         {
           kind: 'assignment',
+          approverUserId: 'UAPPROVER',
+          replyUserIds: [],
           conversationId: 'new-conversation',
           installationId: 'new-installation',
           installationCreatedByOnboarding: false,
@@ -153,5 +159,44 @@ describe('onboarding dependency rules', () => {
         },
       ),
     ).toBeNull();
+  });
+
+  it('invalidates assignment proof when the reply list changes', () => {
+    const choice = {
+      kind: 'assignment' as const,
+      approverUserId: 'UAPPROVER',
+      conversationId: 'conversation',
+      installationId: 'installation',
+      installationCreatedByOnboarding: true,
+      approverPersonId: 'approver',
+      replyUserIds: ['UAPPROVER', 'UREPLIER'],
+    };
+    const saved = { ...setup, ...invalidateOnboardingChoices(setup, choice) };
+    expect(
+      invalidateOnboardingChoices(saved, {
+        ...choice,
+        replyUserIds: ['UREPLIER', 'UAPPROVER', 'UREPLIER'],
+      }),
+    ).toBeNull();
+    for (const replyUserIds of [[], ['UAPPROVER']]) {
+      const changed = invalidateOnboardingChoices(saved, {
+        ...choice,
+        replyUserIds,
+      });
+      expect(changed).toMatchObject({
+        conversationId: 'conversation',
+        assignmentVersion: 8,
+      });
+      expect(changed?.assignmentChoiceFingerprint).not.toBe(
+        saved.assignmentChoiceFingerprint,
+      );
+    }
+    // Two provider aliases can resolve to the same canonical person.
+    expect(
+      invalidateOnboardingChoices(saved, {
+        ...choice,
+        approverUserId: 'UOTHER',
+      }),
+    ).toMatchObject({ assignmentVersion: 8 });
   });
 });
