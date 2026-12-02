@@ -6,12 +6,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { hashAuthToken } from '@core/shared/auth-tokens.js';
 import { listModelCatalogEntries } from '@core/shared/model-catalog.js';
+import { resolveOnboardingModelChoice } from '@core/application/onboarding/model-choice.js';
+import { stableSha256Json } from '@core/shared/stable-hash.js';
 import { onboardingRequestHash } from '@core/application/onboarding/operations.js';
 import { OnboardingSetupService } from '@core/application/onboarding/setup-service.js';
 import { logger } from '@core/infrastructure/logging/logger.js';
 import type { ControlRouteContext } from '@core/control/server/handler-context.js';
 import { handleBrowserOnboardingRoutes } from '@core/control/server/routes/browser-onboarding.js';
 
+const people = vi.hoisted(() => ({ getPerson: vi.fn() }));
 const auth = vi.hoisted(() => ({ getActiveSession: vi.fn() }));
 const setupRepository = vi.hoisted(() => ({ getByAppId: vi.fn() }));
 const verificationRepository = vi.hoisted(() => ({ latest: vi.fn() }));
@@ -27,7 +30,10 @@ const storage = vi.hoisted(() => ({
       getProviderAccount: vi.fn(),
       getConversationInstall: vi.fn(),
     },
-    conversations: { getConversation: vi.fn() },
+    conversations: {
+      getConversation: vi.fn(),
+      listConversationApprovers: vi.fn(),
+    },
     settingsRevisions: { getLatestSettingsRevision: vi.fn() },
     modelCredentials: {
       getModelCredential: vi.fn(),
@@ -38,6 +44,14 @@ const storage = vi.hoisted(() => ({
 }));
 const preflight = vi.hoisted(() => vi.fn());
 
+vi.mock(
+  '@core/adapters/storage/postgres/repositories/person-identity-repository.postgres.js',
+  () => ({
+    PostgresPersonIdentityRepository: class {
+      getPerson = people.getPerson;
+    },
+  }),
+);
 vi.mock('@core/adapters/storage/postgres/runtime-store.js', () => ({
   getRuntimeStorage: () => storage,
 }));
@@ -292,14 +306,44 @@ it('does not expose a thrown storage error or its secret in status responses', a
   expectLogsToExclude('private-secret-value');
 });
 
-it('returns only safe setup and referenced record fields in status', async () => {
+function savedStatusFixture() {
+  const checkedChoice = resolveOnboardingModelChoice({
+    providerId: 'anthropic',
+    authMode: 'api_key',
+    modelAlias: 'sonnet',
+    agentHarness: 'auto',
+  });
+  storage.repositories.modelCredentials.getModelCredential.mockResolvedValue({
+    appId: 'app:one',
+    providerId: 'anthropic',
+    authMode: 'api_key',
+    status: 'active',
+    fingerprint: 'healthy-credential',
+  });
+  people.getPerson.mockResolvedValue({
+    appId: 'app:one',
+    personId: 'person:approver',
+    status: 'active',
+  });
+  storage.repositories.conversations.listConversationApprovers.mockResolvedValue(
+    [
+      {
+        appId: 'app:one',
+        conversationId: 'conversation:one',
+        personId: 'person:approver',
+      },
+    ],
+  );
   setupRepository.getByAppId.mockResolvedValue({
     id: 'setup:one',
     appId: 'app:one',
     agentId: 'agent:one',
     version: 3,
-    modelChoiceFingerprint: 'model-choice',
-    modelValidationFingerprint: 'model-validation',
+    modelChoiceFingerprint: checkedChoice.fingerprint,
+    modelValidationFingerprint: stableSha256Json({
+      choice: checkedChoice.fingerprint,
+      credential: 'healthy-credential',
+    }),
     modelValidationVersion: 1,
     workspaceChoiceFingerprint: 'workspace-choice',
     workspaceVersion: 2,
@@ -347,10 +391,14 @@ it('returns only safe setup and referenced record fields in status', async () =>
   storage.repositories.conversations.getConversation.mockResolvedValue({
     id: 'conversation:one',
     appId: 'app:one',
+    providerAccountId: 'account:one',
+    status: 'active',
   });
   storage.repositories.providerAccounts.getConversationInstall.mockResolvedValue(
     {
       id: 'installation:one',
+      status: 'active',
+      providerAccountId: 'account:one',
       appId: 'app:one',
       agentId: 'agent:one',
       conversationId: 'conversation:one',
@@ -358,6 +406,7 @@ it('returns only safe setup and referenced record fields in status', async () =>
   );
   verificationRepository.latest.mockResolvedValue({
     id: 'verification:one',
+    setupId: 'setup:one',
     status: 'pending',
     projectionStatus: 'pending',
     setupVersion: 3,
@@ -368,6 +417,10 @@ it('returns only safe setup and referenced record fields in status', async () =>
     challengeHash: 'challenge-private-value',
     inboundMessageId: 'private-inbound-message',
   });
+}
+
+it('returns only safe setup and referenced record fields in status', async () => {
+  savedStatusFixture();
   const result = await invoke('GET', 'status');
   expect(result.status).toBe(200);
   expect(result.body).toMatchObject({
@@ -629,3 +682,19 @@ it.each(['setup', 'agent', 'configuration'])(
     ).not.toHaveBeenCalled();
   },
 );
+
+it('resumes assignment when its referenced approver is unavailable or no longer bound', async () => {
+  savedStatusFixture();
+  expect((await invoke('GET', 'status')).body.step).toBe('verification');
+  people.getPerson.mockResolvedValue(null);
+  expect((await invoke('GET', 'status')).body.step).toBe('assignment');
+  people.getPerson.mockResolvedValue({
+    appId: 'app:one',
+    personId: 'person:approver',
+    status: 'active',
+  });
+  storage.repositories.conversations.listConversationApprovers.mockResolvedValue(
+    [],
+  );
+  expect((await invoke('GET', 'status')).body.step).toBe('assignment');
+});

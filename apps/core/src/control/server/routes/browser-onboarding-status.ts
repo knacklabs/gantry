@@ -1,3 +1,4 @@
+import { PostgresPersonIdentityRepository } from '../../../adapters/storage/postgres/repositories/person-identity-repository.postgres.js';
 import { getRuntimeStorage } from '../../../adapters/storage/postgres/runtime-store.js';
 import { PostgresOnboardingSetupRepository } from '../../../adapters/storage/postgres/repositories/onboarding/setup-repository.postgres.js';
 import { PostgresOnboardingVerificationRepository } from '../../../adapters/storage/postgres/repositories/onboarding/verification-repository.postgres.js';
@@ -158,14 +159,34 @@ export async function handleOnboardingStatusRoute(
           conversationId: setup.conversationId as ConversationId,
         })
       : null;
+  const approver = setup.approverPersonId
+    ? await new PostgresPersonIdentityRepository(storage.service.db).getPerson(
+        appId,
+        setup.approverPersonId,
+      )
+    : null;
+  const approvers =
+    conversation?.appId === appId && approver
+      ? await storage.repositories.conversations.listConversationApprovers(
+          conversation.id,
+        )
+      : [];
   const validAssignment =
     conversation?.appId === appId &&
     conversation.providerAccountId === account?.id &&
     conversation.status === 'active' &&
     install?.id === setup.installationId &&
+    install?.appId === appId &&
+    install?.agentId === agent.id &&
+    install?.conversationId === conversation.id &&
     install?.status === 'active' &&
     install?.providerAccountId === account?.id &&
-    setup.approverPersonId !== null &&
+    approver?.appId === appId &&
+    approver.status === 'active' &&
+    approvers.some(
+      (binding) =>
+        binding.appId === appId && binding.personId === setup.approverPersonId,
+    ) &&
     setup.assignmentChoiceFingerprint !== null &&
     setup.assignmentVersion !== null;
   if (
@@ -182,6 +203,7 @@ export async function handleOnboardingStatusRoute(
     storage.service.db,
   ).latest({ appId, setupId: setup.id });
   const currentVerification =
+    verification?.setupId === setup.id &&
     verification?.setupVersion === setup.version &&
     verification.agentId === agent.id &&
     verification.providerAccountId === account?.id &&
