@@ -1,4 +1,5 @@
 {
+  "allow_large": "The owner instructed this worker to commit the completed fix after the route-file gate was explained. Allow only setup-repository dependency wiring in the existing model-check route; HTTP requests and responses remain unchanged.",
   "base": "e43756970599ab12f1eb872b1d47750ec8f2b5e5",
   "branch": "fix/onboarding-model-revalidation",
   "done_when": "A successful model re-check for an existing onboarding setup saves the new validation fingerprint with version fencing, so status advances past the model step; a Postgres or route test proves changing the key after setup no longer leaves the setup stuck",
