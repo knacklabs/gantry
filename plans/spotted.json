@@ -459,8 +459,8 @@
       "text": "Pin node-forge to a version containing the current HIGH-severity fix",
       "from": "blocking",
       "item": "TEAMS-1/T5",
-      "status": "open",
-      "closed_by": null
+      "status": "done",
+      "closed_by": "patch-ws-cve"
     },
     {
       "key": "bug\tplans/ONBOARD-2.md\tStandard: Touch only what the task needs\tONBOARD-2/B2",
@@ -624,8 +624,8 @@
       "text": "Keep production-only installs independent of Husky",
       "from": "review",
       "item": "TEAMS-1/T5",
-      "status": "open",
-      "closed_by": null
+      "status": "done",
+      "closed_by": "patch-ws-cve"
     },
     {
       "key": "improve\tapps/core/src/channels/app.ts\tCompleted App streams return a boolean despite having an event id; no current App reply-reference input was found, so this is outside the long-answer fallback repair.",
