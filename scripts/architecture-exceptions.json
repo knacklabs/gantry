@@ -1,5 +1,19 @@
 [
   {
+    "file": "apps/core/src/control/server/routes/browser-onboarding-contract.ts",
+    "rule": "provider_specific_path",
+    "reason": "Adapter-owned public onboarding protocol paths, error codes and model provider identifiers required by the approved browser contract. Provider behavior stays behind injected services.",
+    "removeByPhase": "onboarding-provider-contract-extraction",
+    "maxViolations": 10
+  },
+  {
+    "file": "apps/core/src/control/server/openapi-onboarding-routes.ts",
+    "rule": "provider_specific_path",
+    "reason": "Adapter-owned public onboarding protocol paths, error codes and model provider identifiers required by the approved browser contract. Provider behavior stays behind injected services.",
+    "removeByPhase": "onboarding-provider-contract-extraction",
+    "maxViolations": 10
+  },
+  {
     "file": "apps/core/src/app/index.ts",
     "rule": "provider_specific_path",
     "reason": "The approved Teams transport injects its adapter-owned activity processor into the Control context at the app composition root. Only this import names the provider; no SDK shapes or channel behavior live here.",
@@ -142,7 +156,7 @@
   {
     "file": "apps/core/src/app/bootstrap/group-processor-deps.ts",
     "rule": "forbidden_import_by_layer",
-    "reason": "group-processor deps compose the Postgres runtime-store and config for group processing (extracted from runtime-app for its ceiling) — same capped bootstrap-wiring seam as the sibling register files.",
+    "reason": "group-processor deps compose the Postgres runtime-store and config for group processing (extracted from runtime-app for its ceiling) \u2014 same capped bootstrap-wiring seam as the sibling register files.",
     "removeByPhase": "canonical-boundary-cleanup-phase",
     "maxViolations": 3
   },

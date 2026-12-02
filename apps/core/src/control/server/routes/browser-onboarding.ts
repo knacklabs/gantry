@@ -113,7 +113,13 @@ export async function handleBrowserOnboardingRoutes(
       pathname === ONBOARDING_ROUTES.modelCheck.path
     )
       await handleOnboardingModelRoute(input);
-    else if (pathname.startsWith('/ui/api/onboarding/slack/'))
+    else if (
+      [
+        ONBOARDING_ROUTES.workspaceConnect.path,
+        ONBOARDING_ROUTES.workspaceDiscover.path,
+        ONBOARDING_ROUTES.workspaceJoin.path,
+      ].some((path) => path === pathname)
+    )
       await handleOnboardingWorkspaceRoute(input);
     else if (
       pathname === ONBOARDING_ROUTES.assignment.path ||

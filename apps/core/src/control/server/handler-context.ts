@@ -17,6 +17,7 @@ import type {
   ResolveControlObserverStatus,
 } from '../../application/control-plane/control-plane-storage-model.js';
 import type { AppId } from '../../domain/app/app.js';
+import type { OnboardingSetupService } from '../../application/onboarding/setup-service.js';
 import type { ModelCredentialRepository } from '../../domain/ports/repositories.js';
 import type {
   ModelCatalogEntry,
@@ -147,6 +148,7 @@ export type ControlRouteContext = {
       getConfiguredModelProviderIds?: () => Promise<ReadonlySet<string>>;
     },
   ) => Promise<ControlModelDefaultsPatchResult>;
+  createOnboardingSetup?: OnboardingSetupService['create'];
   preflightModelProvider: (
     providerId: string,
     appId?: AppId,

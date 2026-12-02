@@ -1,5 +1,4 @@
 import { getRuntimeStorage } from '../../../adapters/storage/postgres/runtime-store.js';
-import { PostgresOnboardingSetupStore } from '../../../adapters/storage/postgres/repositories/onboarding/setup-store.postgres.js';
 import { PostgresOnboardingSetupRepository } from '../../../adapters/storage/postgres/repositories/onboarding/setup-repository.postgres.js';
 import { PostgresOnboardingOperationRepository } from '../../../adapters/storage/postgres/repositories/onboarding/operation-repository.postgres.js';
 import { ApplicationError } from '../../../application/common/application-error.js';
@@ -7,10 +6,6 @@ import {
   onboardingRequestHash,
   replayOnboardingOperation,
 } from '../../../application/onboarding/operations.js';
-import { OnboardingSetupService } from '../../../application/onboarding/setup-service.js';
-import { getRuntimeSettingsForConfig } from '../../../config/index.js';
-import { settingsToRevisionDocument } from '../../../config/settings/settings-revision-document.js';
-import { CURRENT_SETTINGS_READER_VERSION } from '../../../config/settings/settings-fleet-import.js';
 import type { AppId } from '../../../domain/app/app.js';
 import { sendError, sendJson } from '../http.js';
 import type { OnboardingRouteInput } from './browser-onboarding.js';
@@ -96,13 +91,9 @@ export async function handleOnboardingSetupRoute(
     );
     return;
   }
-  const result = await new OnboardingSetupService(
-    new PostgresOnboardingSetupStore(
-      storage.service.db,
-      settingsToRevisionDocument(getRuntimeSettingsForConfig()),
-      CURRENT_SETTINGS_READER_VERSION,
-    ),
-  ).create(
+  if (!input.ctx.createOnboardingSetup)
+    throw new ApplicationError('UNAVAILABLE', 'Setup service is unavailable.');
+  const result = await input.ctx.createOnboardingSetup(
     {
       appId: input.session.appId,
       actorId: input.session.userId,

@@ -15,7 +15,10 @@ import { resolveModelSelectionForWorkload } from '../../../shared/model-catalog.
 import { stableSha256Json } from '../../../shared/stable-hash.js';
 import { sendJson } from '../http.js';
 import type { OnboardingRouteInput } from './browser-onboarding.js';
-import type { OnboardingStatusResponse } from './browser-onboarding-contract.js';
+import {
+  ONBOARDING_CHANNEL_PROVIDER,
+  type OnboardingStatusResponse,
+} from './browser-onboarding-contract.js';
 
 function object(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value)
@@ -135,7 +138,7 @@ export async function handleOnboardingStatusRoute(
   const validWorkspace =
     account?.appId === appId &&
     account.agentId === agent.id &&
-    account.providerId === 'slack' &&
+    account.providerId === ONBOARDING_CHANNEL_PROVIDER &&
     account.status === 'active' &&
     setup.workspaceChoiceFingerprint !== null &&
     setup.workspaceVersion !== null;

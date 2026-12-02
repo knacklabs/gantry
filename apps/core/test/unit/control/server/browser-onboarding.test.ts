@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { hashAuthToken } from '@core/shared/auth-tokens.js';
 import { listModelCatalogEntries } from '@core/shared/model-catalog.js';
 import { onboardingRequestHash } from '@core/application/onboarding/operations.js';
+import { OnboardingSetupService } from '@core/application/onboarding/setup-service.js';
 import { logger } from '@core/infrastructure/logging/logger.js';
 import type { ControlRouteContext } from '@core/control/server/handler-context.js';
 import { handleBrowserOnboardingRoutes } from '@core/control/server/routes/browser-onboarding.js';
@@ -65,14 +66,6 @@ vi.mock(
   }),
 );
 vi.mock(
-  '@core/adapters/storage/postgres/repositories/onboarding/setup-store.postgres.js',
-  () => ({
-    PostgresOnboardingSetupStore: class {
-      create = setupStore.create;
-    },
-  }),
-);
-vi.mock(
   '@core/adapters/storage/postgres/repositories/onboarding/operation-repository.postgres.js',
   () => ({
     PostgresOnboardingOperationRepository: class {
@@ -80,12 +73,6 @@ vi.mock(
     },
   }),
 );
-vi.mock('@core/config/index.js', () => ({
-  getRuntimeSettingsForConfig: () => ({}),
-}));
-vi.mock('@core/config/settings/settings-revision-document.js', () => ({
-  settingsToRevisionDocument: () => ({}),
-}));
 
 const ORIGIN = 'https://console.example';
 const routes = [
@@ -152,7 +139,13 @@ async function invoke(
   const handled = await handleBrowserOnboardingRoutes(
     req,
     res,
-    { preflightModelProvider: preflight } as unknown as ControlRouteContext,
+    {
+      preflightModelProvider: preflight,
+      createOnboardingSetup: (
+        context: Parameters<OnboardingSetupService['create']>[0],
+        choices: Parameters<OnboardingSetupService['create']>[1],
+      ) => new OnboardingSetupService(setupStore).create(context, choices),
+    } as unknown as ControlRouteContext,
     `/ui/api/onboarding/${path}`,
     {
       authentication: { mode, canonicalOrigin: ORIGIN },
@@ -235,9 +228,13 @@ describe.each(mutations)('%s onboarding/%s mutation', (method, path) => {
     },
   );
 
-  it.each([undefined, 'wrong-token', ['synchronizer-token']])(
-    'requires the session synchronizer CSRF token (%s)',
-    async (csrf) => {
+  it.each([
+    { csrf: undefined },
+    { csrf: 'wrong-token' },
+    { csrf: ['synchronizer-token'] },
+  ])(
+    'requires the session synchronizer CSRF token ($csrf)',
+    async ({ csrf }) => {
       expect(
         (await invoke(method, path, { headers: { 'x-csrf-token': csrf } }))
           .status,

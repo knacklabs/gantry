@@ -1,3 +1,4 @@
+import { AGENT_HARNESSES } from '../../shared/agent-engine.js';
 import type { JsonSchema } from './openapi-route-helpers.js';
 
 const string: JsonSchema = { type: 'string', minLength: 1 };
@@ -21,7 +22,7 @@ const modelChoice = {
   modelAlias: string,
   agentHarness: {
     type: 'string',
-    enum: ['auto', 'anthropic_sdk', 'deepagents'],
+    enum: [...AGENT_HARNESSES],
   },
 };
 const fencedRequest = (

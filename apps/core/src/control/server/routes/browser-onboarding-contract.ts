@@ -6,6 +6,8 @@ import type {
   OnboardingVerificationStatus,
 } from '../../../domain/onboarding/types.js';
 
+export const ONBOARDING_CHANNEL_PROVIDER = 'slack';
+
 export const ONBOARDING_ROUTES = {
   status: { method: 'GET', path: '/ui/api/onboarding/status' },
   setup: { method: 'POST', path: '/ui/api/onboarding/setup' },
