@@ -21,6 +21,7 @@ import {
   loadRuntimeSettingsFromPath,
   saveRuntimeSettings,
 } from '@core/config/settings/runtime-settings.js';
+import { agentIdForFolder } from '@core/domain/agent/agent-folder-id.js';
 import type { AppId } from '@core/domain/app/app.js';
 import { logger } from '@core/infrastructure/logging/logger.js';
 import { deliverPendingCallableAgentFollowUp } from '@core/jobs/async-delegated-agent-follow-up.js';
@@ -74,6 +75,116 @@ maybeDescribe('thread follow-up sender allowlist (Postgres)', () => {
       fs.writeFileSync(settingsPath, originalSettings, 'utf-8');
     invalidateSenderAllowlistCache();
     await runtime?.cleanup();
+  });
+
+  it('saves every sender but starts unmentioned turns only for the reply list, or everyone when unrestricted', async () => {
+    const { _setRuntimeStorageForTest } =
+      await import('@core/adapters/storage/postgres/runtime-store.js');
+    _setRuntimeStorageForTest(runtime.storageRuntime);
+    const appId = 'default';
+    const chatJid = 'tg:-4201';
+    const folder = 'unmentioned_sender_agent';
+    const providerAccountId = 'channel-providerAccount:default:telegram';
+    await runtime.control.ensureAppSession({
+      appId,
+      conversationId: 'unmentioned-sender-group',
+      chatJid,
+      workspaceFolder: folder,
+    });
+    const settings = loadRuntimeSettingsFromPath(settingsPath);
+    const { conversationId } = ensureConfiguredConversationBinding(settings, {
+      agentId: folder,
+      agentName: 'Unmentioned sender agent',
+      agentFolder: folder,
+      jid: chatJid,
+      displayName: 'Unmentioned sender group',
+      trigger: 'Andy',
+      requiresTrigger: false,
+    });
+    settings.conversations[conversationId]!.senderPolicy = {
+      allow: ['alice'],
+      mode: 'trigger',
+    };
+    saveRuntimeSettings(GANTRY_HOME, settings);
+    invalidateSenderAllowlistCache();
+
+    const prompts: string[] = [];
+    const channel = createFakeChannelRuntime((jid) => jid === chatJid);
+    const app = createRuntimeApp({
+      opsRepository: runtime.ops,
+      ensureCredentialBinding: async () => ({ created: false }),
+      runAgent: async (_group, input, _onProcess, onOutput) => {
+        prompts.push(input.prompt);
+        const result = { status: 'success' as const, result: 'Answered.' };
+        await onOutput?.(result);
+        return result;
+      },
+    });
+    app.setChannelRuntime(channel.runtime);
+    await app.registerGroup(chatJid, {
+      name: 'Unmentioned sender group',
+      folder,
+      providerAccountId,
+      trigger: 'Andy',
+      added_at: nowIso(),
+      requiresTrigger: false,
+      conversationKind: 'group',
+      agentConfig: { model: 'opus' },
+    });
+    const deliver = async (id: string, sender: string) => {
+      const saved = await runtime.ops.storeMessageWithLiveAdmission(
+        {
+          id,
+          chat_jid: chatJid,
+          provider: 'telegram',
+          providerAccountId,
+          sender,
+          sender_name: sender,
+          content: `Unmentioned request ${id}`,
+          timestamp: nowIso(),
+          is_from_me: false,
+          is_bot_message: false,
+        },
+        { appId, agentId: agentIdForFolder(folder) },
+      );
+      if (saved?.outcome !== 'enqueued') throw new Error('Admission failed');
+      const claimed =
+        await runtime.repositories.liveTurns.claimLiveAdmissionWorkItems({
+          appId,
+          workerInstanceId: 'unmentioned-worker',
+          claimToken: id,
+          claimExpiresAt: new Date(Date.now() + 60_000).toISOString(),
+          limit: 10,
+          now: new Date(Date.now() + 10_000).toISOString(),
+        });
+      expect(claimed.map((item) => item.id)).toContain(saved.item.id);
+      await app.processGroupMessages(saved.item.queueJid, {
+        existingRunId: `run:${id}`,
+      });
+      expect(
+        await runtime.ops.getMessagesSince(chatJid, '', 30, {
+          providerAccountId,
+        }),
+      ).toEqual(
+        expect.arrayContaining([expect.objectContaining({ id, sender })]),
+      );
+    };
+
+    await deliver('unmentioned-denied', 'bob');
+    expect(prompts).toHaveLength(0);
+    expect(channel.outbound).toHaveLength(0);
+    await deliver('unmentioned-listed', 'alice');
+    expect(prompts).toHaveLength(1);
+    expect(channel.outbound).toHaveLength(1);
+    expect(prompts[0]).toContain('Unmentioned request unmentioned-listed');
+
+    settings.conversations[conversationId]!.senderPolicy.allow = '*';
+    saveRuntimeSettings(GANTRY_HOME, settings);
+    invalidateSenderAllowlistCache();
+    await deliver('unmentioned-everyone', 'bob');
+    expect(prompts).toHaveLength(2);
+    expect(channel.outbound).toHaveLength(2);
+    expect(prompts[1]).toContain('Unmentioned request unmentioned-everyone');
   });
 
   it('answers a thread follow-up only when its sender may trigger the agent', async () => {

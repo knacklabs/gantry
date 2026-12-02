@@ -32,13 +32,26 @@ export interface ConversationMembershipValidationResult {
   reason?: string;
 }
 
+export interface ConversationMemberPageInput extends ConversationMembershipValidationInput {
+  cursor?: string;
+  limit: number;
+}
+
+export interface ConversationMemberPage {
+  members: string[];
+  nextCursor: string | null;
+}
+
 export interface ConversationMembershipValidator {
+  resolveDirectConversationCounterpart?(
+    input: ConversationMembershipValidationInput,
+  ): Promise<string | null>;
   validateControlApprovers(
     input: ConversationMembershipValidationInput,
   ): Promise<ConversationMembershipValidationResult>;
   listConversationMemberIds?(
-    input: ConversationMembershipValidationInput,
-  ): Promise<string[] | null>;
+    input: ConversationMemberPageInput,
+  ): Promise<ConversationMemberPage | null>;
 }
 
 export interface ConversationAdminSummary {
@@ -174,7 +187,19 @@ export class ConversationAdministrationService {
   async listConversationMemberIds(input: {
     appId: AppId;
     conversationId: ConversationId;
-  }): Promise<string[]> {
+    cursor?: string;
+    limit: number;
+  }): Promise<ConversationMemberPage> {
+    if (
+      !Number.isInteger(input.limit) ||
+      input.limit < 1 ||
+      input.limit > 1000
+    ) {
+      throw new ApplicationError(
+        'INVALID_REQUEST',
+        'Member page limit must be between 1 and 1000.',
+      );
+    }
     const { conversation, providerAccount } =
       await this.requireConversation(input);
     if (!this.membershipValidator?.listConversationMemberIds) {
@@ -183,13 +208,15 @@ export class ConversationAdministrationService {
         'Conversation member lists are not available for this provider.',
       );
     }
-    let memberIds: string[] | null;
+    let page: ConversationMemberPage | null;
     try {
-      memberIds = await this.membershipValidator.listConversationMemberIds({
+      page = await this.membershipValidator.listConversationMemberIds({
         providerId: providerAccount.providerId,
         providerAccount,
         conversation,
         userIds: [],
+        cursor: input.cursor,
+        limit: input.limit,
       });
     } catch {
       throw new ApplicationError(
@@ -197,13 +224,13 @@ export class ConversationAdministrationService {
         'Conversation members could not be loaded. Verify the account and retry.',
       );
     }
-    if (memberIds === null) {
+    if (page === null) {
       throw new ApplicationError(
         'NOT_IMPLEMENTED',
         'Conversation member lists are not available for this provider.',
       );
     }
-    return memberIds;
+    return page;
   }
 
   async isControlApproverAllowed(input: {

@@ -1,4 +1,6 @@
 import type {
+  ConversationMemberPage,
+  ConversationMemberPageInput,
   ConversationMembershipValidationInput,
   ConversationMembershipValidationResult,
   ConversationMembershipValidator,
@@ -113,9 +115,37 @@ export class RuntimeSecretConversationMembershipValidator implements Conversatio
     };
   }
 
-  async listConversationMemberIds(
+  async resolveDirectConversationCounterpart(
     input: ConversationMembershipValidationInput,
-  ): Promise<string[] | null> {
+  ): Promise<string | null> {
+    if (normalizeProviderId(String(input.providerId)) !== 'slack') return null;
+    const botToken = await this.resolveSecret(
+      input.providerAccount.runtimeSecretRefs,
+      ['bot_token'],
+    );
+    if (!botToken) throw new Error('Slack bot token is not configured.');
+    const url = new URL('https://slack.com/api/conversations.info');
+    url.searchParams.set(
+      'channel',
+      externalConversationValue(input).replace(/^sl(?:ack)?:/, ''),
+    );
+    const response = await fetchWithTimeout(url.toString(), {
+      headers: { authorization: `Bearer ${botToken}` },
+    });
+    if (!response.ok) throw new Error('Slack conversation lookup failed.');
+    const payload = (await response.json()) as {
+      ok?: boolean;
+      channel?: { is_im?: boolean; user?: string };
+    };
+    if (!payload.ok) throw new Error('Slack conversation lookup failed.');
+    return payload.channel?.is_im && typeof payload.channel.user === 'string'
+      ? payload.channel.user.trim() || null
+      : null;
+  }
+
+  async listConversationMemberIds(
+    input: ConversationMemberPageInput,
+  ): Promise<ConversationMemberPage | null> {
     if (normalizeProviderId(String(input.providerId)) !== 'slack') return null;
     const botToken = await this.resolveSecret(
       input.providerAccount.runtimeSecretRefs,
@@ -124,7 +154,8 @@ export class RuntimeSecretConversationMembershipValidator implements Conversatio
     if (!botToken) throw new Error('Slack bot token is not configured.');
     return this.listSlackMembers(
       botToken,
-      externalConversationValue(input).replace(/^sl:/, ''),
+      externalConversationValue(input).replace(/^sl(?:ack)?:/, ''),
+      input,
     );
   }
 
@@ -204,10 +235,25 @@ export class RuntimeSecretConversationMembershipValidator implements Conversatio
         reason: 'Slack bot token is not configured.',
       };
     }
-    const channelId = externalConversationValue(input).replace(/^sl:/, '');
+    const channelId = externalConversationValue(input).replace(
+      /^sl(?:ack)?:/,
+      '',
+    );
     try {
-      const members = await this.listSlackMembers(botToken, channelId);
-      const memberSet = new Set(members);
+      const memberSet = new Set<string>();
+      const seenCursors = new Set<string>();
+      let cursor: string | undefined;
+      do {
+        const page = await this.listSlackMembers(botToken, channelId, {
+          cursor,
+          limit: 1000,
+        });
+        for (const member of page.members) memberSet.add(member);
+        cursor = page.nextCursor ?? undefined;
+        if (cursor && seenCursors.has(cursor))
+          throw new Error('Slack member cursor repeated.');
+        if (cursor) seenCursors.add(cursor);
+      } while (cursor);
       return {
         validUserIds: input.userIds.filter((id) => memberSet.has(id)),
         invalidUserIds: input.userIds.filter((id) => !memberSet.has(id)),
@@ -224,28 +270,26 @@ export class RuntimeSecretConversationMembershipValidator implements Conversatio
   private async listSlackMembers(
     botToken: string,
     channelId: string,
-  ): Promise<string[]> {
-    const members: string[] = [];
-    let cursor = '';
-    do {
-      const url = new URL('https://slack.com/api/conversations.members');
-      url.searchParams.set('channel', channelId);
-      url.searchParams.set('limit', '1000');
-      if (cursor) url.searchParams.set('cursor', cursor);
-      const response = await fetchWithTimeout(url.toString(), {
-        headers: { authorization: `Bearer ${botToken}` },
-      });
-      if (!response.ok) throw new Error('Slack membership check failed');
-      const payload = (await response.json()) as {
-        ok?: boolean;
-        members?: string[];
-        response_metadata?: { next_cursor?: string };
-      };
-      if (!payload.ok) throw new Error('Slack membership check failed');
-      members.push(...(payload.members || []));
-      cursor = payload.response_metadata?.next_cursor || '';
-    } while (cursor);
-    return members;
+    input: { cursor?: string; limit: number },
+  ): Promise<ConversationMemberPage> {
+    const url = new URL('https://slack.com/api/conversations.members');
+    url.searchParams.set('channel', channelId);
+    url.searchParams.set('limit', String(input.limit));
+    if (input.cursor) url.searchParams.set('cursor', input.cursor);
+    const response = await fetchWithTimeout(url.toString(), {
+      headers: { authorization: `Bearer ${botToken}` },
+    });
+    if (!response.ok) throw new Error('Slack membership check failed');
+    const payload = (await response.json()) as {
+      ok?: boolean;
+      members?: string[];
+      response_metadata?: { next_cursor?: string };
+    };
+    if (!payload.ok) throw new Error('Slack membership check failed');
+    return {
+      members: payload.members || [],
+      nextCursor: payload.response_metadata?.next_cursor || null,
+    };
   }
 
   private async validateDiscord(

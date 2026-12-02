@@ -13,12 +13,17 @@ function secretRefName(ref: { ref?: string; env?: string }): string {
 }
 
 describe('RuntimeSecretConversationMembershipValidator', () => {
-  it('lists Slack conversation member IDs without exposing credentials', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ ok: true, members: ['U123', 'U456'] }), {
-        status: 200,
-      }),
-    );
+  it('requesting one member page fetches one upstream page', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json({
+          ok: true,
+          members: ['U123', 'U456'],
+          response_metadata: { next_cursor: 'next-page' },
+        }),
+      )
+      .mockResolvedValueOnce(Response.json({ ok: true, members: ['U789'] }));
     vi.stubGlobal('fetch', fetchMock);
     const validator = new RuntimeSecretConversationMembershipValidator({
       getSecret(ref) {
@@ -50,7 +55,7 @@ describe('RuntimeSecretConversationMembershipValidator', () => {
           id: 'conversation:slack:C123' as never,
           appId: 'default' as never,
           providerAccountId: 'providerAccount-slack' as never,
-          externalRef: { kind: 'conversation', value: 'slack:C123' },
+          externalRef: { kind: 'conversation', value: 'sl:C123' },
           kind: 'channel',
           title: 'Support',
           status: 'active',
@@ -58,8 +63,15 @@ describe('RuntimeSecretConversationMembershipValidator', () => {
           updatedAt: iso,
         },
         userIds: [],
+        cursor: 'requested-page',
+        limit: 2,
       }),
-    ).resolves.toEqual(['U123', 'U456']);
+    ).resolves.toEqual({ members: ['U123', 'U456'], nextCursor: 'next-page' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const requestedUrl = new URL(fetchMock.mock.calls[0]![0]);
+    expect(requestedUrl.searchParams.get('channel')).toBe('C123');
+    expect(requestedUrl.searchParams.get('cursor')).toBe('requested-page');
+    expect(requestedUrl.searchParams.get('limit')).toBe('2');
   });
 
   it('normalizes Telegram prefix provider IDs before validating approvers', async () => {

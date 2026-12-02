@@ -163,9 +163,12 @@ export async function verifyConversationApprovers(
 
 export async function loadSlackConversationMembers(
   conversationId: string,
-): Promise<{ memberIds: string[] }> {
+  cursor?: string | null,
+): Promise<{ members: string[]; nextCursor: string | null }> {
+  const params = new URLSearchParams({ limit: '100' });
+  if (cursor) params.set('cursor', cursor);
   const response = await browserFetch(
-    `/ui/api/conversations/${encodeURIComponent(conversationId)}/members`,
+    `/ui/api/conversations/${encodeURIComponent(conversationId)}/members?${params}`,
     { credentials: 'same-origin' },
   );
   if (!response.ok) throw new Error('Slack members could not be loaded.');
