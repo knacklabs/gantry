@@ -6,24 +6,16 @@
   ],
   "review": {
     "blocking_level": "P1",
-    "branch_diff": "06483c52dd3c21296ff102bdea148f5ab9030a6b04461e265708515fc045ed08",
-    "changed": "473a6adeee7e747973328461bc4a16ed0e075961fe65cf6760cb59c084cc700d",
-    "commit": "036ea873c96e6830448d66b194ff4233aeabf72c",
+    "branch_diff": "c6aa4d028b4823dfe67bd2beb374af239dd9a155c46f0946f03c6ed10aa62d20",
+    "changed": "a14c0e737fc1837bec978ec4a3365863e1ecb7f5c5c414d933743226b30fe5f7",
+    "commit": "e467e16d070915a0253ef00a253b118688a620d8",
     "dismissals": [],
-    "findings": [
-      {
-        "body": "Selecting an existing group installation with `requiresTrigger: false` writes this restricted sender policy while preserving that flag. However, the unchanged runtime in `apps/core/src/runtime/group-trigger-policy.ts:16` and `:48` unconditionally permits those senders and batches before consulting the allowlist. Consequently, members excluded from the administrator's reply list still trigger replies. The assignment integration fixture explicitly creates this configuration at line 133 and selects it at line 351, but checks persistence rather than enforcement. The same issue affects existing installations whose route configuration supplies `requiresTrigger: false` through line 78 below. Preserve the existing installation flags as ruled, but enforce sender restrictions independently of mention requirements. The runtime bypass is new evidence beyond the ruling about preserving preexisting installations.",
-        "file": "apps/core/src/config/settings/onboarding-assignment-settings.ts",
-        "line": 60,
-        "priority": "P1",
-        "title": "Not done: reply lists on installations that allow replies without mentions"
-      }
-    ],
-    "id": "4ffa9203-efa2-42c8-9b5e-8efd68654373",
-    "status": "blocked"
+    "findings": [],
+    "id": "924b0c97-1ce6-4813-b6ff-e07013763570",
+    "status": "clean"
   },
   "round": 4,
-  "status": "fixing",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-01T11:01:16+00:00",
@@ -35,6 +27,10 @@
     },
     {
       "at": "2026-12-02T09:06:59+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-02T09:23:24+00:00",
       "step": "review"
     }
   ],
