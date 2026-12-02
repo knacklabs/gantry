@@ -1,0 +1,116 @@
+import { useQuery } from '@tanstack/react-query';
+import { createRoute, redirect } from '@tanstack/react-router';
+import { useEffect, useReducer } from 'react';
+
+import { rootRoute } from '../../app/root-route';
+import { Button } from '../../ui/primitives/button';
+import { onboardingApi, OnboardingApiError } from './api';
+import { OnboardingShell, type OnboardingStep } from './shell/onboarding-shell';
+import { onboardingControllerReducer, type OnboardingStage } from './state';
+import { onboardingScreens } from './steps/registry';
+
+export const onboardingRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: 'onboarding',
+  beforeLoad: ({ context }) => {
+    if (context.session?.principal.role !== 'administrator')
+      throw redirect({ to: '/auth/no-access' });
+  },
+  component: OnboardingRoute,
+});
+
+function OnboardingRoute() {
+  const status = useQuery({
+    queryKey: ['onboarding', 'status'],
+    queryFn: ({ signal }) => onboardingApi.status({ signal }),
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
+    retry: false,
+  });
+  const [controller, dispatch] = useReducer(onboardingControllerReducer, null);
+  useEffect(() => {
+    if (status.data) dispatch({ type: 'loaded', status: status.data });
+  }, [status.data]);
+  useEffect(() => {
+    document.title = 'Set up your first employee · Gantry';
+  }, []);
+
+  const refresh = async () => {
+    const result = await status.refetch({ throwOnError: true });
+    if (result.data) dispatch({ type: 'loaded', status: result.data });
+  };
+  const navigate = (step: OnboardingStage) =>
+    dispatch({ type: 'navigate', step });
+
+  if (status.isError) {
+    return (
+      <main
+        className="mx-auto max-w-xl px-6 py-16"
+        aria-labelledby="onboarding-error"
+      >
+        <h1 id="onboarding-error" className="text-2xl font-semibold">
+          Setup could not load
+        </h1>
+        <p role="alert" className="my-4 text-muted-foreground">
+          {status.error instanceof OnboardingApiError
+            ? status.error.message
+            : 'Your setup could not load. Retry to resume your saved progress.'}
+        </p>
+        <Button
+          disabled={status.isFetching}
+          onClick={() => void status.refetch()}
+        >
+          {status.isFetching ? 'Retrying…' : 'Retry'}
+        </Button>
+      </main>
+    );
+  }
+  if (!controller || status.isPending)
+    return (
+      <main className="p-8" role="status" aria-live="polite">
+        Loading your saved setup…
+      </main>
+    );
+
+  const screen = onboardingScreens[controller.step];
+  const Screen = screen.component;
+  const content = Screen ? (
+    <Screen status={controller.status} navigate={navigate} refresh={refresh} />
+  ) : (
+    <div className="mx-auto max-w-xl py-12">
+      <h1 className="text-3xl font-semibold">{screen.title}</h1>
+      <p className="my-4 text-muted-foreground">
+        This setup screen is not available yet. Retry after Gantry has been
+        updated.
+      </p>
+      <Button
+        disabled={status.isFetching}
+        onClick={() => {
+          navigate(controller.status.step);
+          void status.refetch();
+        }}
+      >
+        {status.isFetching ? 'Loading…' : 'Reload saved progress'}
+      </Button>
+    </div>
+  );
+
+  return screen.railStep ? (
+    <OnboardingShell
+      step={screen.railStep}
+      onStepChange={(step: OnboardingStep) =>
+        navigate(
+          (['model', 'workspace', 'assignment', 'verification'] as const)[
+            step - 1
+          ],
+        )
+      }
+    >
+      {content}
+    </OnboardingShell>
+  ) : (
+    <main className="px-6">{content}</main>
+  );
+}
