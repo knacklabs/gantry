@@ -162,7 +162,12 @@ maybeDescribe('conversation member picker (Postgres)', () => {
         members: ['U_FIRST'],
         nextCursor: 'page-2',
       });
-      expect(upstream).toHaveBeenCalledTimes(1);
+      expect(
+        upstream.mock.calls.map(([url]) => ({
+          limit: url.searchParams.get('limit'),
+          cursor: url.searchParams.get('cursor'),
+        })),
+      ).toEqual([{ limit: '1', cursor: null }]);
       const second = await fetch(`${baseUrl}${path}&cursor=page-2`, {
         headers,
       });
@@ -172,6 +177,10 @@ maybeDescribe('conversation member picker (Postgres)', () => {
         nextCursor: null,
       });
       expect(upstream).toHaveBeenCalledTimes(2);
+      expect(upstream.mock.calls[1]![0].searchParams.get('limit')).toBe('1');
+      expect(upstream.mock.calls[1]![0].searchParams.get('cursor')).toBe(
+        'page-2',
+      );
       expect((await fetch(`${baseUrl}${path}`)).status).toBe(401);
       expect(
         (
