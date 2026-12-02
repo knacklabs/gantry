@@ -40,10 +40,6 @@ import {
   tryAcquireRuntimeAdvisoryLease,
 } from '../../adapters/storage/postgres/runtime-store.js';
 import { preflightModelProvider } from '../../adapters/llm/model-provider-preflight.js';
-import { PostgresOnboardingSetupStore } from '../../adapters/storage/postgres/repositories/onboarding/setup-store.postgres.js';
-import { OnboardingSetupService } from '../../application/onboarding/setup-service.js';
-import { settingsToRevisionDocument } from '../../config/settings/settings-revision-document.js';
-import { CURRENT_SETTINGS_READER_VERSION } from '../../config/settings/settings-fleet-import.js';
 import type { AppId } from '../../domain/app/app.js';
 import type { RuntimeLeasePort } from '../../domain/ports/runtime-lease.js';
 import { canAccessApp, makeAppGroup } from './app-identity.js';
@@ -270,6 +266,7 @@ export function startControlServer(input: {
   getEffectiveMemoryState?: ControlRouteContext['getEffectiveMemoryState'];
   agentSettings?: ControlRouteContext['agentSettings'];
   settingsImport?: ControlRouteContext['settingsImport'];
+  createOnboardingSetup?: ControlRouteContext['createOnboardingSetup'];
   resolveObserverStatus?: ControlRouteContext['resolveObserverStatus'];
   leases?: RuntimeLeasePort;
 }): ControlServerHandle {
@@ -431,14 +428,7 @@ export function startControlServer(input: {
     getDefaultModelConfig,
     getModelDefaults: getRuntimeModelDefaults,
     patchModelDefaults: patchRuntimeModelDefaults,
-    createOnboardingSetup: (context, choices) =>
-      new OnboardingSetupService(
-        new PostgresOnboardingSetupStore(
-          getRuntimeStorage().service.db,
-          settingsToRevisionDocument(getRuntimeSettingsForConfig()),
-          CURRENT_SETTINGS_READER_VERSION,
-        ),
-      ).create(context, choices),
+    createOnboardingSetup: input.createOnboardingSetup,
     preflightModelProvider: (providerId, appId, chatAlias, modelCredentials) =>
       preflightModelProvider({
         runtimeHome: GANTRY_HOME,

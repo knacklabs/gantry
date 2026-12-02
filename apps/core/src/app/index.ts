@@ -1,3 +1,7 @@
+import { PostgresOnboardingSetupStore } from '../adapters/storage/postgres/repositories/onboarding/setup-store.postgres.js';
+import { OnboardingSetupService } from '../application/onboarding/setup-service.js';
+import { settingsToRevisionDocument } from '../config/settings/settings-revision-document.js';
+import { CURRENT_SETTINGS_READER_VERSION } from '../config/settings/settings-fleet-import.js';
 import {
   installGlobalErrorHandlers,
   logger,
@@ -432,6 +436,14 @@ export async function startGantryRuntime(
     }
 
     controlServerRef.current = startControlServer({
+      createOnboardingSetup: (context, choices) =>
+        new OnboardingSetupService(
+          new PostgresOnboardingSetupStore(
+            storage.service.db,
+            settingsToRevisionDocument(getRuntimeSettingsForConfig()),
+            CURRENT_SETTINGS_READER_VERSION,
+          ),
+        ).create(context, choices),
       processTeamsActivity,
       app,
       getBrowserStatus,
