@@ -23,9 +23,9 @@ import type {
   OnboardingWorkspaceDiscoverResponse,
   OnboardingWorkspaceJoinRequest,
   OnboardingWorkspaceJoinResponse,
-} from '../../../../core/src/control/server/routes/browser-onboarding-contract';
+} from './api-types';
 
-export type * from '../../../../core/src/control/server/routes/browser-onboarding-contract';
+export type * from './api-types';
 
 export type OnboardingMutationOptions = {
   // Keep this key for an explicit retry of the same payload. Never keep secrets
