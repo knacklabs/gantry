@@ -1,3 +1,4 @@
+import { PostgresOnboardingSetupRepository } from '../../../adapters/storage/postgres/repositories/onboarding/setup-repository.postgres.js';
 import { getRuntimeStorage } from '../../../adapters/storage/postgres/runtime-store.js';
 import { ApplicationError } from '../../../application/common/application-error.js';
 import { OnboardingModelService } from '../../../application/onboarding/model-validation.js';
@@ -71,6 +72,7 @@ export function onboardingModelService(
         chatAlias,
         modelCredentials,
       ),
+    new PostgresOnboardingSetupRepository(storage.service.db),
     (event) => storage.runtimeEvents.publish(event),
   );
 }
