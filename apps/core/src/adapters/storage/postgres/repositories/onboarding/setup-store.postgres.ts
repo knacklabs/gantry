@@ -157,10 +157,14 @@ export class PostgresOnboardingSetupStore implements OnboardingSetupStore {
         id: randomUUID(),
         appId,
         agentId,
-        modelChoiceFingerprint: stableSha256Json({
-          modelAlias: choices.modelAlias,
-          agentHarness: choices.agentHarness,
-        }),
+        modelChoiceFingerprint:
+          input.validatedModel?.modelChoiceFingerprint ??
+          stableSha256Json({
+            modelAlias: choices.modelAlias,
+            agentHarness: choices.agentHarness,
+          }),
+        modelValidationFingerprint:
+          input.validatedModel?.modelValidationFingerprint,
         now,
       });
       await new PostgresRuntimeEventRepository(

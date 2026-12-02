@@ -427,13 +427,14 @@ export function startControlServer(input: {
     getDefaultModelConfig,
     getModelDefaults: getRuntimeModelDefaults,
     patchModelDefaults: patchRuntimeModelDefaults,
-    preflightModelProvider: (providerId, appId, chatAlias) =>
+    preflightModelProvider: (providerId, appId, chatAlias, modelCredentials) =>
       preflightModelProvider({
         runtimeHome: GANTRY_HOME,
         providerId,
         chatAlias,
         settings: getRuntimeSettingsForConfig(),
-        modelCredentials: getRuntimeStorage().repositories.modelCredentials,
+        modelCredentials:
+          modelCredentials ?? getRuntimeStorage().repositories.modelCredentials,
         appId,
       }),
     getActiveModelCredentialProviderIds: async (appId: AppId) => {

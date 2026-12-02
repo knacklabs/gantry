@@ -1,0 +1,157 @@
+import type { IncomingMessage, ServerResponse } from 'node:http';
+
+import { isRecentlyReauthenticated } from '../../../application/auth/auth-foundations.js';
+import { ApplicationError } from '../../../application/common/application-error.js';
+import {
+  browserRequestHasBearer,
+  isCanonicalBrowserOrigin,
+  setNoStore,
+} from '../browser-auth-boundary.js';
+import type { ControlRouteContext } from '../handler-context.js';
+import { sendError } from '../http.js';
+import { logger } from '../../../infrastructure/logging/logger.js';
+import {
+  activeSession,
+  requireBrowserMutationSession,
+} from './browser-auth.js';
+import { ONBOARDING_ROUTES } from './browser-onboarding-contract.js';
+import { handleOnboardingModelRoute } from './browser-onboarding-model.js';
+import { handleOnboardingSetupRoute } from './browser-onboarding-setup.js';
+import { handleOnboardingStatusRoute } from './browser-onboarding-status.js';
+import { handleOnboardingWorkspaceRoute } from './browser-onboarding-workspace.js';
+import { handleOnboardingAssignmentRoute } from './browser-onboarding-assignment.js';
+import { handleOnboardingVerificationRoute } from './browser-onboarding-verification.js';
+
+export interface BrowserOnboardingSettings {
+  authentication: { mode: 'local' | 'hosted'; canonicalOrigin: string };
+}
+export type OnboardingBrowserSession = NonNullable<
+  Awaited<ReturnType<typeof activeSession>>
+>;
+export interface OnboardingRouteInput {
+  req: IncomingMessage;
+  res: ServerResponse;
+  ctx: ControlRouteContext;
+  pathname: string;
+  session: OnboardingBrowserSession;
+}
+export function isBrowserOnboardingPath(pathname: string): boolean {
+  return (
+    pathname === '/ui/api/onboarding' ||
+    pathname.startsWith('/ui/api/onboarding/')
+  );
+}
+export async function handleBrowserOnboardingRoutes(
+  req: IncomingMessage,
+  res: ServerResponse,
+  ctx: ControlRouteContext,
+  pathname: string,
+  settings: BrowserOnboardingSettings,
+): Promise<boolean> {
+  if (!isBrowserOnboardingPath(pathname)) return false;
+  setNoStore(res);
+  if (browserRequestHasBearer(req)) {
+    sendError(
+      res,
+      403,
+      'FORBIDDEN',
+      'Bearer credentials are not accepted for onboarding.',
+    );
+    return true;
+  }
+  try {
+    const mutation =
+      req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS';
+    const session = mutation
+      ? await requireBrowserMutationSession({
+          req,
+          res,
+          mode: settings.authentication.mode,
+          originIsValid: isCanonicalBrowserOrigin(
+            req,
+            settings.authentication.canonicalOrigin,
+          ),
+        })
+      : await activeSession(req, settings.authentication.mode);
+    if (!session) {
+      if (!mutation)
+        sendError(res, 401, 'UNAUTHORIZED', 'Sign in is required.');
+      return true;
+    }
+    if (session.role !== 'administrator') {
+      sendError(res, 403, 'FORBIDDEN', 'Administrator access is required.');
+      return true;
+    }
+    if (mutation && !isRecentlyReauthenticated(session.reauthenticatedAt)) {
+      sendError(
+        res,
+        403,
+        'REAUTHENTICATION_REQUIRED',
+        'Sign in again, then explicitly retry this request.',
+      );
+      return true;
+    }
+    const route = Object.values(ONBOARDING_ROUTES).find(
+      (entry) => entry.path === pathname,
+    );
+    if (!route) {
+      sendError(res, 404, 'NOT_FOUND', 'Onboarding route not found.');
+      return true;
+    }
+    if (req.method !== route.method) {
+      res.setHeader('Allow', route.method);
+      sendError(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed.');
+      return true;
+    }
+    const input = { req, res, ctx, pathname, session };
+    if (pathname === ONBOARDING_ROUTES.status.path)
+      await handleOnboardingStatusRoute(input);
+    else if (pathname === ONBOARDING_ROUTES.setup.path)
+      await handleOnboardingSetupRoute(input);
+    else if (
+      pathname === ONBOARDING_ROUTES.models.path ||
+      pathname === ONBOARDING_ROUTES.modelCheck.path
+    )
+      await handleOnboardingModelRoute(input);
+    else if (pathname.startsWith('/ui/api/onboarding/slack/'))
+      await handleOnboardingWorkspaceRoute(input);
+    else if (
+      pathname === ONBOARDING_ROUTES.assignment.path ||
+      pathname === ONBOARDING_ROUTES.members.path
+    )
+      await handleOnboardingAssignmentRoute(input);
+    else await handleOnboardingVerificationRoute(input);
+  } catch (error) {
+    if (!(error instanceof ApplicationError))
+      logger.error(
+        { code: 'ONBOARDING_REQUEST_FAILED' },
+        'Onboarding request failed',
+      );
+    // Never pass exception messages or details across this secret-bearing boundary.
+    const code =
+      error instanceof ApplicationError ? error.code : 'INTERNAL_ERROR';
+    const status =
+      code === 'INVALID_REQUEST'
+        ? 400
+        : code === 'NOT_FOUND'
+          ? 404
+          : [
+                'CONFLICT',
+                'IDEMPOTENCY_CONFLICT',
+                'ONBOARDING_SETUP_EXISTS',
+              ].includes(code)
+            ? 409
+            : 500;
+    sendError(
+      res,
+      status,
+      code,
+      status === 400
+        ? 'Check the onboarding fields and try again.'
+        : status === 409
+          ? 'Setup changed or this request key was already used. Reload and retry.'
+          : 'Onboarding could not load or save this request. Please retry.',
+    );
+  }
+  return true;
+}

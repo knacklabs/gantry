@@ -1,0 +1,550 @@
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { Readable } from 'node:stream';
+import { inspect } from 'node:util';
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { hashAuthToken } from '@core/shared/auth-tokens.js';
+import { listModelCatalogEntries } from '@core/shared/model-catalog.js';
+import { onboardingRequestHash } from '@core/application/onboarding/operations.js';
+import { logger } from '@core/infrastructure/logging/logger.js';
+import type { ControlRouteContext } from '@core/control/server/handler-context.js';
+import { handleBrowserOnboardingRoutes } from '@core/control/server/routes/browser-onboarding.js';
+
+const auth = vi.hoisted(() => ({ getActiveSession: vi.fn() }));
+const setupRepository = vi.hoisted(() => ({ getByAppId: vi.fn() }));
+const verificationRepository = vi.hoisted(() => ({ latest: vi.fn() }));
+const setupStore = vi.hoisted(() => ({ create: vi.fn() }));
+const operationRepository = vi.hoisted(() => ({ get: vi.fn() }));
+const storage = vi.hoisted(() => ({
+  service: { db: {} },
+  runtimeEvents: { publish: vi.fn() },
+  repositories: {
+    agents: { getAgent: vi.fn() },
+    agentConfigs: { getConfigVersion: vi.fn() },
+    providerAccounts: {
+      getProviderAccount: vi.fn(),
+      getConversationInstall: vi.fn(),
+    },
+    conversations: { getConversation: vi.fn() },
+    settingsRevisions: { getLatestSettingsRevision: vi.fn() },
+    modelCredentials: {
+      getModelCredential: vi.fn(),
+      listModelCredentials: vi.fn(),
+      upsertModelCredential: vi.fn(),
+    },
+  },
+}));
+const preflight = vi.hoisted(() => vi.fn());
+
+vi.mock('@core/adapters/storage/postgres/runtime-store.js', () => ({
+  getRuntimeStorage: () => storage,
+}));
+vi.mock(
+  '@core/adapters/storage/postgres/repositories/authentication-repository.postgres.js',
+  () => ({
+    PostgresAuthenticationRepository: class {
+      getActiveSession = auth.getActiveSession;
+    },
+  }),
+);
+vi.mock(
+  '@core/adapters/storage/postgres/repositories/onboarding/setup-repository.postgres.js',
+  () => ({
+    PostgresOnboardingSetupRepository: class {
+      getByAppId = setupRepository.getByAppId;
+    },
+  }),
+);
+vi.mock(
+  '@core/adapters/storage/postgres/repositories/onboarding/verification-repository.postgres.js',
+  () => ({
+    PostgresOnboardingVerificationRepository: class {
+      latest = verificationRepository.latest;
+    },
+  }),
+);
+vi.mock(
+  '@core/adapters/storage/postgres/repositories/onboarding/setup-store.postgres.js',
+  () => ({
+    PostgresOnboardingSetupStore: class {
+      create = setupStore.create;
+    },
+  }),
+);
+vi.mock(
+  '@core/adapters/storage/postgres/repositories/onboarding/operation-repository.postgres.js',
+  () => ({
+    PostgresOnboardingOperationRepository: class {
+      get = operationRepository.get;
+    },
+  }),
+);
+vi.mock('@core/config/index.js', () => ({
+  getRuntimeSettingsForConfig: () => ({}),
+}));
+vi.mock('@core/config/settings/settings-revision-document.js', () => ({
+  settingsToRevisionDocument: () => ({}),
+}));
+
+const ORIGIN = 'https://console.example';
+const routes = [
+  ['GET', 'status'],
+  ['GET', 'models'],
+  ['POST', 'setup'],
+  ['POST', 'model/check'],
+  ['POST', 'slack/connect'],
+  ['GET', 'slack/channels'],
+  ['POST', 'slack/channels/join'],
+  ['POST', 'assignment'],
+  ['GET', 'members'],
+  ['POST', 'challenge'],
+  ['GET', 'verification'],
+  ['POST', 'verification/project'],
+] as const;
+const mutations = routes.filter(([method]) => method === 'POST');
+const stubs = routes.filter(
+  ([, path]) => !['status', 'models', 'setup', 'model/check'].includes(path),
+);
+
+function session() {
+  return {
+    appId: 'app:one',
+    userId: 'user:administrator',
+    role: 'administrator',
+    csrfHash: hashAuthToken('synchronizer-token'),
+    reauthenticatedAt: new Date().toISOString(),
+  };
+}
+
+async function invoke(
+  method: string,
+  path: string,
+  input: {
+    mode?: 'local' | 'hosted';
+    headers?: Record<string, string | string[] | undefined>;
+    body?: unknown;
+  } = {},
+) {
+  const mode = input.mode ?? 'hosted';
+  const req = Readable.from([
+    JSON.stringify(input.body ?? {}),
+  ]) as IncomingMessage;
+  req.method = method;
+  req.headers = {
+    cookie: `${mode === 'local' ? 'gantry_session' : '__Host-gantry-session'}=session-token`,
+    origin: ORIGIN,
+    'x-csrf-token': 'synchronizer-token',
+    'idempotency-key': 'browser-request-one',
+    ...input.headers,
+  };
+  let body = '';
+  const headers = new Map<string, unknown>();
+  const res = {
+    statusCode: 0,
+    setHeader(name: string, value: unknown) {
+      headers.set(name.toLowerCase(), value);
+    },
+    end(chunk?: unknown) {
+      body += chunk === undefined ? '' : String(chunk);
+    },
+  } as unknown as ServerResponse;
+  const handled = await handleBrowserOnboardingRoutes(
+    req,
+    res,
+    { preflightModelProvider: preflight } as unknown as ControlRouteContext,
+    `/ui/api/onboarding/${path}`,
+    {
+      authentication: { mode, canonicalOrigin: ORIGIN },
+    },
+  );
+  expect(handled).toBe(true);
+  expect(headers.get('cache-control')).toBe('no-store');
+  return { status: res.statusCode, body: JSON.parse(body) };
+}
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  for (const level of ['debug', 'info', 'warn', 'error', 'fatal'] as const) {
+    vi.spyOn(logger, level).mockImplementation(() => {});
+  }
+  auth.getActiveSession.mockResolvedValue(session());
+  setupRepository.getByAppId.mockResolvedValue(null);
+  verificationRepository.latest.mockResolvedValue(null);
+  storage.repositories.modelCredentials.getModelCredential.mockResolvedValue(
+    null,
+  );
+  storage.repositories.modelCredentials.listModelCredentials.mockResolvedValue(
+    [],
+  );
+  storage.repositories.modelCredentials.upsertModelCredential.mockImplementation(
+    async (input) => {
+      const { payload: _payload, ...metadata } = input;
+      return {
+        ...metadata,
+        id: 'credential:one',
+        status: 'active',
+        createdAt: '2026-12-01T00:00:00.000Z',
+        updatedAt: '2026-12-01T00:00:00.000Z',
+      };
+    },
+  );
+});
+
+afterEach(() => vi.restoreAllMocks());
+
+function expectLogsToExclude(value: string) {
+  const calls = (['debug', 'info', 'warn', 'error', 'fatal'] as const).map(
+    (level) => vi.mocked(logger[level]).mock.calls,
+  );
+  expect(inspect(calls, { depth: null })).not.toContain(value);
+}
+
+describe.each(routes)('%s onboarding/%s', (method, path) => {
+  it('rejects Bearer credentials even alongside a valid browser session', async () => {
+    const result = await invoke(method, path, {
+      headers: { authorization: 'Bearer private-control-token' },
+    });
+    expect(result.status).toBe(403);
+    expect(JSON.stringify(result.body)).not.toContain('private-control-token');
+  });
+
+  it('requires a browser session', async () => {
+    const result = await invoke(method, path, {
+      headers: { cookie: undefined },
+    });
+    expect([401, 403]).toContain(result.status);
+  });
+
+  it.each(['viewer', 'operator'])(
+    'rejects the %s role before executing the route',
+    async (role) => {
+      auth.getActiveSession.mockResolvedValue({ ...session(), role });
+      expect((await invoke(method, path)).status).toBe(403);
+    },
+  );
+});
+
+describe.each(mutations)('%s onboarding/%s mutation', (method, path) => {
+  it.each([undefined, 'https://other.example', 'null'])(
+    'requires the canonical Origin (%s)',
+    async (origin) => {
+      expect((await invoke(method, path, { headers: { origin } })).status).toBe(
+        403,
+      );
+    },
+  );
+
+  it.each([undefined, 'wrong-token', ['synchronizer-token']])(
+    'requires the session synchronizer CSRF token (%s)',
+    async (csrf) => {
+      expect(
+        (await invoke(method, path, { headers: { 'x-csrf-token': csrf } }))
+          .status,
+      ).toBe(403);
+    },
+  );
+
+  it.each(['local', 'hosted'] as const)(
+    'requires recent reauthentication in %s mode',
+    async (mode) => {
+      auth.getActiveSession.mockResolvedValue({
+        ...session(),
+        reauthenticatedAt: '2000-01-01T00:00:00.000Z',
+      });
+      const result = await invoke(method, path, { mode });
+      expect(result.status).toBe(403);
+      expect(JSON.stringify(result.body)).toContain(
+        'REAUTHENTICATION_REQUIRED',
+      );
+    },
+  );
+});
+
+it.each(stubs)(
+  '%s onboarding/%s reaches its guarded unavailable response',
+  async (method, path) => {
+    expect((await invoke(method, path)).status).toBe(501);
+  },
+);
+
+it('returns an empty setup without requiring a recent reauthentication for the status read', async () => {
+  auth.getActiveSession.mockResolvedValue({
+    ...session(),
+    reauthenticatedAt: '2000-01-01T00:00:00.000Z',
+  });
+  const result = await invoke('GET', 'status');
+  expect(result.status).toBe(200);
+  expect(result.body).toMatchObject({
+    setup: null,
+    agent: null,
+    verification: null,
+    step: 'identity',
+  });
+});
+
+it('does not expose a thrown storage error or its secret in status responses', async () => {
+  setupRepository.getByAppId.mockRejectedValue(
+    new Error('raw-upstream-body private-secret-value'),
+  );
+  const result = await invoke('GET', 'status');
+  expect(result.status).toBe(500);
+  expect(JSON.stringify(result.body)).not.toContain('raw-upstream-body');
+  expect(JSON.stringify(result.body)).not.toContain('private-secret-value');
+  expectLogsToExclude('raw-upstream-body');
+  expectLogsToExclude('private-secret-value');
+});
+
+it('returns only safe setup and referenced record fields in status', async () => {
+  setupRepository.getByAppId.mockResolvedValue({
+    id: 'setup:one',
+    appId: 'app:one',
+    agentId: 'agent:one',
+    version: 3,
+    modelChoiceFingerprint: 'model-choice',
+    modelValidationFingerprint: 'model-validation',
+    modelValidationVersion: 1,
+    workspaceChoiceFingerprint: 'workspace-choice',
+    workspaceVersion: 2,
+    providerAccountId: 'account:one',
+    assignmentChoiceFingerprint: 'assignment-choice',
+    assignmentVersion: 3,
+    conversationId: 'conversation:one',
+    installationId: 'installation:one',
+    installationCreatedByOnboarding: true,
+    approverPersonId: 'person:approver',
+    completedAt: null,
+    createdAt: '2026-12-01T00:00:00.000Z',
+    updatedAt: '2026-12-01T00:00:00.000Z',
+    apiKey: 'setup-private-value',
+  });
+  storage.repositories.agents.getAgent.mockResolvedValue({
+    id: 'agent:one',
+    appId: 'app:one',
+    name: 'First employee',
+    currentConfigVersionId: 'config:one',
+    status: 'active',
+    apiKey: 'agent-private-value',
+  });
+  storage.repositories.agentConfigs.getConfigVersion.mockResolvedValue({
+    id: 'config:one',
+    appId: 'app:one',
+    agentId: 'agent:one',
+    modelAliasSnapshot: 'sonnet',
+    roleSnapshot: { displayName: 'Support', prompt: 'Help customers.' },
+  });
+  storage.repositories.settingsRevisions.getLatestSettingsRevision.mockResolvedValue(
+    {
+      settingsDocument: { agents: { one: { agent_harness: 'auto' } } },
+    },
+  );
+  storage.repositories.providerAccounts.getProviderAccount.mockResolvedValue({
+    id: 'account:one',
+    appId: 'app:one',
+    agentId: 'agent:one',
+    providerId: 'slack',
+    status: 'active',
+    label: 'Workspace',
+    runtimeSecretRefs: { botToken: 'account-private-value' },
+  });
+  storage.repositories.conversations.getConversation.mockResolvedValue({
+    id: 'conversation:one',
+    appId: 'app:one',
+  });
+  storage.repositories.providerAccounts.getConversationInstall.mockResolvedValue(
+    {
+      id: 'installation:one',
+      appId: 'app:one',
+      agentId: 'agent:one',
+      conversationId: 'conversation:one',
+    },
+  );
+  verificationRepository.latest.mockResolvedValue({
+    id: 'verification:one',
+    status: 'pending',
+    projectionStatus: 'pending',
+    setupVersion: 3,
+    agentId: 'agent:one',
+    providerAccountId: 'account:one',
+    conversationId: 'conversation:one',
+    expiresAt: '2026-12-03T00:00:00.000Z',
+    challengeHash: 'challenge-private-value',
+    inboundMessageId: 'private-inbound-message',
+  });
+  const result = await invoke('GET', 'status');
+  expect(result.status).toBe(200);
+  expect(result.body).toMatchObject({
+    setup: { id: 'setup:one', version: 3, agentId: 'agent:one' },
+    agent: { id: 'agent:one', name: 'First employee', modelAlias: 'sonnet' },
+    verification: {
+      id: 'verification:one',
+      status: 'pending',
+      projectionStatus: 'pending',
+      expiresAt: '2026-12-03T00:00:00.000Z',
+    },
+  });
+  for (const value of [
+    'setup-private-value',
+    'agent-private-value',
+    'account-private-value',
+    'challenge-private-value',
+    'private-inbound-message',
+  ]) {
+    expect(JSON.stringify(result.body)).not.toContain(value);
+  }
+});
+
+const model = listModelCatalogEntries().find(
+  (entry) =>
+    entry.modelRoute.id === 'openai' &&
+    entry.supportedWorkloads.includes('chat'),
+)!;
+const modelChoice = {
+  providerId: 'openai',
+  authMode: 'api_key',
+  modelAlias: model.recommendedAlias,
+  agentHarness: 'auto',
+};
+
+it('offers provider credential fields while keeping aliases locked before a check', async () => {
+  const result = await invoke('GET', 'models');
+  expect(result.status).toBe(200);
+  expect(result.body).toMatchObject({
+    aliases: [],
+    providers: expect.arrayContaining([
+      expect.objectContaining({ id: 'openai', authModes: expect.any(Array) }),
+    ]),
+  });
+});
+
+it.each(['setup', 'model/check'])(
+  'rejects unrecognised secret-bearing fields on %s',
+  async (path) => {
+    const result = await invoke('POST', path, {
+      body: { ...modelChoice, unexpectedCredential: 'private-unknown-value' },
+    });
+    expect(result.status).toBe(400);
+    expect(JSON.stringify(result.body)).not.toContain('private-unknown-value');
+    expect(preflight).not.toHaveBeenCalled();
+  },
+);
+
+it('unlocks checked aliases without returning typed credentials or recording them in audit metadata', async () => {
+  preflight.mockResolvedValue({
+    ok: true,
+    status: 'pass',
+    message: 'raw-provider-private-value',
+  });
+  const result = await invoke('POST', 'model/check', {
+    body: {
+      ...modelChoice,
+      credentialPayload: { apiKey: 'typed-private-value' },
+    },
+  });
+  expect(result.status).toBe(200);
+  expect(result.body).toMatchObject({
+    status: 'pass',
+    aliases: expect.arrayContaining([model.recommendedAlias]),
+  });
+  expect(
+    storage.repositories.modelCredentials.upsertModelCredential,
+  ).toHaveBeenCalled();
+  for (const value of ['typed-private-value', 'raw-provider-private-value']) {
+    expect(JSON.stringify(result.body)).not.toContain(value);
+    expect(
+      JSON.stringify(storage.runtimeEvents.publish.mock.calls),
+    ).not.toContain(value);
+    expectLogsToExclude(value);
+  }
+});
+
+it.each(['failure-result', 'thrown-error'])(
+  'keeps aliases locked and hides the raw model check %s',
+  async (failure) => {
+    if (failure === 'thrown-error')
+      preflight.mockRejectedValue(new Error('raw-upstream-private-value'));
+    else
+      preflight.mockResolvedValue({
+        ok: false,
+        status: 'fail',
+        message: 'raw-upstream-private-value',
+      });
+    const result = await invoke('POST', 'model/check', {
+      body: {
+        ...modelChoice,
+        credentialPayload: { apiKey: 'typed-private-value' },
+      },
+    });
+    expect(result.status).toBe(200);
+    expect(result.body).toMatchObject({ status: 'fail', aliases: [] });
+    expect(
+      storage.repositories.modelCredentials.upsertModelCredential,
+    ).not.toHaveBeenCalled();
+    expect(JSON.stringify(result.body)).not.toContain(
+      'raw-upstream-private-value',
+    );
+    expect(JSON.stringify(result.body)).not.toContain('typed-private-value');
+    expectLogsToExclude('raw-upstream-private-value');
+    expectLogsToExclude('typed-private-value');
+  },
+);
+
+const setupChoices = {
+  ...modelChoice,
+  name: 'First employee',
+  jobTitle: 'Support',
+  rolePrompt: 'Help customers.',
+};
+const setupReceipt = {
+  setupId: 'setup:one',
+  setupVersion: 1,
+  agentId: 'agent:one',
+};
+
+it('does not create an employee setup before its current model configuration passes', async () => {
+  const result = await invoke('POST', 'setup', { body: setupChoices });
+  expect(result.status).toBe(409);
+  expect(result.body.error.code).toBe('MODEL_CHECK_FAILED');
+  expect(setupStore.create).not.toHaveBeenCalled();
+});
+
+it('saves a checked employee through the atomic setup store and returns its receipt', async () => {
+  storage.repositories.modelCredentials.getModelCredential.mockResolvedValue({
+    id: 'credential:one',
+    appId: 'app:one',
+    providerId: 'openai',
+    authMode: 'api_key',
+    status: 'active',
+    fingerprint: 'healthy-credential',
+    payload: { apiKey: 'stored-private-value' },
+  });
+  preflight.mockResolvedValue({
+    ok: true,
+    status: 'pass',
+    message: 'Checked.',
+  });
+  setupStore.create.mockResolvedValue(setupReceipt);
+  const result = await invoke('POST', 'setup', { body: setupChoices });
+  expect(result.status).toBe(200);
+  expect(result.body).toEqual(setupReceipt);
+  expect(JSON.stringify(result.body)).not.toContain('stored-private-value');
+});
+
+it('replays a saved identical setup without checking the model or creating records again', async () => {
+  setupRepository.getByAppId.mockResolvedValue({
+    id: 'setup:one',
+    appId: 'app:one',
+  });
+  operationRepository.get.mockResolvedValue({
+    setupId: 'setup:one',
+    idempotencyKey: 'browser-request-one',
+    requestHash: onboardingRequestHash('setup.create', setupChoices),
+    resultJson: setupReceipt,
+    createdAt: '2026-12-01T00:00:00.000Z',
+  });
+  const result = await invoke('POST', 'setup', { body: setupChoices });
+  expect(result.status).toBe(200);
+  expect(result.body).toEqual(setupReceipt);
+  expect(preflight).not.toHaveBeenCalled();
+  expect(setupStore.create).not.toHaveBeenCalled();
+});

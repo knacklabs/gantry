@@ -17,6 +17,7 @@ import type {
   ResolveControlObserverStatus,
 } from '../../application/control-plane/control-plane-storage-model.js';
 import type { AppId } from '../../domain/app/app.js';
+import type { ModelCredentialRepository } from '../../domain/ports/repositories.js';
 import type {
   ModelCatalogEntry,
   ModelWorkload,
@@ -150,6 +151,7 @@ export type ControlRouteContext = {
     providerId: string,
     appId?: AppId,
     chatAlias?: string,
+    modelCredentials?: ModelCredentialRepository,
   ) => Promise<ControlModelProviderPreflightResult>;
   getActiveModelCredentialProviderIds: (appId: AppId) => Promise<string[]>;
   countPendingAccessRequests: (appId: AppId) => Promise<number>;

@@ -82,12 +82,26 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
     });
 
     it('creates one setup atomically and replays an identical retry', async () => {
+      const validatedContext = {
+        ...context,
+        validatedModel: {
+          modelChoiceFingerprint: 'checked-model-choice',
+          modelValidationFingerprint: 'checked-model-validation',
+        },
+      };
+      const validatedChoice = {
+        ...choice,
+        providerId: 'anthropic',
+        authMode: 'api_key',
+      };
       // A real database rejection at the final receipt write must undo every preceding write.
       await query(
         `ALTER TABLE onboarding_operations ADD CONSTRAINT reject_first_save CHECK (idempotency_key <> 'first-save')`,
       );
       try {
-        await expect(service.create(context, choice)).rejects.toThrow();
+        await expect(
+          service.create(validatedContext, validatedChoice),
+        ).rejects.toThrow();
         expect(
           Object.values(await counts()).every((count) => count === 0),
         ).toBe(true);
@@ -97,11 +111,27 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         );
       }
       const results = await Promise.all([
-        service.create(context, choice),
-        service.create(context, choice),
+        service.create(validatedContext, validatedChoice),
+        service.create(validatedContext, validatedChoice),
       ]);
       expect(results[0]).toEqual(results[1]);
-      expect(await service.create(context, { ...choice })).toEqual(results[0]);
+      expect(
+        await service.create(
+          {
+            ...validatedContext,
+            validatedModel: {
+              ...validatedContext.validatedModel,
+              modelValidationFingerprint: 'refreshed-validation',
+            },
+          },
+          { ...validatedChoice },
+        ),
+      ).toEqual(results[0]);
+      for (const patch of [{ providerId: 'openai' }, { authMode: 'oauth' }]) {
+        await expect(
+          service.create(validatedContext, { ...validatedChoice, ...patch }),
+        ).rejects.toMatchObject({ code: 'IDEMPOTENCY_CONFLICT' });
+      }
       const persistedCounts = await counts();
       expect(Object.values(persistedCounts).every((count) => count === 1)).toBe(
         true,
@@ -113,6 +143,9 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         id: results[0].setupId,
         agent_id: results[0].agentId,
         version: 1,
+        model_choice_fingerprint: 'checked-model-choice',
+        model_validation_fingerprint: 'checked-model-validation',
+        model_validation_version: 1,
       });
       const { rows: people } = await query(
         `SELECT * FROM users WHERE app_id = 'app'`,
