@@ -1,11 +1,43 @@
 {
   "branch": "task/ONBOARD-2-B8",
+  "flagged": [
+    "apps/web/src/features/channel-accounts/channel-account-queries.ts"
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "85d45aa89b206afe1061581d95f20b8633cd26f56fe43e1d73b1715ab274e023",
+    "changed": "195ee5a9f03194c579b755c92ef2b91af28d2a4f9b9a17f685bdac1e99078042",
+    "commit": "bf36db26125be062d87d4a14675ef6770cceb0bb",
+    "dismissals": [],
+    "findings": [
+      {
+        "body": "The browser loader automatically follows every cursor and returns only after collecting the entire membership list. A single member-picker action therefore still loads all members, contrary to the requirement that member lists be bounded and paged, never loaded whole (docs/specs/v2-first-agent-onboarding.md:85). Return the page and its cursor to the caller so subsequent pages are requested as needed. The HTTP boundary test does not exercise this browser loader, so it cannot detect this gap.",
+        "file": "apps/web/src/features/channel-accounts/channel-account-queries.ts",
+        "line": 185,
+        "priority": "P1",
+        "title": "Not done: bounded member paging in the existing caller"
+      },
+      {
+        "body": "When the selected conversation already has settings but no whole-conversation installation, this call replaces its configuration through applyConversationInstallToSettings. That helper reconstructs the conversation without preserving brainHarvest (conversation-install-settings.ts:66\u201395), so an existing true value becomes false during serialization and parsing (runtime-settings-parser.ts:249\u2013252). For example, onboarding into a conversation with an existing thread installation silently disables its configured brain harvesting. Preserve unrelated conversation fields when adding the installation.",
+        "file": "apps/core/src/config/settings/onboarding-assignment-settings.ts",
+        "line": 69,
+        "priority": "P2",
+        "title": "Preserve brain harvesting when adding an onboarding installation"
+      }
+    ],
+    "id": "e3c70118-98c0-4a41-902c-ba72839f3c4c",
+    "status": "blocked"
+  },
   "round": 1,
-  "status": "working",
+  "status": "fixing",
   "steps": [
     {
       "at": "2026-12-01T11:01:16+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-02T08:45:13+00:00",
+      "step": "review"
     }
   ],
   "worker": "codex"
