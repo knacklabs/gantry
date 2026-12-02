@@ -3,6 +3,7 @@ import { ApplicationError } from '../../../application/common/application-error.
 import { OnboardingModelService } from '../../../application/onboarding/model-validation.js';
 import { resolveOnboardingModelChoice } from '../../../application/onboarding/model-choice.js';
 import type { AppId } from '../../../domain/app/app.js';
+import { listModelCatalogEntries } from '../../../shared/model-catalog.js';
 import { listModelProviderDefinitions } from '../../../shared/model-provider-registry.js';
 import { readJson, sendJson } from '../http.js';
 import type { OnboardingRouteInput } from './browser-onboarding.js';
@@ -119,6 +120,22 @@ export async function handleOnboardingModelRoute(
     'agentHarness',
     'credentialPayload',
   ]);
+  if (body.modelAlias === undefined) {
+    // The first check must work before the browser has any unlocked aliases.
+    body.modelAlias = listModelCatalogEntries().find((entry) => {
+      if (
+        entry.modelRoute.id !== body.providerId ||
+        !entry.supportedWorkloads.includes('chat')
+      )
+        return false;
+      try {
+        onboardingModelChoice({ ...body, modelAlias: entry.recommendedAlias });
+        return true;
+      } catch {
+        return false;
+      }
+    })?.recommendedAlias;
+  }
   const choice = onboardingModelChoice(body);
   if (
     body.credentialPayload !== undefined &&

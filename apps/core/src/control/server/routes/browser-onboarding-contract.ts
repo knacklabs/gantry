@@ -56,7 +56,11 @@ export interface OnboardingSetupRequest extends OnboardingModelRequest {
   rolePrompt: string;
 }
 export type OnboardingSetupResponse = OnboardingOperationResult;
-export interface OnboardingModelCheckRequest extends OnboardingModelRequest {
+export interface OnboardingModelCheckRequest extends Omit<
+  OnboardingModelRequest,
+  'modelAlias'
+> {
+  modelAlias?: string;
   credentialPayload?: Record<string, unknown>;
 }
 export type OnboardingModelCheckResponse = OnboardingModelCheckResult;

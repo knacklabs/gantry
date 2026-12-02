@@ -545,3 +545,87 @@ it('replays a saved identical setup without checking the model or creating recor
   expect(preflight).not.toHaveBeenCalled();
   expect(setupStore.create).not.toHaveBeenCalled();
 });
+
+it('checks a new provider before the browser has any unlocked model alias', async () => {
+  preflight.mockResolvedValue({ ok: true, status: 'pass' });
+  const result = await invoke('POST', 'model/check', {
+    body: {
+      providerId: 'openai',
+      authMode: 'api_key',
+      agentHarness: 'auto',
+      credentialPayload: { apiKey: 'private-candidate-value' },
+    },
+  });
+  expect(result.status).toBe(200);
+  expect(result.body).toMatchObject({
+    status: 'pass',
+    aliases: expect.arrayContaining([model.recommendedAlias]),
+  });
+});
+
+it.each(['setup', 'agent', 'configuration'])(
+  'rejects a status %s owned by another app before reading dependent records',
+  async (foreignRecord) => {
+    const setup = {
+      id: 'setup:one',
+      appId: 'app:one',
+      agentId: 'agent:one',
+      version: 1,
+      providerAccountId: null,
+      conversationId: null,
+      modelValidationFingerprint: null,
+    };
+    const agent = {
+      id: 'agent:one',
+      appId: 'app:one',
+      name: 'First employee',
+      status: 'active',
+      currentConfigVersionId: 'config:one',
+    };
+    const config = {
+      id: 'config:one',
+      appId: 'app:one',
+      agentId: 'agent:one',
+      modelAliasSnapshot: 'sonnet',
+    };
+    setupRepository.getByAppId.mockResolvedValue(setup);
+    storage.repositories.agents.getAgent.mockResolvedValue(agent);
+    storage.repositories.agentConfigs.getConfigVersion.mockResolvedValue(
+      config,
+    );
+    storage.repositories.settingsRevisions.getLatestSettingsRevision.mockResolvedValue(
+      { settingsDocument: { agents: { one: { agent_harness: 'auto' } } } },
+    );
+    expect((await invoke('GET', 'status')).status).toBe(200);
+    storage.repositories.agents.getAgent.mockClear();
+    storage.repositories.agentConfigs.getConfigVersion.mockClear();
+    storage.repositories.settingsRevisions.getLatestSettingsRevision.mockClear();
+    if (foreignRecord === 'setup')
+      setupRepository.getByAppId.mockResolvedValue({
+        ...setup,
+        appId: 'app:other',
+      });
+    else if (foreignRecord === 'agent')
+      storage.repositories.agents.getAgent.mockResolvedValue({
+        ...agent,
+        appId: 'app:other',
+      });
+    else
+      storage.repositories.agentConfigs.getConfigVersion.mockResolvedValue({
+        ...config,
+        appId: 'app:other',
+      });
+    expect((await invoke('GET', 'status')).status).toBe(
+      foreignRecord === 'setup' ? 404 : 409,
+    );
+    if (foreignRecord === 'setup')
+      expect(storage.repositories.agents.getAgent).not.toHaveBeenCalled();
+    if (foreignRecord === 'agent')
+      expect(
+        storage.repositories.agentConfigs.getConfigVersion,
+      ).not.toHaveBeenCalled();
+    expect(
+      storage.repositories.settingsRevisions.getLatestSettingsRevision,
+    ).not.toHaveBeenCalled();
+  },
+);

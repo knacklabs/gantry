@@ -313,7 +313,7 @@ export const onboardingOpenApiPaths: Record<
   '/ui/api/onboarding/model/check': {
     post: operation(
       'checkOnboardingModel',
-      'Check model access before saving a candidate credential; a failed check keeps the healthy credential.',
+      'Check model access before saving a candidate credential; a failed check keeps the healthy credential. Omit modelAlias on the first check to use a compatible catalog entry before aliases are unlocked.',
       {
         request: object(
           {
@@ -325,7 +325,7 @@ export const onboardingOpenApiPaths: Record<
                 'Provider-mode credential fields. Never returned, logged or included in audit metadata.',
             },
           },
-          modelRequired,
+          ['providerId', 'agentHarness'],
         ),
         response: {
           oneOf: [
