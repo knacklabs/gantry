@@ -67,6 +67,17 @@
       "closed_by": null
     },
     {
+      "key": "bug\tapps/core/src/config/settings/onboarding-assignment-settings.ts\tNot done: reply lists on installations that allow replies without mentions\tONBOARD-2/B8",
+      "kind": "bug",
+      "path": "apps/core/src/config/settings/onboarding-assignment-settings.ts",
+      "line": 60,
+      "text": "Not done: reply lists on installations that allow replies without mentions",
+      "from": "blocking",
+      "item": "ONBOARD-2/B8",
+      "status": "open",
+      "closed_by": null
+    },
+    {
       "key": "bug\tapps/core/src/domain/ports/inbound-events.ts\tNot done: shared inbox lifecycle signatures\tMSG-1/T1",
       "kind": "bug",
       "path": "apps/core/src/domain/ports/inbound-events.ts",
@@ -320,6 +331,17 @@
       "closed_by": null
     },
     {
+      "key": "bug\tapps/web/src/features/channel-accounts/channel-account-queries.ts\tNot done: bounded member paging in the existing caller\tONBOARD-2/B8",
+      "kind": "bug",
+      "path": "apps/web/src/features/channel-accounts/channel-account-queries.ts",
+      "line": 185,
+      "text": "Not done: bounded member paging in the existing caller",
+      "from": "blocking",
+      "item": "ONBOARD-2/B8",
+      "status": "open",
+      "closed_by": null
+    },
+    {
       "key": "bug\tdocs/architecture/README.md\tNot done: proof list\tthere-is-no-architecture-or-flow-documen",
       "kind": "bug",
       "path": "docs/architecture/README.md",
@@ -529,12 +551,34 @@
       "closed_by": null
     },
     {
+      "key": "edge\tapps/core/src/config/settings/onboarding-assignment-settings.ts\tPreserve brain harvesting when adding an onboarding installation",
+      "kind": "edge",
+      "path": "apps/core/src/config/settings/onboarding-assignment-settings.ts",
+      "line": 69,
+      "text": "Preserve brain harvesting when adding an onboarding installation",
+      "from": "review",
+      "item": "ONBOARD-2/B8",
+      "status": "open",
+      "closed_by": null
+    },
+    {
       "key": "edge\tapps/core/src/control/server/routes/browser-onboarding-model.ts\tPreliminary model checks validate a request key before a setup exists, so the broader story's durable retry-key contract cannot yet use the setup-owned operation ledger.",
       "kind": "edge",
       "path": "apps/core/src/control/server/routes/browser-onboarding-model.ts",
       "line": 115,
       "text": "Preliminary model checks validate a request key before a setup exists, so the broader story's durable retry-key contract cannot yet use the setup-owned operation ledger.",
       "from": "worker",
+      "item": "ONBOARD-2/B5",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "edge\tapps/core/src/control/server/routes/browser-onboarding-model.ts\t[P2] Persist successful revalidation for an existing setup",
+      "kind": "edge",
+      "path": "apps/core/src/control/server/routes/browser-onboarding-model.ts",
+      "line": 162,
+      "text": "[P2] Persist successful revalidation for an existing setup",
+      "from": "review",
       "item": "ONBOARD-2/B5",
       "status": "open",
       "closed_by": null
@@ -668,39 +712,6 @@
       "text": "Simpler: Teams typing support \u2192 retain the deferred capability",
       "from": "review",
       "item": "TEAMS-1/T5",
-      "status": "open",
-      "closed_by": null
-    },
-    {
-      "key": "bug\tapps/core/src/config/settings/onboarding-assignment-settings.ts\tNot done: reply lists on installations that allow replies without mentions\tONBOARD-2/B8",
-      "kind": "bug",
-      "path": "apps/core/src/config/settings/onboarding-assignment-settings.ts",
-      "line": 60,
-      "text": "Not done: reply lists on installations that allow replies without mentions",
-      "from": "blocking",
-      "item": "ONBOARD-2/B8",
-      "status": "open",
-      "closed_by": null
-    },
-    {
-      "key": "bug\tapps/web/src/features/channel-accounts/channel-account-queries.ts\tNot done: bounded member paging in the existing caller\tONBOARD-2/B8",
-      "kind": "bug",
-      "path": "apps/web/src/features/channel-accounts/channel-account-queries.ts",
-      "line": 185,
-      "text": "Not done: bounded member paging in the existing caller",
-      "from": "blocking",
-      "item": "ONBOARD-2/B8",
-      "status": "open",
-      "closed_by": null
-    },
-    {
-      "key": "edge\tapps/core/src/config/settings/onboarding-assignment-settings.ts\tPreserve brain harvesting when adding an onboarding installation",
-      "kind": "edge",
-      "path": "apps/core/src/config/settings/onboarding-assignment-settings.ts",
-      "line": 69,
-      "text": "Preserve brain harvesting when adding an onboarding installation",
-      "from": "review",
-      "item": "ONBOARD-2/B8",
       "status": "open",
       "closed_by": null
     }
