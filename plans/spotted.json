@@ -67,6 +67,17 @@
       "closed_by": null
     },
     {
+      "key": "bug\tapps/core/src/config/settings/onboarding-assignment-settings.ts\tNot done: reply lists on installations that allow replies without mentions\tONBOARD-2/B8",
+      "kind": "bug",
+      "path": "apps/core/src/config/settings/onboarding-assignment-settings.ts",
+      "line": 60,
+      "text": "Not done: reply lists on installations that allow replies without mentions",
+      "from": "blocking",
+      "item": "ONBOARD-2/B8",
+      "status": "open",
+      "closed_by": null
+    },
+    {
       "key": "bug\tapps/core/src/domain/ports/inbound-events.ts\tNot done: shared inbox lifecycle signatures\tMSG-1/T1",
       "kind": "bug",
       "path": "apps/core/src/domain/ports/inbound-events.ts",

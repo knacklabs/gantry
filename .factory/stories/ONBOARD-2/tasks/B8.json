@@ -1,31 +1,25 @@
 {
   "branch": "task/ONBOARD-2-B8",
   "flagged": [
+    "apps/core/src/config/settings/onboarding-assignment-settings.ts",
     "apps/web/src/features/channel-accounts/channel-account-queries.ts"
   ],
   "review": {
     "blocking_level": "P1",
-    "branch_diff": "85d45aa89b206afe1061581d95f20b8633cd26f56fe43e1d73b1715ab274e023",
-    "changed": "195ee5a9f03194c579b755c92ef2b91af28d2a4f9b9a17f685bdac1e99078042",
-    "commit": "bf36db26125be062d87d4a14675ef6770cceb0bb",
+    "branch_diff": "06483c52dd3c21296ff102bdea148f5ab9030a6b04461e265708515fc045ed08",
+    "changed": "473a6adeee7e747973328461bc4a16ed0e075961fe65cf6760cb59c084cc700d",
+    "commit": "036ea873c96e6830448d66b194ff4233aeabf72c",
     "dismissals": [],
     "findings": [
       {
-        "body": "The browser loader automatically follows every cursor and returns only after collecting the entire membership list. A single member-picker action therefore still loads all members, contrary to the requirement that member lists be bounded and paged, never loaded whole (docs/specs/v2-first-agent-onboarding.md:85). Return the page and its cursor to the caller so subsequent pages are requested as needed. The HTTP boundary test does not exercise this browser loader, so it cannot detect this gap.",
-        "file": "apps/web/src/features/channel-accounts/channel-account-queries.ts",
-        "line": 185,
-        "priority": "P1",
-        "title": "Not done: bounded member paging in the existing caller"
-      },
-      {
-        "body": "When the selected conversation already has settings but no whole-conversation installation, this call replaces its configuration through applyConversationInstallToSettings. That helper reconstructs the conversation without preserving brainHarvest (conversation-install-settings.ts:66\u201395), so an existing true value becomes false during serialization and parsing (runtime-settings-parser.ts:249\u2013252). For example, onboarding into a conversation with an existing thread installation silently disables its configured brain harvesting. Preserve unrelated conversation fields when adding the installation.",
+        "body": "Selecting an existing group installation with `requiresTrigger: false` writes this restricted sender policy while preserving that flag. However, the unchanged runtime in `apps/core/src/runtime/group-trigger-policy.ts:16` and `:48` unconditionally permits those senders and batches before consulting the allowlist. Consequently, members excluded from the administrator's reply list still trigger replies. The assignment integration fixture explicitly creates this configuration at line 133 and selects it at line 351, but checks persistence rather than enforcement. The same issue affects existing installations whose route configuration supplies `requiresTrigger: false` through line 78 below. Preserve the existing installation flags as ruled, but enforce sender restrictions independently of mention requirements. The runtime bypass is new evidence beyond the ruling about preserving preexisting installations.",
         "file": "apps/core/src/config/settings/onboarding-assignment-settings.ts",
-        "line": 69,
-        "priority": "P2",
-        "title": "Preserve brain harvesting when adding an onboarding installation"
+        "line": 60,
+        "priority": "P1",
+        "title": "Not done: reply lists on installations that allow replies without mentions"
       }
     ],
-    "id": "e3c70118-98c0-4a41-902c-ba72839f3c4c",
+    "id": "4ffa9203-efa2-42c8-9b5e-8efd68654373",
     "status": "blocked"
   },
   "round": 3,
@@ -37,6 +31,10 @@
     },
     {
       "at": "2026-12-02T08:45:13+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-02T09:06:59+00:00",
       "step": "review"
     }
   ],
