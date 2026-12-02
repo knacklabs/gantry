@@ -4,7 +4,7 @@
   "branch": "fix/onboarding-model-revalidation",
   "done_when": "A successful model re-check for an existing onboarding setup saves the new validation fingerprint with version fencing, so status advances past the model step; a Postgres or route test proves changing the key after setup no longer leaves the setup stuck",
   "kind": "fix",
-  "round": 1,
+  "round": 2,
   "status": "working",
   "steps": [
     {
