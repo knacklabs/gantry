@@ -383,7 +383,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       ).toEqual(expectedInstalls);
     });
 
-    it('keeps an existing thread installation when assigning its conversation', async () => {
+    it('keeps existing conversation settings and thread installation when assigning its conversation', async () => {
       const settings = await latestSettings();
       const folder = setup.agentId.slice('agent:'.length);
       const key = applyConversationInstallToSettings({
@@ -399,6 +399,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       });
       settings.conversations[key]!.installedAgents[folder]!.threadId =
         'thread-a';
+      settings.conversations[key]!.brainHarvest = true;
       const threadChoice = {
         ...settings.conversations[key]!.installedAgents[folder]!,
       };
@@ -425,11 +426,15 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         context('assign-parent'),
         input(oldConversation),
       );
+      expect((await latestSettings()).conversations[key]!.brainHarvest).toBe(
+        true,
+      );
       await service.save(
         context('leave-parent'),
         input(nextConversation, assigned.setupVersion),
       );
       const persisted = await latestSettings();
+      expect(persisted.conversations[key]!.brainHarvest).toBe(true);
       expect(persisted.conversations[key]!.installedAgents[folder]).toEqual(
         threadChoice,
       );

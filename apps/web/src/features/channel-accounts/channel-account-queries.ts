@@ -163,27 +163,16 @@ export async function verifyConversationApprovers(
 
 export async function loadSlackConversationMembers(
   conversationId: string,
-): Promise<{ members: string[] }> {
-  const members = new Set<string>();
-  const seenCursors = new Set<string>();
-  let cursor: string | undefined;
-  do {
-    const params = new URLSearchParams({ limit: '1000' });
-    if (cursor) params.set('cursor', cursor);
-    const response = await browserFetch(
-      `/ui/api/conversations/${encodeURIComponent(conversationId)}/members?${params}`,
-      { credentials: 'same-origin' },
-    );
-    if (!response.ok) throw new Error('Slack members could not be loaded.');
-    const page: { members: string[]; nextCursor: string | null } =
-      await response.json();
-    for (const member of page.members) members.add(member);
-    cursor = page.nextCursor ?? undefined;
-    if (cursor && seenCursors.has(cursor))
-      throw new Error('Slack member loading stalled. Retry loading members.');
-    if (cursor) seenCursors.add(cursor);
-  } while (cursor);
-  return { members: [...members] };
+  cursor?: string | null,
+): Promise<{ members: string[]; nextCursor: string | null }> {
+  const params = new URLSearchParams({ limit: '100' });
+  if (cursor) params.set('cursor', cursor);
+  const response = await browserFetch(
+    `/ui/api/conversations/${encodeURIComponent(conversationId)}/members?${params}`,
+    { credentials: 'same-origin' },
+  );
+  if (!response.ok) throw new Error('Slack members could not be loaded.');
+  return response.json();
 }
 
 export async function createChannelAccount(input: {

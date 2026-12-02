@@ -1,4 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { ArrowRight, X } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
@@ -203,8 +208,19 @@ export function AgentCreateDialog({
     mutationFn: () =>
       verifyConversationApprovers(conversationId, currentApproverIds()),
   });
-  const loadSlackMembers = useMutation({
-    mutationFn: () => loadSlackConversationMembers(conversationId),
+  const loadSlackMembers = useInfiniteQuery({
+    queryKey: [
+      ...channelAccountQueryKeys.all,
+      'conversation-members',
+      conversationId,
+    ],
+    queryFn: ({ pageParam }) =>
+      loadSlackConversationMembers(conversationId, pageParam),
+    initialPageParam: null as string | null,
+    getNextPageParam: (page) => page.nextCursor,
+    enabled: false,
+    retry: false,
+    gcTime: 0,
   });
   const finishSetup = useMutation({
     mutationFn: async () => {
@@ -269,11 +285,13 @@ export function AgentCreateDialog({
   );
   const isSlackConversation =
     selectedAccount?.providerId === 'slack' && Boolean(conversationId);
-  const visibleSlackMemberIds = (loadSlackMembers.data?.members ?? [])
-    .filter((memberId) =>
-      memberId.toLowerCase().includes(slackMemberSearch.trim().toLowerCase()),
-    )
-    .slice(0, 100);
+  const visibleSlackMemberIds = [
+    ...new Set(
+      loadSlackMembers.data?.pages.flatMap((page) => page.members) ?? [],
+    ),
+  ].filter((memberId) =>
+    memberId.toLowerCase().includes(slackMemberSearch.trim().toLowerCase()),
+  );
   const approvalsVerified =
     verifyApprovers.data?.verification.invalidUserIds.length === 0 &&
     sameMemberIds(
@@ -668,7 +686,7 @@ export function AgentCreateDialog({
                             setConversationId(conversation.id);
                             setApproverIds('');
                             verifyApprovers.reset();
-                            loadSlackMembers.reset();
+                            setSlackMemberSearch('');
                           }}
                         >
                           <span>
@@ -788,19 +806,23 @@ export function AgentCreateDialog({
                         manually.
                       </p>
                     </div>
-                    <Button
-                      disabled={loadSlackMembers.isPending}
-                      size="sm"
-                      type="button"
-                      variant="secondary"
-                      onClick={() => loadSlackMembers.mutate()}
-                    >
-                      {loadSlackMembers.isPending
-                        ? 'Loading members…'
-                        : 'Load members'}
-                    </Button>
+                    {!loadSlackMembers.data || loadSlackMembers.hasNextPage ? (
+                      <Button
+                        disabled={loadSlackMembers.isFetching}
+                        size="sm"
+                        type="button"
+                        variant="secondary"
+                        onClick={() => void loadSlackMembers.fetchNextPage()}
+                      >
+                        {loadSlackMembers.isFetching
+                          ? 'Loading members…'
+                          : loadSlackMembers.data
+                            ? 'Load more'
+                            : 'Load members'}
+                      </Button>
+                    ) : null}
                   </div>
-                  {loadSlackMembers.isSuccess ? (
+                  {loadSlackMembers.data ? (
                     <>
                       <TextField
                         id="slack-member-search"
