@@ -40,6 +40,10 @@ export class PostgresOnboardingSetupRepository implements OnboardingSetupReposit
         appId: input.appId,
         agentId: input.agentId,
         modelChoiceFingerprint: input.modelChoiceFingerprint,
+        modelValidationFingerprint: input.modelValidationFingerprint,
+        modelValidationVersion: input.modelValidationFingerprint
+          ? 1
+          : undefined,
         createdAt: input.now,
         updatedAt: input.now,
       })

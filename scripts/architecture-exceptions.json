@@ -1,5 +1,19 @@
 [
   {
+    "file": "apps/core/src/control/server/routes/browser-onboarding-contract.ts",
+    "rule": "provider_specific_path",
+    "reason": "Adapter-owned public onboarding protocol paths, error codes and model provider identifiers required by the approved browser contract. Provider behavior stays behind injected services.",
+    "removeByPhase": "onboarding-provider-contract-extraction",
+    "maxViolations": 10
+  },
+  {
+    "file": "apps/core/src/control/server/openapi-onboarding-routes.ts",
+    "rule": "provider_specific_path",
+    "reason": "Adapter-owned public onboarding protocol paths, error codes and model provider identifiers required by the approved browser contract. Provider behavior stays behind injected services.",
+    "removeByPhase": "onboarding-provider-contract-extraction",
+    "maxViolations": 10
+  },
+  {
     "file": "apps/core/src/app/index.ts",
     "rule": "provider_specific_path",
     "reason": "The approved Teams transport injects its adapter-owned activity processor into the Control context at the app composition root. Only this import names the provider; no SDK shapes or channel behavior live here.",

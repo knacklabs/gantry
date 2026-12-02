@@ -1,3 +1,5 @@
+import { PostgresOnboardingSetupStore } from '../../adapters/storage/postgres/repositories/onboarding/setup-store.postgres.js';
+import { OnboardingSetupService } from '../../application/onboarding/setup-service.js';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -23,6 +25,8 @@ import {
   getRuntimeSettingsForConfig,
   getRuntimeModelDefaults,
   getPublicRuntimeSettings,
+  settingsToRevisionDocumentForWrite,
+  currentSettingsReaderVersion,
   getTriggerPattern,
   patchRuntimeModelDefaults,
   syncRuntimeSettingsFromProjection,
@@ -427,13 +431,24 @@ export function startControlServer(input: {
     getDefaultModelConfig,
     getModelDefaults: getRuntimeModelDefaults,
     patchModelDefaults: patchRuntimeModelDefaults,
-    preflightModelProvider: (providerId, appId, chatAlias) =>
+    createOnboardingSetup: async (context, choices) =>
+      new OnboardingSetupService(
+        new PostgresOnboardingSetupStore(
+          getRuntimeStorage().service.db,
+          await settingsToRevisionDocumentForWrite(
+            getRuntimeSettingsForConfig(),
+          ),
+          await currentSettingsReaderVersion(),
+        ),
+      ).create(context, choices),
+    preflightModelProvider: (providerId, appId, chatAlias, modelCredentials) =>
       preflightModelProvider({
         runtimeHome: GANTRY_HOME,
         providerId,
         chatAlias,
         settings: getRuntimeSettingsForConfig(),
-        modelCredentials: getRuntimeStorage().repositories.modelCredentials,
+        modelCredentials:
+          modelCredentials ?? getRuntimeStorage().repositories.modelCredentials,
         appId,
       }),
     getActiveModelCredentialProviderIds: async (appId: AppId) => {

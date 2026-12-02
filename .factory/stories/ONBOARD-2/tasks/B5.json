@@ -1,0 +1,45 @@
+{
+  "branch": "task/ONBOARD-2-B5",
+  "flagged": [
+    "apps/core/test/unit/control/server/browser-onboarding.test.ts"
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "6f1feb689109750d729e87e595e30d9165592ed65758456cabd853b6df7830cb",
+    "changed": "6504964995f584866fcdcd7349e5c3cb471abd9834b31a12b05f71726d51836d",
+    "commit": "763dd4bc6faffddc5ef61d13f78c42e58fc663b8",
+    "dismissals": [],
+    "findings": [
+      {
+        "body": "After creating a setup with credential C1, successfully checking replacement C2 persists C2 (`application/onboarding/model-validation.ts:145\u2013151`) but never updates the setup's validation fingerprint. Status then permanently returns `step: 'model'` because `browser-onboarding-status.ts:123\u2013128` compares C2 against the saved C1 fingerprint. Rechecking returns success without repairing that mismatch; the setup endpoint only replays the original receipt or rejects a new key. Persist successful revalidation for the existing choices with version fencing. The ruling about replaying identical creation retries does not address this recovery gap.",
+        "file": "apps/core/src/control/server/routes/browser-onboarding-model.ts",
+        "line": 162,
+        "priority": "P2",
+        "title": "[P2] Persist successful revalidation for an existing setup"
+      }
+    ],
+    "id": "b43c445a-d6af-4b71-b3a6-8554eb1ff74d",
+    "status": "clean"
+  },
+  "round": 2,
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-01T11:01:13+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-02T09:31:59+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-02T09:37:26+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-02T10:45:30+00:00",
+      "step": "review"
+    }
+  ],
+  "worker": "codex"
+}

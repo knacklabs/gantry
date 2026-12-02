@@ -11,6 +11,8 @@ export interface OnboardingInitialChoices {
   jobTitle: string;
   rolePrompt: string;
   modelAlias: string;
+  providerId?: string;
+  authMode?: string;
   agentHarness: AgentHarness;
 }
 
@@ -18,6 +20,10 @@ export interface OnboardingMutationContext {
   appId: string;
   actorId: string;
   idempotencyKey: string;
+  validatedModel?: {
+    modelChoiceFingerprint: string;
+    modelValidationFingerprint: string;
+  };
 }
 
 // The database implementation owns one transaction across all first-save records.
@@ -43,6 +49,10 @@ export class OnboardingSetupService {
       !context.idempotencyKey?.trim() ||
       context.idempotencyKey.length > 200 ||
       !isAgentHarness(input.agentHarness) ||
+      (input.providerId !== undefined &&
+        (typeof input.providerId !== 'string' || !input.providerId.trim())) ||
+      (input.authMode !== undefined &&
+        (typeof input.authMode !== 'string' || !input.authMode.trim())) ||
       ![input.name, input.jobTitle, input.rolePrompt, input.modelAlias].every(
         (value) => typeof value === 'string' && value.trim().length > 0,
       )
@@ -59,6 +69,10 @@ export class OnboardingSetupService {
       rolePrompt: input.rolePrompt,
       modelAlias: input.modelAlias,
       agentHarness: input.agentHarness,
+      ...(input.providerId !== undefined
+        ? { providerId: input.providerId }
+        : {}),
+      ...(input.authMode !== undefined ? { authMode: input.authMode } : {}),
     };
     return this.store.create({
       ...context,

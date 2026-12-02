@@ -37,6 +37,7 @@ import { handleObserverRoutes } from '@core/control/server/routes/observer.js';
 import { handleMcpServerRoutes } from '@core/control/server/routes/mcp-servers.js';
 import { handleModelRoutes } from '@core/control/server/routes/models.js';
 import { handleOpenApiRoutes } from '@core/control/server/routes/openapi.js';
+import { handleBrowserOnboardingRoutes } from '@core/control/server/routes/browser-onboarding.js';
 import { handlePeopleRoutes } from '@core/control/server/routes/people.js';
 import { handleProviderConversationRoutes } from '@core/control/server/routes/provider-conversation-routes.js';
 import { handleRunRoutes } from '@core/control/server/routes/runs.js';
@@ -48,7 +49,23 @@ import { handleTeamsActivityRoutes } from '@core/control/server/routes/teams-act
 import { handleUsageRoutes } from '@core/control/server/routes/usage.js';
 import { handleWebhookRoutes } from '@core/control/server/routes/webhooks.js';
 
+const expectedOnboardingRoutes = [
+  'GET /ui/api/onboarding/status',
+  'POST /ui/api/onboarding/setup',
+  'GET /ui/api/onboarding/models',
+  'POST /ui/api/onboarding/model/check',
+  'POST /ui/api/onboarding/slack/connect',
+  'GET /ui/api/onboarding/slack/channels',
+  'POST /ui/api/onboarding/slack/channels/join',
+  'GET /ui/api/onboarding/members',
+  'POST /ui/api/onboarding/assignment',
+  'POST /ui/api/onboarding/challenge',
+  'GET /ui/api/onboarding/verification',
+  'POST /ui/api/onboarding/verification/project',
+];
+
 const expectedControlRoutes = [
+  ...expectedOnboardingRoutes,
   'POST /llm/v1/chat/completions',
   'POST /llm/v1/messages',
   'POST /llm/v1/messages/count_tokens',
@@ -380,6 +397,10 @@ async function isRecognizedByRuntime(method: string, pathname: string) {
   const ctx = mockContext();
   const url = new URL(pathname, 'http://localhost');
   const handlers = [
+    () =>
+      handleBrowserOnboardingRoutes(req, res, ctx, pathname, {
+        authentication: { mode: 'local', canonicalOrigin: 'http://localhost' },
+      }),
     () => handleOpenApiRoutes(req, res, pathname),
     () => handleSystemRoutes(req, res, ctx, pathname),
     () => handleGuidedActionRoutes(req, res, ctx, pathname),
@@ -988,6 +1009,28 @@ describe('control OpenAPI documentation', () => {
 
   it('documents the control API with security scopes and stable operation ids', () => {
     const spec = getGantryOpenApiDocument();
+    for (const route of expectedOnboardingRoutes) {
+      const [method, pathname] = route.split(' ');
+      const operation = spec.paths[pathname]?.[method.toLowerCase()];
+      expect(operation, route).toMatchObject({
+        security: [{ browserSession: [] }, { hostedBrowserSession: [] }],
+        'x-gantry-browser-auth': {
+          session: 'cookie',
+          role: 'administrator',
+          bearer: 'rejected',
+          cacheControl: 'no-store',
+          ...(method === 'POST'
+            ? {
+                origin: 'canonical',
+                csrf: 'synchronizer',
+                recentReauthentication: 'required in local and hosted modes',
+                expiredReauthentication:
+                  'never replay the mutation automatically',
+              }
+            : {}),
+        },
+      });
+    }
 
     expect(spec.openapi).toBe('3.1.0');
     expect(spec.info.title).toBe('Gantry Control API');

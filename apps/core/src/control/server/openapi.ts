@@ -16,6 +16,7 @@ import { extensionOpenApiSchemas } from './openapi-schemas-extensions.js';
 import { llmOpenApiSchemas } from './openapi-schemas-llm.js';
 import { controlOpenApiSchemas } from './openapi-schemas-control.js';
 import { openApiSchemas } from './openapi-schemas.js';
+import { onboardingOpenApiPaths } from './openapi-onboarding-routes.js';
 
 const routeDocs: RouteDoc[] = [
   ...coreOpenApiRouteDocs,
@@ -149,7 +150,7 @@ function buildPaths(): Record<string, Record<string, Record<string, unknown>>> {
       },
     },
   };
-  return paths;
+  return { ...paths, ...onboardingOpenApiPaths };
 }
 
 export const GANTRY_OPENAPI_DOCUMENT = {
@@ -169,6 +170,7 @@ export const GANTRY_OPENAPI_DOCUMENT = {
     },
   ],
   tags: [
+    { name: 'Onboarding', description: 'Browser-only first employee setup.' },
     { name: 'System', description: 'Runtime health and diagnostics.' },
     { name: 'Agents', description: 'Agent identity and administration.' },
     { name: 'Capabilities', description: 'Capability selection.' },
@@ -195,6 +197,20 @@ export const GANTRY_OPENAPI_DOCUMENT = {
   paths: buildPaths(),
   components: {
     securitySchemes: {
+      browserSession: {
+        type: 'apiKey',
+        in: 'cookie',
+        name: 'gantry_session',
+        description:
+          'Local browser session. Onboarding requires administrator access and rejects Bearer credentials.',
+      },
+      hostedBrowserSession: {
+        type: 'apiKey',
+        in: 'cookie',
+        name: '__Host-gantry-session',
+        description:
+          'Hosted browser session. Onboarding requires administrator access and rejects Bearer credentials.',
+      },
       botFrameworkAuth: {
         type: 'http',
         scheme: 'bearer',
