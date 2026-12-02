@@ -1,11 +1,36 @@
 {
   "branch": "task/ONBOARD-2-B5",
+  "flagged": [
+    "apps/core/test/unit/control/server/browser-onboarding.test.ts"
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "ca11aea4ce30cc330c86fdfc56a4731f564f387a7553e13f2596b2672a9b7973",
+    "changed": "6e0dc28b92801cfccc83f732413301c04b6d334fc83e6e81d5a6222808b7072f",
+    "commit": "d4e8ddcd8049f1ab97e9c3bb069bab9f01fadbf1",
+    "dismissals": [],
+    "findings": [
+      {
+        "body": "The supplied pull-request proof list is `missing`. Although commit `0aed666c` contains detailed proof entries, the latest commit (`d4e8ddcd`) contains only an architecture-exception message, so it does not supply the handoff Forge copies into the pull request. Restore the complete proof list in the latest handoff, covering items 1 and 6, their named tests, and the approved W5 ownership deferral.",
+        "file": "apps/core/test/unit/control/server/browser-onboarding.test.ts",
+        "line": 211,
+        "priority": "P1",
+        "title": "Not done: proof list"
+      }
+    ],
+    "id": "a9b75a4e-a202-4a99-a918-cffc01d2ab93",
+    "status": "blocked"
+  },
   "round": 2,
-  "status": "working",
+  "status": "fixing",
   "steps": [
     {
       "at": "2026-12-01T11:01:13+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-02T09:31:59+00:00",
+      "step": "review"
     }
   ],
   "worker": "codex"
