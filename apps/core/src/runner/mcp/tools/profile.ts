@@ -11,6 +11,9 @@ import { SKILL_APPROVAL_WAIT_MS } from './service-constants.js';
 
 const PROFILE_READ_WAIT_MS = 20_000;
 
+// Model providers such as Bedrock reject string tool schemas above 1,000,000 maxLength.
+export const MAX_PROFILE_TOOL_CONTENT_CHARS = 1_000_000;
+
 function textResult(text: string, isError = false) {
   return {
     content: [{ type: 'text' as const, text }],
@@ -80,7 +83,12 @@ export function registerProfileTools(server: McpServer): void {
       content: z
         .string()
         .min(1)
-        .max(MAX_AGENT_PROFILE_CONTENT_BYTES)
+        .max(
+          Math.min(
+            MAX_AGENT_PROFILE_CONTENT_BYTES,
+            MAX_PROFILE_TOOL_CONTENT_CHARS,
+          ),
+        )
         .describe('Full new file content (UTF-8 markdown).'),
       summary: z
         .string()
