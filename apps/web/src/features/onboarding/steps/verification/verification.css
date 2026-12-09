@@ -1,0 +1,123 @@
+.verification-step {
+  display: grid;
+  align-content: safe center;
+  gap: 18px;
+  width: min(100%, 560px);
+  min-height: 100%;
+  margin-inline: auto;
+}
+
+.verification-heading {
+  display: grid;
+  gap: 7px;
+  justify-items: center;
+  text-align: center;
+}
+
+.verification-heading h1 {
+  margin: 0;
+  font-size: clamp(22px, 2.8vw, 30px);
+  line-height: 1.1;
+  letter-spacing: -0.038em;
+}
+
+.verification-heading p,
+.verification-card > p {
+  max-width: 46ch;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13.5px;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+
+.verification-card {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  padding: 24px 18px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+  text-align: center;
+}
+
+.verification-card h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.verification-icon {
+  width: 36px;
+  height: 36px;
+  color: var(--text);
+}
+
+.verification-code {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  padding: 14px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 10px;
+  background: var(--surface-muted);
+  font-size: 13px;
+}
+
+.verification-code input {
+  height: 44px;
+  font-family: var(--font-mono);
+  text-align: center;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.verification-code p,
+.verification-card .verification-note {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.verification-actions,
+.verification-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.verification-footer {
+  justify-content: space-between;
+}
+
+.verification-step :is(button, a) {
+  min-height: 44px;
+  white-space: normal;
+}
+
+.verification-step a {
+  gap: 8px;
+  padding: 10px 14px;
+}
+
+.verification-step :is(button, a, input):focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 3px;
+}
+
+.verification-step .verification-error {
+  display: grid;
+  gap: 10px;
+  color: var(--text);
+}
+
+.verification-error p {
+  margin: 0;
+}
+
+@media (width < 768px) {
+  .verification-step {
+    padding-block: 20px;
+  }
+}
