@@ -29,10 +29,11 @@ export async function createVerificationRuntimeProof(
 ) {
   const originalSettings = fs.readFileSync(RUNTIME_SETTINGS_PATH, 'utf8');
   const prompts: string[] = [];
+  let replyGate = Promise.resolve();
   const channel = createFakeChannelRuntime((jid) => jid.startsWith('sl:'), {
     supportsStreaming: true,
-    sendStreamingChunk: async () => ({
-      externalMessageIds: [`verification-reply-${Date.now()}`],
+    sendStreamingChunk: async (_jid, _text, options) => ({
+      externalMessageIds: [`verification-reply-${options?.generation ?? 1}`],
     }),
   });
   const queue = new GroupQueue({ maxMessageRuns: 1, maxRetries: 0 });
@@ -42,6 +43,7 @@ export async function createVerificationRuntimeProof(
     ensureCredentialBinding: async () => ({ created: false }),
     runAgent: async (_group, message, onProcess, onOutput) => {
       prompts.push(message.prompt);
+      await replyGate;
       onProcess(
         {
           pid: 0,
@@ -103,7 +105,14 @@ export async function createVerificationRuntimeProof(
   });
   let sequence = 0;
   return {
-    replies: channel.outbound,
+    replies: channel.streaming,
+    pauseReply: () => {
+      let release!: () => void;
+      replyGate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      return release;
+    },
     prompts,
     refresh: async () => {
       const revision =
@@ -134,12 +143,14 @@ export async function createVerificationRuntimeProof(
       text: string;
     }) => {
       sequence += 1;
+      // Preserve sub-second time so the event follows the newly issued code.
+      const now = Date.now();
       await ingestSlackMessage({
         event: {
           channel: message.channelId,
           user: message.sender,
           text: message.text,
-          ts: `${Math.floor(Date.now() / 1000)}.${String(sequence).padStart(6, '0')}`,
+          ts: `${Math.floor(now / 1000)}.${String(now % 1000).padStart(3, '0')}${String(sequence).padStart(3, '0')}`,
         },
         opts: {
           providerAccountId: input.providerAccountId,
@@ -148,7 +159,7 @@ export async function createVerificationRuntimeProof(
           conversationRoutes: () => app.getConversationRoutes(),
         },
         botUserId: 'UBOT',
-        resolveChannelName: async (id) => id,
+        resolveChannelName: async () => 'verification',
         resolveUserName: async (id) => id ?? 'Unknown member',
         isLikelyGroupConversation: () => true,
         enrichMessage: async (_jid, event) => ({
@@ -169,6 +180,7 @@ export async function createVerificationRuntimeProof(
           },
         );
       for (const jid of waiting) queue.enqueueMessageCheck(jid);
+      await replyGate;
       await vi.waitFor(
         async () => {
           const pending =
@@ -185,10 +197,6 @@ export async function createVerificationRuntimeProof(
         { timeout: 15_000, interval: 50 },
       );
     },
-    messages: (channelId: string) =>
-      runtime.ops.getMessagesSince(`sl:${channelId}`, '', 100, {
-        providerAccountId: input.providerAccountId,
-      }),
     close: async () => {
       try {
         await authority.shutdown();

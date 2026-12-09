@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { mkdir, rename, rmdir } from 'node:fs/promises';
+import { mkdir, rmdir } from 'node:fs/promises';
 import path from 'node:path';
 
 import nock from 'nock';
@@ -8,6 +8,7 @@ import {
   type Browser,
   type Cookie,
   type Page,
+  type Locator,
 } from 'playwright-core';
 import { createServer, type ViteDevServer } from 'vite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -104,7 +105,11 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         server: { host: '127.0.0.1', port, strictPort: true },
       });
       await web.listen();
-      browser = await chromium.launch({ headless: true });
+      browser = await chromium.launch({
+        headless: true,
+        // Rasterize the whole frame so rounded borders do not reuse partial tiles.
+        args: ['--disable-gpu', '--disable-partial-raster'],
+      });
       nock.disableNetConnect();
       nock.enableNetConnect(/^(127\.0\.0\.1|localhost)(:\d+)?$/);
       installSlackFixtures();
@@ -112,49 +117,27 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
 
     afterEach(async () => {
       vi.useRealTimers();
-      await runtimeProof?.close();
-      await browser?.close();
-      await web?.close();
-      await api?.close();
-      await runtimeApp?.queue.shutdown(0);
-      await runtime?.cleanup();
-      nock.cleanAll();
-      nock.enableNetConnect();
-      vi.unstubAllEnvs();
+      const cleanup = await Promise.allSettled([
+        runtimeProof?.close(),
+        browser?.close(),
+        web?.close(),
+        api?.close(),
+        runtimeApp?.queue.shutdown(0),
+      ]);
+      try {
+        await runtime?.cleanup();
+      } finally {
+        nock.cleanAll();
+        nock.enableNetConnect();
+        vi.unstubAllEnvs();
+      }
+      const failed = cleanup.find((result) => result.status === 'rejected');
+      if (failed?.status === 'rejected') throw failed.reason;
     }, 60_000);
 
     function installSlackFixtures() {
       const slack = nock('https://slack.com').persist();
-      const auth = {
-        ok: true,
-        team: 'Verification workspace',
-        team_id: 'TVERIFY',
-        user_id: 'UBOT',
-        bot_id: 'BVERIFY',
-      };
       for (const method of ['get', 'post'] as const) {
-        slack[method]('/api/auth.test').query(true).reply(200, auth, {
-          'x-oauth-scopes':
-            'app_mentions:read,channels:history,channels:read,channels:join,chat:write,groups:history,groups:read,im:history,im:read,im:write,mpim:history,mpim:read,reactions:read,reactions:write,users:read,files:read',
-        });
-        slack[method]('/api/apps.connections.open')
-          .query(true)
-          .reply(200, { ok: true, url: 'wss://slack.invalid/offline-fixture' });
-        slack[method]('/api/conversations.list')
-          .query(true)
-          .reply(200, {
-            ok: true,
-            channels: [
-              {
-                id: CHANNEL,
-                name: 'verification',
-                is_member: true,
-                is_private: false,
-                is_channel: true,
-              },
-            ],
-            response_metadata: { next_cursor: '' },
-          });
         slack[method]('/api/conversations.members')
           .query(true)
           .reply(200, {
@@ -186,6 +169,8 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       page.setDefaultTimeout(10_000);
       if (cookies.length) await page.context().addCookies(cookies);
       else {
+        // A previous session's CSRF cookie must not satisfy the exchange wait.
+        await page.context().clearCookies();
         const { createLocalAuthorizationUrl } =
           await import('@core/control/server/routes/browser-auth.js');
         await page.goto(
@@ -304,33 +289,69 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         verificationId: string;
         expiresAt: string;
       };
-      expect(body.challenge).toMatch(/^GANTRY-[A-F0-9]{32}$/);
-      expect(
-        await page
-          .getByRole('textbox', { name: 'Verification code', exact: true })
-          .inputValue(),
-      ).toBe(body.challenge);
+      expect(/^GANTRY-[A-F0-9]{32}$/.test(body.challenge)).toBe(true);
+      const displayed = await page
+        .getByRole('textbox', { name: 'Verification code', exact: true })
+        .inputValue();
+      expect(displayed === body.challenge).toBe(true);
       return { ...body, key: result.request().headers()['idempotency-key'] };
     }
 
     async function expectNoPersistedPlaintext(page: Page, code: string) {
-      expect(JSON.stringify(await savedStatus(page))).not.toContain(code);
-      expect(
-        await page.evaluate(() =>
-          JSON.stringify({
-            local: { ...localStorage },
-            session: { ...sessionStorage },
-          }),
-        ),
-      ).not.toContain(code);
+      expect(JSON.stringify(await savedStatus(page)).includes(code)).toBe(
+        false,
+      );
+      const browserStorage = await page.evaluate(() =>
+        JSON.stringify({
+          local: { ...localStorage },
+          session: { ...sessionStorage },
+        }),
+      );
+      expect(browserStorage.includes(code)).toBe(false);
       const records = await runtime.service.pool.query(
         'SELECT challenge_hash FROM onboarding_verifications',
       );
-      expect(JSON.stringify(records.rows)).not.toContain(code);
+      expect(JSON.stringify(records.rows).includes(code)).toBe(false);
       const receipts = await runtime.service.pool.query(
         'SELECT result_json FROM onboarding_operations',
       );
-      expect(JSON.stringify(receipts.rows)).not.toContain(code);
+      expect(JSON.stringify(receipts.rows).includes(code)).toBe(false);
+    }
+
+    async function failRuntimeProjection(page: Page) {
+      const apply = page.getByRole('button', {
+        name: 'Apply runtime update',
+        exact: true,
+      });
+      await apply.waitFor();
+      // Block the atomic write without blocking browser authentication's reads.
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const blocked = path.join(
+        process.env.GANTRY_HOME!,
+        `.settings.yaml.${process.pid}.${Date.now()}.tmp`,
+      );
+      await mkdir(blocked);
+      try {
+        const response = page.waitForResponse(
+          (item) =>
+            item.url().endsWith('/onboarding/verification/project') &&
+            item.request().method() === 'POST',
+        );
+        await apply.click();
+        expect(await (await response).json()).toMatchObject({
+          error: { code: 'RUNTIME_PROJECTION_FAILED' },
+        });
+        await page
+          .getByRole('alert')
+          .filter({ hasText: 'runtime update failed' })
+          .waitFor();
+        await page
+          .getByRole('button', { name: 'Retry runtime update', exact: true })
+          .waitFor();
+      } finally {
+        await rmdir(blocked);
+        vi.useRealTimers();
+      }
     }
 
     async function receiveSlackReply(
@@ -347,13 +368,21 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       await runtimeProof.send({
         channelId: CHANNEL,
         sender: REPLIER,
-        text: code,
+        text: `@Alex ${code}`,
       });
-      expect(runtimeProof.replies).toHaveLength(1);
-      const messages = await runtimeProof.messages(CHANNEL);
-      const outbound = messages.find((message) => message.is_bot_message);
-      expect(outbound?.runId).toBeTruthy();
-      return outbound!.runId;
+      expect(
+        runtimeProof.replies.some((reply) =>
+          reply.text.includes('Verification answer'),
+        ),
+      ).toBe(true);
+      const { rows } = await runtime.service.pool.query<{ run_id: string }>(
+        `SELECT run_id FROM messages WHERE app_id = $1 AND provider_account_id = $2
+         AND conversation_id = $3 AND direction = 'outbound' AND delivery_status = 'sent'`,
+        [APP, ACCOUNT, status.setup.conversationId],
+      );
+      expect(rows).toHaveLength(1);
+      expect(rows[0].run_id).toBeTruthy();
+      return rows[0].run_id;
     }
 
     it('opens the Console only after a Slack reply and runtime update, preserving lost-code and satisfied retry progress', async () => {
@@ -384,7 +413,44 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         await page
           .getByRole('heading', { name: 'Say Hello', exact: true })
           .waitFor();
-        const original = await clickForCode(page, 'Create verification code');
+        // Lose a real creation response after the server saved it. A retry
+        // reuses its key and must recover the secret-free receipt, not a code.
+        const creationKeys: string[] = [];
+        let loseResponse = true;
+        await page.route('**/ui/api/onboarding/challenge', async (route) => {
+          creationKeys.push(route.request().headers()['idempotency-key']);
+          if (loseResponse) {
+            loseResponse = false;
+            await route.fetch();
+            await route.abort('failed');
+          } else await route.continue();
+        });
+        await page
+          .getByRole('button', {
+            name: 'Create verification code',
+            exact: true,
+          })
+          .click();
+        await page
+          .getByRole('button', { name: 'Retry creating code', exact: true })
+          .waitFor();
+        const lost = (await savedStatus(page)).verification;
+        expect(lost?.id).toBeTruthy();
+        await page
+          .getByRole('button', { name: 'Retry creating code', exact: true })
+          .click();
+        await page
+          .getByRole('alert')
+          .filter({ hasText: 'explicitly request a new one' })
+          .waitFor();
+        expect(creationKeys).toHaveLength(2);
+        expect(creationKeys[0] === creationKeys[1]).toBe(true);
+        expect((await savedStatus(page)).verification?.id).toBe(lost?.id);
+        expect(
+          await page.getByLabel('Verification code', { exact: true }).count(),
+        ).toBe(0);
+        await page.unroute('**/ui/api/onboarding/challenge');
+        const original = await clickForCode(page, 'Show code again');
         await expectNoPersistedPlaintext(page, original.challenge);
         expect(
           await page
@@ -418,16 +484,11 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         expect((await savedStatus(page)).verification?.id).toBe(
           original.verificationId,
         );
-        if (isBaselinePlatform)
-          await assertOnboardingVisualBaseline(visual, {
-            screen: 'verification',
-            name: 'code-lost',
-          });
         const replacement = await clickForCode(page, 'Show code again');
         page.off('request', record);
         expect(replacement.key).not.toBe(original.key);
         expect(replacement.verificationId).not.toBe(original.verificationId);
-        expect(replacement.challenge).not.toBe(original.challenge);
+        expect(replacement.challenge === original.challenge).toBe(false);
         await expectNoPersistedPlaintext(page, replacement.challenge);
         const old = await page.request.get(
           `${origin}/ui/api/onboarding/verification?verificationId=${original.verificationId}`,
@@ -436,30 +497,17 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         expect((await savedStatus(page)).setup).toEqual(assigned.setup);
 
         const runId = await receiveSlackReply(assigned, replacement.challenge);
+        const correlated = await page.request.get(
+          `${origin}/ui/api/onboarding/verification`,
+        );
+        expect(await correlated.json()).toMatchObject({ status: 'satisfied' });
         await page
           .getByRole('button', { name: 'Check for reply', exact: true })
           .click();
-        // A real local projection write fails, then recovers; no service result
-        // or verification status is mocked. Keep the saved file for the retry.
-        const settingsFile = path.join(
-          process.env.GANTRY_HOME!,
-          'settings.yaml',
-        );
-        const savedFile = `${settingsFile}.verification-test`;
-        await rename(settingsFile, savedFile);
-        await mkdir(settingsFile);
-        try {
-          await page
-            .getByRole('button', { name: 'Apply runtime update', exact: true })
-            .click();
-          await page
-            .getByRole('alert')
-            .filter({ hasText: 'runtime update failed' })
-            .waitFor();
-        } finally {
-          await rmdir(settingsFile);
-          await rename(savedFile, settingsFile);
-        }
+        // Exercise a fresh real sign-in before the saved projection attempt.
+        cookies = [];
+        await signIn(page);
+        await failRuntimeProjection(page);
         expect((await savedStatus(page)).verification).toMatchObject({
           id: replacement.verificationId,
           status: 'satisfied',
@@ -484,11 +532,6 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
             .getByRole('button', { name: 'Show code again', exact: true })
             .count(),
         ).toBe(0);
-        if (isBaselinePlatform)
-          await assertOnboardingVisualBaseline(visual, {
-            screen: 'verification',
-            name: 'runtime-failed',
-          });
         await retry.focus();
         expect(
           await retry.evaluate((element) => element === document.activeElement),
@@ -523,13 +566,8 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           inbound_message_id: expect.any(String),
           outbound_message_id: expect.any(String),
         });
-        if (isBaselinePlatform)
-          await assertOnboardingVisualBaseline(visual, {
-            screen: 'verification',
-            name: 'completed',
-          });
         await open.click();
-        await page.waitForURL((url) => url.pathname !== '/ui/onboarding');
+        await page.waitForURL(`${origin}/ui/overview`);
         await page
           .getByRole('region', { name: 'Finish employee setup', exact: true })
           .waitFor({ state: 'hidden' });
@@ -540,7 +578,12 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
     }, 90_000);
 
     it('shows expiry recovery without opening the Console or recreating the employee', async () => {
-      const page = await browser.newPage();
+      const visual = await createOnboardingVisualPage(browser, origin, {
+        viewport: ONBOARDING_VISUAL_VIEWPORTS.phone,
+        theme: 'dark',
+        motion: 'saved',
+      });
+      const { page } = visual;
       try {
         await signIn(page);
         const assigned = await createAssignedSetup(page);
@@ -563,12 +606,79 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         await page
           .getByRole('button', { name: 'Show code again', exact: true })
           .waitFor();
+        vi.useRealTimers();
+        const replacement = await clickForCode(page, 'Show code again');
+        expect(replacement.verificationId).not.toBe(issued.verificationId);
+        await expectNoPersistedPlaintext(page, replacement.challenge);
         expect((await savedStatus(page)).setup).toEqual(assigned.setup);
+        expect(visual.blockedRequests).toEqual([]);
       } finally {
         vi.useRealTimers();
-        await page.close();
+        await visual.context.close();
       }
     }, 60_000);
+
+    it('keeps verification controls visibly focused from the keyboard', async ({
+      skip,
+    }) => {
+      skip(
+        !isBaselinePlatform,
+        'Focus PNG baselines use nightly Ubuntu x86-64 Chromium.',
+      );
+      const seed = await browser.newPage();
+      try {
+        await signIn(seed);
+        await createAssignedSetup(seed);
+      } finally {
+        await seed.close();
+      }
+      for (const viewport of Object.values(ONBOARDING_VISUAL_VIEWPORTS)) {
+        for (const theme of ONBOARDING_VISUAL_THEMES) {
+          const visual = await createOnboardingVisualPage(browser, origin, {
+            viewport,
+            theme,
+            motion: 'none',
+          });
+          const { page } = visual;
+          try {
+            await signIn(page);
+            const create = page.getByRole('button', {
+              name: 'Create verification code',
+              exact: true,
+            });
+            await create.waitFor();
+            await create.focus();
+            await page.keyboard.press('Tab');
+            await page.keyboard.press('Shift+Tab');
+            expect(
+              await create.evaluate(
+                (element) => element === document.activeElement,
+              ),
+            ).toBe(true);
+            const outline = await create.evaluate((element) => {
+              const style = getComputedStyle(element);
+              return {
+                style: style.outlineStyle,
+                width: parseFloat(style.outlineWidth),
+                offset: parseFloat(style.outlineOffset),
+              };
+            });
+            expect(outline.style).not.toBe('none');
+            expect(outline.width).toBeGreaterThanOrEqual(2);
+            expect(outline.offset).toBeGreaterThanOrEqual(2);
+            await page.mouse.move(0, 0);
+            await assertOnboardingVisualBaseline(visual, {
+              screen: 'verification',
+              name: 'keyboard-focus',
+              fullPage: viewport.width < 768,
+            });
+            expect(visual.blockedRequests).toEqual([]);
+          } finally {
+            await visual.context.close();
+          }
+        }
+      }
+    }, 180_000);
 
     it('matches the verification contract in every viewport, theme and motion preference', async ({
       skip,
@@ -578,52 +688,173 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         'Exact PNG baselines use the nightly Ubuntu x86-64 Chromium platform.',
       );
       const seed = await browser.newPage();
-      await signIn(seed);
-      await createAssignedSetup(seed);
-      await seed.close();
-      for (const viewport of Object.values(ONBOARDING_VISUAL_VIEWPORTS)) {
-        for (const theme of ONBOARDING_VISUAL_THEMES) {
-          for (const motion of ONBOARDING_VISUAL_MOTIONS) {
-            const visual = await createOnboardingVisualPage(browser, origin, {
-              viewport,
-              theme,
-              motion,
-            });
-            try {
-              await signIn(visual.page);
-              await visual.page
-                .getByRole('heading', { name: 'Say Hello', exact: true })
-                .waitFor();
-              await assertOnboardingVisualBaseline(visual, {
-                screen: 'verification',
-                name: 'ready',
-              });
-              expect(
-                await visual.page.evaluate(
-                  () => document.documentElement.scrollWidth <= innerWidth,
-                ),
-              ).toBe(true);
-              const create = visual.page.getByRole('button', {
-                name: 'Create verification code',
-                exact: true,
-              });
-              await create.focus();
-              expect(
-                await create.evaluate(
-                  (element) => element === document.activeElement,
-                ),
-              ).toBe(true);
-              expect(
-                await create.evaluate(
-                  (element) => getComputedStyle(element).boxShadow,
-                ),
-              ).not.toBe('none');
-            } finally {
-              await visual.context.close();
+      try {
+        await signIn(seed);
+        const assigned = await createAssignedSetup(seed);
+        let issued: Awaited<ReturnType<typeof clickForCode>>;
+        async function captureMatrix(
+          name: string,
+          heading: string,
+          prepare?: (page: Page) => Promise<void>,
+        ) {
+          for (const viewport of Object.values(ONBOARDING_VISUAL_VIEWPORTS)) {
+            for (const theme of ONBOARDING_VISUAL_THEMES) {
+              for (const motion of ONBOARDING_VISUAL_MOTIONS) {
+                const visual = await createOnboardingVisualPage(
+                  browser,
+                  origin,
+                  {
+                    viewport,
+                    theme,
+                    motion,
+                  },
+                );
+                const { page } = visual;
+                try {
+                  await signIn(page);
+                  await prepare?.(page);
+                  await page
+                    .getByRole('heading', { name: heading, exact: true })
+                    .waitFor();
+                  await page
+                    .locator('[data-sonner-toast]')
+                    .waitFor({ state: 'hidden' });
+                  expect(
+                    await page.evaluate(
+                      () => document.documentElement.scrollWidth <= innerWidth,
+                    ),
+                  ).toBe(true);
+                  await expectReadableText(
+                    page.locator('.verification-card [role="status"]'),
+                  );
+                  await page.mouse.move(0, 0);
+                  await page.evaluate(() => {
+                    window.scrollTo({ top: 0, behavior: 'instant' });
+                    const content = document.querySelector(
+                      '.onboarding-content',
+                    );
+                    if (content) content.scrollTop = 0;
+                  });
+                  await assertOnboardingVisualBaseline(visual, {
+                    screen: 'verification',
+                    name,
+                    fullPage: viewport.width < 768,
+                    mask: [
+                      page.getByLabel('Verification code', { exact: true }),
+                      page.locator('.verification-code p'),
+                    ],
+                  });
+                  expect(visual.blockedRequests).toEqual([]);
+                } finally {
+                  await visual.context.close();
+                }
+              }
             }
           }
         }
+        await captureMatrix('ready', 'Test the connection');
+        await captureMatrix(
+          'pending',
+          'Waiting for your Slack message',
+          async (page) => {
+            const hasChallenge = Boolean(
+              (await savedStatus(page)).verification,
+            );
+            issued = await clickForCode(
+              page,
+              hasChallenge ? 'Show code again' : 'Create verification code',
+            );
+          },
+        );
+        await captureMatrix('code-lost', 'Waiting for your Slack message');
+        // Advance only the clock used by the real verification service.
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date(Date.parse(issued!.expiresAt) + 1));
+        try {
+          await captureMatrix('expired', 'This code is no longer active');
+        } finally {
+          vi.useRealTimers();
+        }
+        cookies = [];
+        await signIn(seed);
+        const replacement = await clickForCode(seed, 'Show code again');
+        runtimeProof = await createVerificationRuntimeProof(runtime, {
+          appId: APP,
+          providerAccountId: ACCOUNT,
+        });
+        await runtimeProof.refresh();
+        const releaseReply = runtimeProof.pauseReply();
+        const processing = runtimeProof.send({
+          channelId: CHANNEL,
+          sender: REPLIER,
+          text: `@Alex ${replacement.challenge}`,
+        });
+        try {
+          await expect
+            .poll(async () => {
+              const result = await seed.request.get(
+                `${origin}/ui/api/onboarding/verification`,
+              );
+              return (await result.json()).status;
+            })
+            .toBe('inbound_received');
+          await captureMatrix('inbound', 'Message received');
+        } finally {
+          releaseReply();
+          await processing;
+        }
+        await captureMatrix('satisfied', 'Slack reply verified');
+        // Large visual matrices can outlive the recent-administrator window.
+        cookies = [];
+        await signIn(seed);
+        await failRuntimeProjection(seed);
+        await captureMatrix('runtime-failed', 'Slack reply verified');
+        await seed
+          .getByRole('button', { name: 'Retry runtime update', exact: true })
+          .click();
+        await seed
+          .getByRole('link', { name: 'Open Console', exact: true })
+          .waitFor();
+        await captureMatrix('completed', 'Your employee is ready');
+        expect((await savedStatus(seed)).setup?.id).toBe(assigned.setup?.id);
+      } finally {
+        vi.useRealTimers();
+        await seed.close();
       }
-    }, 240_000);
+    }, 1_200_000);
   },
 );
+
+async function expectReadableText(locator: Locator) {
+  const ratio = await locator.evaluate((element) => {
+    const luminance = (color: string) => {
+      const channels = color
+        .match(/[\d.]+/g)
+        ?.slice(0, 3)
+        .map(Number);
+      if (!channels || channels.length !== 3)
+        throw new Error('Expected RGB text.');
+      const linear = channels.map((channel) => {
+        const value = channel / 255;
+        return value <= 0.04045
+          ? value / 12.92
+          : ((value + 0.055) / 1.055) ** 2.4;
+      });
+      return linear[0] * 0.2126 + linear[1] * 0.7152 + linear[2] * 0.0722;
+    };
+    let background: Element | null = element;
+    while (background) {
+      const color = getComputedStyle(background).backgroundColor;
+      if (color !== 'transparent' && !color.endsWith(', 0)')) {
+        const values = [
+          luminance(getComputedStyle(element).color),
+          luminance(color),
+        ];
+        return (Math.max(...values) + 0.05) / (Math.min(...values) + 0.05);
+      }
+      background = background.parentElement;
+    }
+    throw new Error('Expected an opaque background.');
+  });
+  expect(ratio).toBeGreaterThanOrEqual(4.5);
+}
