@@ -111,6 +111,17 @@
       "closed_by": null
     },
     {
+      "key": "bug\tapps/core/src/control/server/routes/browser-onboarding-model.ts\tThe browser route always allows credential writes, so its deployment-deferred policy result cannot be exercised from the screen.",
+      "kind": "bug",
+      "path": "apps/core/src/control/server/routes/browser-onboarding-model.ts",
+      "line": 161,
+      "text": "The browser route always allows credential writes, so its deployment-deferred policy result cannot be exercised from the screen.",
+      "from": "worker",
+      "item": "ONBOARD-2/W5",
+      "status": "open",
+      "closed_by": null
+    },
+    {
       "key": "bug\tapps/core/src/domain/ports/inbound-events.ts\tNot done: shared inbox lifecycle signatures\tMSG-1/T1",
       "kind": "bug",
       "path": "apps/core/src/domain/ports/inbound-events.ts",
@@ -228,6 +239,17 @@
       "text": "Not done: proof list",
       "from": "blocking",
       "item": "anyone-can-get-a-reply-in-a-thread-an-al",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/core/test/e2e/onboarding-step-one.postgres.e2e.test.ts\tNot done: desktop failed-configuration visual proof\tONBOARD-2/W5",
+      "kind": "bug",
+      "path": "apps/core/test/e2e/onboarding-step-one.postgres.e2e.test.ts",
+      "line": 282,
+      "text": "Not done: desktop failed-configuration visual proof",
+      "from": "blocking",
+      "item": "ONBOARD-2/W5",
       "status": "open",
       "closed_by": null
     },
@@ -371,6 +393,39 @@
       "text": "Not done: bounded member paging in the existing caller",
       "from": "blocking",
       "item": "ONBOARD-2/B8",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/web/src/features/onboarding/steps/model/model.css\tStandard: Every control must have visible keyboard focus\tONBOARD-2/W5",
+      "kind": "bug",
+      "path": "apps/web/src/features/onboarding/steps/model/model.css",
+      "line": 126,
+      "text": "Standard: Every control must have visible keyboard focus",
+      "from": "blocking",
+      "item": "ONBOARD-2/W5",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/web/visual-baselines/model/README.md\tNot done: approved V2 visual baselines\tONBOARD-2/W5",
+      "kind": "bug",
+      "path": "apps/web/visual-baselines/model/README.md",
+      "line": 3,
+      "text": "Not done: approved V2 visual baselines",
+      "from": "blocking",
+      "item": "ONBOARD-2/W5",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/web/visual-baselines/splash/README.md\tNot done: functional check\tONBOARD-2/W5",
+      "kind": "bug",
+      "path": "apps/web/visual-baselines/splash/README.md",
+      "line": 23,
+      "text": "Not done: functional check",
+      "from": "blocking",
+      "item": "ONBOARD-2/W5",
       "status": "open",
       "closed_by": null
     },
@@ -529,6 +584,17 @@
       "closed_by": null
     },
     {
+      "key": "edge\tapps/core/src/adapters/storage/postgres/live-admission-notify.postgres.ts\tPersistent admission listeners retain a query-pool connection independently of verification projection.",
+      "kind": "edge",
+      "path": "apps/core/src/adapters/storage/postgres/live-admission-notify.postgres.ts",
+      "line": 129,
+      "text": "Persistent admission listeners retain a query-pool connection independently of verification projection.",
+      "from": "worker",
+      "item": "ONBOARD-2/B11",
+      "status": "open",
+      "closed_by": null
+    },
+    {
       "key": "edge\tapps/core/src/adapters/storage/postgres/repositories/canonical-message-repository.postgres.ts\tPreserve bot reply references across the remaining delivery paths",
       "kind": "edge",
       "path": "apps/core/src/adapters/storage/postgres/repositories/canonical-message-repository.postgres.ts",
@@ -546,6 +612,17 @@
       "line": 208,
       "text": "Prevent projection from starving its own database connection pool",
       "from": "review",
+      "item": "ONBOARD-2/B11",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "edge\tapps/core/src/adapters/storage/postgres/runtime-event-notifier.postgres.ts\tPersistent event listeners retain a query-pool connection and constrain a complete runtime configured with one pooled connection.",
+      "kind": "edge",
+      "path": "apps/core/src/adapters/storage/postgres/runtime-event-notifier.postgres.ts",
+      "line": 162,
+      "text": "Persistent event listeners retain a query-pool connection and constrain a complete runtime configured with one pooled connection.",
+      "from": "worker",
       "item": "ONBOARD-2/B11",
       "status": "open",
       "closed_by": null
@@ -602,6 +679,17 @@
       "text": "Preserve brain harvesting when adding an onboarding installation",
       "from": "review",
       "item": "ONBOARD-2/B8",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "edge\tapps/core/src/config/settings/settings-revision-notify.ts\tPersistent settings listeners retain a query-pool connection independently of the projector advisory lease.",
+      "kind": "edge",
+      "path": "apps/core/src/config/settings/settings-revision-notify.ts",
+      "line": 139,
+      "text": "Persistent settings listeners retain a query-pool connection independently of the projector advisory lease.",
+      "from": "worker",
+      "item": "ONBOARD-2/B11",
       "status": "open",
       "closed_by": null
     },
@@ -694,6 +782,17 @@
       "closed_by": null
     },
     {
+      "key": "edge\tapps/web/src/features/onboarding/steps/model/model-screen.tsx\tPreserve saved authentication when clicking the selected provider",
+      "kind": "edge",
+      "path": "apps/web/src/features/onboarding/steps/model/model-screen.tsx",
+      "line": 147,
+      "text": "Preserve saved authentication when clicking the selected provider",
+      "from": "review",
+      "item": "ONBOARD-2/W5",
+      "status": "open",
+      "closed_by": null
+    },
+    {
       "key": "edge\tdocs/context/subagent-research-2026-10-02.md\tRepair the remaining broken research citations",
       "kind": "edge",
       "path": "docs/context/subagent-research-2026-10-02.md",
@@ -756,72 +855,6 @@
       "text": "Simpler: Teams typing support \u2192 retain the deferred capability",
       "from": "review",
       "item": "TEAMS-1/T5",
-      "status": "open",
-      "closed_by": null
-    },
-    {
-      "key": "bug\tapps/core/src/control/server/routes/browser-onboarding-model.ts\tThe browser route always allows credential writes, so its deployment-deferred policy result cannot be exercised from the screen.",
-      "kind": "bug",
-      "path": "apps/core/src/control/server/routes/browser-onboarding-model.ts",
-      "line": 161,
-      "text": "The browser route always allows credential writes, so its deployment-deferred policy result cannot be exercised from the screen.",
-      "from": "worker",
-      "item": "ONBOARD-2/W5",
-      "status": "open",
-      "closed_by": null
-    },
-    {
-      "key": "bug\tapps/core/test/e2e/onboarding-step-one.postgres.e2e.test.ts\tNot done: desktop failed-configuration visual proof\tONBOARD-2/W5",
-      "kind": "bug",
-      "path": "apps/core/test/e2e/onboarding-step-one.postgres.e2e.test.ts",
-      "line": 282,
-      "text": "Not done: desktop failed-configuration visual proof",
-      "from": "blocking",
-      "item": "ONBOARD-2/W5",
-      "status": "open",
-      "closed_by": null
-    },
-    {
-      "key": "bug\tapps/web/src/features/onboarding/steps/model/model.css\tStandard: Every control must have visible keyboard focus\tONBOARD-2/W5",
-      "kind": "bug",
-      "path": "apps/web/src/features/onboarding/steps/model/model.css",
-      "line": 126,
-      "text": "Standard: Every control must have visible keyboard focus",
-      "from": "blocking",
-      "item": "ONBOARD-2/W5",
-      "status": "open",
-      "closed_by": null
-    },
-    {
-      "key": "bug\tapps/web/visual-baselines/model/README.md\tNot done: approved V2 visual baselines\tONBOARD-2/W5",
-      "kind": "bug",
-      "path": "apps/web/visual-baselines/model/README.md",
-      "line": 3,
-      "text": "Not done: approved V2 visual baselines",
-      "from": "blocking",
-      "item": "ONBOARD-2/W5",
-      "status": "open",
-      "closed_by": null
-    },
-    {
-      "key": "bug\tapps/web/visual-baselines/splash/README.md\tNot done: functional check\tONBOARD-2/W5",
-      "kind": "bug",
-      "path": "apps/web/visual-baselines/splash/README.md",
-      "line": 23,
-      "text": "Not done: functional check",
-      "from": "blocking",
-      "item": "ONBOARD-2/W5",
-      "status": "open",
-      "closed_by": null
-    },
-    {
-      "key": "edge\tapps/web/src/features/onboarding/steps/model/model-screen.tsx\tPreserve saved authentication when clicking the selected provider",
-      "kind": "edge",
-      "path": "apps/web/src/features/onboarding/steps/model/model-screen.tsx",
-      "line": 147,
-      "text": "Preserve saved authentication when clicking the selected provider",
-      "from": "review",
-      "item": "ONBOARD-2/W5",
       "status": "open",
       "closed_by": null
     }
