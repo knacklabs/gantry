@@ -1,0 +1,14 @@
+{
+  "base": "e43756970599ab12f1eb872b1d47750ec8f2b5e5",
+  "branch": "fix/refresh-debian-security",
+  "done_when": "ops/docker/Dockerfile APT_SECURITY_REFRESH is bumped to 2026-12-09 with no other change, and the pull request's Trivy image scan reports no critical or high findings",
+  "kind": "fix",
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-09T14:35:20+00:00",
+      "step": "start"
+    }
+  ],
+  "why": "Refresh the runtime image's Debian security packages so the image scan passes"
+}
