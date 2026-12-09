@@ -4,7 +4,7 @@
   "branch": "fix/onboarding-visual-capture-stability",
   "done_when": "The existing splash and model browser suite passes twice on pinned Ubuntu with exact comparisons and image updating disabled. Keep every visual case and only refresh images whose deterministic capture changed.",
   "kind": "fix",
-  "round": 1,
+  "round": 2,
   "status": "working",
   "steps": [
     {
