@@ -1,0 +1,14 @@
+{
+  "base": "bcc16b7b36ab2ee7d8a451bcb3cb773c0b1b331a",
+  "branch": "fix/onboarding-slack-discovery-scope",
+  "done_when": "The approved discovery behavior stays the same and its builder scope names only discovery adapters, callers and tests",
+  "kind": "fix",
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-09T18:02:34+00:00",
+      "step": "start"
+    }
+  ],
+  "why": "The onboarding Slack discovery scope includes unrelated permission cards"
+}
