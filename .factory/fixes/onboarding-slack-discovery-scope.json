@@ -2,12 +2,27 @@
   "base": "bcc16b7b36ab2ee7d8a451bcb3cb773c0b1b331a",
   "branch": "fix/onboarding-slack-discovery-scope",
   "done_when": "The approved discovery behavior stays the same and its builder scope names only discovery adapters, callers and tests",
+  "flagged": [],
   "kind": "fix",
-  "status": "started",
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "e50ecb6194dec462b97fcaeb98ad9d68aff04b05b2e412936201fdb02a45e427",
+    "changed": "e50ecb6194dec462b97fcaeb98ad9d68aff04b05b2e412936201fdb02a45e427",
+    "commit": "9faaef49985e8607569f6616207caa4acb88227a",
+    "dismissals": [],
+    "findings": [],
+    "id": "f85040f3-a76c-428b-8884-943bf9cfb7ee",
+    "status": "clean"
+  },
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-09T18:02:34+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-09T18:05:24+00:00",
+      "step": "review"
     }
   ],
   "why": "The onboarding Slack discovery scope includes unrelated permission cards"
