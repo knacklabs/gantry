@@ -28,6 +28,10 @@ import {
   ONBOARDING_VISUAL_VIEWPORTS,
 } from './support/onboarding-visual.js';
 
+// Chromium rasterizes the same fonts differently on macOS and the nightly Linux runner.
+const isVisualBaselinePlatform =
+  process.platform === 'linux' && process.arch === 'x64';
+
 async function expectReadableText(locator: Locator) {
   const ratio = await locator.evaluate((element) => {
     const luminance = (color: string) => {
@@ -140,7 +144,10 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         .waitFor();
     }
 
-    it('matches the splash and model contract in every viewport, theme and motion preference', async () => {
+    it('matches the splash and model contract in every viewport, theme and motion preference', async ({
+      skip,
+    }) => {
+      skip(!isVisualBaselinePlatform, 'Pixel baselines use Ubuntu x86-64.');
       for (const viewport of Object.values(ONBOARDING_VISUAL_VIEWPORTS)) {
         for (const theme of ONBOARDING_VISUAL_THEMES) {
           for (const motion of ONBOARDING_VISUAL_MOTIONS) {
@@ -183,7 +190,10 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       }
     }, 240_000);
 
-    it('captures keyboard focus, inline errors, provider selection and validated model states', async () => {
+    it('captures keyboard focus, inline errors, provider selection and validated model states', async ({
+      skip,
+    }) => {
+      skip(!isVisualBaselinePlatform, 'Pixel baselines use Ubuntu x86-64.');
       for (const viewport of [
         ONBOARDING_VISUAL_VIEWPORTS.desktop,
         ONBOARDING_VISUAL_VIEWPORTS.phone,

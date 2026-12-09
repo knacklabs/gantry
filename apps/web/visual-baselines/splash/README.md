@@ -19,3 +19,7 @@ model states`.
 
 Captured with the repository-pinned Playwright Chromium, scale 1, en-GB, UTC,
 local packaged fonts, blocked external network and frozen animation frames.
+
+Pixel comparisons use Ubuntu 24.04 (x86-64), the nightly runner's platform.
+The employee setup flow still runs on other platforms with Postgres and
+Playwright installed.

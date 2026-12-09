@@ -19,3 +19,7 @@ The baselines use the repository-pinned Playwright Chromium, scale 1, en-GB,
 UTC and local packaged fonts with external network blocked. Desktop captures
 show the internal scroll position after selecting a model; phone captures use
 normal document scrolling as required by the contract.
+
+Pixel comparisons use Ubuntu 24.04 (x86-64), the nightly runner's platform.
+The employee setup flow still runs on other platforms with Postgres and
+Playwright installed.
