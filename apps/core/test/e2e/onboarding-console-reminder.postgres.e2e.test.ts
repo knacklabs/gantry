@@ -102,8 +102,6 @@ async function inspectReminder(
 
 // Item 8 owns reminder behavior at the browser boundary. Real persisted setup
 // status must drive it; a fulfilled status mock would decide the result itself.
-// Completion proof is missing until the workspace and verification routes stop
-// returning 501 and expose the real Slack verification/completion flow.
 describe.skipIf(!hasPostgresIntegrationDatabase)(
   'onboarding Console reminder (Postgres)',
   () => {
@@ -112,6 +110,52 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
     let web: ViteDevServer;
     let browser: Browser;
     let origin: string;
+
+    async function seedCompletedSetup(status: OnboardingStatusResponse) {
+      const setup = status.setup;
+      if (!setup) throw new Error('Expected a saved employee setup.');
+      const query = (text: string, values: unknown[] = []) =>
+        runtime.service.pool.query(text, values);
+      // W9 consumes completed status; reaching it through Slack belongs to B11/W8.
+      await query(`INSERT INTO providers (id, display_name)
+        VALUES ('slack', 'Slack') ON CONFLICT DO NOTHING`);
+      await query(
+        `INSERT INTO provider_accounts (id, app_id, agent_id, provider_id, label)
+        VALUES ('reminder-account', 'default', $1, 'slack', 'Workspace')`,
+        [setup.agentId],
+      );
+      await query(`INSERT INTO conversations (id, app_id, provider_account_id, kind, title)
+        VALUES ('reminder-conversation', 'default', 'reminder-account', 'channel', 'Team')`);
+      await query(
+        `INSERT INTO conversation_installs
+        (id, app_id, agent_id, provider_account_id, conversation_id, display_name, memory_subject_json)
+        VALUES ('reminder-install', 'default', $1, 'reminder-account', 'reminder-conversation', 'Employee', '{}')`,
+        [setup.agentId],
+      );
+      await query(`INSERT INTO users (id, app_id)
+        VALUES ('reminder-approver', 'default')`);
+      await query(`INSERT INTO conversation_approvers
+        (id, app_id, conversation_id, person_id, external_user_id)
+        VALUES ('reminder-approver-binding', 'default', 'reminder-conversation', 'reminder-approver', 'UREMINDER')`);
+      await query(
+        `INSERT INTO onboarding_verifications
+        (id, setup_id, setup_version, challenge_hash, agent_id, provider_account_id,
+         conversation_id, status, projection_status, expires_at, satisfied_at, projected_at, completed_at)
+        VALUES ('reminder-verification', $1, $2, 'reminder-challenge-hash', $3,
+         'reminder-account', 'reminder-conversation', 'completed', 'applied',
+         now() + interval '5 minutes', now(), now(), now())`,
+        [setup.id, setup.version, setup.agentId],
+      );
+      await query(
+        `UPDATE onboarding_setups SET
+         provider_account_id = 'reminder-account', workspace_choice_fingerprint = 'checked-workspace',
+         workspace_version = version, conversation_id = 'reminder-conversation',
+         installation_id = 'reminder-install', approver_person_id = 'reminder-approver',
+         assignment_choice_fingerprint = 'checked-assignment', assignment_version = version,
+         completed_at = now(), updated_at = now() WHERE id = $1`,
+        [setup.id],
+      );
+    }
 
     async function signIn(page: Page) {
       page.setDefaultTimeout(5_000);
@@ -152,7 +196,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         server: { host: '127.0.0.1', port, strictPort: true },
       });
       await web.listen();
-      browser = await chromium.launch({ channel: 'chrome', headless: true });
+      browser = await chromium.launch({ headless: true });
     }, 60_000);
 
     afterAll(async () => {
@@ -163,7 +207,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       vi.unstubAllEnvs();
     }, 60_000);
 
-    it('keeps dismissal in one browser, shows new saved setup, resumes it and retries unavailable status or storage', async () => {
+    it('keeps dismissal in one browser, resumes saved setup, recovers from failures and hides completed setup everywhere', async () => {
       const first = await browser.newContext({
         viewport: { width: 1280, height: 812 },
         colorScheme: 'light',
@@ -291,6 +335,26 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         });
         await otherPage.goto(`${origin}/ui/overview`);
         await otherReminder.waitFor();
+
+        expect(await reminder.isVisible()).toBe(true);
+        expect(await otherReminder.isVisible()).toBe(true);
+        await seedCompletedSetup(status);
+        for (const browserPage of [page, otherPage]) {
+          const completedStatus = browserPage.waitForResponse(
+            (response) =>
+              response.url().endsWith('/ui/api/onboarding/status') &&
+              response.ok(),
+          );
+          await browserPage.reload();
+          expect(await (await completedStatus).json()).toMatchObject({
+            step: 'complete',
+            setup: { id: status.setup?.id, completedAt: expect.any(String) },
+            verification: { status: 'completed', projectionStatus: 'applied' },
+          });
+          await browserPage
+            .getByRole('region', { name: 'Finish employee setup', exact: true })
+            .waitFor({ state: 'hidden' });
+        }
       } finally {
         await first.close();
         await second.close();
