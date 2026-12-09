@@ -1,11 +1,44 @@
 {
   "branch": "task/ONBOARD-2-B6",
+  "flagged": [
+    "apps/core/src/cli/slack-chat-discovery.ts",
+    "apps/core/src/control/server/routes/browser-channel-accounts.ts"
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "1e99f90fa9cd3978b916b230e975527d7611dda819665c6c289f701061553e7d",
+    "changed": "83cf00b18e451c66330dfc6834839c533023df924fc46bea2f2f7732f39f2d2b",
+    "commit": "e57d028a6981da6a26e8196abbf70e392434925c",
+    "dismissals": [],
+    "findings": [
+      {
+        "body": "The new cursor is unreachable from several existing callers. `setup-flow-provider-steps.ts:561` and `slack-connect-chat-picker.ts:50` always request the first page and ignore `nextCursor`. Unlike the previous membership-only request, [conversations.list](https://docs.slack.dev/reference/methods/conversations.list/) includes visible public channels; [users.conversations](https://docs.slack.dev/reference/methods/users.conversations/) lists memberships. If the first page contains only unjoined channels, filtering produces no choices, and first-run Retry repeatedly fetches that same page even when joined channels exist later. The browser sibling has the same pagination gap: `apps/web/src/features/channel-accounts/channel-account-queries.ts:194\u2013209` cannot submit a cursor, and `agent-create-route.tsx:195\u2013200` discards the discovery response. Update these existing callers so later pages are reachable. This preserves the joined-only ruling; the additional evidence is that its actual callers never consume the returned cursor.",
+        "file": "apps/core/src/cli/slack-chat-discovery.ts",
+        "line": 49,
+        "priority": "P1",
+        "title": "Not done: update existing discovery callers for paging"
+      },
+      {
+        "body": "This route now discovers and stores unjoined public channels, but its existing browser consumer ignores the returned membership. `apps/web/src/features/agents/routes/agent-create-route.tsx:195\u2013200` only invalidates the stored conversation listing; the picker at line 681 renders those records without a joined marker or Join action. That listing deliberately omits membership (`browser-channel-accounts.ts:215`), so unjoined channels appear as ordinary active choices. Finishing the existing flow at `agent-create-route.tsx:236\u2013245` replaces approvers and installs the conversation without joining it. The newly exposed choice therefore cannot produce a working channel connection through this flow. Update the existing consumer to require a successful join for unjoined selections. B7/W6 own the new onboarding flow; this gap concerns the existing browser caller that this branch changes underneath.",
+        "file": "apps/core/src/control/server/routes/browser-channel-accounts.ts",
+        "line": 442,
+        "priority": "P1",
+        "title": "Handle unjoined results in the existing browser conversation picker"
+      }
+    ],
+    "id": "54212520-6637-4c70-aacf-68a691c0658b",
+    "status": "blocked"
+  },
   "round": 1,
-  "status": "working",
+  "status": "fixing",
   "steps": [
     {
       "at": "2026-12-09T18:19:09+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-09T19:02:31+00:00",
+      "step": "review"
     }
   ],
   "worker": "codex"

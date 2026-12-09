@@ -67,6 +67,17 @@
       "closed_by": null
     },
     {
+      "key": "bug\tapps/core/src/cli/slack-chat-discovery.ts\tNot done: update existing discovery callers for paging\tONBOARD-2/B6",
+      "kind": "bug",
+      "path": "apps/core/src/cli/slack-chat-discovery.ts",
+      "line": 49,
+      "text": "Not done: update existing discovery callers for paging",
+      "from": "blocking",
+      "item": "ONBOARD-2/B6",
+      "status": "open",
+      "closed_by": null
+    },
+    {
       "key": "bug\tapps/core/src/config/settings/onboarding-assignment-settings.ts\tNot done: reply lists on installations that allow replies without mentions\tONBOARD-2/B8",
       "kind": "bug",
       "path": "apps/core/src/config/settings/onboarding-assignment-settings.ts",
@@ -74,6 +85,17 @@
       "text": "Not done: reply lists on installations that allow replies without mentions",
       "from": "blocking",
       "item": "ONBOARD-2/B8",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/core/src/control/server/routes/browser-channel-accounts.ts\tHandle unjoined results in the existing browser conversation picker\tONBOARD-2/B6",
+      "kind": "bug",
+      "path": "apps/core/src/control/server/routes/browser-channel-accounts.ts",
+      "line": 442,
+      "text": "Handle unjoined results in the existing browser conversation picker",
+      "from": "blocking",
+      "item": "ONBOARD-2/B6",
       "status": "open",
       "closed_by": null
     },
@@ -549,6 +571,17 @@
       "item": "TEAMS-1/T5",
       "status": "done",
       "closed_by": "patch-ws-cve"
+    },
+    {
+      "key": "bug\tpackages/sdk/src/generated/openapi.ts\tFull SDK regeneration also adds existing onboarding and Teams routes missing from the committed generated types; this task changes only discovery types.",
+      "kind": "bug",
+      "path": "packages/sdk/src/generated/openapi.ts",
+      "line": 2079,
+      "text": "Full SDK regeneration also adds existing onboarding and Teams routes missing from the committed generated types; this task changes only discovery types.",
+      "from": "worker",
+      "item": "ONBOARD-2/B6",
+      "status": "open",
+      "closed_by": null
     },
     {
       "key": "bug\tplans/ONBOARD-2.md\tStandard: Touch only what the task needs\tONBOARD-2/B2",
