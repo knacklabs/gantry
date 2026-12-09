@@ -13,11 +13,14 @@ export type ApplicationErrorCode =
   | 'ENQUEUE_FAILED'
   | 'TRIGGER_NOT_FOUND'
   | 'UNAVAILABLE'
-  | 'WAIT_TIMEOUT';
+  | 'WAIT_TIMEOUT'
+  | 'CONVERSATION_DISCOVERY_EMPTY';
 
-export class ApplicationError extends Error {
+export class ApplicationError<
+  Code extends string = ApplicationErrorCode,
+> extends Error {
   constructor(
-    readonly code: ApplicationErrorCode,
+    readonly code: Code,
     message: string,
     options?: ErrorOptions & { details?: string[] },
   ) {

@@ -1,7 +1,7 @@
-// Feature scopes are advisory: the runtime degrades honestly without them
-// (canvas/file calls name the missing scope). Hard-failing token validation
-// on them would break every pre-canvas Slack installation.
+// Feature scopes are advisory: join, canvas and file calls name the missing
+// scope, so existing installations can still connect and use messaging.
 export const SLACK_FEATURE_BOT_SCOPES = [
+  'channels:join',
   'files:read',
   'files:write',
   'canvases:read',
@@ -76,7 +76,7 @@ export function slackBotScopeWarning(
   if (grantedScopes.length === 0) return undefined;
   const { feature } = missingSlackBotScopes(grantedScopes);
   if (feature.length === 0) return undefined;
-  return `Slack file/canvas features need scopes this token lacks: ${feature.join(', ')}. Add them and reinstall the app to this workspace when you want those features; messaging works without them. See docs/operations/slack-app-install.md.`;
+  return `Optional Slack features need scopes this token lacks: ${feature.join(', ')}. Add them and reinstall the app to this workspace when you want those features; messaging works without them. See docs/operations/slack-app-install.md.`;
 }
 
 export function validateSlackBotScopeHeader(

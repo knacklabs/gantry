@@ -311,13 +311,18 @@ export async function handleProviderConversationRoutes(
         appId: auth.appId as AppId,
         providerAccountId:
           providerAccountRoute.providerAccountId as ProviderAccountId,
+        cursor: parsed.data.cursor,
         query: parsed.data.query,
         limit: parsed.data.limit,
         includeArchived: parsed.data.includeArchived,
         providerMetadata: parsed.data.providerMetadata,
       });
       sendJson(res, 200, {
-        conversations: conversations.map(conversationToResponse),
+        conversations: conversations.items.map((item) => ({
+          ...conversationToResponse(item),
+          joined: item.joined,
+        })),
+        nextCursor: conversations.nextCursor,
       });
     } catch (error) {
       if (!sendApplicationError(res, error)) throw error;

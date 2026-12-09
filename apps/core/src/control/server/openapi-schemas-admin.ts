@@ -112,6 +112,26 @@ export const adminOpenApiSchemas: Record<string, JsonSchema> = {
     },
   },
   ConversationListResponse: arrayEnvelope('conversations', 'Conversation'),
+  ConversationDiscoveryResponse: {
+    type: 'object',
+    required: ['conversations', 'nextCursor'],
+    properties: {
+      conversations: {
+        type: 'array',
+        items: {
+          allOf: [
+            { $ref: '#/components/schemas/Conversation' },
+            {
+              type: 'object',
+              required: ['joined'],
+              properties: { joined: { type: 'boolean' } },
+            },
+          ],
+        },
+      },
+      nextCursor: { type: ['string', 'null'] },
+    },
+  },
   ConversationThread: {
     type: 'object',
     required: ['id', 'conversationId'],

@@ -1,3 +1,4 @@
+import { DiscoverProviderAccountRequestSchema } from '@gantry/contracts';
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
@@ -24,6 +25,7 @@ import type {
   ProviderId,
 } from '../../../domain/provider/provider.js';
 import { nowIso } from '../app-identity.js';
+import { browserConversationToResponse } from './provider-conversation-mappers.js';
 import { browserRoleAllowsScope } from '../browser-scope-policy.js';
 import type { ControlRouteContext } from '../handler-context.js';
 import {
@@ -210,15 +212,7 @@ export async function handleBrowserChannelAccountRoutes(
     const conversations =
       await storage.repositories.conversations.listConversations({ appId });
     sendJson(res, 200, {
-      conversations: conversations.map((conversation) => ({
-        id: conversation.id,
-        providerAccountId: conversation.providerAccountId,
-        kind: conversation.kind,
-        title: conversation.title ?? null,
-        status: conversation.status,
-        createdAt: conversation.createdAt,
-        updatedAt: conversation.updatedAt,
-      })),
+      conversations: conversations.map(browserConversationToResponse),
     });
     return true;
   }
@@ -438,16 +432,23 @@ async function discoverBrowserConversations(
       ids: { generate: randomUUID },
       clock: { now: nowIso },
     });
-    const conversations = await discovery.execute({ appId, providerAccountId });
+    const parsed = DiscoverProviderAccountRequestSchema.safeParse(
+      await readJson(req),
+    );
+    if (!parsed.success) {
+      sendError(res, 400, 'INVALID_REQUEST', 'Invalid discovery request');
+      return true;
+    }
+    const conversations = await discovery.execute({
+      appId,
+      providerAccountId,
+      ...parsed.data,
+    });
     sendJson(res, 200, {
-      conversations: conversations.map((conversation) => ({
-        id: conversation.id,
-        providerAccountId: conversation.providerAccountId,
-        kind: conversation.kind,
-        title: conversation.title ?? null,
-        status: conversation.status,
-        createdAt: conversation.createdAt,
-        updatedAt: conversation.updatedAt,
+      nextCursor: conversations.nextCursor,
+      conversations: conversations.items.map((conversation) => ({
+        ...browserConversationToResponse(conversation),
+        joined: conversation.joined,
       })),
     });
   } catch (error) {

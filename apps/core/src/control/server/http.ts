@@ -206,7 +206,7 @@ export function sendError(
 export function sendApplicationError(
   res: ServerResponse,
   error: unknown,
-  overrides?: Partial<Record<ApplicationError['code'], string>>,
+  overrides?: Partial<Record<string, string>>,
 ): boolean {
   if (!(error instanceof ApplicationError)) return false;
   switch (error.code) {
@@ -223,6 +223,9 @@ export function sendApplicationError(
       return true;
     case 'FORBIDDEN':
       sendError(res, 403, overrides?.FORBIDDEN ?? 'FORBIDDEN', error.message);
+      return true;
+    case 'CONVERSATION_DISCOVERY_EMPTY':
+      sendError(res, 400, overrides?.[error.code] ?? error.code, error.message);
       return true;
     case 'INVALID_REQUEST':
     case 'INVALID_SCHEDULE':
@@ -286,6 +289,9 @@ export function sendApplicationError(
         overrides?.NOT_IMPLEMENTED ?? 'NOT_IMPLEMENTED',
         error.message,
       );
+      return true;
+    default:
+      sendError(res, 400, overrides?.[error.code] ?? error.code, error.message);
       return true;
   }
 }
