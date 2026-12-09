@@ -6272,6 +6272,7 @@ describe('createGroupProcessor', () => {
           is_from_me: true,
           is_bot_message: true,
           delivery_status: 'sent',
+          delivered_at: expect.any(String),
         }),
       );
       expect(deps.opsRepository.completeSessionAgentRun).toHaveBeenCalledWith({

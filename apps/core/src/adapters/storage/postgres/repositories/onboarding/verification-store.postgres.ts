@@ -481,6 +481,7 @@ export class PostgresOnboardingVerificationStore implements OnboardingVerificati
               : isNull(messages.threadId),
             eq(messages.direction, 'outbound'),
             eq(messages.deliveryStatus, 'sent'),
+            isNotNull(messages.deliveredAt),
             sql`COALESCE(${messages.externalRefJson}->>'hostNotice', 'false') <> 'true'`,
             eq(runs.appId, setup.appId),
             eq(runs.agentId, setup.agentId),
@@ -494,6 +495,7 @@ export class PostgresOnboardingVerificationStore implements OnboardingVerificati
         .orderBy(asc(messages.createdAt));
       let outboundBeforeInbound = false;
       for (const reply of outbound) {
+        const deliveredAt = Date.parse(reply.message.deliveredAt!);
         if (
           Date.parse(reply.message.createdAt) < Date.parse(message.createdAt) ||
           Date.parse(reply.message.createdAt) < Date.parse(reply.consumedAt!)
@@ -501,11 +503,7 @@ export class PostgresOnboardingVerificationStore implements OnboardingVerificati
           outboundBeforeInbound = true;
           continue;
         }
-        if (
-          Date.parse(reply.message.createdAt) >=
-          Date.parse(verification.expiresAt)
-        )
-          continue;
+        if (deliveredAt >= Date.parse(verification.expiresAt)) continue;
         return {
           verification: {
             ...result,
@@ -513,7 +511,7 @@ export class PostgresOnboardingVerificationStore implements OnboardingVerificati
             threadId: replyThreadId,
             outboundMessageId: reply.message.id,
             runId: reply.run.id,
-            satisfiedAt: new Date(reply.message.createdAt).toISOString(),
+            satisfiedAt: new Date(deliveredAt).toISOString(),
           },
         };
       }
