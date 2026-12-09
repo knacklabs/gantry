@@ -46,23 +46,35 @@ maybeDescribe('outbound run correlation (Postgres)', () => {
     await runtime?.cleanup();
   });
 
-  it.each([false, true])(
-    'a real runtime reply carries its run id from the first insert (streaming: %s)',
-    async (streaming) => {
-      const chatJid = `sl:C_RUN_PROOF_${streaming}`;
+  for (const { name, streaming, command } of [
+    ...[false, true].map((streaming) => ({
+      name: `a real runtime reply carries its run id from the first insert (streaming: ${streaming})`,
+      streaming,
+      command: undefined,
+    })),
+    {
+      name: 'an ordinary denied session command persists host notice provenance',
+      streaming: false,
+      command: '/model sonnet',
+    },
+  ]) {
+    it(name, async () => {
+      const chatJid = `sl:C_RUN_PROOF_${command ? 'denied' : streaming}`;
       const folder = 'main_agent';
       const providerAccountId = 'channel-providerAccount:default:slack';
       const visible: string[] = [];
       const streamed: string[] = [];
+      let modelCalls = 0;
       const app = createRuntimeApp({
         opsRepository: runtime.ops,
         ensureCredentialBinding: async () => ({ created: false }),
         runAgent: async (_group, _input, _onProcess, onOutput) => {
+          modelCalls += 1;
           await onOutput?.({
             status: 'success',
-            result: 'The challenge is answered.',
+            result: 'Here is the update.',
           });
-          return { status: 'success', result: 'The challenge is answered.' };
+          return { status: 'success', result: 'Here is the update.' };
         },
       });
       // Only the external transport and model are fake; wiring, runtime and DB are real.
@@ -134,7 +146,7 @@ maybeDescribe('outbound run correlation (Postgres)', () => {
           executionProviderId: 'anthropic:claude-agent-sdk',
           conversationJid: chatJid,
           providerAccountId,
-          threadId: 'challenge-thread',
+          threadId: 'conversation-thread',
           hydrateMemory: false,
         });
         if (!context) throw new Error('Missing agent session');
@@ -146,13 +158,13 @@ maybeDescribe('outbound run correlation (Postgres)', () => {
         if (!runId) throw new Error('Missing agent run');
         const admitted = await runtime.ops.storeMessageWithLiveAdmission(
           {
-            id: 'challenge',
+            id: 'ordinary-message',
             chat_jid: chatJid,
             providerAccountId,
-            thread_id: 'challenge-thread',
+            thread_id: 'conversation-thread',
             sender: 'person',
             sender_name: 'Person',
-            content: 'Answer the challenge.',
+            content: command ?? 'Please share an update.',
             timestamp: new Date().toISOString(),
           },
           {
@@ -173,9 +185,18 @@ maybeDescribe('outbound run correlation (Postgres)', () => {
             admissionAppId: 'default',
           }),
         ).toBe(true);
-        expect(visible.join('')).toContain('The challenge is answered.');
+        if (command) {
+          expect(modelCalls).toBe(0);
+          expect(visible).toHaveLength(1);
+          expect(visible[0]).toContain(
+            'Session commands require admin access.',
+          );
+        } else {
+          expect(modelCalls).toBe(1);
+          expect(visible.join('')).toContain('Here is the update.');
+        }
         if (streaming)
-          expect(streamed.join('')).toContain('The challenge is answered.');
+          expect(streamed.join('')).toContain('Here is the update.');
         const observations = await runtime.service.pool.query(
           `SELECT o.run_id FROM ${schema}.message_insert_observations o JOIN ${schema}.messages m ON m.id = o.message_id WHERE m.external_ref_json->>'chat_jid' = $1`,
           [chatJid],
@@ -190,17 +211,19 @@ maybeDescribe('outbound run correlation (Postgres)', () => {
         );
         expect(saved.rows.every((row) => row.run_id === runId)).toBe(true);
         for (const row of saved.rows) {
+          expect(row.external_ref_json.hostNotice === true).toBe(!!command);
+          expect(row.delivery_status).toBe('sent');
           expect(row.provider_account_id).toBe(providerAccountId);
-          expect(row.thread_id).toContain('challenge-thread');
+          expect(row.thread_id).toContain('conversation-thread');
           // A receipt/status upsert without correlation must keep the original run.
           await runtime.ops.storeMessage({
             id: row.external_ref_json.id,
             chat_jid: chatJid,
             providerAccountId,
-            thread_id: 'challenge-thread',
+            thread_id: 'conversation-thread',
             sender: 'gantry',
             sender_name: 'Gantry',
-            content: 'The challenge is answered.',
+            content: visible[0],
             timestamp: new Date().toISOString(),
             is_bot_message: true,
             delivery_status: 'sent',
@@ -221,6 +244,6 @@ maybeDescribe('outbound run correlation (Postgres)', () => {
         await app.queue.shutdown(500);
         await wiring.disconnectChannels();
       }
-    },
-  );
+    });
+  }
 });
