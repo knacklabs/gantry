@@ -10,6 +10,8 @@ import {
 import { createServer, type ViteDevServer } from 'vite';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { PostgresOnboardingSetupRepository } from '@core/adapters/storage/postgres/repositories/onboarding/setup-repository.postgres.js';
+import { PostgresOnboardingVerificationRepository } from '@core/adapters/storage/postgres/repositories/onboarding/verification-repository.postgres.js';
 import type { OnboardingStatusResponse } from '@core/control/server/routes/browser-onboarding-contract.js';
 
 import {
@@ -114,6 +116,14 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
     async function seedCompletedSetup(status: OnboardingStatusResponse) {
       const setup = status.setup;
       if (!setup) throw new Error('Expected a saved employee setup.');
+      const setups = new PostgresOnboardingSetupRepository(runtime.service.db);
+      const verifications = new PostgresOnboardingVerificationRepository(
+        runtime.service.db,
+      );
+      const saved = await setups.getByAppId('default');
+      if (!saved || saved.id !== setup.id)
+        throw new Error('Expected the current saved employee setup.');
+      const now = new Date().toISOString();
       const query = (text: string, values: unknown[] = []) =>
         runtime.service.pool.query(text, values);
       // W9 consumes completed status; reaching it through Slack belongs to B11/W8.
@@ -137,24 +147,64 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       await query(`INSERT INTO conversation_approvers
         (id, app_id, conversation_id, person_id, external_user_id)
         VALUES ('reminder-approver-binding', 'default', 'reminder-conversation', 'reminder-approver', 'UREMINDER')`);
-      await query(
-        `INSERT INTO onboarding_verifications
-        (id, setup_id, setup_version, challenge_hash, agent_id, provider_account_id,
-         conversation_id, status, projection_status, expires_at, satisfied_at, projected_at, completed_at)
-        VALUES ('reminder-verification', $1, $2, 'reminder-challenge-hash', $3,
-         'reminder-account', 'reminder-conversation', 'completed', 'applied',
-         now() + interval '5 minutes', now(), now(), now())`,
-        [setup.id, setup.version, setup.agentId],
-      );
-      await query(
-        `UPDATE onboarding_setups SET
-         provider_account_id = 'reminder-account', workspace_choice_fingerprint = 'checked-workspace',
-         workspace_version = version, conversation_id = 'reminder-conversation',
-         installation_id = 'reminder-install', approver_person_id = 'reminder-approver',
-         assignment_choice_fingerprint = 'checked-assignment', assignment_version = version,
-         completed_at = now(), updated_at = now() WHERE id = $1`,
-        [setup.id],
-      );
+      const assigned = await setups.updateChoices({
+        appId: saved.appId,
+        setupId: saved.id,
+        expectedVersion: saved.version,
+        choices: {
+          modelChoiceFingerprint: saved.modelChoiceFingerprint,
+          modelValidationFingerprint: saved.modelValidationFingerprint,
+          modelValidationVersion: saved.modelValidationVersion,
+          providerAccountId: 'reminder-account',
+          workspaceChoiceFingerprint: 'checked-workspace',
+          workspaceVersion: saved.version + 1,
+          conversationId: 'reminder-conversation',
+          installationId: 'reminder-install',
+          installationCreatedByOnboarding: true,
+          approverPersonId: 'reminder-approver',
+          assignmentChoiceFingerprint: 'checked-assignment',
+          assignmentVersion: saved.version + 1,
+        },
+        now,
+      });
+      if (!assigned)
+        throw new Error('Employee fixture choices were not saved.');
+      const fence = {
+        appId: assigned.appId,
+        setupId: assigned.id,
+        expectedVersion: assigned.version,
+      };
+      await verifications.create({
+        ...fence,
+        verification: {
+          id: 'reminder-verification',
+          setupId: assigned.id,
+          setupVersion: assigned.version,
+          agentId: assigned.agentId,
+          providerAccountId: 'reminder-account',
+          conversationId: 'reminder-conversation',
+          challengeHash: 'reminder-challenge-hash',
+          threadId: null,
+          inboundMessageId: null,
+          outboundMessageId: null,
+          runId: null,
+          status: 'completed',
+          projectionStatus: 'applied',
+          expiresAt: new Date(Date.parse(now) + 5 * 60_000).toISOString(),
+          satisfiedAt: now,
+          projectedAt: now,
+          completedAt: now,
+          createdAt: now,
+          updatedAt: now,
+        },
+      });
+      const completed = await setups.complete({
+        ...fence,
+        verificationId: 'reminder-verification',
+        now,
+      });
+      if (!completed?.completedAt)
+        throw new Error('Completed employee fixture was not saved.');
     }
 
     async function signIn(page: Page) {
