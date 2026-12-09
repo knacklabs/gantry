@@ -155,7 +155,7 @@ export interface OnboardingMembersResponse {
 export interface OnboardingAssignmentRequest extends OnboardingVersionRequest {
   providerAccountId: string;
   externalConversationId: string;
-  approverExternalUserId: string;
+  approverExternalUserId?: string;
   replyAllowedExternalUserIds: string[];
 }
 export type OnboardingAssignmentResponse = OnboardingOperationResult;
@@ -180,6 +180,7 @@ export interface OnboardingVerificationProjectRequest extends OnboardingVersionR
 export type OnboardingVerificationProjectResponse = OnboardingOperationResult;
 export type OnboardingErrorCode =
   | 'INVALID_REQUEST'
+  | 'INVALID_CONTROL_ALLOWLIST'
   | 'UNAUTHORIZED'
   | 'FORBIDDEN'
   | 'REAUTHENTICATION_REQUIRED'

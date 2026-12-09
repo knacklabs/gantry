@@ -9,6 +9,8 @@ import { listModelCatalogEntries } from '@core/shared/model-catalog.js';
 import { resolveOnboardingModelChoice } from '@core/application/onboarding/model-choice.js';
 import { stableSha256Json } from '@core/shared/stable-hash.js';
 import { onboardingRequestHash } from '@core/application/onboarding/operations.js';
+import { ApplicationError } from '@core/application/common/application-error.js';
+import { OnboardingAssignmentService } from '@core/application/onboarding/assignment-service.js';
 import { OnboardingSetupService } from '@core/application/onboarding/setup-service.js';
 import { logger } from '@core/infrastructure/logging/logger.js';
 import type { ControlRouteContext } from '@core/control/server/handler-context.js';
@@ -32,6 +34,7 @@ const storage = vi.hoisted(() => ({
     },
     conversations: {
       getConversation: vi.fn(),
+      getConversationByExternalRef: vi.fn(),
       listConversationApprovers: vi.fn(),
     },
     settingsRevisions: { getLatestSettingsRevision: vi.fn() },
@@ -42,6 +45,14 @@ const storage = vi.hoisted(() => ({
     },
   },
 }));
+const assignmentStore = vi.hoisted(() => ({ save: vi.fn() }));
+const membership = vi.hoisted(() => ({ listConversationMemberIds: vi.fn() }));
+vi.mock('@core/channels/conversation-membership-validation.js', () => ({
+  RuntimeSecretConversationMembershipValidator: class {
+    listConversationMemberIds = membership.listConversationMemberIds;
+  },
+}));
+
 const preflight = vi.hoisted(() => vi.fn());
 
 vi.mock(
@@ -54,6 +65,7 @@ vi.mock(
 );
 vi.mock('@core/adapters/storage/postgres/runtime-store.js', () => ({
   getRuntimeStorage: () => storage,
+  resolveRuntimePersonIdentity: vi.fn(),
 }));
 vi.mock(
   '@core/adapters/storage/postgres/repositories/authentication-repository.postgres.js',
@@ -105,7 +117,15 @@ const routes = [
 ] as const;
 const mutations = routes.filter(([method]) => method === 'POST');
 const stubs = routes.filter(
-  ([, path]) => !['status', 'models', 'setup', 'model/check'].includes(path),
+  ([, path]) =>
+    ![
+      'status',
+      'models',
+      'setup',
+      'model/check',
+      'assignment',
+      'members',
+    ].includes(path),
 );
 
 function session() {
@@ -132,6 +152,7 @@ async function invoke(
     JSON.stringify(input.body ?? {}),
   ]) as IncomingMessage;
   req.method = method;
+  req.url = `/ui/api/onboarding/${path}`;
   req.headers = {
     cookie: `${mode === 'local' ? 'gantry_session' : '__Host-gantry-session'}=session-token`,
     origin: ORIGIN,
@@ -155,12 +176,17 @@ async function invoke(
     res,
     {
       preflightModelProvider: preflight,
+      saveOnboardingAssignment: (
+        context: Parameters<OnboardingAssignmentService['save']>[0],
+        choices: Parameters<OnboardingAssignmentService['save']>[1],
+      ) =>
+        new OnboardingAssignmentService(assignmentStore).save(context, choices),
       createOnboardingSetup: (
         context: Parameters<OnboardingSetupService['create']>[0],
         choices: Parameters<OnboardingSetupService['create']>[1],
       ) => new OnboardingSetupService(setupStore).create(context, choices),
     } as unknown as ControlRouteContext,
-    `/ui/api/onboarding/${path}`,
+    `/ui/api/onboarding/${path.split('?')[0]}`,
     {
       authentication: { mode, canonicalOrigin: ORIGIN },
     },
@@ -698,3 +724,250 @@ it('resumes assignment when its referenced approver is unavailable or no longer 
   );
   expect((await invoke('GET', 'status')).body.step).toBe('assignment');
 });
+
+const assignmentChoices = {
+  expectedVersion: 3,
+  providerAccountId: 'account:one',
+  externalConversationId: 'C123',
+  approverExternalUserId: 'U123',
+  replyAllowedExternalUserIds: ['U456'],
+};
+const memberPath =
+  'members?providerAccountId=account%3Aone&externalConversationId=C123';
+function assignmentFixture() {
+  savedStatusFixture();
+  storage.repositories.conversations.getConversationByExternalRef.mockResolvedValue(
+    {
+      id: 'conversation:one',
+      appId: 'app:one',
+      providerAccountId: 'account:one',
+      status: 'active',
+      kind: 'channel',
+    },
+  );
+}
+it('saves browser assignment choices through the assignment service with session ownership and fencing', async () => {
+  assignmentFixture();
+  assignmentStore.save.mockResolvedValue({ ...setupReceipt, setupVersion: 4 });
+  const result = await invoke('POST', 'assignment', {
+    body: assignmentChoices,
+  });
+  expect(result.status).toBe(200);
+  expect(result.body.setupVersion).toBe(4);
+  expect(assignmentStore.save).toHaveBeenCalledWith(
+    expect.objectContaining({
+      appId: 'app:one',
+      actorId: 'user:administrator',
+      idempotencyKey: 'browser-request-one',
+      setupId: 'setup:one',
+      expectedVersion: 3,
+      conversationId: 'conversation:one',
+      approverUserId: 'U123',
+      replyUserIds: ['U456'],
+    }),
+  );
+});
+it('forwards an omitted approver for resolution by the assignment service', async () => {
+  assignmentFixture();
+  assignmentStore.save.mockResolvedValue(setupReceipt);
+  const { approverExternalUserId: _approver, ...choices } = assignmentChoices;
+  expect((await invoke('POST', 'assignment', { body: choices })).status).toBe(
+    200,
+  );
+  expect(assignmentStore.save).toHaveBeenCalledWith(
+    expect.not.objectContaining({ approverUserId: expect.anything() }),
+  );
+});
+it.each([
+  { expectedVersion: 0 },
+  { expectedVersion: '3' },
+  { replyAllowedExternalUserIds: [false] },
+  { approverExternalUserId: 'bad user' },
+  { unexpected: 'private-value' },
+])('rejects invalid assignment fields before saving: %j', async (invalid) => {
+  assignmentFixture();
+  expect(
+    (
+      await invoke('POST', 'assignment', {
+        body: { ...assignmentChoices, ...invalid },
+      })
+    ).status,
+  ).toBe(400);
+  expect(assignmentStore.save).not.toHaveBeenCalled();
+});
+it('requires an assignment request key', async () => {
+  assignmentFixture();
+  expect(
+    (
+      await invoke('POST', 'assignment', {
+        body: assignmentChoices,
+        headers: { 'idempotency-key': undefined },
+      })
+    ).status,
+  ).toBe(400);
+  expect(assignmentStore.save).not.toHaveBeenCalled();
+});
+it.each(['assignment', 'members'])(
+  'rejects a workspace outside the saved setup on %s',
+  async (route) => {
+    assignmentFixture();
+    const result =
+      route === 'members'
+        ? await invoke(
+            'GET',
+            memberPath.replace('account%3Aone', 'account%3Aother'),
+          )
+        : await invoke('POST', route, {
+            body: { ...assignmentChoices, providerAccountId: 'account:other' },
+          });
+    expect(result.status).toBe(400);
+    expect(assignmentStore.save).not.toHaveBeenCalled();
+    expect(membership.listConversationMemberIds).not.toHaveBeenCalled();
+  },
+);
+it('fetches one requested member page and returns only public member fields and its cursor', async () => {
+  assignmentFixture();
+  membership.listConversationMemberIds.mockResolvedValue({
+    members: ['U123', 'U456'],
+    nextCursor: 'next-page',
+  });
+  const result = await invoke('GET', `${memberPath}&cursor=page-two&limit=2`);
+  expect(result.status).toBe(200);
+  expect(result.body).toEqual({
+    members: [
+      { externalUserId: 'U123', displayName: 'U123' },
+      { externalUserId: 'U456', displayName: 'U456' },
+    ],
+    nextCursor: 'next-page',
+  });
+  expect(membership.listConversationMemberIds).toHaveBeenCalledTimes(1);
+  expect(membership.listConversationMemberIds).toHaveBeenCalledWith(
+    expect.objectContaining({ cursor: 'page-two', limit: 2 }),
+  );
+});
+it.each([
+  'limit=0',
+  'limit=101',
+  'limit=NaN',
+  'limit=1.5',
+  'limit=2&limit=3',
+  'unknown=value',
+])('rejects invalid member paging: %s', async (query) => {
+  assignmentFixture();
+  expect((await invoke('GET', `${memberPath}&${query}`)).status).toBe(400);
+  expect(membership.listConversationMemberIds).not.toHaveBeenCalled();
+});
+it.each(['assignment', 'members'])(
+  'rejects a conversation owned by another app on %s',
+  async (route) => {
+    assignmentFixture();
+    storage.repositories.conversations.getConversationByExternalRef.mockResolvedValue(
+      {
+        id: 'conversation:foreign',
+        appId: 'app:other',
+        providerAccountId: 'account:one',
+        status: 'active',
+      },
+    );
+    const result =
+      route === 'members'
+        ? await invoke('GET', memberPath)
+        : await invoke('POST', route, { body: assignmentChoices });
+    expect(result.status).toBe(400);
+    expect(assignmentStore.save).not.toHaveBeenCalled();
+    expect(membership.listConversationMemberIds).not.toHaveBeenCalled();
+  },
+);
+it.each(['CONFLICT', 'IDEMPOTENCY_CONFLICT'])(
+  'preserves assignment conflict responses: %s',
+  async (code) => {
+    assignmentFixture();
+    assignmentStore.save.mockRejectedValue(
+      new ApplicationError(code, 'private-error-value'),
+    );
+    const result = await invoke('POST', 'assignment', {
+      body: assignmentChoices,
+    });
+    expect(result.status).toBe(409);
+    expect(result.body.error.code).toBe(code);
+    expect(JSON.stringify(result.body)).not.toContain('private-error-value');
+  },
+);
+it('keeps provider failures and secrets out of member responses and logs', async () => {
+  assignmentFixture();
+  membership.listConversationMemberIds.mockRejectedValue(
+    new Error('private-provider-value'),
+  );
+  const result = await invoke('GET', memberPath);
+  expect(result.status).toBe(500);
+  expect(JSON.stringify(result.body)).not.toContain('private-provider-value');
+  expectLogsToExclude('private-provider-value');
+});
+
+it('reports rejected approver membership as a correctable assignment error', async () => {
+  assignmentFixture();
+  assignmentStore.save.mockRejectedValue(
+    new ApplicationError('INVALID_CONTROL_ALLOWLIST', 'private-member-value'),
+  );
+  const result = await invoke('POST', 'assignment', {
+    body: assignmentChoices,
+  });
+  expect(result.status).toBe(400);
+  expect(result.body.error.code).toBe('INVALID_CONTROL_ALLOWLIST');
+  expect(JSON.stringify(result.body)).not.toContain('private-member-value');
+});
+it('reports unsupported member discovery so manual approver entry can be offered', async () => {
+  assignmentFixture();
+  membership.listConversationMemberIds.mockResolvedValue(null);
+  const result = await invoke('GET', memberPath);
+  expect(result.status).toBe(501);
+  expect(result.body.error.code).toBe('NOT_IMPLEMENTED');
+});
+it.each(['setup', 'account', 'conversation'])(
+  'rejects missing %s records before assignment or member discovery',
+  async (record) => {
+    assignmentFixture();
+    if (record === 'setup') setupRepository.getByAppId.mockResolvedValue(null);
+    if (record === 'account')
+      storage.repositories.providerAccounts.getProviderAccount.mockResolvedValue(
+        null,
+      );
+    if (record === 'conversation')
+      storage.repositories.conversations.getConversationByExternalRef.mockResolvedValue(
+        null,
+      );
+    expect(
+      (await invoke('POST', 'assignment', { body: assignmentChoices })).status,
+    ).toBe(record === 'setup' ? 404 : 400);
+    expect((await invoke('GET', memberPath)).status).toBe(
+      record === 'setup' ? 404 : 400,
+    );
+    expect(assignmentStore.save).not.toHaveBeenCalled();
+    expect(membership.listConversationMemberIds).not.toHaveBeenCalled();
+  },
+);
+it.each([
+  { appId: 'app:other' },
+  { agentId: 'agent:other' },
+  { providerId: 'teams' },
+  { status: 'disabled' },
+])(
+  'rejects an ineligible workspace before assignment and discovery: %j',
+  async (patch) => {
+    assignmentFixture();
+    storage.repositories.providerAccounts.getProviderAccount.mockResolvedValue({
+      id: 'account:one',
+      appId: 'app:one',
+      agentId: 'agent:one',
+      providerId: 'slack',
+      status: 'active',
+      ...patch,
+    });
+    expect(
+      (await invoke('POST', 'assignment', { body: assignmentChoices })).status,
+    ).toBe(400);
+    expect((await invoke('GET', memberPath)).status).toBe(400);
+    expect(assignmentStore.save).not.toHaveBeenCalled();
+    expect(membership.listConversationMemberIds).not.toHaveBeenCalled();
+  },
+);

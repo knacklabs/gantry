@@ -525,3 +525,5 @@ function resolveConfigTimezone(): string {
   return 'UTC';
 }
 export const TIMEZONE = resolveConfigTimezone();
+
+export { editOnboardingAssignmentSettings } from './settings/onboarding-assignment-settings.js';
