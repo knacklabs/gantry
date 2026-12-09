@@ -36,7 +36,7 @@
     "status": "blocked"
   },
   "round": 3,
-  "status": "hotspot",
+  "status": "fixing",
   "steps": [
     {
       "at": "2026-12-09T15:37:44+00:00",
@@ -56,7 +56,9 @@
     }
   ],
   "stop": {
+    "choice": "split",
     "file": "apps/core/src/adapters/storage/postgres/repositories/onboarding/verification-store.postgres.ts",
+    "reason": "The owner approved separate employee reply provenance and confirmed delivery expiry fixes, preserving both verification requirements before Console handoff.",
     "round": 4
   },
   "worker": "codex"
