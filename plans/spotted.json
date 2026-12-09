@@ -23,6 +23,17 @@
       "closed_by": null
     },
     {
+      "key": "bug\tapps/core/src/adapters/storage/postgres/repositories/onboarding/verification-store.postgres.ts\tNot done: reject correlated replies delivered after challenge expiry\tONBOARD-2/B11",
+      "kind": "bug",
+      "path": "apps/core/src/adapters/storage/postgres/repositories/onboarding/verification-store.postgres.ts",
+      "line": 505,
+      "text": "Not done: reject correlated replies delivered after challenge expiry",
+      "from": "blocking",
+      "item": "ONBOARD-2/B11",
+      "status": "open",
+      "closed_by": null
+    },
+    {
       "key": "bug\tapps/core/src/adapters/storage/postgres/repositories/onboarding/verification-store.postgres.ts\tNot done: report expiry when the correlated reply arrives too late\tONBOARD-2/B11",
       "kind": "bug",
       "path": "apps/core/src/adapters/storage/postgres/repositories/onboarding/verification-store.postgres.ts",
@@ -250,6 +261,17 @@
       "text": "Not done: desktop failed-configuration visual proof",
       "from": "blocking",
       "item": "ONBOARD-2/W5",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/core/test/e2e/support/onboarding-visual.ts\tExact canonical screenshot comparisons also fail on the merged baseline at desktop hover and validation captures; the rendering difference needs its own decision before widening this fix.",
+      "kind": "bug",
+      "path": "apps/core/test/e2e/support/onboarding-visual.ts",
+      "line": 201,
+      "text": "Exact canonical screenshot comparisons also fail on the merged baseline at desktop hover and validation captures; the rendering difference needs its own decision before widening this fix.",
+      "from": "worker",
+      "item": "onboarding-model-focus",
       "status": "open",
       "closed_by": null
     },
@@ -855,17 +877,6 @@
       "text": "Simpler: Teams typing support \u2192 retain the deferred capability",
       "from": "review",
       "item": "TEAMS-1/T5",
-      "status": "open",
-      "closed_by": null
-    },
-    {
-      "key": "bug\tapps/core/test/e2e/support/onboarding-visual.ts\tExact canonical screenshot comparisons also fail on the merged baseline at desktop hover and validation captures; the rendering difference needs its own decision before widening this fix.",
-      "kind": "bug",
-      "path": "apps/core/test/e2e/support/onboarding-visual.ts",
-      "line": 201,
-      "text": "Exact canonical screenshot comparisons also fail on the merged baseline at desktop hover and validation captures; the rendering difference needs its own decision before widening this fix.",
-      "from": "worker",
-      "item": "onboarding-model-focus",
       "status": "open",
       "closed_by": null
     }

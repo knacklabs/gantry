@@ -5,27 +5,34 @@
   ],
   "review": {
     "blocking_level": "P1",
-    "branch_diff": "3505c4feaf0ea8e97ac37422a538c75a0640e7e4bd007175f3b85438f6256d8e",
-    "changed": "562d72724e77f63308dc0b1afe1b01dd262d8fcf0af47e5348d852148be28907",
-    "commit": "9f25b0e5ba69863b6ae899ba41705b6f01718b1c",
+    "branch_diff": "2579c444e65bf8eb74a85a4b1259d3e6d6ee14cf29bdbcbf0c8d3ea767e922cc",
+    "changed": "56cbe91929d66bf015f8779f62d2e27e60cc8684f16afe790d9ed87ec1bf309a",
+    "commit": "dc74aba9b4d7fa2f987d5e515bdb926325695e06",
     "dismissals": [],
     "findings": [
       {
-        "body": "New evidence beyond the host-fallback ruling: host-only session-command responses still lack `hostNotice`. An allowed sender can post an employee mention followed by `!model <challenge>`; `application/sessions/session-command-parse.ts:133\u2013151` recognizes it, and `session/session-commands.ts:279\u2013285,598\u2013600` returns either an access-denied notice or an invalid-model response with `success: true`, without invoking the employee. `runtime/group-processing-session-command-handlers.ts:99\u2013100` sends these responses without provenance, `runtime/group-processing.ts:234\u2013238` returns success, and `app/bootstrap/live-execution.ts:333\u2013355` completes the run. The inbound consumption, run, thread and sent outbound therefore satisfy this query, permitting projection and Console handoff without an employee reply. Exclude host-authored command responses, including denials and validation errors, and add a runtime/Postgres regression for this path.",
+        "body": "New evidence beyond the previous host-notice rulings: Model Access authentication notices remain unmarked (`runtime/model-access-auth-failure.ts:32\u201335`, called from `runtime/group-processing.ts:632\u2013641`). An authentication failure can emit that notice, then fail over (`runtime/group-agent-runner.ts:636\u2013642`) to a successful generation with no visible output. The processor keeps the consumed input because the notice was delivered, but reports the final successful output (`runtime/group-processing.ts:701\u2013739,806`); `app/bootstrap/live-execution.ts:333\u2013355` consequently completes the run. This query accepts the unmarked notice and satisfies verification without an employee reply. The final-retry notice at `runtime/group-processing.ts:719\u2013724` has the same missing provenance. Mark these host producers and cover recovery to a successful but silent generation through the runtime/Postgres boundary.",
         "file": "apps/core/src/adapters/storage/postgres/repositories/onboarding/verification-store.postgres.ts",
-        "line": 485,
+        "line": 484,
         "priority": "P1",
         "title": "Not done: require an employee reply before Console handoff"
       },
       {
-        "body": "The previously identified W8 gap remains: `apps/core/test/e2e/onboarding-verification.postgres.e2e.test.ts` is absent. This HTTP test covers issuance, replay and pending-state reads; the service-level recovery test does not exercise browser reload, projection retry or Console gating. `plans/ONBOARD-2.md:263` assigns that browser proof to W8, so it remains a W8 follow-up rather than a B11 blocker.",
+        "body": "The expiry check uses message creation time rather than delivery time. New evidence beyond the late-outbound fixture: `app/bootstrap/conversation-outbound-projection.ts:48\u201360` stamps the message before sending, while `app/bootstrap/channel-wiring.ts:551\u2013558` records `delivered_at` after the provider returns. A send begun before expiry but delayed beyond it, including by Slack rate-limit retries, therefore satisfies this check and can complete onboarding after expiry. The integration test supplies an already-late creation timestamp at line 805, so it misses this runtime case. Check actual delivery evidence and cover a send that starts before expiry and finishes afterward.",
+        "file": "apps/core/src/adapters/storage/postgres/repositories/onboarding/verification-store.postgres.ts",
+        "line": 505,
+        "priority": "P1",
+        "title": "Not done: reject correlated replies delivered after challenge expiry"
+      },
+      {
+        "body": "`apps/core/test/e2e/onboarding-verification.postgres.e2e.test.ts` remains absent. This HTTP test proves issuance, replay and pending-state reads; the service recovery test does not exercise browser reload, projection retry or Console gating. `plans/ONBOARD-2.md:263` assigns that browser proof to W8, so this remains a W8 follow-up rather than a B11 blocker.",
         "file": "apps/core/test/integration/onboarding-verification.postgres.integration.test.ts",
         "line": 537,
         "priority": "P2",
         "title": "Later: W8 must supply the browser verification and Console-gate proof"
       }
     ],
-    "id": "6546c4cc-f55c-404e-97db-a6f9e6d3dd03",
+    "id": "c42fe66a-b679-4721-8720-87a8b7333c97",
     "status": "blocked"
   },
   "round": 3,
@@ -41,6 +48,10 @@
     },
     {
       "at": "2026-12-09T18:47:02+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-09T19:26:08+00:00",
       "step": "review"
     }
   ],
