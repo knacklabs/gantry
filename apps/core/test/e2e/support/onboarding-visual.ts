@@ -6,6 +6,7 @@ import type {
   Browser,
   BrowserContext,
   Page,
+  Locator,
   ViewportSize,
 } from 'playwright-core';
 
@@ -144,6 +145,7 @@ export async function assertOnboardingVisualBaseline(
     name: string;
     baselineRoot?: string;
     animationTimeMs?: number;
+    locator?: Locator;
   },
 ): Promise<void> {
   const name = [
@@ -163,7 +165,20 @@ export async function assertOnboardingVisualBaseline(
   const { page } = visual;
   await waitForOnboardingVisualReady(page);
   await freezeOnboardingVisual(page, options.animationTimeMs);
+  const bounds = await options.locator?.boundingBox();
+  if (options.locator && !bounds)
+    throw new Error('Expected a visible capture target.');
+  // Include the two-pixel focus outline and its two-pixel offset.
+  const outlinePadding = 4;
   const actual = await page.screenshot({
+    clip: bounds
+      ? {
+          x: bounds.x - outlinePadding,
+          y: bounds.y - outlinePadding,
+          width: bounds.width + outlinePadding * 2,
+          height: bounds.height + outlinePadding * 2,
+        }
+      : undefined,
     type: 'png',
     animations: 'allow',
     caret: 'hide',

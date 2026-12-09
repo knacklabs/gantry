@@ -32,6 +32,20 @@ import {
 const isVisualBaselinePlatform =
   process.platform === 'linux' && process.arch === 'x64';
 
+async function expectFullyInView(locator: Locator) {
+  const visibleRatio = await locator.evaluate(
+    (element) =>
+      new Promise<number>((resolve) => {
+        const observer = new IntersectionObserver(([entry]) => {
+          observer.disconnect();
+          resolve(entry.intersectionRatio);
+        });
+        observer.observe(element);
+      }),
+  );
+  expect(visibleRatio).toBe(1);
+}
+
 async function expectReadableText(locator: Locator) {
   const ratio = await locator.evaluate((element) => {
     const luminance = (color: string) => {
@@ -251,34 +265,6 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
               name: 'inline-errors',
             });
             await enterIdentity(page);
-            const selectedProvider = page.getByRole('button', {
-              name: 'Anthropic',
-              exact: true,
-            });
-            await page
-              .getByLabel('What should it handle?', { exact: true })
-              .focus();
-            await page.keyboard.press('Tab');
-            expect(
-              await selectedProvider.evaluate(
-                (element) => element === document.activeElement,
-              ),
-            ).toBe(true);
-            const focus = await selectedProvider.evaluate((element) => {
-              const style = getComputedStyle(element);
-              return {
-                style: style.outlineStyle,
-                width: parseFloat(style.outlineWidth),
-                offset: parseFloat(style.outlineOffset),
-              };
-            });
-            expect(focus.style).not.toBe('none');
-            expect(focus.width).toBeGreaterThanOrEqual(2);
-            expect(focus.offset).toBeGreaterThanOrEqual(2);
-            await assertOnboardingVisualBaseline(visual, {
-              screen: 'model',
-              name: 'selected-provider-focus',
-            });
             await page
               .getByRole('button', { name: 'Amazon Bedrock', exact: true })
               .click();
@@ -303,33 +289,14 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
                 exact: true,
               })
               .click();
-            const failure = page
+            await page
               .getByRole('alert')
-              .filter({ hasText: 'configuration' });
-            await failure.waitFor();
+              .filter({ hasText: 'configuration' })
+              .waitFor();
             await assertOnboardingVisualBaseline(visual, {
               screen: 'model',
               name: 'validation-failed',
             });
-            if (viewport === ONBOARDING_VISUAL_VIEWPORTS.desktop) {
-              await failure.scrollIntoViewIfNeeded();
-              const visibleRatio = await failure.evaluate(
-                (element) =>
-                  new Promise<number>((resolve) => {
-                    const observer = new IntersectionObserver(([entry]) => {
-                      observer.disconnect();
-                      resolve(entry.intersectionRatio);
-                    });
-                    observer.observe(element);
-                  }),
-              );
-              expect(visibleRatio).toBe(1);
-              await expectReadableText(failure);
-              await assertOnboardingVisualBaseline(visual, {
-                screen: 'model',
-                name: 'validation-failed-in-view',
-              });
-            }
             await page
               .getByRole('button', { name: 'Anthropic', exact: true })
               .click();
@@ -383,6 +350,102 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
                 })
                 .isDisabled(),
             ).toBe(true);
+          } finally {
+            await visual.context.close();
+          }
+        }
+      }
+    }, 120_000);
+
+    it('shows selected provider keyboard focus and the complete desktop validation error', async ({
+      skip,
+    }) => {
+      skip(!isVisualBaselinePlatform, 'Pixel baselines use Ubuntu x86-64.');
+      for (const viewport of [
+        ONBOARDING_VISUAL_VIEWPORTS.desktop,
+        ONBOARDING_VISUAL_VIEWPORTS.phone,
+      ]) {
+        for (const theme of ONBOARDING_VISUAL_THEMES) {
+          const visual = await createOnboardingVisualPage(browser, origin, {
+            viewport,
+            theme,
+            motion: 'none',
+          });
+          const page = visual.page;
+          try {
+            await signIn(page);
+            await enterIdentity(page);
+            const selectedProvider = page.getByRole('button', {
+              name: 'Anthropic',
+              exact: true,
+            });
+            await page
+              .getByLabel('What should it handle?', { exact: true })
+              .focus();
+            await page.keyboard.press('Tab');
+            expect(
+              await selectedProvider.evaluate(
+                (element) => element === document.activeElement,
+              ),
+            ).toBe(true);
+            const focus = await selectedProvider.evaluate((element) => {
+              const style = getComputedStyle(element);
+              return {
+                style: style.outlineStyle,
+                width: parseFloat(style.outlineWidth),
+                offset: parseFloat(style.outlineOffset),
+              };
+            });
+            expect(focus.style).not.toBe('none');
+            expect(focus.width).toBeGreaterThanOrEqual(2);
+            expect(focus.offset).toBeGreaterThanOrEqual(2);
+            const providers = page.getByRole('group', {
+              name: 'Model provider',
+            });
+            await expectFullyInView(providers);
+            await expectReadableText(selectedProvider);
+            await assertOnboardingVisualBaseline(visual, {
+              screen: 'model',
+              name: 'selected-provider-focus',
+              locator: providers,
+            });
+            if (viewport !== ONBOARDING_VISUAL_VIEWPORTS.desktop) continue;
+            await page
+              .getByRole('button', { name: 'Amazon Bedrock', exact: true })
+              .click();
+            await page
+              .getByRole('combobox', {
+                name: 'Authentication method',
+                exact: true,
+              })
+              .click();
+            await page
+              .getByRole('option', { name: 'Bedrock API key', exact: true })
+              .click();
+            await page
+              .getByLabel('AWS region', { exact: true })
+              .fill('invalid-region');
+            await page
+              .getByLabel('Bedrock API key', { exact: true })
+              .fill('invalid-configuration-test');
+            await page
+              .getByRole('button', {
+                name: 'Validate configuration',
+                exact: true,
+              })
+              .click();
+            const failure = page
+              .getByRole('alert')
+              .filter({ hasText: 'configuration' });
+            await failure.waitFor();
+            await failure.scrollIntoViewIfNeeded();
+            await expectFullyInView(failure);
+            await expectReadableText(failure);
+            await assertOnboardingVisualBaseline(visual, {
+              screen: 'model',
+              name: 'validation-failed-in-view',
+              locator: failure,
+            });
           } finally {
             await visual.context.close();
           }
