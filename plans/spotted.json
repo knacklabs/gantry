@@ -857,6 +857,17 @@
       "item": "TEAMS-1/T5",
       "status": "open",
       "closed_by": null
+    },
+    {
+      "key": "bug\tapps/core/test/e2e/support/onboarding-visual.ts\tExact canonical screenshot comparisons also fail on the merged baseline at desktop hover and validation captures; the rendering difference needs its own decision before widening this fix.",
+      "kind": "bug",
+      "path": "apps/core/test/e2e/support/onboarding-visual.ts",
+      "line": 201,
+      "text": "Exact canonical screenshot comparisons also fail on the merged baseline at desktop hover and validation captures; the rendering difference needs its own decision before widening this fix.",
+      "from": "worker",
+      "item": "onboarding-model-focus",
+      "status": "open",
+      "closed_by": null
     }
   ]
 }
