@@ -69,7 +69,7 @@ describe.skipIf(!process.env.GANTRY_TEST_DATABASE_URL)(
         server: { host: '127.0.0.1', port, strictPort: true },
       });
       await web.listen();
-      browser = await chromium.launch({ channel: 'chrome', headless: true });
+      browser = await chromium.launch({ headless: true });
       vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
         const url = new URL(String(input));
         if (url.origin !== 'https://slack.com')
@@ -224,12 +224,42 @@ describe.skipIf(!process.env.GANTRY_TEST_DATABASE_URL)(
           `${origin}/ui/api/agents/${encodeURIComponent(agent.id)}/conversation-installs`,
         );
         expect((await before.json()).installs).toEqual([]);
+        const joinedChoice = dialog.getByRole('button', {
+          name: /joined-later/,
+        });
+        await joinedChoice.click();
+        expect(await joinedChoice.getAttribute('aria-pressed')).toBe('true');
+        expect(joins).toHaveLength(1);
         allowJoin = true;
         await unjoined.click();
         await expect
           .poll(() => unjoined.getAttribute('aria-pressed'))
           .toBe('true');
         expect(joins).toEqual(['C12345678', 'C12345678']);
+        await page.keyboard.press('Escape');
+        await dialog.waitFor({ state: 'hidden' });
+        await page.goto(
+          `${origin}/ui/agents/${encodeURIComponent(agent.id)}?tab=conversations`,
+        );
+        await page
+          .getByRole('button', {
+            name: 'Connect a channel account',
+            exact: true,
+          })
+          .click();
+        await dialog.getByRole('button', { name: /Paged workspace/ }).click();
+        await dialog
+          .getByRole('button', { name: 'Continue', exact: true })
+          .click();
+        const stored = dialog.getByRole('button', { name: /unjoined-room/ });
+        await stored.click();
+        expect(await stored.getAttribute('aria-pressed')).toBe('true');
+        expect(
+          await dialog
+            .getByRole('button', { name: 'Continue', exact: true })
+            .isEnabled(),
+        ).toBe(true);
+        expect(joins).toHaveLength(2);
         await dialog
           .getByRole('button', { name: 'Continue', exact: true })
           .click();

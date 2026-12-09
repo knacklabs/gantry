@@ -221,10 +221,10 @@ export function AgentCreateDialog({
       if (!agentId || !providerAccountId || !conversationId) {
         throw new Error('Choose an account and conversation before finishing.');
       }
-      if (selectedAccount?.providerId === 'slack')
-        await joinChannelConversation(providerAccountId, conversationId);
       const userIds = currentApproverIds();
       if (!userIds.length) throw new Error('Enter at least one approver ID.');
+      if (selectedAccount?.providerId === 'slack')
+        await joinChannelConversation(providerAccountId, conversationId);
       await replaceConversationApprovers(conversationId, userIds);
       return await installAgentConversation({
         agentId,

@@ -10,6 +10,7 @@ import { listSlackRecentChats } from './slack-chat-discovery.js';
 import { DEFAULT_AGENT_CLI_NAME } from './main-agent.js';
 import {
   type FlowAction,
+  isInputFlowControl,
   parseInputFlowControl,
 } from './setup-flow-control.js';
 import { chooseProgressAction, setupBlocked } from './setup-flow-prompts.js';

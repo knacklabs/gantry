@@ -22,12 +22,17 @@ export function AgentConversationPicker({
 }) {
   const queryClient = useQueryClient();
   const [pages, setPages] = useState<ChannelConversationPage[]>([]);
-  const [joinedIds, setJoinedIds] = useState<Set<string>>(() => new Set());
   const discovery = useMutation({
     mutationFn: (cursor: string | undefined) =>
       discoverChannelConversations(providerAccountId, cursor),
     onSuccess: (page, cursor) => {
       setPages((previous) => (cursor ? [...previous, page] : [page]));
+      if (
+        page.conversations.some(
+          (item) => item.id === selectedId && !item.joined,
+        )
+      )
+        onSelect('');
       void queryClient.invalidateQueries({
         queryKey: channelConversationsQuery().queryKey,
       });
@@ -76,9 +81,7 @@ export function AgentConversationPicker({
       <div className="grid gap-2" aria-label="Conversations">
         {items.size ? (
           [...items.values()].map((conversation) => {
-            const joined = joinedIds.has(conversation.id)
-              ? true
-              : conversation.joined;
+            const joined = conversation.joined;
             const joining =
               join.isPending && join.variables === conversation.id;
             return (
@@ -91,13 +94,20 @@ export function AgentConversationPicker({
                 className={`grid h-auto w-full grid-cols-[1fr_auto] items-center gap-3 rounded-lg p-3 text-left whitespace-normal ${selectedId === conversation.id ? 'border-text bg-surface-muted' : 'border-border bg-surface'}`}
                 onClick={() => {
                   if (joined !== false) {
+                    join.reset();
                     onSelect(conversation.id);
                     return;
                   }
+                  onSelect('');
                   join.mutate(conversation.id, {
                     onSuccess: ({ conversation: receipt }) => {
-                      setJoinedIds(
-                        (previous) => new Set([...previous, receipt.id]),
+                      setPages((previous) =>
+                        previous.map((page) => ({
+                          ...page,
+                          conversations: page.conversations.map((item) =>
+                            item.id === receipt.id ? receipt : item,
+                          ),
+                        })),
                       );
                       onSelect(receipt.id);
                     },

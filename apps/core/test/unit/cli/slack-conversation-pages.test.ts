@@ -30,7 +30,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-function slackPages() {
+function slackPages(failLaterOnce = false) {
   const pages: (string | null)[] = [];
   vi.stubGlobal(
     'fetch',
@@ -40,6 +40,12 @@ function slackPages() {
       if (url.pathname.endsWith('/conversations.list')) {
         const cursor = url.searchParams.get('cursor');
         pages.push(cursor);
+        if (cursor && failLaterOnce) {
+          failLaterOnce = false;
+          return new Response(
+            JSON.stringify({ ok: false, error: 'missing_scope' }),
+          );
+        }
         payload = {
           ok: true,
           channels: [
@@ -88,6 +94,28 @@ describe('existing Slack CLI conversation pages', () => {
     await expect(runSlackStep(draft)).resolves.toEqual({ type: 'resume' });
     expect(draft.slackChatJid).toBe('sl:C12345678');
     expect(pages).toEqual([null, 'later/page==']);
+  });
+
+  it('first-run Retry requests the failed later page again without returning to the first page', async () => {
+    const pages = slackPages(true);
+    const select = prompts.select.getMockImplementation()!;
+    prompts.select.mockImplementation(async (input) =>
+      input.options.some(
+        (option: { value: string }) => option.value === 'retry',
+      )
+        ? 'retry'
+        : select(input),
+    );
+    const draft = {
+      primaryProvider: 'slack',
+      slackBotToken: 'xoxb-fixture',
+      slackAppToken: 'xapp-fixture',
+      slackChatJid: '',
+      slackPermissionApproverIds: '',
+    } as SetupDraft;
+    await expect(runSlackStep(draft)).resolves.toEqual({ type: 'resume' });
+    expect(draft.slackChatJid).toBe('sl:C12345678');
+    expect(pages).toEqual([null, 'later/page==', 'later/page==']);
   });
 
   it.each(['manual', 'skip', 'cancel'])(
