@@ -23,6 +23,7 @@ export function createConversationOutboundProjection(input: {
   providerId: string;
   providerAccountId?: string;
   runId?: string;
+  hostNotice?: boolean;
   conversationJid: string;
   threadId?: string;
   appId: AppId;
@@ -52,6 +53,7 @@ export function createConversationOutboundProjection(input: {
     provider: input.providerId,
     providerAccountId: input.providerAccountId,
     runId: input.runId,
+    hostNotice: input.hostNotice,
     sender: 'gantry',
     sender_name: 'Gantry',
     content: formatted,

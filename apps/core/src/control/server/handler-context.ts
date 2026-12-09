@@ -18,6 +18,7 @@ import type {
 } from '../../application/control-plane/control-plane-storage-model.js';
 import type { AppId } from '../../domain/app/app.js';
 import type { OnboardingAssignmentService } from '../../application/onboarding/assignment-service.js';
+import type { OnboardingVerificationService } from '../../application/onboarding/verification-service.js';
 import type { OnboardingSetupService } from '../../application/onboarding/setup-service.js';
 import type { ModelCredentialRepository } from '../../domain/ports/repositories.js';
 import type {
@@ -183,6 +184,7 @@ export type ControlRouteContext = {
     appId: AppId,
     overrides?: ProjectionSettingsOverrides,
   ) => Promise<void>;
+  createOnboardingVerificationService?: () => OnboardingVerificationService;
   getSelectedAgentHarness: (agentFolder?: string) => AgentHarness;
   getConfiguredAgentRuntime?: (
     agentFolder?: string,

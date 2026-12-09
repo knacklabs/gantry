@@ -137,6 +137,7 @@ export interface NewMessage {
   providerAccountId?: string;
   agentId?: string;
   runId?: string;
+  hostNotice?: boolean;
   sender: string;
   sender_name: string;
   content: string;
@@ -489,6 +490,7 @@ export interface JobPermissionCardRetiredRow {
 
 export interface MessageSendOptions {
   runId?: string;
+  hostNotice?: boolean;
   threadId?: string;
   providerAccountId?: string;
   agentId?: string;

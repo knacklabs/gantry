@@ -857,6 +857,94 @@
       "item": "TEAMS-1/T5",
       "status": "open",
       "closed_by": null
+    },
+    {
+      "key": "bug\tapps/core/src/adapters/storage/postgres/repositories/onboarding/verification-store.postgres.ts\tNot done: correlate challenge replies consumed by an active run\tONBOARD-2/B11",
+      "kind": "bug",
+      "path": "apps/core/src/adapters/storage/postgres/repositories/onboarding/verification-store.postgres.ts",
+      "line": 431,
+      "text": "Not done: correlate challenge replies consumed by an active run",
+      "from": "blocking",
+      "item": "ONBOARD-2/B11",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/core/src/adapters/storage/postgres/repositories/onboarding/verification-store.postgres.ts\tNot done: reject correlated replies delivered after challenge expiry\tONBOARD-2/B11",
+      "kind": "bug",
+      "path": "apps/core/src/adapters/storage/postgres/repositories/onboarding/verification-store.postgres.ts",
+      "line": 505,
+      "text": "Not done: reject correlated replies delivered after challenge expiry",
+      "from": "blocking",
+      "item": "ONBOARD-2/B11",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/core/src/adapters/storage/postgres/repositories/onboarding/verification-store.postgres.ts\tNot done: report expiry when the correlated reply arrives too late\tONBOARD-2/B11",
+      "kind": "bug",
+      "path": "apps/core/src/adapters/storage/postgres/repositories/onboarding/verification-store.postgres.ts",
+      "line": 478,
+      "text": "Not done: report expiry when the correlated reply arrives too late",
+      "from": "blocking",
+      "item": "ONBOARD-2/B11",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/core/src/adapters/storage/postgres/repositories/onboarding/verification-store.postgres.ts\tNot done: require an employee reply before Console handoff\tONBOARD-2/B11",
+      "kind": "bug",
+      "path": "apps/core/src/adapters/storage/postgres/repositories/onboarding/verification-store.postgres.ts",
+      "line": 448,
+      "text": "Not done: require an employee reply before Console handoff",
+      "from": "blocking",
+      "item": "ONBOARD-2/B11",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "edge\tapps/core/src/adapters/storage/postgres/live-admission-notify.postgres.ts\tPersistent admission listeners retain a query-pool connection independently of verification projection.",
+      "kind": "edge",
+      "path": "apps/core/src/adapters/storage/postgres/live-admission-notify.postgres.ts",
+      "line": 129,
+      "text": "Persistent admission listeners retain a query-pool connection independently of verification projection.",
+      "from": "worker",
+      "item": "ONBOARD-2/B11",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "edge\tapps/core/src/adapters/storage/postgres/repositories/onboarding/verification-store.postgres.ts\tPrevent projection from starving its own database connection pool",
+      "kind": "edge",
+      "path": "apps/core/src/adapters/storage/postgres/repositories/onboarding/verification-store.postgres.ts",
+      "line": 208,
+      "text": "Prevent projection from starving its own database connection pool",
+      "from": "review",
+      "item": "ONBOARD-2/B11",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "edge\tapps/core/src/adapters/storage/postgres/runtime-event-notifier.postgres.ts\tPersistent event listeners retain a query-pool connection and constrain a complete runtime configured with one pooled connection.",
+      "kind": "edge",
+      "path": "apps/core/src/adapters/storage/postgres/runtime-event-notifier.postgres.ts",
+      "line": 162,
+      "text": "Persistent event listeners retain a query-pool connection and constrain a complete runtime configured with one pooled connection.",
+      "from": "worker",
+      "item": "ONBOARD-2/B11",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "edge\tapps/core/src/config/settings/settings-revision-notify.ts\tPersistent settings listeners retain a query-pool connection independently of the projector advisory lease.",
+      "kind": "edge",
+      "path": "apps/core/src/config/settings/settings-revision-notify.ts",
+      "line": 139,
+      "text": "Persistent settings listeners retain a query-pool connection independently of the projector advisory lease.",
+      "from": "worker",
+      "item": "ONBOARD-2/B11",
+      "status": "open",
+      "closed_by": null
     }
   ]
 }

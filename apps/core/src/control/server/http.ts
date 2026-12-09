@@ -240,6 +240,9 @@ export function sendApplicationError(
     case 'CONFLICT':
     case 'IDEMPOTENCY_CONFLICT':
     case 'ONBOARDING_SETUP_EXISTS':
+    case 'CHALLENGE_EXPIRED':
+    case 'CHALLENGE_MISMATCH':
+    case 'OUTBOUND_BEFORE_INBOUND':
       sendError(res, 409, overrides?.[error.code] ?? error.code, error.message);
       return true;
     case 'RATE_LIMITED':
@@ -273,6 +276,9 @@ export function sendApplicationError(
         overrides?.UNAVAILABLE ?? 'UNAVAILABLE',
         error.message,
       );
+      return true;
+    case 'RUNTIME_PROJECTION_FAILED':
+      sendError(res, 500, overrides?.[error.code] ?? error.code, error.message);
       return true;
     case 'ENQUEUE_FAILED':
       sendError(

@@ -10,7 +10,7 @@ export async function withSettingsProjectorLease<T>(
 ): Promise<T> {
   const key = `settings-projector:${appId}`;
   const deadline = Date.now() + SETTINGS_PROJECTOR_LEASE_WAIT_MS;
-  let lease = await leases.tryAcquire(key);
+  let lease = await leases.tryAcquire(key, { dedicatedConnection: true });
   while (!lease && Date.now() < deadline) {
     await new Promise((resolve) =>
       setTimeout(
@@ -18,7 +18,7 @@ export async function withSettingsProjectorLease<T>(
         Math.min(SETTINGS_PROJECTOR_LEASE_RETRY_MS, deadline - Date.now()),
       ),
     );
-    lease = await leases.tryAcquire(key);
+    lease = await leases.tryAcquire(key, { dedicatedConnection: true });
   }
   if (!lease) {
     throw new Error(

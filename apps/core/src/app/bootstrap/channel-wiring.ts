@@ -374,8 +374,7 @@ export function createChannelWiring(
       channelName: channel.name,
       providerId: providerForJid(jid)?.id ?? channel.name,
       conversationJid: jid,
-      threadId: options.messageOptions?.threadId,
-      runId: options.messageOptions?.runId,
+      ...options.messageOptions,
       providerAccountId:
         options.messageOptions?.providerAccountId ??
         connectedChannels.find(
