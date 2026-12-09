@@ -464,7 +464,9 @@ describe('runStartup', () => {
       logger: { info: vi.fn(), warn },
     });
 
-    expect(tryAcquire).toHaveBeenCalledWith('settings-projector:default');
+    expect(tryAcquire).toHaveBeenCalledWith('settings-projector:default', {
+      dedicatedConnection: true,
+    });
     expect(leaseHeld).toBe(false);
     expect(importWorkstationSettings).toHaveBeenCalledWith(
       expect.objectContaining({

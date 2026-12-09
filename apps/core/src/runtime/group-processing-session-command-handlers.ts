@@ -96,8 +96,12 @@ export function createGroupProcessingSessionCommandHandlers(input: {
     publishRuntimeEvent: deps.publishRuntimeEvent,
   };
   return {
-    sendMessage: (text: string, options?: { threadId?: string }) =>
-      input.sendMessage(text, input.buildMessageOptions(options?.threadId)),
+    sendMessage: (text: string, options?: MessageSendOptions) =>
+      input.sendMessage(text, {
+        ...options,
+        ...input.buildMessageOptions(options?.threadId),
+        hostNotice: options?.hostNotice ?? true,
+      }),
     setTyping: input.setTyping,
     ...createSessionCommandAgentRunners({
       runAgent: input.runAgent,

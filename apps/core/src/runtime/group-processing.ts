@@ -719,10 +719,10 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
             const noticeOptions = buildMessageOptions();
             const noticeSettlement = await settleDeliveryAttempt(
               () =>
-                sendMessageToChannel(
-                  finalRetryNotice(failoverExhausted),
-                  noticeOptions,
-                ),
+                sendMessageToChannel(finalRetryNotice(failoverExhausted), {
+                  ...noticeOptions,
+                  hostNotice: true,
+                }),
               { scope: 'runtime-final-retry-failed', target: chatJid },
             ).catch((err) => {
               logger.error(

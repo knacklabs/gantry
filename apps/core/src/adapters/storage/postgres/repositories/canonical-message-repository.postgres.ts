@@ -258,7 +258,7 @@ export class PostgresCanonicalMessageRepository {
         set: {
           runId: sql`COALESCE(${pgSchema.messagesPostgres.runId}, excluded.run_id)`,
           externalMessageId,
-          externalRefJson: jsonb(externalRefForMessage(msg)),
+          externalRefJson: sql`jsonb_strip_nulls(jsonb_build_object('hostNotice', ${pgSchema.messagesPostgres.externalRefJson}->'hostNotice')) || excluded.external_ref_json`,
           direction,
           senderUserId: msg.sender,
           senderDisplayName: msg.sender_name,

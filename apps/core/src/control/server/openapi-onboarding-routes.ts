@@ -440,9 +440,8 @@ export const onboardingOpenApiPaths: Record<
   '/ui/api/onboarding/challenge': {
     post: operation(
       'createOnboardingChallenge',
-      'Create or explicitly reissue the real Slack reply challenge.',
+      'Create or explicitly reissue the real Slack reply challenge. An identical retry returns CHALLENGE_ALREADY_ISSUED (409) with a secret-free receipt in error.details; it never returns the code again or replaces a satisfied challenge.',
       {
-        stub: true,
         request: fencedRequest({ reissue: { type: 'boolean' } }),
         response: object({ ...receiptFields, challenge: string }, [
           'challenge',
@@ -455,7 +454,6 @@ export const onboardingOpenApiPaths: Record<
       'getOnboardingVerification',
       'Read the selected verification or the latest verification for this setup.',
       {
-        stub: true,
         parameters: [
           {
             name: 'verificationId',
@@ -471,9 +469,8 @@ export const onboardingOpenApiPaths: Record<
   '/ui/api/onboarding/verification/project': {
     post: operation(
       'projectOnboardingVerification',
-      'Apply the verified runtime configuration; retry failed projection without losing progress.',
+      'Apply the verified runtime configuration; retry RUNTIME_PROJECTION_FAILED (500) without losing a satisfied challenge. CHALLENGE_EXPIRED, CHALLENGE_MISMATCH and OUTBOUND_BEFORE_INBOUND return 409.',
       {
-        stub: true,
         request: fencedRequest({ verificationId: string }),
         response: receipt,
       },

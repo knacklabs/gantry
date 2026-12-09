@@ -56,7 +56,14 @@ export class PostgresOnboardingVerificationRepository implements OnboardingVerif
           eq(verifications.setupId, input.setupId),
         ),
       )
-      .orderBy(desc(verifications.createdAt), desc(verifications.id))
+      .orderBy(
+        desc(verifications.setupVersion),
+        desc(
+          sql`${verifications.status} IN ('pending', 'inbound_received', 'satisfied', 'completed')`,
+        ),
+        desc(verifications.createdAt),
+        desc(verifications.id),
+      )
       .limit(1);
     return row ? mapVerification(row.verification) : null;
   }

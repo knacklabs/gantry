@@ -148,6 +148,9 @@ export async function handleBrowserOnboardingRoutes(
                 'CONFLICT',
                 'IDEMPOTENCY_CONFLICT',
                 'ONBOARDING_SETUP_EXISTS',
+                'CHALLENGE_EXPIRED',
+                'CHALLENGE_MISMATCH',
+                'OUTBOUND_BEFORE_INBOUND',
               ].includes(code)
             ? 409
             : 500;

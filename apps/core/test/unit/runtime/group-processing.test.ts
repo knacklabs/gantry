@@ -1,6 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { ChildProcess } from 'child_process';
-import type { NewMessage, ConversationRoute } from '@core/domain/types.js';
+import type {
+  NewMessage,
+  ConversationRoute,
+  MessageSendOptions,
+} from '@core/domain/types.js';
 import type { AgentOutput } from '@core/runtime/agent-spawn-types.js';
 import { STALL_HEARTBEAT_THRESHOLD_MS } from '@core/runtime/group-liveness-state.js';
 import type {
@@ -662,6 +666,7 @@ describe('createGroupProcessor', () => {
           'group1@g.us',
           'Current permission mode: ask (agent/default).\n' +
             'Remembered decisions are a DM feature — nothing is remembered in groups. Send /permissions to me directly to see yours.',
+          { hostNotice: true },
         );
       }
 
@@ -1291,6 +1296,7 @@ describe('createGroupProcessor', () => {
       expect(channel.sendMessage).toHaveBeenCalledWith(
         'group1@g.us',
         'I finished that run but did not generate a user-visible reply. Please send your message again.',
+        { hostNotice: true },
       );
     });
 
@@ -1323,6 +1329,7 @@ describe('createGroupProcessor', () => {
       expect(channel.sendMessage).toHaveBeenCalledWith(
         'group1@g.us',
         expect.stringContaining('provider is unavailable'),
+        { hostNotice: true },
       );
     });
 
@@ -1355,6 +1362,7 @@ describe('createGroupProcessor', () => {
       expect(channel.sendMessage).toHaveBeenCalledWith(
         'group1@g.us',
         'I finished that run but did not generate a user-visible reply. Please send your message again.',
+        { hostNotice: true },
       );
     });
 
@@ -2102,6 +2110,7 @@ describe('createGroupProcessor', () => {
       expect(channel.sendMessage).toHaveBeenCalledWith(
         'group1@g.us',
         expect.stringContaining("couldn't finish your request"),
+        { hostNotice: true },
       );
     });
 
@@ -2426,6 +2435,7 @@ describe('createGroupProcessor', () => {
       expect(channel.sendMessage).toHaveBeenCalledWith(
         'group1@g.us',
         'Model Access authentication failed. Update the provider API key in Model Access, then send the message again.',
+        { hostNotice: true },
       );
     });
   });
@@ -6262,6 +6272,7 @@ describe('createGroupProcessor', () => {
           is_from_me: true,
           is_bot_message: true,
           delivery_status: 'sent',
+          delivered_at: expect.any(String),
         }),
       );
       expect(deps.opsRepository.completeSessionAgentRun).toHaveBeenCalledWith({
@@ -8723,17 +8734,44 @@ describe('createGroupProcessor', () => {
       return { capturedDeps, deps, channel, group };
     }
 
-    it('sendMessage delegates to channel.sendMessage with the chatJid', async () => {
-      const { capturedDeps, channel } = await captureSessionDeps();
+    it('sends host command responses with their thread and delivery options', async () => {
+      const { capturedDeps, channel } = await captureSessionDeps({
+        group: makeGroup({
+          folder: 'grp-folder',
+          providerAccountId: 'command-account',
+        }),
+        messages: [makeMessage({ thread_id: 'runtime-thread' })],
+      });
       const sendMessage = capturedDeps.sendMessage as (
         text: string,
+        options?: MessageSendOptions,
       ) => Promise<void>;
+      const options: MessageSendOptions = {
+        threadId: 'command-thread',
+        replaceMessageId: 'command-response',
+      };
 
-      await sendMessage('hello from session cmd');
+      await sendMessage('Session settings are ready.', options);
 
       expect(channel.sendMessage).toHaveBeenCalledWith(
         'group1@g.us',
-        'hello from session cmd',
+        'Session settings are ready.',
+        { ...options, providerAccountId: 'command-account', hostNotice: true },
+      );
+      await sendMessage('Employee response.', {
+        ...options,
+        threadId: undefined,
+        hostNotice: false,
+      });
+      expect(channel.sendMessage).toHaveBeenLastCalledWith(
+        'group1@g.us',
+        'Employee response.',
+        {
+          ...options,
+          threadId: 'runtime-thread',
+          providerAccountId: 'command-account',
+          hostNotice: false,
+        },
       );
     });
 
