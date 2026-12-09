@@ -8,6 +8,11 @@ import type { AppId } from '@core/domain/app/app.js';
 import type { ModelCredential } from '@core/domain/model-credentials/model-credentials.js';
 import type { ModelCredentialRepository } from '@core/domain/ports/repositories.js';
 
+const noSetup = {
+  getByAppId: async () => null,
+  updateChoices: async () => null,
+};
+
 const appId = 'app' as AppId;
 const choice = {
   providerId: 'anthropic',
@@ -35,12 +40,15 @@ function fixture(initial: ModelCredential | null = null) {
     disableModelCredential: async () => null,
     deleteModelCredential: async () => null,
   };
-  const service = new OnboardingModelService(repository, (input) =>
-    preflightModelProvider({
-      ...input,
-      runtimeHome: '',
-      settings: { credentialBroker: { mode: 'gantry' } },
-    }),
+  const service = new OnboardingModelService(
+    repository,
+    (input) =>
+      preflightModelProvider({
+        ...input,
+        runtimeHome: '',
+        settings: { credentialBroker: { mode: 'gantry' } },
+      }),
+    noSetup,
   );
   return { service, repository };
 }
@@ -118,12 +126,15 @@ describe('onboarding model configuration check', () => {
         }),
       ).toEqual(stored);
     }
-    const failing = new OnboardingModelService(repository, (input) =>
-      preflightModelProvider({
-        ...input,
-        runtimeHome: '',
-        settings: { credentialBroker: { mode: 'none' } },
-      }),
+    const failing = new OnboardingModelService(
+      repository,
+      (input) =>
+        preflightModelProvider({
+          ...input,
+          runtimeHome: '',
+          settings: { credentialBroker: { mode: 'none' } },
+        }),
+      noSetup,
     );
     expect(
       await failing.check({ appId, choice, credentialWritesAllowed: false }),

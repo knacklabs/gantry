@@ -1,4 +1,5 @@
 import type { AppId } from '../../domain/app/app.js';
+import type { OnboardingSetupRepository } from '../../domain/onboarding/ports.js';
 import type { ModelCredential } from '../../domain/model-credentials/model-credentials.js';
 import type { ModelCredentialRepository } from '../../domain/ports/repositories.js';
 import { listModelCatalogEntries } from '../../shared/model-catalog.js';
@@ -13,6 +14,8 @@ import {
   fingerprintCredentialPayload,
   ModelCredentialService,
 } from '../model-credentials/model-credential-service.js';
+import { ApplicationError } from '../common/application-error.js';
+import { invalidateOnboardingChoices } from './invalidation.js';
 import {
   resolveOnboardingModelChoice,
   type OnboardingModelChoiceInput,
@@ -41,6 +44,10 @@ export class OnboardingModelService {
   constructor(
     credentials: ModelCredentialRepository,
     private readonly preflight: OnboardingModelPreflight,
+    private readonly setups: Pick<
+      OnboardingSetupRepository,
+      'getByAppId' | 'updateChoices'
+    >,
     audit?: ConstructorParameters<typeof ModelCredentialService>[1],
   ) {
     this.facade = new ModelCredentialService(credentials, audit);
@@ -54,6 +61,7 @@ export class OnboardingModelService {
     actor?: string;
   }): Promise<OnboardingModelCheckResult> {
     const choice = resolveOnboardingModelChoice(input.choice);
+    const setup = await this.setups.getByAppId(input.appId);
     const fail: OnboardingModelCheckResult = {
       status: 'fail',
       aliases: [],
@@ -150,6 +158,31 @@ export class OnboardingModelService {
         actor: input.actor,
       });
     }
+    const modelValidationFingerprint = stableSha256Json({
+      choice: choice.fingerprint,
+      credential: candidate.fingerprint,
+    });
+    const choices = setup
+      ? invalidateOnboardingChoices(setup, {
+          kind: 'model-validation',
+          choiceFingerprint: choice.fingerprint,
+          fingerprint: modelValidationFingerprint,
+        })
+      : null;
+    if (setup && choices) {
+      const updated = await this.setups.updateChoices({
+        appId: input.appId,
+        setupId: setup.id,
+        expectedVersion: setup.version,
+        choices,
+        now: new Date().toISOString(),
+      });
+      if (!updated)
+        throw new ApplicationError(
+          'CONFLICT',
+          'Setup changed during the model check. Retry the check.',
+        );
+    }
     return {
       status: 'pass',
       aliases: listModelCatalogEntries()
@@ -161,10 +194,7 @@ export class OnboardingModelService {
         .map((entry) => entry.recommendedAlias)
         .sort(),
       modelChoiceFingerprint: choice.fingerprint,
-      modelValidationFingerprint: stableSha256Json({
-        choice: choice.fingerprint,
-        credential: candidate.fingerprint,
-      }),
+      modelValidationFingerprint,
     };
   }
 }

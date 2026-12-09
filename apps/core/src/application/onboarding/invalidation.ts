@@ -12,6 +12,7 @@ type AssignmentChoice = Pick<
 
 export type OnboardingChoiceChange =
   | { kind: 'model'; fingerprint: string }
+  | { kind: 'model-validation'; choiceFingerprint: string; fingerprint: string }
   | { kind: 'workspace'; channel: string; providerAccountId: string }
   | ({
       kind: 'assignment';
@@ -39,6 +40,19 @@ export function invalidateOnboardingChoices(
     installationCreatedByOnboarding: setup.installationCreatedByOnboarding,
     approverPersonId: setup.approverPersonId,
   };
+  if (change.kind === 'model-validation') {
+    if (
+      setup.modelChoiceFingerprint !== change.choiceFingerprint ||
+      (setup.modelValidationFingerprint === change.fingerprint &&
+        setup.modelValidationVersion !== null)
+    )
+      return null;
+    return {
+      ...choices,
+      modelValidationFingerprint: change.fingerprint,
+      modelValidationVersion: setup.version + 1,
+    };
+  }
   if (change.kind === 'assignment') {
     const assignment = {
       conversationId: change.conversationId,
