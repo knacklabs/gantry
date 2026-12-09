@@ -12,6 +12,39 @@
       "closed_by": null
     },
     {
+      "key": "bug\tapps/core/src/adapters/storage/postgres/repositories/onboarding/verification-store.postgres.ts\tNot done: correlate challenge replies consumed by an active run\tONBOARD-2/B11",
+      "kind": "bug",
+      "path": "apps/core/src/adapters/storage/postgres/repositories/onboarding/verification-store.postgres.ts",
+      "line": 431,
+      "text": "Not done: correlate challenge replies consumed by an active run",
+      "from": "blocking",
+      "item": "ONBOARD-2/B11",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/core/src/adapters/storage/postgres/repositories/onboarding/verification-store.postgres.ts\tNot done: report expiry when the correlated reply arrives too late\tONBOARD-2/B11",
+      "kind": "bug",
+      "path": "apps/core/src/adapters/storage/postgres/repositories/onboarding/verification-store.postgres.ts",
+      "line": 478,
+      "text": "Not done: report expiry when the correlated reply arrives too late",
+      "from": "blocking",
+      "item": "ONBOARD-2/B11",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/core/src/adapters/storage/postgres/repositories/onboarding/verification-store.postgres.ts\tNot done: require an employee reply before Console handoff\tONBOARD-2/B11",
+      "kind": "bug",
+      "path": "apps/core/src/adapters/storage/postgres/repositories/onboarding/verification-store.postgres.ts",
+      "line": 448,
+      "text": "Not done: require an employee reply before Console handoff",
+      "from": "blocking",
+      "item": "ONBOARD-2/B11",
+      "status": "open",
+      "closed_by": null
+    },
+    {
       "key": "bug\tapps/core/src/adapters/storage/postgres/schema/migrations/20261130103523_onboarding.sql\tPreserve installation removal when onboarding references it\tONBOARD-2/B1",
       "kind": "bug",
       "path": "apps/core/src/adapters/storage/postgres/schema/migrations/20261130103523_onboarding.sql",
@@ -503,6 +536,17 @@
       "text": "Preserve bot reply references across the remaining delivery paths",
       "from": "review",
       "item": "TURN-1/T6",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "edge\tapps/core/src/adapters/storage/postgres/repositories/onboarding/verification-store.postgres.ts\tPrevent projection from starving its own database connection pool",
+      "kind": "edge",
+      "path": "apps/core/src/adapters/storage/postgres/repositories/onboarding/verification-store.postgres.ts",
+      "line": 208,
+      "text": "Prevent projection from starving its own database connection pool",
+      "from": "review",
+      "item": "ONBOARD-2/B11",
       "status": "open",
       "closed_by": null
     },
