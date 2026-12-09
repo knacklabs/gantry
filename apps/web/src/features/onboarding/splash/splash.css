@@ -52,7 +52,7 @@
 .splash-mark [data-lit='true'] {
   background: var(--text);
   animation:
-    splash-reveal 500ms var(--onboarding-ease-out),
+    splash-reveal 500ms var(--onboarding-ease-out) both,
     splash-cell 3600ms ease-in-out infinite;
 }
 .splash-mark span:nth-child(5) {
