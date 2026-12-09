@@ -12,6 +12,16 @@ import {
 import { createServer, type ViteDevServer } from 'vite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { PostgresOnboardingSetupRepository } from '@core/adapters/storage/postgres/repositories/onboarding/setup-repository.postgres.js';
+import { SettingsDesiredStateService } from '@core/config/settings/desired-state-service.js';
+import { CURRENT_SETTINGS_READER_VERSION } from '@core/config/settings/settings-import-service.js';
+import {
+  settingsFromRevisionDocument,
+  settingsToRevisionDocument,
+} from '@core/config/settings/settings-revision-document.js';
+import type { AppId } from '@core/domain/app/app.js';
+import type { Conversation } from '@core/domain/conversation/conversation.js';
+import type { ProviderAccountId } from '@core/domain/provider/provider.js';
 import type { OnboardingStatusResponse } from '@core/control/server/routes/browser-onboarding-contract.js';
 
 import {
@@ -23,6 +33,7 @@ import {
   hasPostgresIntegrationDatabase,
   type PostgresIntegrationRuntime,
 } from '../harness/postgres-integration-runtime.js';
+import { createVerificationRuntimeProof } from './support/onboarding-verification-runtime.js';
 import {
   assertOnboardingVisualBaseline,
   createOnboardingVisualPage,
@@ -31,6 +42,8 @@ import {
   ONBOARDING_VISUAL_VIEWPORTS,
 } from './support/onboarding-visual.js';
 
+const APP = 'default' as AppId;
+const ACCOUNT = 'verification-slack' as ProviderAccountId;
 const CHANNEL = 'CVERIFY123';
 const REPLIER = 'UREPLIER';
 const APPROVER = 'UAPPROVER';
@@ -48,10 +61,16 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
     let browser: Browser;
     let origin: string;
     let cookies: Cookie[];
+    let runtimeProof:
+      | Awaited<ReturnType<typeof createVerificationRuntimeProof>>
+      | undefined;
     let runtimeApp: import('@core/app/bootstrap/runtime-app.js').RuntimeApp;
 
     beforeEach(async () => {
+      runtimeProof = undefined;
       cookies = [];
+      vi.stubEnv('VERIFICATION_SLACK_BOT_TOKEN', 'xoxb-verification-offline');
+      vi.stubEnv('VERIFICATION_SLACK_APP_TOKEN', 'xapp-verification-offline');
       vi.stubEnv('SECRET_ENCRYPTION_KEY', randomBytes(32).toString('base64'));
       vi.stubEnv('SECRET_ENCRYPTION_KEYRING_JSON', '');
       vi.stubEnv('GANTRY_DATABASE_URL', process.env.GANTRY_TEST_DATABASE_URL!);
@@ -93,6 +112,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
 
     afterEach(async () => {
       vi.useRealTimers();
+      await runtimeProof?.close();
       await browser?.close();
       await web?.close();
       await api?.close();
@@ -192,19 +212,75 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
     }
 
     async function createAssignedSetup(page: Page) {
+      await page.evaluate(`(async () => {
+        const { onboardingApi: api } = await import('/ui/src/features/onboarding/api.ts');
+        const checked = await api.checkModel({ providerId: 'anthropic', authMode: 'api_key', modelAlias: 'sonnet', agentHarness: 'auto', credentialPayload: { apiKey: 'sk-ant-verification-browser-test' } }, { idempotencyKey: 'verification-model' });
+        if (checked.status !== 'pass') throw new Error('Model configuration did not pass.');
+        await api.setup({ name: 'Alex', jobTitle: 'Support', rolePrompt: 'Help the team.', providerId: 'anthropic', authMode: 'api_key', modelAlias: 'sonnet', agentHarness: 'auto' }, { idempotencyKey: 'verification-setup' });
+      })()`);
+      // B7 owns workspace connection/discovery. Seed only those prerequisites;
+      // employee creation, B9 assignment and all B11 verification remain real.
+      const setups = new PostgresOnboardingSetupRepository(runtime.service.db);
+      const setup = await setups.getByAppId(APP);
+      const revision =
+        await runtime.repositories.settingsRevisions.getLatestSettingsRevision(
+          APP,
+        );
+      if (!setup || !revision) throw new Error('Expected a saved employee.');
+      const desired = settingsFromRevisionDocument(revision.settingsDocument);
+      desired.providers.slack.enabled = true;
+      desired.providerAccounts[ACCOUNT] = {
+        agentId: setup.agentId.slice('agent:'.length),
+        provider: 'slack',
+        label: 'Verification workspace',
+        runtimeSecretRefs: {
+          bot_token: 'env:VERIFICATION_SLACK_BOT_TOKEN',
+          app_token: 'env:VERIFICATION_SLACK_APP_TOKEN',
+        },
+      };
+      await runtime.repositories.settingsRevisions.appendSettingsRevision({
+        appId: APP,
+        settingsDocument: settingsToRevisionDocument(desired),
+        minReaderVersion: CURRENT_SETTINGS_READER_VERSION,
+        createdBy: 'administrator',
+        expectedRevision: revision.revision,
+      });
+      await new SettingsDesiredStateService({
+        appId: APP,
+        ops: runtime.ops,
+        repositories: runtime.repositories,
+      }).reconcile(desired);
+      const now = new Date().toISOString();
+      await runtime.repositories.conversations.saveConversation({
+        id: `conversation:${ACCOUNT}:sl:${CHANNEL}` as Conversation['id'],
+        appId: APP,
+        providerAccountId: ACCOUNT,
+        externalRef: { kind: 'conversation', value: CHANNEL },
+        kind: 'channel',
+        title: 'verification',
+        status: 'active',
+        createdAt: now,
+        updatedAt: now,
+      });
+      await setups.updateChoices({
+        appId: APP,
+        setupId: setup.id,
+        expectedVersion: setup.version,
+        choices: {
+          ...setup,
+          providerAccountId: ACCOUNT,
+          workspaceChoiceFingerprint: 'checked-workspace',
+          workspaceVersion: 1,
+        },
+        now,
+      });
       const status =
         await page.evaluate<OnboardingStatusResponse>(`(async () => {
-      const { onboardingApi: api } = await import('/ui/src/features/onboarding/api.ts');
-      const checked = await api.checkModel({ providerId: 'anthropic', authMode: 'api_key', modelAlias: 'sonnet', agentHarness: 'auto', credentialPayload: { apiKey: 'sk-ant-verification-browser-test' } }, { idempotencyKey: 'verification-model' });
-      if (checked.status !== 'pass') throw new Error('Model configuration did not pass.');
-      await api.setup({ name: 'Alex', jobTitle: 'Support', rolePrompt: 'Help the team.', providerId: 'anthropic', authMode: 'api_key', modelAlias: 'sonnet', agentHarness: 'auto' }, { idempotencyKey: 'verification-setup' });
-      let saved = await api.status();
-      await api.connectWorkspace({ expectedVersion: saved.setup.version, label: 'Verification workspace', botToken: 'xoxb-verification-offline', appToken: 'xapp-verification-offline' }, { idempotencyKey: 'verification-workspace' });
-      saved = await api.status();
-      await api.channels({ providerAccountId: saved.setup.providerAccountId });
-      await api.assign({ expectedVersion: saved.setup.version, providerAccountId: saved.setup.providerAccountId, externalConversationId: '${CHANNEL}', approverExternalUserId: '${APPROVER}', replyAllowedExternalUserIds: ['${REPLIER}'] }, { idempotencyKey: 'verification-assignment' });
-      return api.status();
-    })()`);
+        const { onboardingApi: api } = await import('/ui/src/features/onboarding/api.ts');
+        const saved = await api.status();
+        await api.assign({ expectedVersion: saved.setup.version, providerAccountId: saved.setup.providerAccountId, externalConversationId: '${CHANNEL}', approverExternalUserId: '${APPROVER}', replyAllowedExternalUserIds: ['${REPLIER}'] }, { idempotencyKey: 'verification-assignment' });
+        return api.status();
+      })()`);
       expect(status.step).toBe('verification');
       expect(status.setup?.conversationId).toBeTruthy();
       await page.reload();
@@ -257,86 +333,27 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       expect(JSON.stringify(receipts.rows)).not.toContain(code);
     }
 
-    // Feed the existing live-admission/storage boundary as an offline Slack
-    // transport would. The real verification service must discover the run.
     async function receiveSlackReply(
       status: OnboardingStatusResponse,
       code: string,
-      id: string,
     ) {
-      const setup = status.setup;
-      if (!setup?.providerAccountId)
-        throw new Error('Expected an assigned setup.');
-      const account = setup.providerAccountId;
-      const chat = `sl:${CHANNEL}`;
-      const session = await runtime.ops.getAgentTurnContext({
-        appId: 'default',
-        agentFolder: setup.agentId.slice('agent:'.length),
-        executionProviderId: 'anthropic:claude-agent-sdk',
-        conversationJid: chat,
-        providerAccountId: account,
-        threadId: 'verification-thread',
-        conversationKind: 'channel',
-        hydrateMemory: false,
+      if (!status.setup?.providerAccountId)
+        throw new Error('Expected assigned setup.');
+      runtimeProof ??= await createVerificationRuntimeProof(runtime, {
+        appId: APP,
+        providerAccountId: status.setup.providerAccountId,
       });
-      const admitted = await runtime.ops.storeMessageWithLiveAdmission(
-        {
-          id: `${id}-inbound`,
-          chat_jid: chat,
-          provider: 'slack',
-          providerAccountId: account,
-          thread_id: 'verification-thread',
-          sender: REPLIER,
-          sender_name: 'Reply person',
-          content: `Here is the code ${code}`,
-          timestamp: new Date().toISOString(),
-        },
-        {
-          appId: 'default',
-          agentId: setup.agentId,
-          agentSessionId: session.agentSessionId,
-          providerAccountId: account,
-          sessionCommand: true,
-        },
-      );
-      if (!admitted || admitted.outcome === 'overloaded')
-        throw new Error('Slack input was not admitted.');
-      const runId = await runtime.ops.createSessionAgentRun({
-        agentSessionId: session.agentSessionId,
-        executionProviderId: 'anthropic:claude-agent-sdk',
-        cause: 'message',
+      await runtimeProof.refresh();
+      await runtimeProof.send({
+        channelId: CHANNEL,
+        sender: REPLIER,
+        text: code,
       });
-      if (!runId) throw new Error('Expected a correlated runtime run.');
-      const consumed = await runtime.repositories.liveTurns.takeInput({
-        scope: {
-          appId: 'default',
-          agentId: setup.agentId,
-          providerAccountId: account,
-          conversationId: chat,
-          threadId: 'verification-thread',
-        },
-        consumedBy: `turn:${runId}`,
-        limit: 10,
-      });
-      expect(consumed).toHaveLength(1);
-      const now = new Date().toISOString();
-      await runtime.ops.storeMessage({
-        id: `${id}-outbound`,
-        chat_jid: chat,
-        provider: 'slack',
-        providerAccountId: account,
-        thread_id: 'verification-thread',
-        sender: 'gantry',
-        sender_name: 'Alex',
-        content: 'Hello! I am ready to help.',
-        timestamp: now,
-        is_bot_message: true,
-        runId,
-        delivery_status: 'sent',
-        delivered_at: now,
-      });
-      await runtime.ops.completeSessionAgentRun({ runId, status: 'completed' });
-      return runId;
+      expect(runtimeProof.replies).toHaveLength(1);
+      const messages = await runtimeProof.messages(CHANNEL);
+      const outbound = messages.find((message) => message.is_bot_message);
+      expect(outbound?.runId).toBeTruthy();
+      return outbound!.runId;
     }
 
     it('opens the Console only after a Slack reply and runtime update, preserving lost-code and satisfied retry progress', async () => {
@@ -418,11 +435,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         expect(await old.json()).toMatchObject({ status: 'invalidated' });
         expect((await savedStatus(page)).setup).toEqual(assigned.setup);
 
-        const runId = await receiveSlackReply(
-          assigned,
-          replacement.challenge,
-          'verification',
-        );
+        const runId = await receiveSlackReply(assigned, replacement.challenge);
         await page
           .getByRole('button', { name: 'Check for reply', exact: true })
           .click();
