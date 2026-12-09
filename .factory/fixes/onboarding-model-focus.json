@@ -4,7 +4,7 @@
   "branch": "fix/onboarding-model-focus",
   "done_when": "The selected provider shows keyboard focus, clicking it preserves saved authentication and recheck works, and the existing browser test captures the full desktop validation error",
   "kind": "fix",
-  "round": 1,
+  "round": 2,
   "status": "working",
   "steps": [
     {
