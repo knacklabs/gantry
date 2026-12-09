@@ -150,7 +150,57 @@ function buildPaths(): Record<string, Record<string, Record<string, unknown>>> {
       },
     },
   };
-  return { ...paths, ...onboardingOpenApiPaths };
+  return {
+    ...paths,
+    ...onboardingOpenApiPaths,
+    '/ui/api/channel-accounts/{providerAccountId}/conversations/{conversationId}/join':
+      {
+        post: {
+          operationId: 'joinBrowserChannelConversation',
+          summary:
+            'Confirm Slack membership or join a public channel before installation.',
+          description:
+            'Requires an administrator browser session, canonical Origin and synchronizer CSRF token. Uses the selected account credentials; private channels require an invite. Provider failures retain their typed guidance.',
+          security: [{ browserSession: [] }, { hostedBrowserSession: [] }],
+          parameters: [
+            ...['providerAccountId', 'conversationId'].map((name) => ({
+              name,
+              in: 'path',
+              required: true,
+              schema: { type: 'string' },
+            })),
+            ...['Origin', 'X-CSRF-Token'].map((name) => ({
+              name,
+              in: 'header',
+              required: true,
+              schema: { type: 'string' },
+            })),
+          ],
+          responses: {
+            '200': response(
+              'Slack confirms membership. No membership copy is persisted.',
+              {
+                type: 'object',
+                required: ['conversation'],
+                properties: {
+                  conversation: {
+                    allOf: [
+                      { $ref: '#/components/schemas/Conversation' },
+                      {
+                        type: 'object',
+                        required: ['joined'],
+                        properties: { joined: { const: true } },
+                      },
+                    ],
+                  },
+                },
+              },
+            ),
+            ...errors,
+          },
+        },
+      },
+  };
 }
 
 export const GANTRY_OPENAPI_DOCUMENT = {

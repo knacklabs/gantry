@@ -110,10 +110,25 @@ export class SlackSetupDiscoveryClient {
     conversationId: string;
     timeoutMs?: number;
   }): Promise<DiscoveredConversation> {
-    if (!/^C[A-Z0-9]{7,20}$/.test(input.conversationId)) {
+    if (!/^[CGD][A-Z0-9]{7,20}$/.test(input.conversationId)) {
       throw new ApplicationError(
         'INVALID_REQUEST',
         'Only public Slack channels can be joined. For private channels, invite the bot.',
+      );
+    }
+    const current = await this.request(
+      `conversations.info?channel=${encodeURIComponent(input.conversationId)}`,
+      input,
+    );
+    const channel = current.channel;
+    if (!channel || channel.id !== input.conversationId)
+      throw failure(undefined);
+    if (channel.is_member || channel.is_im || channel.is_mpim)
+      return { ...conversation(channel), joined: true };
+    if (channel.is_private || !input.conversationId.startsWith('C')) {
+      throw new ApplicationError(
+        'INVALID_REQUEST',
+        'Private channels need an invite. Invite the bot, then retry.',
       );
     }
     const payload = await this.request(

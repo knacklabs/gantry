@@ -191,22 +191,50 @@ export async function createChannelAccount(input: {
   return response.json() as Promise<{ account: ChannelAccount }>;
 }
 
-export async function discoverChannelConversations(accountId: string): Promise<{
-  conversations: ChannelConversation[];
-}> {
+export type ChannelConversationPage = {
+  conversations: Array<ChannelConversation & { joined: boolean }>;
+  nextCursor: string | null;
+};
+
+export async function discoverChannelConversations(
+  accountId: string,
+  cursor?: string,
+): Promise<ChannelConversationPage> {
   const response = await browserFetch(
     `/ui/api/channel-accounts/${encodeURIComponent(accountId)}/discover-conversations`,
+    {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'content-type': 'application/json', ...browserCsrfHeader() },
+      body: JSON.stringify({ cursor, limit: 100 }),
+    },
+  );
+  if (!response.ok)
+    throw new Error(
+      'Gantry could not discover conversations for this account. Retry discovery.',
+    );
+  return response.json() as Promise<ChannelConversationPage>;
+}
+
+export async function joinChannelConversation(
+  accountId: string,
+  conversationId: string,
+): Promise<{ conversation: ChannelConversation & { joined: true } }> {
+  const response = await browserFetch(
+    `/ui/api/channel-accounts/${encodeURIComponent(accountId)}/conversations/${encodeURIComponent(conversationId)}/join`,
     {
       method: 'POST',
       credentials: 'same-origin',
       headers: browserCsrfHeader(),
     },
   );
+  const body = await response.json();
   if (!response.ok)
     throw new Error(
-      'Gantry could not discover conversations for this account.',
+      body.error?.message ||
+        'The channel could not be joined. Invite the bot, then retry.',
     );
-  return response.json() as Promise<{ conversations: ChannelConversation[] }>;
+  return body;
 }
 
 export async function installAgentConversation(input: {

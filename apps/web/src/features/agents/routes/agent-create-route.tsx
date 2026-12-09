@@ -40,12 +40,13 @@ import {
   channelProvidersQuery,
   conversationApproversQuery,
   createChannelAccount,
-  discoverChannelConversations,
+  joinChannelConversation,
   installAgentConversation,
   loadSlackConversationMembers,
   replaceConversationApprovers,
   verifyConversationApprovers,
 } from '../../channel-accounts/channel-account-queries';
+import { AgentConversationPicker } from '../components/agent-conversation-picker';
 import { AgentRoleSelector } from '../components/agent-role-selector';
 import { AgentModelSelect } from '../components/agent-model-select';
 import { AgentSetupManager } from '../components/agent-setup-manager';
@@ -192,13 +193,6 @@ export function AgentCreateDialog({
       setStep('conversation');
     },
   });
-  const discoverConversations = useMutation({
-    mutationFn: () => discoverChannelConversations(providerAccountId),
-    onSuccess: () =>
-      void queryClient.invalidateQueries({
-        queryKey: channelAccountQueryKeys.all,
-      }),
-  });
   function currentApproverIds() {
     return parseMemberIds(
       approverIds || approvers.data?.approvers.join(',') || '',
@@ -227,6 +221,8 @@ export function AgentCreateDialog({
       if (!agentId || !providerAccountId || !conversationId) {
         throw new Error('Choose an account and conversation before finishing.');
       }
+      if (selectedAccount?.providerId === 'slack')
+        await joinChannelConversation(providerAccountId, conversationId);
       const userIds = currentApproverIds();
       if (!userIds.length) throw new Error('Enter at least one approver ID.');
       await replaceConversationApprovers(conversationId, userIds);
@@ -656,59 +652,18 @@ export function AgentCreateDialog({
                 </p>
               ) : (
                 <>
-                  <Button
-                    disabled={discoverConversations.isPending}
-                    type="button"
-                    variant="secondary"
-                    onClick={() => discoverConversations.mutate()}
-                  >
-                    {discoverConversations.isPending
-                      ? 'Discovering conversations…'
-                      : 'Discover conversations'}
-                  </Button>
-                  {discoverConversations.isError ? (
-                    <p className="m-0 text-xs text-danger" role="alert">
-                      {discoverConversations.error.message}
-                    </p>
-                  ) : null}
-                  <div className="grid gap-2">
-                    {accountConversations.length ? (
-                      accountConversations.map((conversation) => (
-                        <button
-                          className={`grid w-full grid-cols-[1fr_auto] items-center gap-3 rounded-lg border p-3 text-left transition-colors ${
-                            conversationId === conversation.id
-                              ? 'border-text bg-surface-muted shadow-[inset_0_0_0_1px_var(--text)]'
-                              : 'border-border bg-surface hover:bg-surface-muted'
-                          }`}
-                          key={conversation.id}
-                          type="button"
-                          onClick={() => {
-                            setConversationId(conversation.id);
-                            setApproverIds('');
-                            verifyApprovers.reset();
-                            setSlackMemberSearch('');
-                          }}
-                        >
-                          <span>
-                            <strong className="block text-sm">
-                              {conversation.title ?? conversation.id}
-                            </strong>
-                            <span className="block text-xs text-text-secondary">
-                              {conversation.kind}
-                            </span>
-                          </span>
-                          <span className="font-mono text-[10px] text-text-muted">
-                            {conversation.status}
-                          </span>
-                        </button>
-                      ))
-                    ) : (
-                      <p className="m-0 rounded-md border border-border bg-surface p-3 text-sm text-text-secondary">
-                        No conversations are stored for this account. Invite the
-                        bot to a channel, then discover again.
-                      </p>
-                    )}
-                  </div>
+                  <AgentConversationPicker
+                    key={providerAccountId}
+                    providerAccountId={providerAccountId}
+                    conversations={accountConversations}
+                    selectedId={conversationId}
+                    onSelect={(id) => {
+                      setConversationId(id);
+                      setApproverIds('');
+                      verifyApprovers.reset();
+                      setSlackMemberSearch('');
+                    }}
+                  />
                   <label className="grid gap-1.5 text-xs font-semibold text-text">
                     Memory scope
                     <select

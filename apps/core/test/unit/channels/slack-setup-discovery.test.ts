@@ -65,6 +65,14 @@ describe('Slack paged discovery and join', () => {
       ok: true,
       channel: { id: 'C12345678', name: 'general', is_member: true },
     });
+    fetch.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          ok: true,
+          channel: { id: 'C12345678', name: 'general', is_member: false },
+        }),
+      ),
+    );
     await expect(
       new SlackSetupDiscoveryClient().join({
         botToken: 'xoxb-test',
@@ -80,8 +88,11 @@ describe('Slack paged discovery and join', () => {
     );
   });
 
-  it('requires an invite for private channels without calling Slack', async () => {
-    const fetch = slack({ ok: true });
+  it('requires an invite for unjoined private channels without attempting a join', async () => {
+    const fetch = slack({
+      ok: true,
+      channel: { id: 'G12345678', is_private: true, is_member: false },
+    });
     await expect(
       new SlackSetupDiscoveryClient().join({
         botToken: 'xoxb-test',
@@ -91,8 +102,27 @@ describe('Slack paged discovery and join', () => {
       code: 'INVALID_REQUEST',
       message: expect.stringContaining('invite'),
     });
-    expect(fetch).not.toHaveBeenCalled();
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(String(fetch.mock.calls[0]?.[0])).toContain('conversations.info');
   });
+
+  it.each(['G12345678', 'D12345678'])(
+    'keeps an existing membership in %s without joining',
+    async (conversationId) => {
+      const fetch = slack({
+        ok: true,
+        channel: { id: conversationId, is_member: true },
+      });
+      await expect(
+        new SlackSetupDiscoveryClient().join({
+          botToken: 'xoxb-test',
+          conversationId,
+        }),
+      ).resolves.toMatchObject({ externalId: conversationId, joined: true });
+      expect(fetch).toHaveBeenCalledOnce();
+      expect(String(fetch.mock.calls[0]?.[0])).toContain('conversations.info');
+    },
+  );
 
   it.each([
     ['not_allowed_token_type', 'SLACK_WRONG_TOKEN_TYPE'],
