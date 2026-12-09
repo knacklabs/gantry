@@ -1329,6 +1329,7 @@ describe('createGroupProcessor', () => {
       expect(channel.sendMessage).toHaveBeenCalledWith(
         'group1@g.us',
         expect.stringContaining('provider is unavailable'),
+        { hostNotice: true },
       );
     });
 
@@ -2109,6 +2110,7 @@ describe('createGroupProcessor', () => {
       expect(channel.sendMessage).toHaveBeenCalledWith(
         'group1@g.us',
         expect.stringContaining("couldn't finish your request"),
+        { hostNotice: true },
       );
     });
 
@@ -2433,6 +2435,7 @@ describe('createGroupProcessor', () => {
       expect(channel.sendMessage).toHaveBeenCalledWith(
         'group1@g.us',
         'Model Access authentication failed. Update the provider API key in Model Access, then send the message again.',
+        { hostNotice: true },
       );
     });
   });

@@ -728,7 +728,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       ).rejects.toMatchObject({ code: 'CHALLENGE_MISMATCH' });
       expect((await setupRepository.getByAppId(APP))?.completedAt).toBeNull();
       // A genuine employee transcript delivered by the same fallback path is evidence.
-      await sendFallback(notice.content);
+      await sendFallback('Here is the update.');
       expect(
         await verification.get({ appId: APP, setupId: setup.id }),
       ).toMatchObject({
