@@ -3,13 +3,28 @@
   "base": "e43756970599ab12f1eb872b1d47750ec8f2b5e5",
   "branch": "fix/onboarding-model-revalidation",
   "done_when": "A successful model re-check for an existing onboarding setup saves the new validation fingerprint with version fencing, so status advances past the model step; a Postgres or route test proves changing the key after setup no longer leaves the setup stuck",
+  "flagged": [],
   "kind": "fix",
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "8f4d7c026784811c51d5a81558622902f36b8fa5fa0de50a6852be09219839b3",
+    "changed": "7740aaa5572fab9021b800b1f3c784565d341568afa210a11a58bb8341da9f44",
+    "commit": "af0010979896f638ab716704953b00ca038e4ff1",
+    "dismissals": [],
+    "findings": [],
+    "id": "68c1d069-79e9-4328-8820-4826d68a1e72",
+    "status": "clean"
+  },
   "round": 2,
-  "status": "working",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-02T11:00:19+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-09T14:09:16+00:00",
+      "step": "review"
     }
   ],
   "why": "An administrator who changes the model API key after setup is no longer stuck on step 1",
