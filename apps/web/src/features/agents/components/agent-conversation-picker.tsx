@@ -22,9 +22,13 @@ export function AgentConversationPicker({
 }) {
   const queryClient = useQueryClient();
   const [pages, setPages] = useState<ChannelConversationPage[]>([]);
+  const join = useMutation({
+    mutationFn: (id: string) => joinChannelConversation(providerAccountId, id),
+  });
   const discovery = useMutation({
     mutationFn: (cursor: string | undefined) =>
       discoverChannelConversations(providerAccountId, cursor),
+    onMutate: () => join.reset(),
     onSuccess: (page, cursor) => {
       setPages((previous) => (cursor ? [...previous, page] : [page]));
       if (
@@ -37,9 +41,6 @@ export function AgentConversationPicker({
         queryKey: channelConversationsQuery().queryKey,
       });
     },
-  });
-  const join = useMutation({
-    mutationFn: (id: string) => joinChannelConversation(providerAccountId, id),
   });
   const items = new Map<string, ChannelConversation & { joined?: boolean }>();
   for (const item of conversations) items.set(item.id, item);
@@ -93,6 +94,7 @@ export function AgentConversationPicker({
                 disabled={join.isPending}
                 className={`grid h-auto w-full grid-cols-[1fr_auto] items-center gap-3 rounded-lg p-3 text-left whitespace-normal ${selectedId === conversation.id ? 'border-text bg-surface-muted' : 'border-border bg-surface'}`}
                 onClick={() => {
+                  if (discovery.isError) discovery.reset();
                   if (joined !== false) {
                     join.reset();
                     onSelect(conversation.id);

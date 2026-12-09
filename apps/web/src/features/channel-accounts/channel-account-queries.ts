@@ -209,10 +209,17 @@ export async function discoverChannelConversations(
       body: JSON.stringify({ cursor, limit: 100 }),
     },
   );
-  if (!response.ok)
+  if (!response.ok) {
+    const body: { error?: { message?: unknown } } | null = await response
+      .json()
+      .catch(() => null);
+    const guidance = body?.error?.message;
     throw new Error(
-      'Gantry could not discover conversations for this account. Retry discovery.',
+      typeof guidance === 'string' && guidance.trim()
+        ? guidance
+        : 'Gantry could not discover conversations for this account. Retry discovery.',
     );
+  }
   return response.json() as Promise<ChannelConversationPage>;
 }
 

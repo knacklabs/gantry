@@ -25,6 +25,7 @@ describe.skipIf(!process.env.GANTRY_TEST_DATABASE_URL)(
     let origin: string;
     let joined = false;
     let allowJoin = false;
+    let allowNextPage = false;
     const cursors: (string | null)[] = [];
     const joins: string[] = [];
 
@@ -78,6 +79,10 @@ describe.skipIf(!process.env.GANTRY_TEST_DATABASE_URL)(
         if (url.pathname.endsWith('/conversations.list')) {
           const cursor = url.searchParams.get('cursor');
           cursors.push(cursor);
+          if (cursor && !allowNextPage)
+            return new Response(
+              JSON.stringify({ ok: false, error: 'token_revoked' }),
+            );
           payload = {
             ok: true,
             channels: [
@@ -145,7 +150,7 @@ describe.skipIf(!process.env.GANTRY_TEST_DATABASE_URL)(
       if (home) fs.rmSync(home, { recursive: true, force: true });
     }, 60_000);
 
-    it('requires a successful Slack join before selecting an unjoined result and preserves later-page choices', async () => {
+    it('shows Slack recovery guidance, preserves later-page choices, and requires a successful join', async () => {
       const page = await browser.newPage({
         viewport: { width: 1280, height: 900 },
       });
@@ -217,8 +222,16 @@ describe.skipIf(!process.env.GANTRY_TEST_DATABASE_URL)(
         await dialog
           .getByRole('button', { name: 'Load more conversations' })
           .click();
+        await dialog
+          .getByRole('alert')
+          .filter({ hasText: 'Reconnect Slack with a current bot token' })
+          .waitFor();
+        allowNextPage = true;
+        await dialog
+          .getByRole('button', { name: 'Load more conversations' })
+          .click();
         await dialog.getByRole('button', { name: /joined-later/ }).waitFor();
-        expect(cursors).toEqual([null, 'later/page==']);
+        expect(cursors).toEqual([null, 'later/page==', 'later/page==']);
         expect(await unjoined.isVisible()).toBe(true);
         const before = await page.request.get(
           `${origin}/ui/api/agents/${encodeURIComponent(agent.id)}/conversation-installs`,
