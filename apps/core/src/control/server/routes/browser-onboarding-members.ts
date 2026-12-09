@@ -36,17 +36,14 @@ export async function handleOnboardingMembersRoute(
   const appId = input.session.appId as AppId;
   const page = await createBrowserConversationAdministrationService(
     appId,
-  ).listConversationMemberIds({
+  ).listConversationMembers({
     appId,
     conversationId: conversation.id,
     cursor: params.get('cursor') || undefined,
     limit,
   });
   const response: OnboardingMembersResponse = {
-    members: page.members.map((externalUserId) => ({
-      externalUserId,
-      displayName: externalUserId,
-    })),
+    members: page.members,
     nextCursor: page.nextCursor,
   };
   sendJson(input.res, 200, response);

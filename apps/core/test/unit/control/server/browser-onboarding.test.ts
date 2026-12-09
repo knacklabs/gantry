@@ -46,10 +46,14 @@ const storage = vi.hoisted(() => ({
   },
 }));
 const assignmentStore = vi.hoisted(() => ({ save: vi.fn() }));
-const membership = vi.hoisted(() => ({ listConversationMemberIds: vi.fn() }));
+const membership = vi.hoisted(() => ({
+  listConversationMemberIds: vi.fn(),
+  resolveMemberDisplayName: vi.fn(),
+}));
 vi.mock('@core/channels/conversation-membership-validation.js', () => ({
   RuntimeSecretConversationMembershipValidator: class {
     listConversationMemberIds = membership.listConversationMemberIds;
+    resolveMemberDisplayName = membership.resolveMemberDisplayName;
   },
 }));
 
@@ -825,21 +829,39 @@ it.each(['assignment', 'members'])(
     expect(membership.listConversationMemberIds).not.toHaveBeenCalled();
   },
 );
-it('fetches one requested member page and returns only public member fields and its cursor', async () => {
+it('returns human names for only the requested member page and preserves its cursor', async () => {
   assignmentFixture();
   membership.listConversationMemberIds.mockResolvedValue({
     members: ['U123', 'U456'],
     nextCursor: 'next-page',
   });
+  membership.resolveMemberDisplayName.mockImplementation(
+    async ({ externalUserId }) =>
+      externalUserId === 'U123' ? 'Alex Morgan' : null,
+  );
   const result = await invoke('GET', `${memberPath}&cursor=page-two&limit=2`);
   expect(result.status).toBe(200);
   expect(result.body).toEqual({
     members: [
-      { externalUserId: 'U123', displayName: 'U123' },
+      { externalUserId: 'U123', displayName: 'Alex Morgan' },
       { externalUserId: 'U456', displayName: 'U456' },
     ],
     nextCursor: 'next-page',
   });
+  expect(
+    membership.resolveMemberDisplayName.mock.calls.map(
+      ([input]) => input.externalUserId,
+    ),
+  ).toEqual(['U123', 'U456']);
+  expect(membership.resolveMemberDisplayName).toHaveBeenCalledWith(
+    expect.objectContaining({
+      providerAccount: expect.objectContaining({
+        id: 'account:one',
+        appId: 'app:one',
+      }),
+      externalUserId: 'U123',
+    }),
+  );
   expect(membership.listConversationMemberIds).toHaveBeenCalledTimes(1);
   expect(membership.listConversationMemberIds).toHaveBeenCalledWith(
     expect.objectContaining({ cursor: 'page-two', limit: 2 }),

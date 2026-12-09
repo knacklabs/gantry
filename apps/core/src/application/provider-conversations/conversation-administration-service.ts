@@ -43,6 +43,10 @@ export interface ConversationMemberPage {
 }
 
 export interface ConversationMembershipValidator {
+  resolveMemberDisplayName?(input: {
+    providerAccount: ProviderAccount;
+    externalUserId: string;
+  }): Promise<string | null>;
   resolveDirectConversationCounterpart?(
     input: ConversationMembershipValidationInput,
   ): Promise<string | null>;
@@ -231,6 +235,32 @@ export class ConversationAdministrationService {
       );
     }
     return page;
+  }
+
+  async listConversationMembers(input: {
+    appId: AppId;
+    conversationId: ConversationId;
+    cursor?: string;
+    limit: number;
+  }): Promise<{
+    members: Array<{ externalUserId: string; displayName: string }>;
+    nextCursor: string | null;
+  }> {
+    const page = await this.listConversationMemberIds(input);
+    const { providerAccount } = await this.requireConversation(input);
+    const members = await Promise.all(
+      page.members.map(async (externalUserId) => ({
+        externalUserId,
+        displayName:
+          (
+            await this.membershipValidator?.resolveMemberDisplayName?.({
+              providerAccount,
+              externalUserId,
+            })
+          )?.trim() || externalUserId,
+      })),
+    );
+    return { members, nextCursor: page.nextCursor };
   }
 
   async isControlApproverAllowed(input: {
