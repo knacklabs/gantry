@@ -1,0 +1,188 @@
+// Browser wire types only; keep server services and persistence types out of this feature.
+interface OnboardingOperationResult {
+  setupId?: string;
+  setupVersion?: number;
+  agentId?: string;
+  providerAccountId?: string;
+  conversationId?: string;
+  installationId?: string;
+  verificationId?: string;
+  expiresAt?: string;
+}
+
+export type OnboardingModelProvider =
+  | 'anthropic'
+  | 'bedrock'
+  | 'openai'
+  | 'openrouter'
+  | 'vertex';
+export interface OnboardingModelRequest {
+  providerId: OnboardingModelProvider;
+  authMode?: string;
+  modelAlias: string;
+  agentHarness: 'auto' | 'anthropic_sdk' | 'deepagents';
+}
+export interface OnboardingSetupRequest extends OnboardingModelRequest {
+  name: string;
+  jobTitle: string;
+  rolePrompt: string;
+}
+export type OnboardingSetupResponse = OnboardingOperationResult;
+export interface OnboardingModelCheckRequest extends Omit<
+  OnboardingModelRequest,
+  'modelAlias'
+> {
+  modelAlias?: string;
+  credentialPayload?: Record<string, unknown>;
+}
+export type OnboardingModelCheckResponse =
+  | {
+      status: 'pass';
+      aliases: string[];
+      modelChoiceFingerprint: string;
+      modelValidationFingerprint: string;
+    }
+  | { status: 'fail' | 'deployment-deferred'; aliases: []; message: string };
+export interface OnboardingModelsResponse {
+  providers: Array<{
+    id: OnboardingModelProvider;
+    label: string;
+    authModes: Array<{
+      id: string;
+      label: string;
+      fields: Array<{
+        name: string;
+        label: string;
+        secret: boolean;
+        required: boolean;
+        multiline?: boolean;
+      }>;
+    }>;
+  }>;
+  aliases: [];
+}
+export interface OnboardingStatusResponse {
+  setup: {
+    id: string;
+    version: number;
+    agentId: string;
+    providerAccountId: string | null;
+    conversationId: string | null;
+    approverPersonId: string | null;
+    completedAt: string | null;
+  } | null;
+  agent: {
+    id: string;
+    name: string;
+    jobTitle: string;
+    rolePrompt: string;
+    modelAlias: string;
+    agentHarness: OnboardingModelRequest['agentHarness'];
+    providerId: string;
+    authMode: string | null;
+  } | null;
+  workspace: { id: string; label: string } | null;
+  conversation: { id: string; title: string } | null;
+  verification: OnboardingVerificationResponse | null;
+  step:
+    | 'identity'
+    | 'model'
+    | 'workspace'
+    | 'assignment'
+    | 'verification'
+    | 'complete';
+}
+export interface OnboardingVersionRequest {
+  expectedVersion: number;
+}
+export interface OnboardingPageRequest {
+  cursor?: string;
+  limit?: number;
+}
+export interface OnboardingWorkspaceDiscoverRequest extends OnboardingPageRequest {
+  providerAccountId: string;
+}
+export interface OnboardingWorkspaceConnectRequest extends OnboardingVersionRequest {
+  appToken: string;
+  botToken: string;
+  label: string;
+}
+export type OnboardingWorkspaceConnectResponse = OnboardingOperationResult;
+export interface OnboardingWorkspaceJoinRequest extends OnboardingVersionRequest {
+  providerAccountId: string;
+  externalConversationId: string;
+}
+export interface OnboardingWorkspaceDiscoverResponse {
+  items: Array<{
+    id: string;
+    name: string;
+    joined: boolean;
+    kind: 'direct' | 'group' | 'channel';
+    isPrivate: boolean;
+  }>;
+  nextCursor: string | null;
+}
+export type OnboardingWorkspaceJoinResponse = OnboardingOperationResult;
+export interface OnboardingMembersRequest extends OnboardingPageRequest {
+  providerAccountId: string;
+  externalConversationId: string;
+}
+export interface OnboardingMembersResponse {
+  members: Array<{ externalUserId: string; displayName: string }>;
+  nextCursor: string | null;
+}
+export interface OnboardingAssignmentRequest extends OnboardingVersionRequest {
+  providerAccountId: string;
+  externalConversationId: string;
+  approverExternalUserId: string;
+  replyAllowedExternalUserIds: string[];
+}
+export type OnboardingAssignmentResponse = OnboardingOperationResult;
+export interface OnboardingVerificationCreateRequest extends OnboardingVersionRequest {
+  reissue: boolean;
+}
+export interface OnboardingVerificationCreateResponse extends OnboardingOperationResult {
+  challenge: string;
+}
+export interface OnboardingVerificationGetRequest {
+  verificationId?: string;
+}
+export interface OnboardingVerificationResponse {
+  id: string;
+  status:
+    | 'pending'
+    | 'inbound_received'
+    | 'satisfied'
+    | 'completed'
+    | 'expired'
+    | 'invalidated';
+  projectionStatus: 'pending' | 'failed' | 'applied';
+  expiresAt: string;
+}
+export interface OnboardingVerificationProjectRequest extends OnboardingVersionRequest {
+  verificationId: string;
+}
+export type OnboardingVerificationProjectResponse = OnboardingOperationResult;
+export type OnboardingErrorCode =
+  | 'INVALID_REQUEST'
+  | 'UNAUTHORIZED'
+  | 'FORBIDDEN'
+  | 'REAUTHENTICATION_REQUIRED'
+  | 'NOT_FOUND'
+  | 'METHOD_NOT_ALLOWED'
+  | 'NOT_IMPLEMENTED'
+  | 'INTERNAL_ERROR'
+  | 'CONFLICT'
+  | 'IDEMPOTENCY_CONFLICT'
+  | 'ONBOARDING_SETUP_EXISTS'
+  | 'MODEL_CHECK_FAILED'
+  | 'SLACK_WRONG_TOKEN_TYPE'
+  | 'SLACK_MISSING_SCOPE'
+  | 'SLACK_TOKEN_REVOKED'
+  | 'SLACK_UNKNOWN_WORKSPACE'
+  | 'CONVERSATION_DISCOVERY_EMPTY'
+  | 'CHALLENGE_EXPIRED'
+  | 'CHALLENGE_ALREADY_ISSUED'
+  | 'CHALLENGE_MISMATCH'
+  | 'OUTBOUND_BEFORE_INBOUND'
+  | 'RUNTIME_PROJECTION_FAILED';

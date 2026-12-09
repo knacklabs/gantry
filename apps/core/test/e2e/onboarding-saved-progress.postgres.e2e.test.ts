@@ -1,0 +1,304 @@
+import { randomBytes } from 'node:crypto';
+import path from 'node:path';
+
+import {
+  chromium,
+  type Browser,
+  type Locator,
+  type Page,
+} from 'playwright-core';
+import { createServer, type ViteDevServer } from 'vite';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+
+import type {
+  OnboardingSetupResponse,
+  OnboardingStatusResponse,
+} from '@core/control/server/routes/browser-onboarding-contract.js';
+
+import {
+  createPostgresIntegrationRuntime,
+  hasPostgresIntegrationDatabase,
+  type PostgresIntegrationRuntime,
+} from '../harness/postgres-integration-runtime.js';
+import {
+  reserveControlPort,
+  startTestControlServer,
+} from '../harness/control-http-server.js';
+
+async function expectReadableText(locator: Locator) {
+  const contrast = await locator.evaluate((element) => {
+    const luminance = (color: string) => {
+      const channels = color
+        .match(/[\d.]+/g)
+        ?.slice(0, 3)
+        .map(Number);
+      if (!channels || channels.length !== 3)
+        throw new Error('Expected an RGB text color.');
+      const linear = channels.map((channel) => {
+        const value = channel / 255;
+        return value <= 0.04045
+          ? value / 12.92
+          : ((value + 0.055) / 1.055) ** 2.4;
+      });
+      return linear[0] * 0.2126 + linear[1] * 0.7152 + linear[2] * 0.0722;
+    };
+    let background: Element | null = element;
+    while (background) {
+      const color = getComputedStyle(background).backgroundColor;
+      if (color !== 'transparent' && !color.endsWith(', 0)')) {
+        const values = [
+          luminance(getComputedStyle(element).color),
+          luminance(color),
+        ];
+        return (Math.max(...values) + 0.05) / (Math.min(...values) + 0.05);
+      }
+      background = background.parentElement;
+    }
+    throw new Error('Expected a painted page background.');
+  });
+  expect(contrast).toBeGreaterThanOrEqual(4.5);
+}
+
+// W4 owns resuming server-authorized progress and read-only navigation. Screen
+// forms and their complete Slack flow belong to the subsequent screen tasks.
+describe.skipIf(!hasPostgresIntegrationDatabase)(
+  'onboarding saved progress (Postgres)',
+  () => {
+    let runtime: PostgresIntegrationRuntime;
+    let api: Awaited<ReturnType<typeof startTestControlServer>>;
+    let web: ViteDevServer;
+    let browser: Browser;
+    let page: Page;
+    let origin: string;
+    const moduleUrl = '/ui/src/features/onboarding/api.ts';
+
+    beforeAll(async () => {
+      vi.stubEnv('SECRET_ENCRYPTION_KEY', randomBytes(32).toString('base64'));
+      vi.stubEnv('SECRET_ENCRYPTION_KEYRING_JSON', '');
+      runtime = await createPostgresIntegrationRuntime({
+        schemaPrefix: 'onboarding_controller',
+      });
+      const { _setRuntimeStorageForTest } =
+        await import('@core/adapters/storage/postgres/runtime-store.js');
+      _setRuntimeStorageForTest(runtime.storageRuntime);
+      const { createDefaultRuntimeSettings, saveRuntimeSettings } =
+        await import('@core/config/settings/runtime-settings.js');
+      const port = await reserveControlPort();
+      origin = `http://127.0.0.1:${port}`;
+      const settings = createDefaultRuntimeSettings();
+      settings.authentication.canonicalOrigin = origin;
+      saveRuntimeSettings(process.env.GANTRY_HOME!, settings);
+      api = await startTestControlServer({
+        token: 'onboarding-controller-test',
+        appId: 'default',
+        scopes: ['memory:read'],
+      });
+      vi.stubEnv('GANTRY_LOCAL_CORE_ORIGIN', api.baseUrl);
+      web = await createServer({
+        configFile: path.resolve('apps/web/vite.config.ts'),
+        root: path.resolve('apps/web'),
+        server: { host: '127.0.0.1', port, strictPort: true },
+      });
+      await web.listen();
+      browser = await chromium.launch({ channel: 'chrome', headless: true });
+      page = await browser.newPage({ viewport: { width: 1280, height: 812 } });
+      page.setDefaultTimeout(5_000);
+      const { createLocalAuthorizationUrl } =
+        await import('@core/control/server/routes/browser-auth.js');
+      await page.goto(
+        await createLocalAuthorizationUrl({ canonicalOrigin: origin }),
+      );
+      await page.waitForURL(`${origin}/ui`);
+    }, 60_000);
+
+    afterAll(async () => {
+      await browser?.close();
+      await web?.close();
+      await api?.close();
+      await runtime?.cleanup();
+      vi.unstubAllEnvs();
+    }, 60_000);
+
+    it('resumes the last valid step without navigation writes and recovers safely from load failures', async () => {
+      const statusPath = '**/ui/api/onboarding/status';
+      await page.route(statusPath, async (route) => {
+        await route.fulfill({
+          status: 502,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            error: {
+              code: 'UPSTREAM_FAILURE',
+              message: 'SECRET_SENTINEL raw provider failure',
+              details: { token: 'PRIVATE_TOKEN' },
+            },
+          }),
+        });
+      });
+      try {
+        await page.goto(`${origin}/ui/onboarding`);
+        await page
+          .getByRole('heading', { name: 'Setup could not load', exact: true })
+          .waitFor();
+        expect(await page.getByRole('alert').textContent()).toBe(
+          'Onboarding could not load or save this request. Please retry.',
+        );
+        await expectReadableText(page.getByRole('alert'));
+        expect(await page.locator('body').textContent()).not.toContain(
+          'SECRET_SENTINEL',
+        );
+        expect(await page.locator('body').textContent()).not.toContain(
+          'PRIVATE_TOKEN',
+        );
+      } finally {
+        await page.unroute(statusPath);
+      }
+      const retry = page.getByRole('button', { name: 'Retry', exact: true });
+      await retry.focus();
+      expect(
+        await retry.evaluate((element) => element === document.activeElement),
+      ).toBe(true);
+      expect(
+        await retry.evaluate((element) => getComputedStyle(element).boxShadow),
+      ).not.toBe('none');
+      await page.keyboard.press('Enter');
+      await page
+        .getByRole('heading', {
+          name: 'Create your first AI employee',
+          exact: true,
+        })
+        .waitFor();
+
+      await page.goto(`${origin}/ui/onboarding`);
+      await page
+        .getByRole('heading', {
+          name: 'Create your first AI employee',
+          exact: true,
+        })
+        .waitFor();
+      // Exercise the shipped browser client against the running API. Current
+      // preflight checks local credential projection; no model request is faked.
+      // A browser expression keeps Vitest from rewriting dynamic import for SSR.
+      const saved = await page.evaluate<{
+        first: OnboardingSetupResponse;
+        repeated: OnboardingSetupResponse;
+        conflict: string;
+        status: OnboardingStatusResponse;
+      }>(`(async () => {
+        const { onboardingApi } = await import(${JSON.stringify(moduleUrl)});
+        const checked = await onboardingApi.checkModel(
+          {
+            providerId: 'anthropic',
+            authMode: 'api_key',
+            modelAlias: 'sonnet',
+            agentHarness: 'auto',
+            credentialPayload: { apiKey: 'sk-ant-onboarding-browser-test' },
+          },
+          { idempotencyKey: 'controller-model-check' },
+        );
+        if (checked.status !== 'pass')
+          throw new Error('Model access did not pass.');
+        const choices = {
+          name: 'Alex',
+          jobTitle: 'Support',
+          rolePrompt: 'Help the team.',
+          providerId: 'anthropic',
+          authMode: 'api_key',
+          modelAlias: 'sonnet',
+          agentHarness: 'auto',
+        };
+        const first = await onboardingApi.setup(choices, {
+          idempotencyKey: 'controller-first-save',
+        });
+        const repeated = await onboardingApi.setup(choices, {
+          idempotencyKey: 'controller-first-save',
+        });
+        let conflict;
+        try {
+          await onboardingApi.setup(
+            { ...choices, name: 'Different employee' },
+            {
+              idempotencyKey: 'controller-first-save',
+            },
+          );
+        } catch (error) {
+          conflict = error instanceof Error ? error.message : '';
+        }
+        return {
+          first,
+          repeated,
+          conflict,
+          status: await onboardingApi.status(),
+        };
+      })()`);
+      expect(saved.first).toEqual(saved.repeated);
+      expect(saved.conflict).toBe(
+        'This request key was already used. Reload and review your choices before saving again.',
+      );
+      expect(saved.status.step).toBe('workspace');
+      expect(saved.status.agent?.name).toBe('Alex');
+
+      const writes: string[] = [];
+      const recordWrite = (request: import('playwright-core').Request) => {
+        if (
+          request.url().includes('/ui/api/onboarding/') &&
+          request.method() !== 'GET'
+        )
+          writes.push(request.url());
+      };
+      page.on('request', recordWrite);
+      try {
+        await page.reload();
+        await page
+          .getByRole('heading', { name: 'Connect Workspace', exact: true })
+          .waitFor();
+        await page.screenshot({
+          path: path.resolve('.tmp/onboarding-controller-desktop.png'),
+        });
+        const previous = page.getByRole('button', { name: /Create Employee/ });
+        await previous.focus();
+        await page.keyboard.press('Enter');
+        await page
+          .getByRole('heading', { name: 'Create Employee', exact: true })
+          .waitFor();
+        await page
+          .getByRole('button', { name: 'Reload saved progress', exact: true })
+          .click();
+        await page
+          .getByRole('heading', { name: 'Connect Workspace', exact: true })
+          .waitFor();
+        await page.setViewportSize({ width: 375, height: 812 });
+        await page.emulateMedia({
+          colorScheme: 'dark',
+          reducedMotion: 'reduce',
+        });
+        await page.reload();
+        await page
+          .getByRole('heading', { name: 'Connect Workspace', exact: true })
+          .waitFor();
+        expect(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+        ).toBe(true);
+        await page.screenshot({
+          path: path.resolve('.tmp/onboarding-controller-phone.png'),
+        });
+        await expectReadableText(
+          page.getByText(
+            'This setup screen is not available yet. Retry after Gantry has been updated.',
+            { exact: true },
+          ),
+        );
+        const resumed =
+          await page.evaluate<OnboardingStatusResponse>(`(async () => {
+          const { onboardingApi } = await import(${JSON.stringify(moduleUrl)});
+          return onboardingApi.status();
+        })()`);
+        expect(resumed.setup).toEqual(saved.status.setup);
+        expect(writes).toEqual([]);
+      } finally {
+        page.off('request', recordWrite);
+      }
+    }, 60_000);
+  },
+);
