@@ -15,6 +15,13 @@ and phone cases show a real failed Bedrock configuration and a validated
 Anthropic configuration with a selected model. Credentials are blank after each
 check. Contrast and keyboard focus are checked through the rendered screen.
 
+The selected-provider-focus captures show a separate keyboard outline around
+selected providers in both themes at desktop and phone widths. The existing
+validation-failed captures keep their pre-scroll layout. Additional desktop-only
+validation-failed-in-view captures scroll the full recovery alert into view and
+assert its entire border box intersects the viewport, including clipping by the
+card scroller. These added captures await the owner's visual acceptance.
+
 The baselines use the repository-pinned Playwright Chromium, scale 1, en-GB,
 UTC and local packaged fonts with external network blocked. Desktop captures
 show the internal scroll position after selecting a model; phone captures use

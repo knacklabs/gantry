@@ -251,6 +251,34 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
               name: 'inline-errors',
             });
             await enterIdentity(page);
+            const selectedProvider = page.getByRole('button', {
+              name: 'Anthropic',
+              exact: true,
+            });
+            await page
+              .getByLabel('What should it handle?', { exact: true })
+              .focus();
+            await page.keyboard.press('Tab');
+            expect(
+              await selectedProvider.evaluate(
+                (element) => element === document.activeElement,
+              ),
+            ).toBe(true);
+            const focus = await selectedProvider.evaluate((element) => {
+              const style = getComputedStyle(element);
+              return {
+                style: style.outlineStyle,
+                width: parseFloat(style.outlineWidth),
+                offset: parseFloat(style.outlineOffset),
+              };
+            });
+            expect(focus.style).not.toBe('none');
+            expect(focus.width).toBeGreaterThanOrEqual(2);
+            expect(focus.offset).toBeGreaterThanOrEqual(2);
+            await assertOnboardingVisualBaseline(visual, {
+              screen: 'model',
+              name: 'selected-provider-focus',
+            });
             await page
               .getByRole('button', { name: 'Amazon Bedrock', exact: true })
               .click();
@@ -275,14 +303,33 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
                 exact: true,
               })
               .click();
-            await page
+            const failure = page
               .getByRole('alert')
-              .filter({ hasText: 'configuration' })
-              .waitFor();
+              .filter({ hasText: 'configuration' });
+            await failure.waitFor();
             await assertOnboardingVisualBaseline(visual, {
               screen: 'model',
               name: 'validation-failed',
             });
+            if (viewport === ONBOARDING_VISUAL_VIEWPORTS.desktop) {
+              await failure.scrollIntoViewIfNeeded();
+              const visibleRatio = await failure.evaluate(
+                (element) =>
+                  new Promise<number>((resolve) => {
+                    const observer = new IntersectionObserver(([entry]) => {
+                      observer.disconnect();
+                      resolve(entry.intersectionRatio);
+                    });
+                    observer.observe(element);
+                  }),
+              );
+              expect(visibleRatio).toBe(1);
+              await expectReadableText(failure);
+              await assertOnboardingVisualBaseline(visual, {
+                screen: 'model',
+                name: 'validation-failed-in-view',
+              });
+            }
             await page
               .getByRole('button', { name: 'Anthropic', exact: true })
               .click();
@@ -441,12 +488,31 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         expect(
           await page.getByLabel('Anthropic key', { exact: true }).inputValue(),
         ).toBe('');
+        const selectedProvider = page.getByRole('button', {
+          name: 'Anthropic',
+          exact: true,
+        });
+        await selectedProvider.click();
+        expect(
+          await page
+            .getByRole('combobox', {
+              name: 'Authentication method',
+              exact: true,
+            })
+            .textContent(),
+        ).toContain('API key');
         await page
           .getByRole('button', { name: 'Validate configuration', exact: true })
           .click();
         await page
           .getByText('Configuration validated', { exact: true })
           .waitFor();
+        await selectedProvider.click();
+        expect(
+          await page
+            .getByText('Configuration validated', { exact: true })
+            .isVisible(),
+        ).toBe(true);
         await page
           .getByRole('button', { name: 'Continue to workspace', exact: true })
           .click();
