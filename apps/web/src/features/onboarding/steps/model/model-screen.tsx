@@ -143,6 +143,7 @@ export function ModelScreen(props: OnboardingScreenProps) {
                     aria-pressed={providerId === entry.id}
                     disabled={!!status.setup && entry.id !== saved?.providerId}
                     onClick={() => {
+                      if (entry.id === providerId) return;
                       setProviderId(entry.id);
                       setAuthMode('');
                       setCredentials({});

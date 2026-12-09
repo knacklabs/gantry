@@ -15,6 +15,13 @@ and phone cases show a real failed Bedrock configuration and a validated
 Anthropic configuration with a selected model. Credentials are blank after each
 check. Contrast and keyboard focus are checked through the rendered screen.
 
+The focused browser case captures only the provider group (including its keyboard
+outline) at desktop and phone widths in both themes. Its desktop-only
+validation-failed-in-view crops show the complete recovery alert after scrolling
+it fully into view, with viewport intersection and text contrast assertions.
+The existing full-page cases and all their PNGs remain unchanged. These six
+focused captures await the owner's visual acceptance.
+
 The baselines use the repository-pinned Playwright Chromium, scale 1, en-GB,
 UTC and local packaged fonts with external network blocked. Desktop captures
 show the internal scroll position after selecting a model; phone captures use
