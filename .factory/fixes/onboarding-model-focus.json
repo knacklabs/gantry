@@ -1,0 +1,14 @@
+{
+  "base": "bcc16b7b36ab2ee7d8a451bcb3cb773c0b1b331a",
+  "branch": "fix/onboarding-model-focus",
+  "done_when": "The selected provider shows keyboard focus, clicking it preserves saved authentication and recheck works, and the existing browser test captures the full desktop validation error",
+  "kind": "fix",
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-09T17:43:02+00:00",
+      "step": "start"
+    }
+  ],
+  "why": "The selected model provider can hide keyboard focus and reset saved authentication"
+}
