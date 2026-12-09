@@ -15,6 +15,7 @@ import {
   DialogTrigger,
 } from '../ui/primitives/dialog';
 import { usePreferences } from '../features/preferences/preferences-provider';
+import { ConsoleOnboardingReminder } from '../features/onboarding/reminder/console-onboarding-reminder';
 import { AppNavigation } from './app-navigation';
 
 export function AppShell() {
@@ -85,6 +86,7 @@ export function AppShell() {
             tabIndex={-1}
             className="min-w-0 overflow-x-auto px-4 py-5 sm:px-7 sm:py-7"
           >
+            <ConsoleOnboardingReminder />
             <Outlet />
           </main>
         </div>
