@@ -758,6 +758,72 @@
       "item": "TEAMS-1/T5",
       "status": "open",
       "closed_by": null
+    },
+    {
+      "key": "bug\tapps/core/src/control/server/routes/browser-onboarding-model.ts\tThe browser route always allows credential writes, so its deployment-deferred policy result cannot be exercised from the screen.",
+      "kind": "bug",
+      "path": "apps/core/src/control/server/routes/browser-onboarding-model.ts",
+      "line": 161,
+      "text": "The browser route always allows credential writes, so its deployment-deferred policy result cannot be exercised from the screen.",
+      "from": "worker",
+      "item": "ONBOARD-2/W5",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/core/test/e2e/onboarding-step-one.postgres.e2e.test.ts\tNot done: desktop failed-configuration visual proof\tONBOARD-2/W5",
+      "kind": "bug",
+      "path": "apps/core/test/e2e/onboarding-step-one.postgres.e2e.test.ts",
+      "line": 282,
+      "text": "Not done: desktop failed-configuration visual proof",
+      "from": "blocking",
+      "item": "ONBOARD-2/W5",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/web/src/features/onboarding/steps/model/model.css\tStandard: Every control must have visible keyboard focus\tONBOARD-2/W5",
+      "kind": "bug",
+      "path": "apps/web/src/features/onboarding/steps/model/model.css",
+      "line": 126,
+      "text": "Standard: Every control must have visible keyboard focus",
+      "from": "blocking",
+      "item": "ONBOARD-2/W5",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/web/visual-baselines/model/README.md\tNot done: approved V2 visual baselines\tONBOARD-2/W5",
+      "kind": "bug",
+      "path": "apps/web/visual-baselines/model/README.md",
+      "line": 3,
+      "text": "Not done: approved V2 visual baselines",
+      "from": "blocking",
+      "item": "ONBOARD-2/W5",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/web/visual-baselines/splash/README.md\tNot done: functional check\tONBOARD-2/W5",
+      "kind": "bug",
+      "path": "apps/web/visual-baselines/splash/README.md",
+      "line": 23,
+      "text": "Not done: functional check",
+      "from": "blocking",
+      "item": "ONBOARD-2/W5",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "edge\tapps/web/src/features/onboarding/steps/model/model-screen.tsx\tPreserve saved authentication when clicking the selected provider",
+      "kind": "edge",
+      "path": "apps/web/src/features/onboarding/steps/model/model-screen.tsx",
+      "line": 147,
+      "text": "Preserve saved authentication when clicking the selected provider",
+      "from": "review",
+      "item": "ONBOARD-2/W5",
+      "status": "open",
+      "closed_by": null
     }
   ]
 }
