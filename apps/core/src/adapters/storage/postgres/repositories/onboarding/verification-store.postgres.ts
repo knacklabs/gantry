@@ -271,7 +271,6 @@ export class PostgresOnboardingVerificationStore implements OnboardingVerificati
     db: CanonicalExecutor,
     input: { appId: string; setupId: string },
   ) {
-    await db.execute(sql`SET LOCAL lock_timeout = '5s'`);
     const [setup] = await db
       .select()
       .from(setups)
