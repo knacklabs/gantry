@@ -1,10 +1,12 @@
 {
   "branch": "task/ONBOARD-2-B9",
-  "status": "started",
+  "round": 1,
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-09T14:05:47+00:00",
       "step": "start"
     }
-  ]
+  ],
+  "worker": "codex"
 }
