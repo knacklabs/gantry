@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { OnboardingStatusResponse } from './api';
 import { onboardingControllerReducer } from './state';
+import { identitySchema } from './splash/identity';
 
 // Pure navigation owns this matrix. The screen flows own persistence and reload
 // proof in the core browser lane; no transport fake decides these transitions.
@@ -120,5 +121,31 @@ describe('onboarding step controller', () => {
         status: status('complete', 4),
       }),
     ).toBe(loaded);
+  });
+});
+
+// These field rules are independent of server navigation; the browser E2E owns
+// submission and persistence. Blank or oversized identities must never advance.
+describe('employee identity fields', () => {
+  it.each([
+    { name: '', jobTitle: 'Support' },
+    { name: '   ', jobTitle: 'Support' },
+    { name: 'Alex', jobTitle: '' },
+    { name: 'Alex', jobTitle: '   ' },
+    { name: 'x'.repeat(101), jobTitle: 'Support' },
+    { name: 'Alex', jobTitle: 'x'.repeat(101) },
+  ])('rejects invalid identity %j', (input) => {
+    expect(identitySchema.safeParse(input).success).toBe(false);
+  });
+  it('trims identity fields and accepts their maximum length', () => {
+    expect(
+      identitySchema.parse({ name: ' Alex ', jobTitle: ' Support ' }),
+    ).toEqual({ name: 'Alex', jobTitle: 'Support' });
+    expect(
+      identitySchema.safeParse({
+        name: 'x'.repeat(100),
+        jobTitle: 'x'.repeat(100),
+      }).success,
+    ).toBe(true);
   });
 });

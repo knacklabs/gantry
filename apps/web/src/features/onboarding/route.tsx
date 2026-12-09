@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { createRoute, redirect } from '@tanstack/react-router';
-import { useEffect, useReducer } from 'react';
+import { useEffect, useReducer, useState } from 'react';
 
 import { rootRoute } from '../../app/root-route';
 import { Button } from '../../ui/primitives/button';
@@ -8,6 +8,11 @@ import { onboardingApi, OnboardingApiError } from './api';
 import { OnboardingShell, type OnboardingStep } from './shell/onboarding-shell';
 import { onboardingControllerReducer, type OnboardingStage } from './state';
 import { onboardingScreens } from './steps/registry';
+import {
+  readIdentityDraft,
+  saveIdentityDraft,
+  type EmployeeIdentity,
+} from './splash/identity';
 
 export const onboardingRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -20,6 +25,8 @@ export const onboardingRoute = createRoute({
 });
 
 function OnboardingRoute() {
+  const [identity, setIdentity] = useState(readIdentityDraft);
+  const [editingIdentity, setEditingIdentity] = useState(false);
   const status = useQuery({
     queryKey: ['onboarding', 'status'],
     queryFn: ({ signal }) => onboardingApi.status({ signal }),
@@ -32,6 +39,7 @@ function OnboardingRoute() {
   const [controller, dispatch] = useReducer(onboardingControllerReducer, null);
   useEffect(() => {
     if (status.data) dispatch({ type: 'loaded', status: status.data });
+    if (status.data?.setup) saveIdentityDraft(null);
   }, [status.data]);
   useEffect(() => {
     document.title = 'Set up your first employee · Gantry';
@@ -41,8 +49,18 @@ function OnboardingRoute() {
     const result = await status.refetch({ throwOnError: true });
     if (result.data) dispatch({ type: 'loaded', status: result.data });
   };
-  const navigate = (step: OnboardingStage) =>
-    dispatch({ type: 'navigate', step });
+  const navigate = (step: OnboardingStage) => {
+    if (step === 'identity') setEditingIdentity(true);
+    else {
+      setEditingIdentity(false);
+      dispatch({ type: 'navigate', step });
+    }
+  };
+  const onIdentity = (value: EmployeeIdentity) => {
+    saveIdentityDraft(value);
+    setIdentity(value);
+    setEditingIdentity(false);
+  };
 
   if (status.isError) {
     return (
@@ -74,10 +92,20 @@ function OnboardingRoute() {
       </main>
     );
 
-  const screen = onboardingScreens[controller.step];
+  const step =
+    controller.step === 'identity' && identity && !editingIdentity
+      ? 'model'
+      : controller.step;
+  const screen = onboardingScreens[step];
   const Screen = screen.component;
   const content = Screen ? (
-    <Screen status={controller.status} navigate={navigate} refresh={refresh} />
+    <Screen
+      status={controller.status}
+      navigate={navigate}
+      refresh={refresh}
+      identity={identity}
+      onIdentity={onIdentity}
+    />
   ) : (
     <div className="mx-auto max-w-xl py-12">
       <h1 className="text-3xl font-semibold">{screen.title}</h1>
@@ -111,6 +139,6 @@ function OnboardingRoute() {
       {content}
     </OnboardingShell>
   ) : (
-    <main className="px-6">{content}</main>
+    <main>{content}</main>
   );
 }
