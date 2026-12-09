@@ -1,4 +1,5 @@
 {
+  "allow_large": "The owner explicitly requested two production files plus six added browser baseline PNGs in this worker brief. Forge counts the six test images as code files; this allowance records only that already authorized scope, with no additional production files.",
   "base": "bcc16b7b36ab2ee7d8a451bcb3cb773c0b1b331a",
   "branch": "fix/onboarding-model-focus",
   "done_when": "The selected provider shows keyboard focus, clicking it preserves saved authentication and recheck works, and the existing browser test captures the full desktop validation error",
