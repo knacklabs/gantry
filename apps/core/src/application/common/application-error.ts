@@ -13,7 +13,11 @@ export type ApplicationErrorCode =
   | 'ENQUEUE_FAILED'
   | 'TRIGGER_NOT_FOUND'
   | 'UNAVAILABLE'
-  | 'WAIT_TIMEOUT';
+  | 'WAIT_TIMEOUT'
+  | 'CHALLENGE_EXPIRED'
+  | 'CHALLENGE_MISMATCH'
+  | 'OUTBOUND_BEFORE_INBOUND'
+  | 'RUNTIME_PROJECTION_FAILED';
 
 export class ApplicationError extends Error {
   constructor(

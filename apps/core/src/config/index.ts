@@ -527,3 +527,6 @@ function resolveConfigTimezone(): string {
 export const TIMEZONE = resolveConfigTimezone();
 
 export { editOnboardingAssignmentSettings } from './settings/onboarding-assignment-settings.js';
+
+export { allowsOnboardingVerificationReply } from './settings/onboarding-verification-policy.js';
+export { applySettingsRevisionWithMcpFenceRecovery } from './settings/settings-import-service.js';

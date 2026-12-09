@@ -1,3 +1,6 @@
+import { OnboardingVerificationService } from '../../application/onboarding/verification-service.js';
+import { PostgresOnboardingVerificationStore } from '../../adapters/storage/postgres/repositories/onboarding/verification-store.postgres.js';
+import { ONBOARDING_CHANNEL_PROVIDER } from './routes/browser-onboarding-contract.js';
 import { PostgresOnboardingAssignmentStore } from '../../adapters/storage/postgres/repositories/onboarding/assignment-store.postgres.js';
 import { OnboardingAssignmentService } from '../../application/onboarding/assignment-service.js';
 import { RuntimeSecretConversationMembershipValidator } from '../../channels/conversation-membership-validation.js';
@@ -35,6 +38,8 @@ import {
   getTriggerPattern,
   patchRuntimeModelDefaults,
   syncRuntimeSettingsFromProjection,
+  applySettingsRevisionWithMcpFenceRecovery,
+  allowsOnboardingVerificationReply,
 } from '../../config/index.js';
 import {
   resolveRuntimeSecurityPosture,
@@ -51,6 +56,7 @@ import {
 import { preflightModelProvider } from '../../adapters/llm/model-provider-preflight.js';
 import type { AppId } from '../../domain/app/app.js';
 import type { RuntimeLeasePort } from '../../domain/ports/runtime-lease.js';
+import { withSettingsProjectorLease } from '../../domain/ports/settings-projector-lease.js';
 import { canAccessApp, makeAppGroup } from './app-identity.js';
 import {
   isValidControlId,
@@ -519,6 +525,49 @@ export function startControlServer(input: {
         overrides,
       });
     },
+    createOnboardingVerificationService: () =>
+      new OnboardingVerificationService(
+        new PostgresOnboardingVerificationStore(
+          getRuntimeStorage().service.db,
+          allowsOnboardingVerificationReply,
+          ONBOARDING_CHANNEL_PROVIDER,
+        ),
+        async (app) => {
+          const appId = app as AppId;
+          const storage = getRuntimeStorage();
+          const settingsRevisions = storage.repositories.settingsRevisions;
+          await withSettingsProjectorLease(leases, appId, async () => {
+            for (let attempt = 0; attempt < 4; attempt += 1) {
+              const revision =
+                await settingsRevisions.getLatestSettingsRevision(appId);
+              if (!revision) {
+                throw new Error(
+                  'No saved settings revision is available for onboarding.',
+                );
+              }
+              const applied = await applySettingsRevisionWithMcpFenceRecovery({
+                runtimeHome: GANTRY_HOME,
+                ops: getRuntimeRepositories(),
+                repositories: storage.repositories,
+                appId,
+                revision,
+                reloadRuntimeState: () => input.app.loadState(),
+                revisionMirror: {
+                  settingsRevisions,
+                  pool: storage.service.pool,
+                  createdBy: 'control-api:onboarding-projection',
+                },
+              });
+              const latest =
+                await settingsRevisions.getLatestSettingsRevision(appId);
+              if (latest && latest.revision <= applied.revision) return;
+            }
+            throw new Error(
+              'Settings kept changing while applying onboarding.',
+            );
+          });
+        },
+      ),
     getSelectedAgentHarness: (agentFolder?: string) =>
       getSelectedAgentHarness(agentFolder),
     getConfiguredAgentRuntime: (agentFolder?: string) =>

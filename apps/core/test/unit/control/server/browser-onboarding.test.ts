@@ -129,6 +129,9 @@ const stubs = routes.filter(
       'model/check',
       'assignment',
       'members',
+      'challenge',
+      'verification',
+      'verification/project',
     ].includes(path),
 );
 
