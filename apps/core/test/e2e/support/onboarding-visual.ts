@@ -165,6 +165,7 @@ export async function assertOnboardingVisualBaseline(
   const { page } = visual;
   await waitForOnboardingVisualReady(page);
   await freezeOnboardingVisual(page, options.animationTimeMs);
+  await options.locator?.scrollIntoViewIfNeeded();
   const bounds = await options.locator?.boundingBox();
   if (options.locator && !bounds)
     throw new Error('Expected a visible capture target.');
@@ -180,7 +181,7 @@ export async function assertOnboardingVisualBaseline(
         }
       : undefined,
     type: 'png',
-    animations: 'allow',
+    animations: options.locator ? 'disabled' : 'allow',
     caret: 'hide',
     scale: 'css',
   });
