@@ -386,6 +386,28 @@
       "closed_by": null
     },
     {
+      "key": "bug\tapps/web/src/features/agents/routes/agent-create-route.tsx\tExisting seven-step wizard labels overlap at phone width outside the conversation picker.",
+      "kind": "bug",
+      "path": "apps/web/src/features/agents/routes/agent-create-route.tsx",
+      "line": 362,
+      "text": "Existing seven-step wizard labels overlap at phone width outside the conversation picker.",
+      "from": "worker",
+      "item": "ONBOARD-2/B6",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/web/src/features/agents/routes/agent-detail-route.tsx\tThe existing conversation screen offers no connect action after the first installation despite describing multiple installations.",
+      "kind": "bug",
+      "path": "apps/web/src/features/agents/routes/agent-detail-route.tsx",
+      "line": 616,
+      "text": "The existing conversation screen offers no connect action after the first installation despite describing multiple installations.",
+      "from": "worker",
+      "item": "ONBOARD-2/B6",
+      "status": "open",
+      "closed_by": null
+    },
+    {
       "key": "bug\tapps/web/src/features/channel-accounts/channel-account-queries.ts\tNot done: bounded member paging in the existing caller\tONBOARD-2/B8",
       "kind": "bug",
       "path": "apps/web/src/features/channel-accounts/channel-account-queries.ts",
@@ -393,6 +415,17 @@
       "text": "Not done: bounded member paging in the existing caller",
       "from": "blocking",
       "item": "ONBOARD-2/B8",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/web/src/features/channel-accounts/channel-account-queries.ts\tNot done: clear guidance when a token or permission is wrong\tONBOARD-2/B6",
+      "kind": "bug",
+      "path": "apps/web/src/features/channel-accounts/channel-account-queries.ts",
+      "line": 214,
+      "text": "Not done: clear guidance when a token or permission is wrong",
+      "from": "blocking",
+      "item": "ONBOARD-2/B6",
       "status": "open",
       "closed_by": null
     },
