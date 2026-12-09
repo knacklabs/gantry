@@ -1,4 +1,5 @@
 {
+  "allow_large": "One screenshot determinism repair requires replacing 14 existing visual test references. Changes are limited to test capture and evidence, with no application interface changes.",
   "base": "39017b262e6c33f452ee953f0233634e087c41fd",
   "branch": "fix/onboarding-visual-capture-stability",
   "done_when": "The existing splash and model browser suite passes twice on pinned Ubuntu with exact comparisons and image updating disabled. Keep every visual case and only refresh images whose deterministic capture changed.",
