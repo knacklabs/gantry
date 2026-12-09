@@ -7,24 +7,16 @@
   ],
   "review": {
     "blocking_level": "P1",
-    "branch_diff": "60100623f25b3a96dc988569283f04d2e30c357a69e0df66ce210b56ac4f59de",
-    "changed": "d10f308363affa58733e73916197489f2b6763faf74388101534c8cc73e997ac",
-    "commit": "c326e0183399d4b9aff83f1d512e5cdd337370fd",
+    "branch_diff": "6fbf285dacba371e0b8c617cd2c95e14430053756a34ca987a5cf3d9b678b539",
+    "changed": "7f446c876daf4f5f4429c8ad045e965ac4ef3fb6afaf978d7c4ac8b58bab89ba",
+    "commit": "cf7111760578f5b6ec6b88abb33ab0f1549d692c",
     "dismissals": [],
-    "findings": [
-      {
-        "body": "Every failed browser discovery request discards the server's typed error and guidance, replacing it with \u201cRetry discovery.\u201d Consequently, SLACK_WRONG_TOKEN_TYPE, SLACK_MISSING_SCOPE, SLACK_TOKEN_REVOKED, SLACK_UNKNOWN_WORKSPACE and CONVERSATION_DISCOVERY_EMPTY all look identical in the existing picker. Retrying cannot repair these token, permission or invitation problems. Preserve the safe recovery guidance in this caller, as joinChannelConversation already does, and exercise a discovery failure through the browser so this required behavior is covered.",
-        "file": "apps/web/src/features/channel-accounts/channel-account-queries.ts",
-        "line": 214,
-        "priority": "P1",
-        "title": "Not done: clear guidance when a token or permission is wrong"
-      }
-    ],
-    "id": "105e4fcc-4b9d-442c-9974-bc64121a1584",
-    "status": "blocked"
+    "findings": [],
+    "id": "e1bb4917-61fa-4154-9b27-feba49bcc2be",
+    "status": "clean"
   },
   "round": 2,
-  "status": "fixing",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-09T18:19:09+00:00",
@@ -36,6 +28,10 @@
     },
     {
       "at": "2026-12-09T19:52:00+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-09T20:04:02+00:00",
       "step": "review"
     }
   ],
