@@ -1,11 +1,74 @@
 {
   "branch": "task/ONBOARD-2-W5",
+  "flagged": [
+    "apps/core/test/e2e/onboarding-step-one.postgres.e2e.test.ts",
+    "apps/web/src/features/onboarding/steps/model/model.css",
+    "apps/web/visual-baselines/model/README.md",
+    "apps/web/visual-baselines/splash/README.md"
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "0a7abd3ed97d8f4aee14b07ef8359802b713a32986bcbb7f18865f6071b5e50e",
+    "changed": "b83b953bbbc6aca8e33d2e940d8c13ac9c6a7cb8e4737106ee1368cb1bf1a100",
+    "commit": "1c9da263e01f0fa98a90abd6583884c70eb919c0",
+    "dismissals": [],
+    "findings": [
+      {
+        "body": "The selected-provider rule replaces both the focus border and the focus ring with the permanent selection styling. The shared Button removes its outline and supplies focus through these properties (`apps/web/src/ui/primitives/button.tsx:7`). Consequently, tabbing onto the selected Anthropic button produces no visible focus indication; the same applies to every selected provider. Preserve a separate focus outline or compose the selection shadow with the focus ring. This violates \u201cevery control is reachable by keyboard with visible focus.\u201d",
+        "file": "apps/web/src/features/onboarding/steps/model/model.css",
+        "line": 126,
+        "priority": "P1",
+        "title": "Standard: Every control must have visible keyboard focus"
+      },
+      {
+        "body": "Both baseline READMEs and the supplied proof list explicitly say owner comparison with the V2 reference remains pending. Exact comparisons against generated screenshots establish repeatability, but item 7 requires reviewed contract baselines. Complete the reference comparison and record the owner's acceptance, addressing any resulting discrepancies, before treating the visual requirement as done.",
+        "file": "apps/web/visual-baselines/model/README.md",
+        "line": 3,
+        "priority": "P1",
+        "title": "Not done: approved V2 visual baselines"
+      },
+      {
+        "body": "The dark and light `validation-failed-1469x800` baselines show the provider controls and AWS region, while the failure message and recovery guidance are outside the clipped scroller. Waiting for the alert does not ensure it intersects the viewport, so these desktop comparisons cannot protect the promised failed-configuration presentation. Capture the alert in view and assert its viewport visibility before comparing both desktop baselines.",
+        "file": "apps/core/test/e2e/onboarding-step-one.postgres.e2e.test.ts",
+        "line": 282,
+        "priority": "P1",
+        "title": "Not done: desktop failed-configuration visual proof"
+      },
+      {
+        "body": "The final commit handoff has no ending `Functional check:` paragraph, as the review evidence reports. An earlier implementation commit contains a meaningful walkthrough, but the subsequent baseline handoff omits the required final paragraph. Bring the exercised item 1 and item 7 flows and observed results into the final commit message.",
+        "file": "apps/web/visual-baselines/splash/README.md",
+        "line": 23,
+        "priority": "P1",
+        "title": "Not done: functional check"
+      },
+      {
+        "body": "On a saved-model revisit, the selected provider remains enabled, but clicking it clears `authMode` and validation. For Anthropic, Bedrock and Vertex, which have multiple authentication modes, this leaves `modeId` empty. The authentication selector is disabled for saved setups and validation is now disabled too, so the user cannot recheck or continue without reloading. Ignore same-provider clicks or disable all provider buttons when the saved choices are read-only.",
+        "file": "apps/web/src/features/onboarding/steps/model/model-screen.tsx",
+        "line": 147,
+        "priority": "P2",
+        "title": "Preserve saved authentication when clicking the selected provider"
+      },
+      {
+        "body": "The new screen handles deployment-deferred, but no real browser case exercises it. The blocking dependency is B5's route: `apps/core/src/control/server/routes/browser-onboarding-model.ts:161` hardcodes `credentialWritesAllowed: true`, making this result unreachable through the actual browser boundary. B5 must expose the deployment policy before W5 can add the required deferred-state flow and visual proof without mocking onboarding responses.",
+        "file": "apps/web/src/features/onboarding/steps/model/use-model-setup.ts",
+        "line": 115,
+        "priority": "P2",
+        "title": "Later: B5 must enable deployment-deferred browser proof"
+      }
+    ],
+    "id": "86fe6946-e6b5-4bee-b25f-2911f5b87c83",
+    "status": "blocked"
+  },
   "round": 1,
-  "status": "working",
+  "status": "fixing",
   "steps": [
     {
       "at": "2026-12-09T15:22:32+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-09T17:24:48+00:00",
+      "step": "review"
     }
   ],
   "worker": "codex"
