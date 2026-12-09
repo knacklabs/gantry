@@ -1291,6 +1291,7 @@ describe('createGroupProcessor', () => {
       expect(channel.sendMessage).toHaveBeenCalledWith(
         'group1@g.us',
         'I finished that run but did not generate a user-visible reply. Please send your message again.',
+        { hostNotice: true },
       );
     });
 
@@ -1355,6 +1356,7 @@ describe('createGroupProcessor', () => {
       expect(channel.sendMessage).toHaveBeenCalledWith(
         'group1@g.us',
         'I finished that run but did not generate a user-visible reply. Please send your message again.',
+        { hostNotice: true },
       );
     });
 

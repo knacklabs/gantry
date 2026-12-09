@@ -5,6 +5,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { withSettingsProjectorLease } from '@core/domain/ports/settings-projector-lease.js';
+import { tryAcquireRuntimeAdvisoryLease } from '@core/adapters/storage/postgres/runtime-store.js';
 import { _setRuntimeStorageForTest } from '@core/adapters/storage/postgres/runtime-store.js';
 import { PostgresAuthenticationRepository } from '@core/adapters/storage/postgres/repositories/authentication-repository.postgres.js';
 import { hashAuthToken } from '@core/application/auth/auth-foundations.js';
@@ -15,6 +17,9 @@ import { PostgresOnboardingSetupRepository } from '@core/adapters/storage/postgr
 import { PostgresOnboardingSetupStore } from '@core/adapters/storage/postgres/repositories/onboarding/setup-store.postgres.js';
 import { PostgresOnboardingVerificationStore } from '@core/adapters/storage/postgres/repositories/onboarding/verification-store.postgres.js';
 import { PostgresSettingsRevisionRepository } from '@core/adapters/storage/postgres/repositories/settings-revision-repository.postgres.js';
+import { createConversationOutboundProjection } from '@core/app/bootstrap/conversation-outbound-projection.js';
+import { finalizeGroupAgentUserVisibleOutput } from '@core/runtime/group-output-finalization.js';
+import { PostgresStorageService } from '@core/adapters/storage/postgres/storage-service.js';
 import { OnboardingAssignmentService } from '@core/application/onboarding/assignment-service.js';
 import { OnboardingSetupService } from '@core/application/onboarding/setup-service.js';
 import { OnboardingVerificationService } from '@core/application/onboarding/verification-service.js';
@@ -299,7 +304,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
     async function runForMessage(
       messageId: string,
       session: Awaited<ReturnType<typeof getContext>> = primarySession,
-      input: { account?: string; thread?: string } = {},
+      input: { account?: string; thread?: string; commandId?: string } = {},
     ) {
       const runId = await runtime.ops.createSessionAgentRun({
         agentSessionId: session.agentSessionId,
@@ -315,7 +320,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           agentId: setup.agentId,
           providerAccountId: input.account ?? ACCOUNT,
         },
-        consumedBy: `turn:${runId}`,
+        consumedBy: `turn:${runId}${input.commandId ? `/command:${input.commandId}` : ''}`,
         limit: 10,
       });
       if (!consumed.some((item) => item.messageId === messageId))
@@ -475,13 +480,18 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         content: issued.challenge,
       });
       const runId = await runForMessage(tooEarly.id);
+      const consumptionTime = new Date(
+        Date.parse(tooEarly.timestamp) + 1_000,
+      ).toISOString();
+      await query(
+        'UPDATE live_admission_work_items SET consumed_at = $1 WHERE message_id = $2',
+        [consumptionTime, tooEarly.id],
+      );
       await outbound({
-        id: 'outbound-before-inbound',
+        id: 'outbound-before-consumption',
         content: issued.challenge,
         runId,
-        timestamp: new Date(
-          Date.parse(tooEarly.timestamp) - 1_000,
-        ).toISOString(),
+        timestamp: new Date(Date.parse(tooEarly.timestamp) + 1).toISOString(),
       });
       expect(
         (await verification.get({ appId: APP, setupId: setup.id }))?.status,
@@ -497,6 +507,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         id: 'correlated-outbound',
         content: issued.challenge,
         runId,
+        timestamp: new Date(Date.parse(consumptionTime) + 1).toISOString(),
       });
 
       const evidence = await verification.get({
@@ -657,6 +668,160 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         (await verification.get({ appId: APP, setupId: setup.id }))?.status,
       ).toBe('inbound_received');
       expect((await setupRepository.getByAppId(APP))?.completedAt).toBeNull();
+    });
+
+    it('requires an employee reply when a completed run sends only a host notice, preserving transcript fallback', async () => {
+      const issued = await challenge();
+      const received = await inbound({
+        id: 'non-displayable-input',
+        content: issued.challenge,
+      });
+      const runId = await runForMessage(received.id);
+      let notice: Parameters<typeof runtime.ops.storeMessage>[0] | undefined;
+      const sendFallback = async (boundedTranscript: string | null) =>
+        finalizeGroupAgentUserVisibleOutput({
+          boundedTranscript,
+          outputSentToUser: false,
+          sawRawOutput: true,
+          groupName: 'Verification channel',
+          warn: () => {},
+          buildMessageOptions: () => ({
+            runId,
+            threadId: VERIFY_THREAD,
+            providerAccountId: ACCOUNT,
+          }),
+          sendMessageToChannel: async (text, options) => {
+            const projection = createConversationOutboundProjection({
+              ...options,
+              rawText: text,
+              channelName: 'slack',
+              providerId: 'slack',
+              conversationJid: CHAT_JID,
+              appId: APP,
+              logger: { warn: () => {} },
+            });
+            if (!projection)
+              throw new Error('Fallback message did not project');
+            const message = {
+              ...projection.baseMessage,
+              delivery_status: 'sent' as const,
+            };
+            notice ??= message;
+            await runtime.ops.storeMessage(message);
+            return 'sent';
+          },
+        });
+      await sendFallback(null);
+      if (!notice) throw new Error('Host notice was not emitted');
+      // A later delivery receipt does not erase the notice's durable provenance.
+      await runtime.ops.storeMessage({ ...notice, hostNotice: undefined });
+      await runtime.ops.completeSessionAgentRun({ runId, status: 'completed' });
+      expect(
+        (await verification.get({ appId: APP, setupId: setup.id }))?.status,
+      ).toBe('inbound_received');
+      await expect(
+        verification.project(context('host-notice-project'), {
+          setupId: setup.id,
+          expectedVersion: setup.version,
+          verificationId: issued.verificationId,
+        }),
+      ).rejects.toMatchObject({ code: 'CHALLENGE_MISMATCH' });
+      expect((await setupRepository.getByAppId(APP))?.completedAt).toBeNull();
+      // A genuine employee transcript delivered by the same fallback path is evidence.
+      await sendFallback(notice.content);
+      expect(
+        await verification.get({ appId: APP, setupId: setup.id }),
+      ).toMatchObject({
+        status: 'satisfied',
+        inboundMessageId: received.id,
+        runId,
+      });
+    });
+
+    it('correlates command-qualified input consumption with exactly its replying run', async () => {
+      const issued = await challenge();
+      const received = await inbound({
+        id: 'forwarded-input',
+        content: issued.challenge,
+      });
+      const runId = await runForMessage(received.id, primarySession, {
+        commandId: 'bc1679af-6133-4a09-9d4d-319bad7a39a1',
+      });
+      await outbound({
+        id: 'forwarded-reply',
+        content: 'Ready to help.',
+        runId,
+      });
+      const consumer = `turn:${runId}/command:bc1679af-6133-4a09-9d4d-319bad7a39a1`;
+      for (const invalid of [
+        `turn:${runId}-other`,
+        `turn:${runId}/command:`,
+        `${consumer}/extra`,
+        `turn:another-run/command:bc1679af-6133-4a09-9d4d-319bad7a39a1`,
+      ]) {
+        await query(
+          'UPDATE live_admission_work_items SET consumed_by = $1 WHERE message_id = $2',
+          [invalid, received.id],
+        );
+        expect(
+          (await verification.get({ appId: APP, setupId: setup.id }))?.status,
+        ).toBe('inbound_received');
+      }
+      await query(
+        'UPDATE live_admission_work_items SET consumed_by = $1 WHERE message_id = $2',
+        [consumer, received.id],
+      );
+      expect(
+        await verification.get({ appId: APP, setupId: setup.id }),
+      ).toMatchObject({
+        status: 'satisfied',
+        inboundMessageId: received.id,
+        runId,
+      });
+    });
+
+    it('expires a challenge when its correlated outbound arrives after expiry', async () => {
+      const issued = await challenge();
+      const received = await inbound({
+        id: 'late-reply-input',
+        content: issued.challenge,
+      });
+      const runId = await runForMessage(received.id);
+      const consumed = await query(
+        'SELECT consumed_at FROM live_admission_work_items WHERE message_id = $1',
+        [received.id],
+      );
+      const expiresAt = new Date(
+        Date.parse(consumed.rows[0].consumed_at) + 1_000,
+      ).toISOString();
+      await query(
+        'UPDATE onboarding_verifications SET expires_at = $1 WHERE id = $2',
+        [expiresAt, issued.verificationId],
+      );
+      await outbound({
+        id: 'late-reply',
+        content: 'Ready to help.',
+        runId,
+        timestamp: new Date(Date.parse(expiresAt) + 1_000).toISOString(),
+      });
+      // Observe after expiry without waiting for the clock or faking persisted evidence.
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(Date.parse(expiresAt) + 2_000);
+      try {
+        await expect(
+          verification.project(context('late-project'), {
+            setupId: setup.id,
+            expectedVersion: setup.version,
+            verificationId: issued.verificationId,
+          }),
+        ).rejects.toMatchObject({ code: 'CHALLENGE_EXPIRED' });
+        expect(
+          await verification.get({ appId: APP, setupId: setup.id }),
+        ).toMatchObject({ status: 'expired', projectionStatus: 'pending' });
+        expect((await setupRepository.getByAppId(APP))?.completedAt).toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('reports mismatch and expiry without opening the Console', async () => {
@@ -837,6 +1002,207 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           )
         ).rows[0],
       ).toEqual({ status: 'completed', projection_status: 'applied' });
+    });
+
+    it('keeps a concurrent completed projection monotonic when an older attempt fails', async () => {
+      const issued = await challenge();
+      await validReply(issued.challenge, 'concurrent-projection');
+      vi.stubEnv('GANTRY_POSTGRES_POOL_MAX', '1');
+      const single = new PostgresStorageService(
+        process.env.GANTRY_TEST_DATABASE_URL!,
+        runtime.schemaName,
+      );
+      single.pool.options.connectionTimeoutMillis = 1_000;
+      const singleService = (callback: () => Promise<void>) =>
+        new OnboardingVerificationService(
+          new PostgresOnboardingVerificationStore(
+            single.db,
+            allowsOnboardingVerificationReply,
+            'slack',
+          ),
+          callback,
+        );
+      let enter!: () => void;
+      let release!: () => void;
+      const entered = new Promise<void>((resolve) => {
+        enter = resolve;
+      });
+      const released = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const slowService = singleService(async () => {
+        enter();
+        await released;
+        await single.pool.query('SELECT 1 / 0');
+      });
+      const successfulService = singleService(async () => {
+        const saved = await new PostgresOnboardingSetupRepository(
+          single.db,
+        ).getByAppId(APP);
+        expect(saved).toMatchObject({ id: setup.id, completedAt: null });
+      });
+      const input = {
+        setupId: setup.id,
+        expectedVersion: setup.version,
+        verificationId: issued.verificationId,
+      };
+      const slow = slowService.project(context('slow-projection'), input);
+      try {
+        await Promise.race([
+          entered,
+          slow.then(() => {
+            throw new Error(
+              'Projection finished before reaching its runtime callback',
+            );
+          }),
+        ]);
+        const completed = await successfulService.project(
+          context('winning-projection'),
+          input,
+        );
+        expect(completed.verificationId).toBe(issued.verificationId);
+        release();
+        await expect(slow).resolves.toMatchObject({
+          verificationId: issued.verificationId,
+        });
+        expect(
+          (
+            await query(
+              'SELECT status, projection_status FROM onboarding_verifications WHERE id = $1',
+              [issued.verificationId],
+            )
+          ).rows[0],
+        ).toEqual({ status: 'completed', projection_status: 'applied' });
+        expect(
+          (await setupRepository.getByAppId(APP))?.completedAt,
+        ).not.toBeNull();
+      } finally {
+        release();
+        await Promise.allSettled([slow]);
+        await single.close();
+      }
+    });
+
+    it('completes projection with the default settings lease and one pooled connection', async () => {
+      const issued = await challenge();
+      await validReply(issued.challenge, 'single-pool-completion');
+      vi.stubEnv('GANTRY_POSTGRES_POOL_MAX', '1');
+      const single = new PostgresStorageService(
+        process.env.GANTRY_TEST_DATABASE_URL!,
+        runtime.schemaName,
+      );
+      single.pool.options.connectionTimeoutMillis = 1_000;
+      _setRuntimeStorageForTest({ ...runtime.storageRuntime, service: single });
+      const singlePoolService = new OnboardingVerificationService(
+        new PostgresOnboardingVerificationStore(
+          single.db,
+          allowsOnboardingVerificationReply,
+          'slack',
+        ),
+        async (appId) =>
+          withSettingsProjectorLease(
+            { tryAcquire: tryAcquireRuntimeAdvisoryLease },
+            appId,
+            async () => {
+              const saved = await new PostgresOnboardingSetupRepository(
+                single.db,
+              ).getByAppId(APP);
+              expect(saved).toMatchObject({
+                id: setup.id,
+                version: setup.version,
+                completedAt: null,
+              });
+              const evidence = await single.pool.query(
+                'SELECT status FROM onboarding_verifications WHERE id = $1',
+                [issued.verificationId],
+              );
+              expect(evidence.rows[0]).toEqual({ status: 'satisfied' });
+            },
+          ),
+      );
+      try {
+        await singlePoolService.project(context('single-pool-completion'), {
+          setupId: setup.id,
+          expectedVersion: setup.version,
+          verificationId: issued.verificationId,
+        });
+        expect(
+          (await setupRepository.getByAppId(APP))?.completedAt,
+        ).not.toBeNull();
+        expect(
+          (
+            await query(
+              'SELECT status, projection_status FROM onboarding_verifications WHERE id = $1',
+              [issued.verificationId],
+            )
+          ).rows[0],
+        ).toEqual({ status: 'completed', projection_status: 'applied' });
+      } finally {
+        _setRuntimeStorageForTest(runtime.storageRuntime);
+        await single.close();
+      }
+    });
+
+    it('projects with one pooled connection and fences completion when choices change during projection', async () => {
+      const issued = await challenge();
+      await validReply(issued.challenge, 'single-pool');
+      vi.stubEnv('GANTRY_POSTGRES_POOL_MAX', '1');
+      const single = new PostgresStorageService(
+        process.env.GANTRY_TEST_DATABASE_URL!,
+        runtime.schemaName,
+      );
+      // A broken callback fails promptly rather than leaving cleanup waiting on a pool deadlock.
+      single.pool.options.connectionTimeoutMillis = 1_000;
+      const fencedService = new OnboardingVerificationService(
+        new PostgresOnboardingVerificationStore(
+          single.db,
+          allowsOnboardingVerificationReply,
+          'slack',
+        ),
+        async () => {
+          const saved = await new PostgresOnboardingSetupRepository(
+            single.db,
+          ).getByAppId(APP);
+          expect(saved?.id).toBe(setup.id);
+          const next = await new PostgresOnboardingSetupRepository(
+            single.db,
+          ).updateChoices({
+            appId: APP,
+            setupId: setup.id,
+            expectedVersion: setup.version,
+            choices: {
+              ...setup,
+              modelChoiceFingerprint: 'choice-during-projection',
+            },
+            now: new Date().toISOString(),
+          });
+          if (!next)
+            throw new Error('Setup choice could not change during projection');
+        },
+      );
+      try {
+        await expect(
+          fencedService.project(context('single-pool-project'), {
+            setupId: setup.id,
+            expectedVersion: setup.version,
+            verificationId: issued.verificationId,
+          }),
+        ).rejects.toMatchObject({ code: 'CONFLICT' });
+        expect(await setupRepository.getByAppId(APP)).toMatchObject({
+          version: setup.version + 1,
+          completedAt: null,
+        });
+        expect(
+          (
+            await query(
+              'SELECT status, projection_status FROM onboarding_verifications WHERE id = $1',
+              [issued.verificationId],
+            )
+          ).rows[0],
+        ).toEqual({ status: 'invalidated', projection_status: 'pending' });
+      } finally {
+        await single.close();
+      }
     });
 
     it('a reissued challenge invalidates the lost one without recreating setup', async () => {

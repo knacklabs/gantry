@@ -7,6 +7,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  or,
   sql,
 } from 'drizzle-orm';
 
@@ -160,7 +161,7 @@ export class PostgresOnboardingVerificationStore implements OnboardingVerificati
     input: Parameters<OnboardingVerificationStore['project']>[0],
     applyRuntime: (appId: string) => Promise<void>,
   ) {
-    return this.db.transaction(async (tx) => {
+    const prepared = await this.db.transaction(async (tx) => {
       const setup = await this.lock(tx, input);
       const operations = new PostgresOnboardingOperationRepository(tx);
       const previous = await operations.get(input);
@@ -185,7 +186,7 @@ export class PostgresOnboardingVerificationStore implements OnboardingVerificati
             resultJson: receipt,
             createdAt: nowIso(),
           });
-        return { receipt };
+        return { receipt, ready: false as const };
       }
       const now = nowIso();
       const evidence = await this.correlate(tx, setup, verification, now);
@@ -200,14 +201,48 @@ export class PostgresOnboardingVerificationStore implements OnboardingVerificati
       if (evidence.verification.status !== 'satisfied')
         return {
           receipt,
+          ready: false as const,
           failure:
             evidence.failure ?? ('CHALLENGE_MISMATCH' as VerificationFailure),
         };
-      // Keep the setup lock through projection so an earlier choice cannot supersede this handoff.
-      try {
-        await applyRuntime(input.appId);
-        await this.installation(tx, setup);
-      } catch {
+      return { receipt, ready: true as const };
+    });
+    if (!prepared.ready) return prepared;
+
+    // Satisfaction is durable before projection needs another pooled connection.
+    let projectionFailed = false;
+    try {
+      await applyRuntime(input.appId);
+    } catch {
+      projectionFailed = true;
+    }
+    return this.db.transaction(async (tx) => {
+      const setup = await this.lock(tx, input);
+      this.current(setup, input.expectedVersion);
+      const verification = await new PostgresOnboardingVerificationRepository(
+        tx,
+      ).get(input);
+      if (
+        !verification ||
+        verification.setupVersion !== setup.version ||
+        !['satisfied', 'completed'].includes(verification.status)
+      )
+        throw new ApplicationError(
+          'CONFLICT',
+          'Setup changed. Resume verification.',
+        );
+      const { receipt } = prepared;
+      // A concurrent successful retry must never be downgraded by a failure.
+      if (verification.status === 'completed') return { receipt };
+      const now = nowIso();
+      if (!projectionFailed) {
+        try {
+          await this.installation(tx, setup);
+        } catch {
+          projectionFailed = true;
+        }
+      }
+      if (projectionFailed) {
         await tx
           .update(verifications)
           .set({ projectionStatus: 'failed', updatedAt: now })
@@ -236,6 +271,7 @@ export class PostgresOnboardingVerificationStore implements OnboardingVerificati
     db: CanonicalExecutor,
     input: { appId: string; setupId: string },
   ) {
+    await db.execute(sql`SET LOCAL lock_timeout = '5s'`);
     const [setup] = await db
       .select()
       .from(setups)
@@ -428,7 +464,10 @@ export class PostgresOnboardingVerificationStore implements OnboardingVerificati
             eq(inputs.appId, setup.appId),
             eq(inputs.agentId, setup.agentId),
             eq(inputs.providerAccountId, verification.providerAccountId),
-            eq(inputs.consumedBy, sql`'turn:' || ${runs.id}`),
+            or(
+              eq(inputs.consumedBy, sql`'turn:' || ${runs.id}`),
+              sql`${inputs.consumedBy} = 'turn:' || ${runs.id} || '/command:' || substring(${inputs.consumedBy} from '/command:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$')`,
+            ),
             isNotNull(inputs.consumedAt),
           ),
         )
@@ -443,6 +482,7 @@ export class PostgresOnboardingVerificationStore implements OnboardingVerificati
               : isNull(messages.threadId),
             eq(messages.direction, 'outbound'),
             eq(messages.deliveryStatus, 'sent'),
+            sql`COALESCE(${messages.externalRefJson}->>'hostNotice', 'false') <> 'true'`,
             eq(runs.appId, setup.appId),
             eq(runs.agentId, setup.agentId),
             eq(runs.status, 'completed'),
@@ -453,12 +493,15 @@ export class PostgresOnboardingVerificationStore implements OnboardingVerificati
           ),
         )
         .orderBy(asc(messages.createdAt));
+      let outboundBeforeInbound = false;
       for (const reply of outbound) {
         if (
           Date.parse(reply.message.createdAt) < Date.parse(message.createdAt) ||
           Date.parse(reply.message.createdAt) < Date.parse(reply.consumedAt!)
-        )
+        ) {
+          outboundBeforeInbound = true;
           continue;
+        }
         if (
           Date.parse(reply.message.createdAt) >=
           Date.parse(verification.expiresAt)
@@ -475,7 +518,10 @@ export class PostgresOnboardingVerificationStore implements OnboardingVerificati
           },
         };
       }
-      if (outbound.length)
+      if (
+        outboundBeforeInbound &&
+        Date.parse(now) < Date.parse(verification.expiresAt)
+      )
         return { verification: result, failure: 'OUTBOUND_BEFORE_INBOUND' };
     }
     if (Date.parse(now) >= Date.parse(verification.expiresAt))
