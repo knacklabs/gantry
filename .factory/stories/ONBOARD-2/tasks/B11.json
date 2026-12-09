@@ -36,7 +36,7 @@
     "status": "blocked"
   },
   "round": 3,
-  "status": "fixing",
+  "status": "hotspot",
   "steps": [
     {
       "at": "2026-12-09T15:37:44+00:00",
@@ -55,5 +55,9 @@
       "step": "review"
     }
   ],
+  "stop": {
+    "file": "apps/core/src/adapters/storage/postgres/repositories/onboarding/verification-store.postgres.ts",
+    "round": 4
+  },
   "worker": "codex"
 }
