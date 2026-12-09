@@ -74,6 +74,71 @@ describe('RuntimeSecretConversationMembershipValidator', () => {
     expect(requestedUrl.searchParams.get('limit')).toBe('2');
   });
 
+  it.each([
+    {
+      user: { profile: { display_name: 'Alex Morgan' }, real_name: 'Alex' },
+      expected: 'Alex Morgan',
+    },
+    {
+      user: { profile: { display_name: ' ' }, real_name: 'Alex Morgan' },
+      expected: 'Alex Morgan',
+    },
+    {
+      user: { profile: { real_name: 'Alex Morgan' } },
+      expected: 'Alex Morgan',
+    },
+    { user: { name: 'alex' }, expected: 'alex' },
+    { user: {}, expected: null },
+  ])(
+    'resolves an individual member name through user info: $expected',
+    async ({ user, expected }) => {
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValue(Response.json({ ok: true, user }));
+      vi.stubGlobal('fetch', fetchMock);
+      const validator = new RuntimeSecretConversationMembershipValidator({
+        getSecret: () => 'private-bot-token',
+        getOptionalSecret: () => 'private-bot-token',
+      });
+      const name = await validator.resolveMemberDisplayName({
+        providerAccount: {
+          providerId: 'slack',
+          runtimeSecretRefs: { bot_token: 'env:BOT_TOKEN' },
+        } as never,
+        externalUserId: 'U123',
+      });
+      expect(name).toBe(expected);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const url = new URL(fetchMock.mock.calls[0]![0]);
+      expect(url.pathname).toBe('/api/users.info');
+      expect(url.searchParams.get('user')).toBe('U123');
+    },
+  );
+
+  it('leaves names unavailable when member info access fails', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue(
+          Response.json({ ok: false, error: 'missing_scope' }),
+        ),
+    );
+    const validator = new RuntimeSecretConversationMembershipValidator({
+      getSecret: () => 'private-bot-token',
+      getOptionalSecret: () => 'private-bot-token',
+    });
+    expect(
+      await validator.resolveMemberDisplayName({
+        providerAccount: {
+          providerId: 'slack',
+          runtimeSecretRefs: { bot_token: 'env:BOT_TOKEN' },
+        } as never,
+        externalUserId: 'U123',
+      }),
+    ).toBeNull();
+  });
+
   it('normalizes Telegram prefix provider IDs before validating approvers', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(

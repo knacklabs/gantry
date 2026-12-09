@@ -396,9 +396,8 @@ export const onboardingOpenApiPaths: Record<
   '/ui/api/onboarding/members': {
     get: operation(
       'listOnboardingMembers',
-      'List Slack conversation members for assignment.',
+      'List one page of Slack conversation member IDs for assignment.',
       {
-        stub: true,
         parameters: [
           accountParameter,
           conversationParameter,
@@ -417,15 +416,23 @@ export const onboardingOpenApiPaths: Record<
   '/ui/api/onboarding/assignment': {
     post: operation(
       'assignOnboardingConversation',
-      'Choose the conversation, approver and people who may receive replies.',
+      'Choose the conversation, approver and people who may trigger replies.',
       {
-        stub: true,
-        request: fencedRequest({
-          providerAccountId: string,
-          externalConversationId: string,
-          approverExternalUserId: string,
-          replyAllowedExternalUserIds: { type: 'array', items: string },
-        }),
+        request: object(
+          {
+            expectedVersion: version,
+            providerAccountId: string,
+            externalConversationId: string,
+            approverExternalUserId: string,
+            replyAllowedExternalUserIds: { type: 'array', items: string },
+          },
+          [
+            'expectedVersion',
+            'providerAccountId',
+            'externalConversationId',
+            'replyAllowedExternalUserIds',
+          ],
+        ),
         response: receipt,
       },
     ),

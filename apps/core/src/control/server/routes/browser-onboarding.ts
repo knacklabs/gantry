@@ -19,6 +19,7 @@ import { handleOnboardingModelRoute } from './browser-onboarding-model.js';
 import { handleOnboardingSetupRoute } from './browser-onboarding-setup.js';
 import { handleOnboardingStatusRoute } from './browser-onboarding-status.js';
 import { handleOnboardingWorkspaceRoute } from './browser-onboarding-workspace.js';
+import { handleOnboardingMembersRoute } from './browser-onboarding-members.js';
 import { handleOnboardingAssignmentRoute } from './browser-onboarding-assignment.js';
 import { handleOnboardingVerificationRoute } from './browser-onboarding-verification.js';
 
@@ -121,11 +122,10 @@ export async function handleBrowserOnboardingRoutes(
       ].some((path) => path === pathname)
     )
       await handleOnboardingWorkspaceRoute(input);
-    else if (
-      pathname === ONBOARDING_ROUTES.assignment.path ||
-      pathname === ONBOARDING_ROUTES.members.path
-    )
+    else if (pathname === ONBOARDING_ROUTES.assignment.path)
       await handleOnboardingAssignmentRoute(input);
+    else if (pathname === ONBOARDING_ROUTES.members.path)
+      await handleOnboardingMembersRoute(input);
     else await handleOnboardingVerificationRoute(input);
   } catch (error) {
     if (!(error instanceof ApplicationError))
@@ -136,9 +136,12 @@ export async function handleBrowserOnboardingRoutes(
     // Never pass exception messages or details across this secret-bearing boundary.
     const code =
       error instanceof ApplicationError ? error.code : 'INTERNAL_ERROR';
-    const status =
-      code === 'INVALID_REQUEST'
-        ? 400
+    const status = ['INVALID_REQUEST', 'INVALID_CONTROL_ALLOWLIST'].includes(
+      code,
+    )
+      ? 400
+      : code === 'NOT_IMPLEMENTED'
+        ? 501
         : code === 'NOT_FOUND'
           ? 404
           : [

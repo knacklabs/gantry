@@ -1,3 +1,5 @@
+import type { ProviderAccount } from '../domain/provider/provider.js';
+import { logger } from '../infrastructure/logging/logger.js';
 import type {
   ConversationMemberPage,
   ConversationMemberPageInput,
@@ -157,6 +159,55 @@ export class RuntimeSecretConversationMembershipValidator implements Conversatio
       externalConversationValue(input).replace(/^sl(?:ack)?:/, ''),
       input,
     );
+  }
+
+  async resolveMemberDisplayName(input: {
+    providerAccount: ProviderAccount;
+    externalUserId: string;
+  }): Promise<string | null> {
+    if (
+      normalizeProviderId(String(input.providerAccount.providerId)) !== 'slack'
+    )
+      return null;
+    const botToken = await this.resolveSecret(
+      input.providerAccount.runtimeSecretRefs,
+      ['bot_token'],
+    );
+    if (!botToken) return null;
+    const url = new URL('https://slack.com/api/users.info');
+    url.searchParams.set('user', input.externalUserId);
+    try {
+      const response = await fetchWithTimeout(url.toString(), {
+        headers: { authorization: `Bearer ${botToken}` },
+      });
+      if (!response.ok) throw new Error('Member name lookup failed.');
+      const payload = (await response.json()) as {
+        ok?: boolean;
+        user?: {
+          real_name?: string;
+          name?: string;
+          profile?: { display_name?: string; real_name?: string };
+        };
+      };
+      if (!payload.ok) throw new Error('Member name lookup failed.');
+      return (
+        [
+          payload.user?.profile?.display_name,
+          payload.user?.real_name,
+          payload.user?.profile?.real_name,
+          payload.user?.name,
+        ]
+          .find((name) => typeof name === 'string' && name.trim())
+          ?.trim() || null
+      );
+    } catch {
+      // Names are optional; keep this page usable when the provider cannot supply one.
+      logger.warn(
+        { code: 'MEMBER_NAME_UNAVAILABLE' },
+        'Conversation member name unavailable',
+      );
+      return null;
+    }
   }
 
   private async validateTelegram(
