@@ -13,12 +13,9 @@ import {
   agentWorkflowMapQuery,
 } from '../agents-queries';
 import type { AgentDetailTab } from '../agents-search';
-import { AgentSettings } from '../components/agent-settings';
-import { AgentVersionHistory } from '../components/agent-version-history';
 import { AgentDetailHeader } from '../detail/agent-detail-header';
 import { AgentDetailReadState } from '../detail/agent-detail-read-state';
 import { AgentDetailTabs } from '../detail/agent-detail-tabs';
-import { AgentRoleAssignment } from '../detail/agent-role-assignment';
 import { AgentStatusDialog } from '../detail/agent-status-dialog';
 import { AgentAccessTab } from '../detail/tabs/agent-access-tab';
 import { AgentApprovalsTab } from '../detail/tabs/agent-approvals-tab';
@@ -26,6 +23,7 @@ import { AgentAuditTab } from '../detail/tabs/agent-audit-tab';
 import { AgentConversationsTab } from '../detail/tabs/agent-conversations-tab';
 import { AgentJobsTab } from '../detail/tabs/agent-jobs-tab';
 import { AgentOverviewTab } from '../detail/tabs/agent-overview-tab';
+import { AgentSettingsTab } from '../detail/tabs/agent-settings-tab';
 import { AgentUsageTab } from '../detail/tabs/agent-usage-tab';
 import { AgentCreateDialog } from './agent-create-route';
 
@@ -97,15 +95,7 @@ export function AgentDetailRoute() {
     ),
     approvals: <AgentApprovalsTab agentId={agent.id} workflow={workflow} />,
     usage: <AgentUsageTab agent={agent} />,
-    settings: (
-      <>
-        <AgentRoleAssignment agent={agent} />
-        <div className="flex justify-end border-t border-border px-5 pt-4">
-          <AgentVersionHistory agent={agent} />
-        </div>
-        <AgentSettings agent={agent} onStatusRequest={openStatus} />
-      </>
-    ),
+    settings: <AgentSettingsTab agent={agent} onStatusRequest={openStatus} />,
   };
 
   return (
