@@ -458,7 +458,8 @@ it('returns an empty setup without requiring a recent reauthentication for the s
 });
 
 it('provides a credential-free Create manifest URL for the saved employee before connecting a workspace', async () => {
-  savedStatusFixture();
+  const employeeName = 'North America Customer Support Lead for Onboarding';
+  savedStatusFixture(employeeName);
   const saved = await setupRepository.getByAppId('app:one');
   setupRepository.getByAppId.mockResolvedValue({
     ...saved,
@@ -476,8 +477,10 @@ it('provides a credential-free Create manifest URL for the saved employee before
   expect(url.pathname).toBe('/apps');
   expect(url.searchParams.get('new_app')).toBe('1');
   const manifest = JSON.parse(url.searchParams.get('manifest_json')!);
-  expect(manifest.display_information.name).toBe('First employee');
-  expect(manifest.features.bot_user.display_name).toBe('First employee');
+  expect(manifest.display_information.name).toBe(
+    'North America Customer Support Lead',
+  );
+  expect(manifest.features.bot_user.display_name).toBe(employeeName);
   expect(manifest.features.app_home).toMatchObject({
     messages_tab_enabled: true,
     messages_tab_read_only_enabled: false,
@@ -520,11 +523,11 @@ it('does not expose a thrown storage error or its secret in status responses', a
   expectLogsToExclude('private-secret-value');
 });
 
-function savedStatusFixture() {
+function savedStatusFixture(employeeName = 'First employee') {
   const settings = createDefaultRuntimeSettings();
   ensureConfiguredAgent(settings, {
     agentId: 'one',
-    agentName: 'First employee',
+    agentName: employeeName,
   });
   settings.agents.one!.agentHarness = 'auto';
   const checkedChoice = resolveOnboardingModelChoice({
@@ -582,7 +585,7 @@ function savedStatusFixture() {
   storage.repositories.agents.getAgent.mockResolvedValue({
     id: 'agent:one',
     appId: 'app:one',
-    name: 'First employee',
+    name: employeeName,
     currentConfigVersionId: 'config:one',
     status: 'active',
     apiKey: 'agent-private-value',

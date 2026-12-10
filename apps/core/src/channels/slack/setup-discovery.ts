@@ -102,12 +102,15 @@ function failure(
 }
 
 export function slackCreateManifestUrl(employeeName: string): string {
-  const name = employeeName.trim().slice(0, 80) || 'Gantry';
+  const name = Array.from(employeeName.trim() || 'Gantry');
   const manifest = {
     ...SLACK_APP_MANIFEST,
-    display_information: { name },
+    display_information: { name: name.slice(0, 35).join('').trimEnd() },
     features: {
-      bot_user: { display_name: name, always_online: true },
+      bot_user: {
+        display_name: name.slice(0, 80).join('').trimEnd(),
+        always_online: true,
+      },
       app_home: {
         messages_tab_enabled: true,
         messages_tab_read_only_enabled: false,
