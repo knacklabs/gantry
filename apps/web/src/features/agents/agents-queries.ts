@@ -1,6 +1,6 @@
 import { queryOptions } from '@tanstack/react-query';
 
-import { browserFetch } from '../../lib/auth/browser-auth';
+import { browserCsrfHeader, browserFetch } from '../../lib/auth/browser-auth';
 
 export const agentQueryKeys = {
   all: ['agents'] as const,
@@ -61,6 +61,71 @@ export function agentDetailQuery(agentId: string) {
       return response.json() as Promise<{ agent: AgentDirectoryItem }>;
     },
   });
+}
+
+export type AgentProfileKind = 'soul' | 'agents';
+
+export type AgentProfile = { content: string; version: number };
+
+function agentProfilePath(agentId: string, kind: AgentProfileKind) {
+  return `/ui/api/agents/${encodeURIComponent(agentId)}/profile-files/${kind}`;
+}
+
+export function agentProfileQuery(agentId: string, kind: AgentProfileKind) {
+  return queryOptions({
+    queryKey: [...agentQueryKeys.all, 'profile', agentId, kind] as const,
+    refetchOnReconnect: 'always',
+    queryFn: async ({ signal }): Promise<AgentProfile> => {
+      const response = await browserFetch(agentProfilePath(agentId, kind), {
+        credentials: 'same-origin',
+        signal,
+      });
+      if (response.status === 404) {
+        const body = (await response.json()) as {
+          error?: { message?: string };
+        };
+        if (body.error?.message === 'Profile file not found.') {
+          return { content: '', version: 0 };
+        }
+      }
+      if (!response.ok) throw new Error('Profile could not be loaded.');
+      return response.json() as Promise<AgentProfile>;
+    },
+  });
+}
+
+export async function saveAgentProfile(
+  agentId: string,
+  kind: AgentProfileKind,
+  input: { content: string; expectedVersion: number },
+): Promise<AgentProfile> {
+  if (!navigator.onLine) {
+    throw new Error('You’re offline. Connect to the internet and try again.');
+  }
+  const response = await browserFetch(agentProfilePath(agentId, kind), {
+    method: 'PUT',
+    credentials: 'same-origin',
+    headers: {
+      'content-type': 'application/json',
+      ...browserCsrfHeader(),
+    },
+    body: JSON.stringify(input),
+  }).catch(() => {
+    throw new Error(
+      'Could not reach Gantry. Check your connection and try again.',
+    );
+  });
+  if (response.status === 409) {
+    throw new Error('This profile changed elsewhere', { cause: 409 });
+  }
+  if (response.status === 401) {
+    throw new Error('Sign in again to save this profile.');
+  }
+  if (response.status === 413) {
+    throw new Error('This profile is too large. Shorten it and try again.');
+  }
+  if (!response.ok) throw new Error('Profile could not be saved. Try again.');
+  return response.json() as Promise<AgentProfile>;
 }
 
 export type BrowserRole = {
