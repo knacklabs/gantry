@@ -8,8 +8,22 @@
     "start": "8e59d7527d999a3c663986eb58f3dfd750bf53cf"
   },
   "human_touches": 0,
+  "known": [],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "c7c7229072f22ad7649d912a8c2db734a4c07c139feb3dc6d34a907b644054dc",
+    "changed": "78df490e1eec060f9b5772908431f8c088e5a703ca867c534823de064b1d0511",
+    "commit": "f9695ac0282951a378dffb8f840c783666205569",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "f58813fa-6071-4130-9663-c2a5f156a78b",
+    "last_finding_number": 0,
+    "status": "clean"
+  },
   "round": 1,
-  "status": "working",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-10T11:29:08.462016+00:00",
@@ -19,6 +33,10 @@
       "at": "2026-12-10T11:29:20.708749+00:00",
       "round": 1,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-10T11:53:46.221961+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
