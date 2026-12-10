@@ -1,3 +1,12 @@
+import { once } from 'node:events';
+import { createServer, type Server } from 'node:http';
+import { _setRuntimeStorageForTest } from '@core/adapters/storage/postgres/runtime-store.js';
+import { PostgresAuthenticationRepository } from '@core/adapters/storage/postgres/repositories/authentication-repository.postgres.js';
+import { hashAuthToken } from '@core/application/auth/auth-foundations.js';
+import { createDefaultRuntimeSettings } from '@core/config/settings/runtime-settings.js';
+import { handleBrowserAgentRoutes } from '@core/control/server/routes/browser-agents.js';
+import { handleBrowserMcpServerRoutes } from '@core/control/server/routes/browser-mcp-servers.js';
+import type { ControlRouteContext } from '@core/control/server/handler-context.js';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { AgentCapabilityAdministrationService } from '@core/application/agents/agent-capability-administration-service.js';
@@ -13,19 +22,24 @@ import {
   hasPostgresIntegrationDatabase,
 } from '../harness/postgres-integration-runtime.js';
 
-// STORY: attaching-an-mcp-server-never-lets-the-a
-// Attachment selects the reviewed server capability; source inventory alone
-// previously left the agent unable to run any of the server's tools.
+// STORY: only-a-console-attach-may-grant-mcp-tool
+// Real Console routes own approval; repository writers own revocation.
 describe.runIf(hasPostgresIntegrationDatabase)(
   'MCP attachment capability',
   () => {
     let runtime: PostgresIntegrationRuntime | undefined;
 
+    let httpServer: Server | undefined;
+
     afterEach(async () => {
+      if (httpServer)
+        await new Promise<void>((resolve, reject) =>
+          httpServer!.close((error) => (error ? reject(error) : resolve())),
+        );
       await runtime?.cleanup();
     });
 
-    it('grants run eligibility through every attachment writer, revokes on detach, and grants nothing without allowed patterns', async () => {
+    it('only Console attachment grants tools while every detach writer revokes', async () => {
       runtime = await createPostgresIntegrationRuntime({
         schemaPrefix: 'mcp_attach',
       });
@@ -59,6 +73,90 @@ describe.runIf(hasPostgresIntegrationDatabase)(
           updatedAt: now,
         });
       }
+      _setRuntimeStorageForTest(runtime.storageRuntime);
+      const settings = createDefaultRuntimeSettings();
+      const authentication = new PostgresAuthenticationRepository(
+        runtime.service.db,
+      );
+      const userId = await authentication.ensureLocalAdministrator(appId, now);
+      const expires = new Date(Date.now() + 120_000).toISOString();
+      await authentication.createBrowserSession({
+        appId,
+        userId,
+        sessionHash: hashAuthToken('console-attach'),
+        csrfHash: hashAuthToken('csrf'),
+        idleExpiresAt: expires,
+        absoluteExpiresAt: expires,
+        now,
+      });
+      const ctx = {
+        syncSettingsFromProjection: async () => {},
+      } as unknown as ControlRouteContext;
+      httpServer = createServer((req, res) => {
+        const url = new URL(req.url!, settings.authentication.canonicalOrigin);
+        void (async () => {
+          if (
+            await handleBrowserMcpServerRoutes(
+              req,
+              res,
+              ctx,
+              url.pathname,
+              settings,
+            )
+          )
+            return;
+          await handleBrowserAgentRoutes(
+            req,
+            res,
+            ctx,
+            url.pathname,
+            url,
+            settings,
+          );
+        })().catch((error) => {
+          res.statusCode = 500;
+          res.end(String(error));
+        });
+      });
+      httpServer.listen(0, '127.0.0.1');
+      await once(httpServer, 'listening');
+      const address = httpServer.address();
+      if (!address || typeof address === 'string')
+        throw new Error('Missing HTTP address');
+      const baseUrl = `http://127.0.0.1:${address.port}`;
+      settings.authentication.canonicalOrigin = baseUrl;
+      const consoleAttach = async (index: number, serverIds: McpServerId[]) => {
+        const agentId = agentIds[index]!;
+        const sourceEditor = index % 3 === 0;
+        const bulk = index % 3 === 1;
+        const path = sourceEditor
+          ? `/ui/api/agents/${encodeURIComponent(agentId)}/sources`
+          : `/ui/api/mcp-servers/${encodeURIComponent(serverIds[serverIds.length - 1]!)}/agents${bulk ? '' : '/' + encodeURIComponent(agentId)}`;
+        const response = await fetch(baseUrl + path, {
+          method: 'PUT',
+          headers: {
+            cookie: 'gantry_session=console-attach',
+            'x-csrf-token': 'csrf',
+            origin: baseUrl,
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify(
+            sourceEditor
+              ? {
+                  sources: {
+                    skills: [],
+                    tools: [],
+                    mcpServers: serverIds.map((id) => ({ id })),
+                  },
+                }
+              : bulk
+                ? { agentIds: [agentId] }
+                : {},
+          ),
+        });
+        expect(await response.text()).not.toContain('INVALID_REQUEST');
+        expect(response.status).toBe(200);
+      };
       // The approved agent-request path constructs this service without tools.
       const service = new McpServerService(
         repositories.mcpServers,
@@ -185,7 +283,19 @@ describe.runIf(hasPostgresIntegrationDatabase)(
         expect(
           await repositories.tools.listAgentToolBindings({ appId, agentId }),
         ).toEqual([]);
+        await consoleAttach(index, [emptyServer.id]);
+        expect(
+          await repositories.tools.listAgentToolBindings({ appId, agentId }),
+        ).toEqual([]);
         await replaceAttachments(index, [emptyServer.id, server.id]);
+        const sourceOnlyPolicy = await resolveAgentToolRuntimePolicy({
+          repository: repositories.tools,
+          appId,
+          agentId,
+          errorSubject: 'Source attachment',
+        });
+        expect(sourceOnlyPolicy.rules).toEqual([]);
+        await consoleAttach(index, [emptyServer.id, server.id]);
         const policy = await resolveAgentToolRuntimePolicy({
           repository: repositories.tools,
           appId,
