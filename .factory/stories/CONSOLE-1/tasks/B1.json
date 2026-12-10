@@ -1,0 +1,104 @@
+{
+  "branch": "task/CONSOLE-1-B1",
+  "chat": {
+    "approval": "08bae52612305288c5104c36364a901759bd463300af14353cbb4f4a64f0bd61",
+    "claude": null,
+    "conversation": "01a25f94-2c7c-7480-8343-44b727cac407",
+    "head": null,
+    "start": "76a9228a432bb06561ccb9e9b231a38c0da299ca"
+  },
+  "human_touches": 0,
+  "known": [
+    {
+      "area": "apps/core/src/application/agents/agent-workflow-map.ts",
+      "file": "apps/core/src/application/agents/agent-workflow-map.ts",
+      "gain": 3,
+      "harm": 3,
+      "line": 157,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Exclude cleared-approver markers from workflow relationships",
+      "work": 2
+    },
+    {
+      "area": "DESIGN.md",
+      "file": "DESIGN.md",
+      "gain": 3,
+      "harm": 1,
+      "line": 1,
+      "outcome": "follow-up",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Gate: unrelated design files outside B1 scope",
+      "work": 2
+    }
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "45354b29151a7761eb4514031d1c994699e21821c703fb14189a407ab3e372c9",
+    "changed": "63e6244939b51d32af182cced2ea9210ccb62b54e5c46d39f677da52615d749e",
+    "commit": "a39d509ba25441838f1ca1b2217cc8b3f33767d1",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "3725e028-96f5-41c1-af02-04aa97887997",
+    "last_finding_number": 2,
+    "status": "clean"
+  },
+  "round": 4,
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-10T10:50:55.957151+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-10T10:51:14.588490+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-10T11:13:32.445803+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-10T11:14:01.913157+00:00",
+      "round": 2,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-10T11:16:51.888633+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-10T11:24:38.798030+00:00",
+      "round": 3,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-10T11:27:20.998779+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-10T11:39:24.453647+00:00",
+      "round": 4,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-10T11:45:54.782293+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": "c458262d-42c3-4456-a49d-122323b2f568",
+    "head": "ddae8cb63700b3ee3570d9bfa8e75ddb31b668e9",
+    "keys": {},
+    "round": 3
+  },
+  "touch_tracking": true,
+  "worker": "codex"
+}
