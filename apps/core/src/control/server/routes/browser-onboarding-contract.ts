@@ -103,7 +103,14 @@ export interface OnboardingStatusResponse {
     authMode: string | null;
   } | null;
   workspace: { id: string; label: string } | null;
-  conversation: { id: string; title: string } | null;
+  conversation: {
+    id: string;
+    title: string;
+    externalConversationId: string;
+    kind: 'direct' | 'group' | 'channel';
+    approverExternalUserId: string | null;
+    replyAllowedExternalUserIds: string[];
+  } | null;
   verification: OnboardingVerificationResponse | null;
   step:
     | 'identity'
@@ -188,6 +195,7 @@ export type OnboardingErrorCode =
   | 'METHOD_NOT_ALLOWED'
   | 'NOT_IMPLEMENTED'
   | 'INTERNAL_ERROR'
+  | 'UNAVAILABLE'
   | 'CONFLICT'
   | 'IDEMPOTENCY_CONFLICT'
   | 'ONBOARDING_SETUP_EXISTS'

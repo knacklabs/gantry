@@ -35,6 +35,8 @@ export type OnboardingMutationOptions = {
 };
 
 const recoveryMessages: Record<OnboardingErrorCode, string> = {
+  UNAVAILABLE:
+    'Slack could not be reached. Check workspace access, then retry.',
   INTERNAL_ERROR:
     'Onboarding could not load or save this request. Please retry.',
   NOT_FOUND:
@@ -50,6 +52,8 @@ const recoveryMessages: Record<OnboardingErrorCode, string> = {
   ONBOARDING_SETUP_EXISTS:
     'An employee setup already exists. Reload to resume it.',
   INVALID_REQUEST: 'Check the fields and try again.',
+  INVALID_CONTROL_ALLOWLIST:
+    'Check that the approver belongs to this conversation, then retry.',
   MODEL_CHECK_FAILED:
     'Validate the model configuration before saving the employee.',
   SLACK_WRONG_TOKEN_TYPE:
