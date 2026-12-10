@@ -6,6 +6,7 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
+  "round": 1,
   "scope": [
     "apps/core/src/adapters/llm/deepagents-langchain/runner/mcp-tools.ts",
     "apps/core/test/integration/deepagents-tool-result-recovery.integration.test.ts",
@@ -13,13 +14,25 @@
     "apps/core/test/unit/adapters/deepagents-mcp-tools.test.ts",
     "apps/core/test/unit/runtime/gantry-tools-in-run.test.ts"
   ],
-  "status": "started",
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-10T21:01:18.522012+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-10T21:03:32.046829+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
+  "stuck": {
+    "close": null,
+    "head": "78d9781edffe29f1898b15939cfd6ec1ad683f61",
+    "keys": {},
+    "round": null
+  },
   "touch_tracking": true,
-  "why": "The crash fix left 21 unit tests failing, so each failure needs a code or expectation correction while preserving the intended error handling and large-result access."
+  "why": "The crash fix left 21 unit tests failing, so each failure needs a code or expectation correction while preserving the intended error handling and large-result access.",
+  "worker": "codex"
 }
