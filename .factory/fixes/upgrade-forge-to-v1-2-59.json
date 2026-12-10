@@ -1,0 +1,14 @@
+{
+  "base": "be48ed9d3cb8d3f741bdf0299892ad3d642333d9",
+  "branch": "fix/upgrade-forge-to-v1-2-59",
+  "done_when": "This repo pins and runs Forge v1.2.59.",
+  "kind": "fix",
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-10T10:09:24.685931+00:00",
+      "step": "start"
+    }
+  ],
+  "why": "Upgrade Forge to v1.2.59."
+}
