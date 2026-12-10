@@ -108,6 +108,7 @@ describe.runIf(hasPostgresIntegrationDatabase)(
           errorSubject: 'MCP attachment',
         });
         expect(policy.rules).toEqual([
+          expect.stringMatching(/^capability:mcp\.records\.[0-9a-f]{12}$/),
           'mcp__records__list_*',
           'mcp__records__get_record',
         ]);
