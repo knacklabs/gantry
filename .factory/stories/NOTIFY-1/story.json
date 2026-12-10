@@ -1,4 +1,11 @@
 {
+  "chat": {
+    "approval": null,
+    "claude": null,
+    "conversation": "01a26196-4b68-73e2-882e-167898250e86",
+    "head": null,
+    "start": "cd6f908aa06395998c866965a478cd0c6a648bce"
+  },
   "doc": "plans/NOTIFY-1.md",
   "human_touches": 0,
   "status": "planning",
