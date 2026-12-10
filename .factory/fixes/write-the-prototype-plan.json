@@ -61,7 +61,7 @@
     "last_finding_number": 1,
     "status": "blocked"
   },
-  "round": 1,
+  "round": 2,
   "status": "fixing",
   "steps": [
     {
@@ -75,6 +75,11 @@
     {
       "at": "2026-12-10T19:29:06.781437+00:00",
       "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-10T19:46:06.427867+00:00",
+      "round": 2,
       "step": "resume"
     }
   ],
