@@ -119,7 +119,11 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         server: { host: '127.0.0.1', port, strictPort: true },
       });
       await web.listen();
-      browser = await chromium.launch({ headless: true });
+      browser = await chromium.launch({
+        headless: true,
+        // Repaint full tiles so prior focus/scroll damage cannot change edge pixels.
+        args: ['--disable-partial-raster'],
+      });
     }, 60_000);
 
     afterEach(async () => {
@@ -242,6 +246,8 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
               name: 'name-focus',
               animationTimeMs: 150,
             });
+            // Capture pointer feedback independently of the preceding input focus.
+            await page.reload();
             await page
               .getByRole('button', { name: 'Hire your first employee' })
               .hover();
