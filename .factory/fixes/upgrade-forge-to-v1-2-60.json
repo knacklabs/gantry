@@ -12,19 +12,19 @@
   "kind": "fix",
   "known": [],
   "review": {
-    "branch_diff": "f1493f68ea8dcebee5c11351ebccdf8869fa3d0dba7d69761e8f3a73f9a54e95",
+    "branch_diff": "8e2051fd5749531f423afd582b96319178aa63a3cb76badd34f4e47a4b05792b",
     "changed": "e0c02bb4e80c96a37f8c95d5a18253102dd8785b441b0b7b4a93d383e440376d",
-    "commit": "fbfe3196737e8f0e26ffe2438e2358b0b04f35c4",
+    "commit": "8b0c68d44aa804200e3e341862dce796adf8e7c0",
     "dismissals": [],
     "finding_numbers": {},
     "findings": [],
-    "id": "ecdfc0f9-68f4-4b1f-aacd-c3834b000067",
+    "id": "1f1302b3-de11-4f9e-9ebc-6616ea00fd14",
     "last_finding_number": 0,
     "mechanical": true,
     "status": "clean"
   },
   "round": 1,
-  "status": "fixing",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-10T19:40:22.798764+00:00",
@@ -38,6 +38,10 @@
       "at": "2026-12-10T20:41:25.116683+00:00",
       "round": 1,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-10T20:43:00.694443+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
