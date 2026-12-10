@@ -166,7 +166,9 @@ export async function handleBrowserOnboardingRoutes(
       status === 400
         ? pathname === ONBOARDING_ROUTES.workspaceJoin.path
           ? 'Check the workspace fields and retry. Private channels need an invite; invite the bot before retrying.'
-          : 'Check the onboarding fields and try again.'
+          : pathname === ONBOARDING_ROUTES.workspaceConnect.path
+            ? 'Check the workspace fields, token values or named env:/aws-sm: secret references and access, then retry.'
+            : 'Check the onboarding fields and try again.'
         : status === 409
           ? 'Setup changed or this request key was already used. Reload and retry.'
           : 'Onboarding could not load or save this request. Please retry.',

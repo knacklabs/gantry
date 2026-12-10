@@ -1,3 +1,4 @@
+import { SLACK_APP_MANIFEST } from '../../cli/slack-install-scopes.js';
 import { z } from 'zod';
 import { ApplicationError } from '../../application/common/application-error.js';
 import type {
@@ -98,6 +99,39 @@ function failure(
         'Slack could not complete the request. Retry or invite the bot to the channel.',
       );
   }
+}
+
+export function slackCreateManifestUrl(employeeName: string): string {
+  const name = employeeName.trim().slice(0, 80) || 'Gantry';
+  const manifest = {
+    ...SLACK_APP_MANIFEST,
+    display_information: { name },
+    features: {
+      bot_user: { display_name: name, always_online: true },
+      app_home: {
+        messages_tab_enabled: true,
+        messages_tab_read_only_enabled: false,
+      },
+    },
+    settings: {
+      socket_mode_enabled: true,
+      interactivity: { is_enabled: true },
+      event_subscriptions: {
+        bot_events: [
+          'app_mention',
+          'message.channels',
+          'message.groups',
+          'message.im',
+          'message.mpim',
+          'member_joined_channel',
+        ],
+      },
+    },
+  };
+  const url = new URL('https://api.slack.com/apps');
+  url.searchParams.set('new_app', '1');
+  url.searchParams.set('manifest_json', JSON.stringify(manifest));
+  return url.toString();
 }
 
 export class SlackSetupDiscoveryClient {

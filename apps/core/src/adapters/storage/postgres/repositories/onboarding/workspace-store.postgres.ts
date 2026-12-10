@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import { ApplicationError } from '../../../../../application/common/application-error.js';
 import { CapabilitySecretService } from '../../../../../application/capability-secrets/capability-secret-service.js';
@@ -8,10 +9,7 @@ import type {
 } from '../../../../../application/provider-conversations/provider-conversation-control-use-cases.js';
 import type { CapabilitySecretRepository } from '../../../../../domain/ports/repositories.js';
 import { invalidateOnboardingChoices } from '../../../../../application/onboarding/invalidation.js';
-import {
-  onboardingRequestHash,
-  replayOnboardingOperation,
-} from '../../../../../application/onboarding/operations.js';
+import { replayOnboardingOperation } from '../../../../../application/onboarding/operations.js';
 import type { AppId } from '../../../../../domain/app/app.js';
 import type { AgentId } from '../../../../../domain/agent/agent.js';
 import type { ConversationId } from '../../../../../domain/conversation/conversation.js';
@@ -22,8 +20,18 @@ import type {
   ProviderAccountId,
   ProviderId,
 } from '../../../../../domain/provider/provider.js';
-import { gantryRuntimeSecretRef } from '../../../../../domain/ports/runtime-secret-provider.js';
-import { runtimeSecretNameForProviderAccount } from '../../../../../domain/provider/provider-runtime-secret-keys.js';
+import {
+  gantryRuntimeSecretRef,
+  getOptionalRuntimeSecret,
+  isForbiddenRuntimeSecretEnvName,
+  normalizeRuntimeSecretRefString,
+  parseRuntimeSecretRefString,
+} from '../../../../../domain/ports/runtime-secret-provider.js';
+import { createRepositoryRuntimeSecretProvider } from '../../../../credentials/repository-runtime-secret-provider.js';
+import {
+  isProviderRuntimeSecretRefTarget,
+  runtimeSecretNameForProviderAccount,
+} from '../../../../../domain/provider/provider-runtime-secret-keys.js';
 import { stableSha256Json } from '../../../../../shared/stable-hash.js';
 import { nowIso } from '../../../../../shared/time/datetime.js';
 import { onboardingSetupsPostgres } from '../../schema/onboarding.js';
@@ -67,26 +75,85 @@ export class PostgresOnboardingWorkspaceStore implements OnboardingWorkspaceStor
         setup.modelValidationVersion === null
       )
         changed();
-      const identity = await this.identify(input);
       const now = nowIso();
       const appId = input.appId as AppId;
       const accounts = new PostgresProviderAccountRepository(tx);
-      // Credential rotation changes the workspace choice and invalidates its dependent steps.
-      const accountId =
-        `onboarding-workspace:${setup.id}:${onboardingRequestHash('credentials', { appToken: input.appToken, botToken: input.botToken })}` as ProviderAccountId;
-      const existing = await accounts.getProviderAccount(accountId);
+      const current = setup.providerAccountId
+        ? await accounts.getProviderAccount(
+            setup.providerAccountId as ProviderAccountId,
+          )
+        : null;
       if (
-        existing &&
-        (existing.appId !== appId || existing.agentId !== setup.agentId)
+        current &&
+        (current.appId !== appId ||
+          current.agentId !== setup.agentId ||
+          current.providerId !== this.providerId)
       )
         changed();
       const secretRepository = new PostgresCapabilitySecretRepository(tx);
-      const secrets = new CapabilitySecretService(secretRepository);
+      const runtimeSecrets = createRepositoryRuntimeSecretProvider({
+        appId,
+        repository: secretRepository,
+      });
       const refs: Record<string, string> = {};
+      const values: Record<string, string> = {};
       for (const [key, value] of [
         ['app_token', input.appToken],
         ['bot_token', input.botToken],
       ] as const) {
+        if (value.includes(':')) {
+          try {
+            const ref = normalizeRuntimeSecretRefString(value);
+            const target = parseRuntimeSecretRefString(ref);
+            if (
+              (target.source === 'env' &&
+                isForbiddenRuntimeSecretEnvName(target.name)) ||
+              !isProviderRuntimeSecretRefTarget(this.providerId, key, ref)
+            )
+              invalidReference();
+            const resolved = (
+              await getOptionalRuntimeSecret(runtimeSecrets, { ref })
+            )?.trim();
+            if (!resolved) invalidReference();
+            refs[key] = ref;
+            values[key] = resolved;
+          } catch {
+            invalidReference();
+          }
+        } else values[key] = value;
+      }
+      const identity = await this.identify({
+        appToken: values.app_token!,
+        botToken: values.bot_token!,
+      });
+      let unchanged = false;
+      if (
+        current &&
+        current.externalIdentityRef?.value === identity.externalUserId
+      ) {
+        try {
+          unchanged =
+            (
+              await getOptionalRuntimeSecret(runtimeSecrets, {
+                ref: current.runtimeSecretRefs.app_token,
+              })
+            )?.trim() === values.app_token &&
+            (
+              await getOptionalRuntimeSecret(runtimeSecrets, {
+                ref: current.runtimeSecretRefs.bot_token,
+              })
+            )?.trim() === values.bot_token;
+        } catch {
+          // An unavailable previous reference must not prevent replacing its credentials.
+        }
+      }
+      // Credential rotation changes the workspace choice and invalidates its dependent steps.
+      const accountId = unchanged
+        ? current!.id
+        : (`onboarding-workspace:${setup.id}:${randomUUID()}` as ProviderAccountId);
+      const secrets = new CapabilitySecretService(secretRepository);
+      for (const [key, value] of Object.entries(values)) {
+        if (refs[key]) continue;
         const name = runtimeSecretNameForProviderAccount(
           this.providerId,
           accountId,
@@ -113,7 +180,7 @@ export class PostgresOnboardingWorkspaceStore implements OnboardingWorkspaceStor
           kind: 'provider_account',
           value: identity.externalUserId,
         },
-        createdAt: existing?.createdAt ?? now,
+        createdAt: unchanged ? current!.createdAt : now,
         updatedAt: now,
       };
       const previousAccount =
@@ -305,6 +372,7 @@ async function persistPage(
   const conversations = new PostgresConversationRepository(db);
   const savedIds: ConversationId[] = [];
   for (const item of items) {
+    if (!item.joined) continue;
     const existing = await conversations.getConversationByExternalRef({
       appId: account.appId,
       providerId: account.providerId,
@@ -360,5 +428,12 @@ function empty(): never {
   throw new ApplicationError(
     'CONVERSATION_DISCOVERY_EMPTY',
     'No conversations found. Invite the bot to a channel, then retry.',
+  );
+}
+
+function invalidReference(): never {
+  throw new ApplicationError(
+    'INVALID_REQUEST',
+    'The credential reference is invalid or unavailable. Check the secret name and access, then retry.',
   );
 }
