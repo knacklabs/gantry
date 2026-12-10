@@ -16,7 +16,8 @@
     "mechanical": true,
     "status": "clean"
   },
-  "status": "waiting for checks",
+  "round": 1,
+  "status": "fixing",
   "steps": [
     {
       "at": "2026-12-10T19:40:22.798764+00:00",
@@ -25,7 +26,19 @@
     {
       "at": "2026-12-10T19:41:08.783965+00:00",
       "step": "review"
+    },
+    {
+      "at": "2026-12-10T20:41:25.116683+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
-  "why": "Upgrade Forge to v1.2.60."
+  "stuck": {
+    "close": "889bda9f-3a64-403d-9662-33507469e28e",
+    "head": "ef40bfc42aa6a6e8d07f4617637d4e9471704f00",
+    "keys": {},
+    "round": null
+  },
+  "why": "Upgrade Forge to v1.2.60.",
+  "worker": "codex"
 }
