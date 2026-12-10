@@ -59,23 +59,7 @@ export function AgentCreateRoute() {
   const navigate = useNavigate({ from: '/agents/new' });
   return (
     <AgentCreateDialog
-      onClose={() =>
-        void navigate({
-          to: '/agents',
-          search: {
-            tab: 'agents',
-            kind: 'all',
-            q: '',
-            status: 'all',
-            page: 1,
-            pageSize: 25,
-            role: 'all',
-            sort: 'name',
-            desc: false,
-          },
-          replace: true,
-        })
-      }
+      onClose={() => void navigate({ to: '/agents', replace: true })}
     />
   );
 }

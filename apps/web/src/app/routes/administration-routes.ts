@@ -17,7 +17,6 @@ import { rootRoute } from '../root-route';
 const agentsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: 'agents',
-  validateSearch: agentListSearchSchema,
   component: lazyRouteComponent(
     () => import('../../features/agents/routes/agents-route'),
     'AgentsRoute',

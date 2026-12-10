@@ -18,7 +18,7 @@ import {
 describe.skipIf(!hasPostgresIntegrationDatabase)(
   'Console workflow map instructions (Postgres)',
   () => {
-    it('omits deletion instructions from the read-only workflow diagram', async () => {
+    it('omits deletion instructions and returns to a clean Roster address', async () => {
       const runtime = await createPostgresIntegrationRuntime({
         schemaPrefix: 'console_workflow_instructions',
       });
@@ -92,13 +92,40 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         await map
           .getByRole('button', { name: 'Open diagram fullscreen' })
           .click();
-        const fullscreenMap = page
-          .getByRole('dialog', { name: 'How the work flows' })
-          .getByRole('region', { name: mapName });
+        const fullscreen = page.getByRole('dialog', {
+          name: 'How the work flows',
+        });
+        const fullscreenMap = fullscreen.getByRole('region', { name: mapName });
         await fullscreenMap
           .getByRole('button', { name: employeeButtonName })
           .waitFor();
         expect(await fullscreenMap.getByText(/press delete/i).count()).toBe(0);
+
+        await page.keyboard.press('Escape');
+        await fullscreen.waitFor({ state: 'hidden' });
+        const expectRosterAddress = async () => {
+          await page
+            .getByRole('heading', { name: 'Roster', exact: true })
+            .waitFor();
+          expect(page.url()).toBe(`${origin}/ui/agents`);
+        };
+
+        await page
+          .getByRole('main')
+          .getByRole('link', { name: 'Roster', exact: true })
+          .click();
+        await expectRosterAddress();
+
+        await page.goto(`${origin}/ui/roles?q=example`);
+        await page.getByRole('link', { name: 'Back to directory' }).click();
+        await expectRosterAddress();
+
+        await page.goto(`${origin}/ui/agents/new`);
+        await page
+          .getByRole('dialog', { name: 'Onboard an AI employee' })
+          .getByRole('button', { name: 'Close onboarding' })
+          .click();
+        await expectRosterAddress();
       } finally {
         await browser?.close();
         await web?.close();
