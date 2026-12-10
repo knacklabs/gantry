@@ -26,33 +26,20 @@
   ],
   "review": {
     "blocking_level": "P1",
-    "branch_diff": "e997136788635bd1b3972f00bc9e196cfbc5c4c5236ba5a9323611ca7e7930ff",
-    "changed": "8c762f3e0d3781b55ed36c68cd65b91f16b31d1b028107bf509ec25ad7cfd088",
-    "commit": "930df475a7d96566470176c48466307774bab9e5",
+    "branch_diff": "b60354530fb526e5202c89be416944b41c7429f21ac9f75e40246c0d1d89d005",
+    "changed": "563cb543e2de40688fcefbad1583968dc08e8fdefd670f764b53882fc4d71135",
+    "commit": "c3401e88665a78d8f99d523a309bc0d6b156c51a",
     "dismissals": [],
     "family": "codex",
-    "finding_numbers": {
-      "1": 1
-    },
-    "findings": [
-      {
-        "body": "Gain 4, Work 2, Harm 3\nRaise: Functional.\nCase: normal use - a hosted administrator attaches employees more than ten minutes after signing in. The API returns REAUTHENTICATION_REQUIRED with \u201cSign in again to continue\u201d (apps/core/src/control/server/routes/browser-mcp-servers.ts:204\u2013212; the interval is defined in apps/core/src/application/auth/auth-foundations.ts:15). This line discards that response. The subsequent inventory read succeeds, so reconciliation offers Retry, which repeatedly encounters the same refusal. browserFetch redirects 401 responses only in local mode (apps/web/src/lib/auth/browser-auth.ts:35\u201338). Preserve the actionable server error through reconciliation so the administrator knows to sign in again.",
-        "file": "apps/web/src/features/operations/routes/mcp-agent-attachments-dialog.tsx",
-        "gain": 4,
-        "harm": 3,
-        "line": 135,
-        "priority": "P1",
-        "title": "Preserve the sign-in instruction after an attachment refusal",
-        "work": 2
-      }
-    ],
-    "id": "102be0ee-a490-43cf-906c-deb3ff831416",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "334cceb5-3122-49db-a4a2-6890bcd9a366",
     "last_finding_number": 1,
-    "status": "blocked"
+    "status": "clean"
   },
   "round": 4,
   "stacked_on": "CONSOLE-1/W8",
-  "status": "fixing",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-10T14:04:28.381744+00:00",
@@ -81,6 +68,10 @@
       "at": "2026-12-10T14:46:54.963987+00:00",
       "round": 4,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-10T15:00:14.608574+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
