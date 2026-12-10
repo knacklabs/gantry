@@ -1,0 +1,78 @@
+{
+  "allow_large": "The owner allowed this fix to touch the three Roster route files, the workflow diagram file and one browser test (2026-12-11): it is one kind of cleanup.",
+  "base": "e0e64a09a074c3e78895bcfeb0dabd02f0f9a00c",
+  "branch": "fix/roster-links-still-add-filters-that-no-l",
+  "chat": {
+    "approval": null,
+    "claude": null,
+    "conversation": "01a26167-a15e-7d32-8006-5d7d9e38c004",
+    "head": null,
+    "start": "008afd248493e2943fb87f9b4f7682cf56832cc5"
+  },
+  "done_when": "Roster navigation uses a clean /agents address, and the workflow diagram no longer announces deletion instructions.",
+  "fix_kind": "ui",
+  "fix_kind_explicit": true,
+  "human_touches": 1,
+  "kind": "fix",
+  "known": [],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "c4883726ae5db8725a6fb68675dcc2280999210006226fc55dc035651a668581",
+    "changed": "6c5ffcd1425b334d5e6b8e6932e2340add31b603434b935340adb5f1eb98ff84",
+    "commit": "925ff99d07845dc4c6c86cea8c42e32211ae37cf",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "be868682-8f0b-40a1-bb42-d333c7b3c688",
+    "last_finding_number": 0,
+    "status": "clean"
+  },
+  "round": 3,
+  "scope": [
+    "apps/web/src/app/routes/administration-routes.ts",
+    "apps/web/src/features/agents/detail/agent-detail-header.tsx",
+    "apps/web/src/features/agents/detail/workflow-map/agent-workflow-map.tsx",
+    "apps/web/src/features/agents/routes/agent-create-route.tsx",
+    "apps/web/src/features/agents/routes/role-library-route.tsx"
+  ],
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-10T19:20:06.442030+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-10T19:21:50.420141+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-10T19:41:15.331194+00:00",
+      "round": 2,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-10T20:01:01.461562+00:00",
+      "round": 3,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-10T20:06:56.945145+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": null,
+    "head": "7aa2b10e711bdd0cc799ef697909702663d3eadd",
+    "keys": {},
+    "round": null
+  },
+  "touch_ids": [
+    "328bb45f6423d1d228c3b96e"
+  ],
+  "touch_tracking": true,
+  "touches": 1,
+  "why": "Roster links still add filters that no longer exist, and the workflow diagram gives screen-reader users instructions to delete parts they cannot remove.",
+  "worker": "codex"
+}
