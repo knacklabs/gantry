@@ -10,13 +10,28 @@
     "start": "27361a63197cd55b74cbdf67ebf766d0839d1e9f"
   },
   "done_when": "Attaching an MCP server to an AI employee grants it the capability to run that server's allowed tools, detaching revokes it, a server with no allowed tool patterns grants nothing, and a Postgres integration test proves attach, run eligibility and detach",
+  "flagged": [],
   "kind": "fix",
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "53cb9769010b29f109baca4ecd5be0ec2e36481f29713a409b81b04edf6a6298",
+    "changed": "6a1b6650dbfe0d9558a77e83ef2f01d48bc8b7e9d78b04267e74bb6b69f8916d",
+    "commit": "eb69b7da69e8869c7efdb4b3e4926d2a7dea9fcc",
+    "dismissals": [],
+    "findings": [],
+    "id": "cded0826-233f-49c5-8ec6-2da0c936fae9",
+    "status": "clean"
+  },
   "round": 3,
-  "status": "working",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-10T09:36:58+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-10T10:15:12+00:00",
+      "step": "review"
     }
   ],
   "why": "Attaching an MCP server never lets the AI employee run its tools",
