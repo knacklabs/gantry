@@ -1,4 +1,5 @@
 {
+  "allow_large": "Coordinator allowed browser-mcp-servers.ts and mcp-servers.ts only to pass the existing tools repository into McpServerService; no route path, request shape, response shape, OpenAPI or contract change. Keep the five-code-file fix limit.",
   "base": "58464588a919e95c4ceb8a3bece7f6c715fb256f",
   "branch": "fix/attaching-an-mcp-server-never-lets-the-a",
   "done_when": "Attaching an MCP server to an AI employee grants it the capability to run that server's allowed tools, detaching revokes it, a server with no allowed tool patterns grants nothing, and a Postgres integration test proves attach, run eligibility and detach",
