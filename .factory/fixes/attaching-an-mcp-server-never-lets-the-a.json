@@ -3,7 +3,7 @@
   "branch": "fix/attaching-an-mcp-server-never-lets-the-a",
   "done_when": "Attaching an MCP server to an AI employee grants it the capability to run that server's allowed tools, detaching revokes it, a server with no allowed tool patterns grants nothing, and a Postgres integration test proves attach, run eligibility and detach",
   "kind": "fix",
-  "round": 1,
+  "round": 2,
   "status": "working",
   "steps": [
     {
