@@ -1,6 +1,13 @@
 {
   "base": "eeb87fc41eb80abe26467c4652140cf434421a98",
   "branch": "fix/the-scheduled-nightly-e2e-nightly-e2e-ym",
+  "chat": {
+    "approval": null,
+    "claude": null,
+    "conversation": "01a26047-a435-7743-947b-69d1f3af783c",
+    "head": null,
+    "start": "5d68b0fbf7f2c60779eeed266df54805051c9263"
+  },
   "done_when": "e2e of the scheduled Nightly E2E (nightly-e2e.yml) workflow pass again on the next scheduled run on main",
   "fix_kind": "mechanical",
   "fix_kind_explicit": true,
