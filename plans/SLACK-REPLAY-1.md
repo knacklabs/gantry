@@ -65,3 +65,5 @@ New moving parts: a Postgres table for verified Slack replay cursors (items 1–
 Should reconnect recovery include replies in Slack threads without their own Gantry route, including older threads, or is it enough to recover channel and direct messages plus replies in explicitly routed threads?
 
 I recommend starting with routed threads. Slack's channel history lists top-level messages, and fetching replies requires a parent timestamp. Finding replies in arbitrary older threads would require a wider history scan and more API calls after reconnect.
+
+Owner answer (2026-12-11): Recover channel and direct messages plus replies in explicitly routed threads only. Do not scan older unrouted threads.
