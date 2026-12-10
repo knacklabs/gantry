@@ -13,6 +13,20 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
+  "known": [],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "47dce9984a7ca693a33e0a8e36e7765699b865ee9b88000821796c20b1a72e42",
+    "changed": "ef4a236ffab3ca33f4d9d6b3b999551f5a9115ad30d1e07fb363085b09197f17",
+    "commit": "7ac5fee8668b5b78d696a9b0f3130eeaf5be72a5",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "2116102b-dc71-4564-b258-0cb3780bd1c8",
+    "last_finding_number": 0,
+    "status": "clean"
+  },
   "round": 1,
   "scope": [
     "apps/core/src/adapters/llm/deepagents-langchain/runner/mcp-tools.ts",
@@ -21,7 +35,7 @@
     "apps/core/test/unit/adapters/deepagents-mcp-tools.test.ts",
     "apps/core/test/unit/runtime/gantry-tools-in-run.test.ts"
   ],
-  "status": "working",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-10T21:01:18.522012+00:00",
@@ -31,6 +45,10 @@
       "at": "2026-12-10T21:03:32.046829+00:00",
       "round": 1,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-10T21:08:41.262858+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
