@@ -19,6 +19,8 @@ const credentialsSchema = z.object({
     .trim()
     .min(1, 'Enter the bot token or its named reference.'),
 });
+type WorkspaceRetry = 'connect' | { id: string; confirmOnly: boolean };
+
 export function workspaceError(error: unknown) {
   return error instanceof OnboardingApiError
     ? error.message
@@ -39,10 +41,14 @@ export function useWorkspace({
       botToken: '',
     },
   });
-  const [error, setError] = useState<unknown>(null);
+  const [failure, setFailure] = useState<{
+    error: unknown;
+    retry?: WorkspaceRetry;
+  } | null>(null);
+  const error = failure?.error;
+  const retry = failure?.retry;
   const [pending, setPending] = useState<'connect' | string | null>(null);
   const [failedJoin, setFailedJoin] = useState<string | null>(null);
-  const [failedConfirmation, setFailedConfirmation] = useState(false);
   const [joined, setJoined] = useState<Set<string>>(new Set());
   const connectKey = useRef<string | null>(null);
   const joinKeys = useRef(new Map<string, { key: string; version: number }>());
@@ -92,20 +98,22 @@ export function useWorkspace({
     },
     [],
   );
-  const report = (failure: unknown) => {
-    setError(failure);
-    toast.error(workspaceError(failure), { id: 'onboarding-workspace-error' });
+  const report = (error: unknown, retry?: WorkspaceRetry) => {
+    setFailure({ error, retry });
+    toast.error(workspaceError(error), { id: 'onboarding-workspace-error' });
   };
   const edit = () => {
     connectKey.current = null;
-    if (!failedJoin) setError(null);
+    setFailure((current) =>
+      !failedJoin || current?.retry === 'connect' ? null : current,
+    );
     toast.dismiss('onboarding-workspace-error');
   };
   const connect = form.handleSubmit(async (values) => {
     if (busy.current || !status.setup) return;
     busy.current = true;
     setPending('connect');
-    setError(null);
+    setFailure(null);
     connectKey.current ??= crypto.randomUUID();
     try {
       const result = await onboardingApi.connectWorkspace(
@@ -115,6 +123,7 @@ export function useWorkspace({
       // No raw credentials survive a successful save, even if reloading fails.
       form.reset({ label: values.label, appToken: '', botToken: '' });
       connectKey.current = null;
+      joinKeys.current.clear();
       setFailedJoin(null);
       setJoined(new Set());
       await refresh();
@@ -128,7 +137,7 @@ export function useWorkspace({
         'Slack workspace connected. Check its channels to continue.',
       );
     } catch (failure) {
-      report(failure);
+      report(failure, 'connect');
     } finally {
       busy.current = false;
       setPending(null);
@@ -138,7 +147,7 @@ export function useWorkspace({
     if (busy.current || !status.setup) return;
     busy.current = true;
     setPending(id);
-    setError(null);
+    setFailure(null);
     const intent = `${confirmOnly ? 'confirm' : 'join'}:${id}`;
     const request = joinKeys.current.get(intent) ?? {
       key: crypto.randomUUID(),
@@ -164,8 +173,7 @@ export function useWorkspace({
         toast.success('Channel joined. Continue to choose its approver.');
     } catch (failure) {
       setFailedJoin(id);
-      setFailedConfirmation(confirmOnly);
-      report(failure);
+      report(failure, { id, confirmOnly });
     } finally {
       busy.current = false;
       setPending(null);
@@ -178,7 +186,7 @@ export function useWorkspace({
       navigate('workspace');
       form.reset();
       connectKey.current = null;
-      setError(null);
+      setFailure(null);
     } catch (failure) {
       report(failure);
     }
@@ -194,7 +202,7 @@ export function useWorkspace({
         ))
     ) {
       setFailedJoin(null);
-      setError(null);
+      setFailure((current) => (current?.retry === 'connect' ? current : null));
     }
   };
   return {
@@ -214,12 +222,15 @@ export function useWorkspace({
       if (item) return join(item.id, true);
     },
     retryLast: () =>
-      failedJoin ? join(failedJoin, failedConfirmation) : connect(),
-    retryLabel: failedJoin
-      ? failedConfirmation
-        ? 'Retry confirmation'
-        : 'Retry join'
-      : 'Retry connect',
+      retry && retry !== 'connect'
+        ? join(retry.id, retry.confirmOnly)
+        : connect(),
+    retryLabel:
+      retry && retry !== 'connect'
+        ? retry.confirmOnly
+          ? 'Retry confirmation'
+          : 'Retry join'
+        : 'Retry connect',
     canContinue: Boolean(
       accountId &&
       !pending &&

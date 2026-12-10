@@ -658,18 +658,6 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
 
     it('keeps a connect intent through recent reauthentication and saves only after an explicit retry', async () => {
       await openWorkspace();
-      await fillTokens();
-      vi.useFakeTimers({ toFake: ['Date'] });
-      vi.setSystemTime(Date.now() + 11 * 60_000);
-      const failed = await connect();
-      expect((await failed.json()).error.code).toBe(
-        'REAUTHENTICATION_REQUIRED',
-      );
-      await page
-        .getByRole('alert')
-        .filter({ hasText: /sign in again/i })
-        .waitFor();
-      expect((await saved())!.providerAccountId).toBeNull();
       const attempts: string[] = [];
       page.on('request', (request) => {
         if (
@@ -678,48 +666,132 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         )
           attempts.push(request.headers()['idempotency-key']);
       });
-      const [authorization] = await Promise.all([
-        page.waitForEvent('popup'),
-        page
-          .getByRole('link', {
-            name: 'Sign in again in a new tab',
-            exact: true,
-          })
-          .click(),
-      ]);
-      try {
-        await authorization
-          .getByRole('button', {
-            name: 'Reauthorize this browser',
-            exact: true,
-          })
-          .click();
-        await authorization.waitForURL(`${origin}/ui`);
-      } finally {
-        await authorization.close();
+      vi.useFakeTimers({ toFake: ['Date'] });
+      for (const priorFailure of ['none', 'join', 'confirmation'] as const) {
+        const previousAccount = (await saved())!.providerAccountId;
+        if (priorFailure === 'join') {
+          joinError = 'missing_scope';
+          await page
+            .getByRole('button', { name: /Join.*team-support/i })
+            .click();
+          await page
+            .getByRole('alert')
+            .filter({ hasText: /permissions.*invite/i })
+            .waitFor();
+          joinError = undefined;
+          expect(await next().isDisabled()).toBe(true);
+        } else if (priorFailure === 'confirmation') {
+          joined = true;
+          await page
+            .getByRole('button', { name: 'Refresh channels', exact: true })
+            .click();
+          await page.waitForFunction(
+            () =>
+              !Array.from(document.querySelectorAll('button')).find(
+                (element) => element.textContent?.trim() === 'Continue',
+              )?.disabled,
+          );
+          joined = false;
+          await next().click();
+          await page.getByRole('alert').waitFor();
+          expect(await next().isDisabled()).toBe(true);
+        }
+        const replacement =
+          priorFailure === 'none' ? BOT : `xoxb-replacement-${priorFailure}`;
+        await bot().fill(replacement);
+        await app().fill(APP_TOKEN);
+        await page
+          .getByLabel('Workspace name', { exact: true })
+          .fill(`Workspace ${priorFailure}`);
+        vi.setSystemTime(Date.now() + 11 * 60_000);
+        const failed = await connect();
+        expect((await failed.json()).error.code).toBe(
+          'REAUTHENTICATION_REQUIRED',
+        );
+        await page
+          .getByRole('alert')
+          .filter({ hasText: /sign in again/i })
+          .waitFor();
+        expect((await saved())!.providerAccountId).toBe(previousAccount);
+        const retry = page.getByRole('button', {
+          name: 'Retry connect',
+          exact: true,
+        });
+        await retry.waitFor();
+        const attemptCount = attempts.length;
+        const joinCount = calls.filter(
+          (url) => url.pathname === '/api/conversations.join',
+        ).length;
+        if (priorFailure !== 'none') {
+          // Authoritative membership can clear the old channel failure, but
+          // must not dismiss or reroute the current Connect error.
+          joined = true;
+          await page
+            .getByRole('button', { name: 'Refresh channels', exact: true })
+            .click();
+          await page
+            .getByRole('listitem')
+            .filter({ hasText: 'team-support' })
+            .getByText('Joined', { exact: true })
+            .waitFor();
+          await retry.waitFor();
+          await page
+            .getByRole('alert')
+            .filter({ hasText: /sign in again/i })
+            .waitFor();
+          expect(await next().isDisabled()).toBe(true);
+          joined = false;
+        }
+        const [authorization] = await Promise.all([
+          page.waitForEvent('popup'),
+          page
+            .getByRole('link', {
+              name: 'Sign in again in a new tab',
+              exact: true,
+            })
+            .click(),
+        ]);
+        try {
+          await authorization
+            .getByRole('button', {
+              name: 'Reauthorize this browser',
+              exact: true,
+            })
+            .click();
+          await authorization.waitForURL(`${origin}/ui`);
+        } finally {
+          await authorization.close();
+        }
+        await page.bringToFront();
+        await retry.waitFor();
+        expect(attempts).toHaveLength(attemptCount);
+        expect(await bot().inputValue()).toBe(replacement);
+        expect(await app().inputValue()).toBe(APP_TOKEN);
+        const [retried] = await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              response.url().endsWith('/ui/api/onboarding/slack/connect') &&
+              response.request().method() === 'POST',
+          ),
+          retry.click(),
+        ]);
+        expect(retried.status()).toBe(200);
+        expect(retried.request().postDataJSON()).toEqual(
+          failed.request().postDataJSON(),
+        );
+        expect(attempts.slice(attemptCount)).toEqual([
+          failed.request().headers()['idempotency-key'],
+        ]);
+        expect(
+          calls.filter((url) => url.pathname === '/api/conversations.join'),
+        ).toHaveLength(joinCount);
+        await page.getByText('team-support', { exact: true }).waitFor();
+        expect((await saved())!.providerAccountId).not.toBe(previousAccount);
+        expect(await bot().inputValue()).toBe('');
+        expect(await app().inputValue()).toBe('');
+        expect(await next().isDisabled()).toBe(true);
+        await expectSecretsAbsent();
       }
-      await page.bringToFront();
-      await page
-        .getByRole('button', { name: 'Retry connect', exact: true })
-        .waitFor();
-      expect(attempts).toEqual([]);
-      expect(await bot().inputValue()).toBe(BOT);
-      const [retried] = await Promise.all([
-        page.waitForResponse(
-          (response) =>
-            response.url().endsWith('/ui/api/onboarding/slack/connect') &&
-            response.request().method() === 'POST',
-        ),
-        page
-          .getByRole('button', { name: 'Retry connect', exact: true })
-          .click(),
-      ]);
-      expect(retried.status()).toBe(200);
-      expect(attempts).toEqual([failed.request().headers()['idempotency-key']]);
-      await page.getByText('team-support', { exact: true }).waitFor();
-      expect(await bot().inputValue()).toBe('');
-      expect(await app().inputValue()).toBe('');
-      await expectSecretsAbsent();
     }, 60_000);
 
     async function prepareVisual(visual: OnboardingVisualPage, freeze = true) {
