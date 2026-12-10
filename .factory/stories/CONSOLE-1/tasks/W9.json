@@ -1,0 +1,14 @@
+{
+  "base": "603db18db5c9a3501fba792aa11b309c86374317",
+  "branch": "task/CONSOLE-1-W9",
+  "human_touches": 0,
+  "stacked_on": "CONSOLE-1/W8",
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-10T14:04:28.381744+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true
+}
