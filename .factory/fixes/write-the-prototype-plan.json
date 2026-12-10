@@ -1,0 +1,18 @@
+{
+  "base": "e0e64a09a074c3e78895bcfeb0dabd02f0f9a00c",
+  "branch": "fix/write-the-prototype-plan",
+  "done_when": "The owner approved the prototype plan",
+  "fix_kind": "mechanical",
+  "fix_kind_explicit": false,
+  "human_touches": 0,
+  "kind": "fix",
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-10T19:24:42.278867+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true,
+  "why": "Write the prototype plan"
+}
