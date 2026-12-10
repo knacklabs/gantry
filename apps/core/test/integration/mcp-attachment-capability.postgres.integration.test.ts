@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { AgentCapabilityAdministrationService } from '@core/application/agents/agent-capability-administration-service.js';
+import type { AgentId } from '@core/domain/agent/agent.js';
+import type { McpServerId } from '@core/domain/mcp/mcp-servers.js';
 import { resolveAgentToolRuntimePolicy } from '@core/application/agents/agent-tool-runtime-rules.js';
 import { McpServerService } from '@core/application/mcp/mcp-server-service.js';
 import { materializeReviewedMcpCapabilities } from '@core/application/mcp/mcp-tool-proxy-capabilities.js';
@@ -22,13 +25,21 @@ describe.runIf(hasPostgresIntegrationDatabase)(
       await runtime?.cleanup();
     });
 
-    it('grants run eligibility on single and bulk attach, revokes on detach, and grants nothing without allowed patterns', async () => {
+    it('grants run eligibility through every attachment writer, revokes on detach, and grants nothing without allowed patterns', async () => {
       runtime = await createPostgresIntegrationRuntime({
         schemaPrefix: 'mcp_attach',
       });
       const { repositories } = runtime;
       const appId = 'app:mcp-attach' as never;
-      const agentIds = ['agent:single', 'agent:bulk'] as never[];
+      const modes = [
+        'single',
+        'bulk',
+        'sources',
+        'access',
+        'settings',
+        'settings-batch',
+      ] as const;
+      const agentIds = modes.map((mode) => `agent:${mode}` as AgentId);
       const now = new Date().toISOString();
       await repositories.apps.saveApp({
         id: appId,
@@ -48,11 +59,98 @@ describe.runIf(hasPostgresIntegrationDatabase)(
           updatedAt: now,
         });
       }
+      // The approved agent-request path constructs this service without tools.
       const service = new McpServerService(
         repositories.mcpServers,
         repositories.agents,
-        { tools: repositories.tools },
       );
+      const administration = new AgentCapabilityAdministrationService(
+        repositories,
+      );
+      const replaceAttachments = async (
+        index: number,
+        serverIds: McpServerId[],
+      ) => {
+        const agentId = agentIds[index]!;
+        const mode = modes[index]!;
+        const sources = {
+          skills: [],
+          tools: [],
+          mcpServers: serverIds.map((id) => ({ id })),
+        };
+        if (mode === 'sources') {
+          await administration.replaceSources({ appId, agentId, sources });
+        } else if (mode === 'access') {
+          await administration.replaceAccessDocument({
+            appId,
+            agentId,
+            sources,
+            capabilities: [],
+          });
+        } else if (mode === 'settings' || mode === 'settings-batch') {
+          // Desired-state reconciliation uses these replacement repository methods.
+          // Preserve the old tool snapshot to prove detaching overrides a stale grant.
+          const replacement = {
+            agentId,
+            toolBindings: await repositories.tools.listAgentToolBindings({
+              appId,
+              agentId,
+            }),
+            skillBindings: [],
+            mcpBindings: serverIds.map((serverId) => ({
+              id: `agent-mcp-binding:${agentId}:${serverId}` as never,
+              appId,
+              agentId,
+              serverId,
+              status: 'active' as const,
+              required: false,
+              permissionPolicyIds: [],
+              allowedToolPatterns: [],
+              createdAt: now,
+              updatedAt: now,
+            })),
+            updatedAt: now,
+          };
+          if (mode === 'settings') {
+            await repositories.agents.replaceAgentCapabilityBindings({
+              appId,
+              ...replacement,
+            });
+          } else {
+            await repositories.agents.replaceAgentCapabilityBindingsBatch({
+              appId,
+              agents: [],
+              replacements: [replacement],
+              expectedMcpBindingAgentIds: [],
+              expectedMcpBindings: [],
+            });
+          }
+        } else {
+          const existing = await repositories.mcpServers.listAgentBindings({
+            appId,
+            agentId,
+          });
+          for (const binding of existing) {
+            if (!serverIds.includes(binding.serverId)) {
+              await service.unbindFromAgent({
+                appId,
+                agentId,
+                serverId: binding.serverId,
+              });
+            }
+          }
+          for (const serverId of serverIds) {
+            if (mode === 'single')
+              await service.bindToAgent({ appId, agentId, serverId });
+            else
+              await service.bindToAgents({
+                appId,
+                agentIds: [agentId],
+                serverId,
+              });
+          }
+        }
+      };
       const server = await service.connectServer({
         appId,
         name: 'records',
@@ -75,32 +173,12 @@ describe.runIf(hasPostgresIntegrationDatabase)(
           args: ['inventory-server'],
         },
       });
-      await service.bindToAgent({
-        appId,
-        agentId: agentIds[0]!,
-        serverId: emptyServer.id,
-      });
-      await service.bindToAgents({
-        appId,
-        agentIds: [agentIds[1]!],
-        serverId: emptyServer.id,
-      });
-      for (const agentId of agentIds) {
+      for (const [index, agentId] of agentIds.entries()) {
+        await replaceAttachments(index, [emptyServer.id]);
         expect(
           await repositories.tools.listAgentToolBindings({ appId, agentId }),
         ).toEqual([]);
-      }
-      await service.bindToAgent({
-        appId,
-        agentId: agentIds[0]!,
-        serverId: server.id,
-      });
-      await service.bindToAgents({
-        appId,
-        agentIds: [agentIds[1]!],
-        serverId: server.id,
-      });
-      for (const agentId of agentIds) {
+        await replaceAttachments(index, [emptyServer.id, server.id]);
         const policy = await resolveAgentToolRuntimePolicy({
           repository: repositories.tools,
           appId,
@@ -129,7 +207,7 @@ describe.runIf(hasPostgresIntegrationDatabase)(
         expect(isReviewedMcpToolAllowed(reviewed, 'list_records')).toBe(true);
         expect(isReviewedMcpToolAllowed(reviewed, 'get_record')).toBe(true);
         expect(isReviewedMcpToolAllowed(reviewed, 'delete_record')).toBe(false);
-        await service.unbindFromAgent({ appId, agentId, serverId: server.id });
+        await replaceAttachments(index, [emptyServer.id]);
         const detachedPolicy = await resolveAgentToolRuntimePolicy({
           repository: repositories.tools,
           appId,
