@@ -1,6 +1,13 @@
 {
   "base": "65ca88c89676db027d6e01418e6795fa10cdbf8f",
   "branch": "fix/owner-merges-pull-requests",
+  "chat": {
+    "approval": null,
+    "claude": null,
+    "conversation": "01a2612c-c660-7173-a3d3-d6f2f863ec21",
+    "head": null,
+    "start": "919dbd68b412c8d8cf614615396b4329d6cff146"
+  },
   "done_when": "forge.toml says merge = \"human\", so only the owner merges pull requests",
   "fix_kind": "mechanical",
   "fix_kind_explicit": true,
