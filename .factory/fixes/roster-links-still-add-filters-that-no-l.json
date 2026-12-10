@@ -14,7 +14,7 @@
   "fix_kind_explicit": true,
   "human_touches": 1,
   "kind": "fix",
-  "round": 1,
+  "round": 2,
   "scope": [
     "apps/web/src/app/routes/administration-routes.ts",
     "apps/web/src/features/agents/detail/agent-detail-header.tsx",
@@ -31,6 +31,11 @@
     {
       "at": "2026-12-10T19:21:50.420141+00:00",
       "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-10T19:41:15.331194+00:00",
+      "round": 2,
       "step": "resume"
     }
   ],
