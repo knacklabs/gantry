@@ -170,7 +170,7 @@ export function McpAgentAttachmentsDialog({
           opener.current.focus();
         }}
       >
-        <header className="grid gap-1 border-b border-border px-[19px] py-[17px] pr-12">
+        <header className="grid gap-1 border-b border-border px-5 py-5 pr-12">
           <DialogTitle className="text-section">
             Attach AI employees
           </DialogTitle>
@@ -178,7 +178,7 @@ export function McpAgentAttachmentsDialog({
             Choose the AI employees that can use this MCP source.
           </DialogDescription>
         </header>
-        <div className="overflow-y-auto p-[19px]">
+        <div className="overflow-y-auto p-5">
           {open ? (
             <McpEligibleAgentsPicker
               disabled={saving || needsCheck}
@@ -191,7 +191,7 @@ export function McpAgentAttachmentsDialog({
             />
           ) : null}
         </div>
-        <footer className="grid gap-2 rounded-b-panel border-t border-border bg-surface-muted px-[19px] py-[12px]">
+        <footer className="grid gap-2 rounded-b-panel border-t border-border bg-surface-muted px-5 py-3">
           {feedback ? (
             <p
               className={
