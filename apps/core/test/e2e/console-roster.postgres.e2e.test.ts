@@ -48,6 +48,15 @@ async function seedRoster(runtime: PostgresIntegrationRuntime) {
     createdAt: now,
     updatedAt: now,
   });
+  const offboardedName = 'Yarrow roster employee';
+  await runtime.repositories.agents.saveAgent({
+    id: 'agent:roster-offboarded' as AgentId,
+    appId,
+    name: offboardedName,
+    status: 'offboarded',
+    createdAt: now,
+    updatedAt: now,
+  });
   const providerId = 'slack' as ProviderId;
   const providerAccountId =
     'channel-providerAccount:roster:slack' as ProviderAccountId;
@@ -75,7 +84,7 @@ async function seedRoster(runtime: PostgresIntegrationRuntime) {
     evidenceType: 'provider_user',
     createIfMissing: true,
   });
-  return { lastAgent, personName };
+  return { lastAgent, offboardedName, personName };
 }
 
 describe.skipIf(!hasPostgresIntegrationDatabase)(
@@ -89,7 +98,8 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         schemaPrefix: 'console_roster',
       });
       try {
-        const { lastAgent, personName } = await seedRoster(runtime);
+        const { lastAgent, offboardedName, personName } =
+          await seedRoster(runtime);
         const { _setRuntimeStorageForTest } =
           await import('@core/adapters/storage/postgres/runtime-store.js');
         _setRuntimeStorageForTest(runtime.storageRuntime);
@@ -168,6 +178,10 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         });
         await paused.getByRole('cell', { name: /Not assigned/ }).waitFor();
         await paused.getByRole('cell', { name: 'Paused' }).waitFor();
+        await table
+          .getByRole('row', { name: new RegExp(offboardedName) })
+          .getByRole('cell', { name: 'Offboarded', exact: true })
+          .waitFor();
 
         await lastEmployee.click();
         await page.waitForURL(

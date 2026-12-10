@@ -105,6 +105,11 @@ const columnHeading =
   'px-2 font-medium text-text-secondary sm:px-4 lg:h-11 lg:px-7';
 const rosterCell =
   'px-2 py-4 whitespace-normal wrap-anywhere sm:px-4 lg:px-7 lg:py-4.5';
+const statusLabels: Record<AgentDirectoryItem['status'], string> = {
+  active: 'On shift',
+  disabled: 'Paused',
+  offboarded: 'Offboarded',
+};
 
 function RosterTable({
   accounts,
@@ -134,13 +139,13 @@ function RosterTable({
               Employee
             </TableHead>
             <TableHead
-              className={`${columnHeading} w-[29%] lg:w-[31.5%]`}
+              className={`${columnHeading} w-1/4 sm:w-[29%] lg:w-[31.5%]`}
               scope="col"
             >
               Works in
             </TableHead>
             <TableHead
-              className={`${columnHeading} w-[23%] lg:w-[18.5%]`}
+              className={`${columnHeading} w-[27%] sm:w-[23%] lg:w-[18.5%]`}
               scope="col"
             >
               Status
@@ -182,7 +187,7 @@ function RosterTable({
                   </Link>
                 </TableCell>
                 <TableCell
-                  className={`${rosterCell} font-mono text-meta text-text-secondary`}
+                  className={`${rosterCell} font-mono text-meta text-text-secondary max-sm:pr-0`}
                 >
                   <span className="block">
                     {workplaces.get(employee.id) ?? 'Not assigned'}
@@ -194,12 +199,12 @@ function RosterTable({
                 <TableCell
                   className={`${rosterCell} text-ui text-text-secondary`}
                 >
-                  <span className="inline-flex items-center gap-1.5 sm:gap-2">
+                  <span className="inline-flex items-center gap-1 sm:gap-2">
                     <span
                       aria-hidden="true"
                       className={`size-2 shrink-0 rounded-full ${onShift ? 'bg-status-success' : 'bg-text-muted'}`}
                     />
-                    {onShift ? 'On shift' : 'Paused'}
+                    {statusLabels[employee.status]}
                   </span>
                 </TableCell>
                 <TableCell
