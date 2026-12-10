@@ -1,6 +1,13 @@
 {
   "base": "7443b63679cad4e888212a5e5cd0fa8867d263ba",
   "branch": "fix/only-a-console-attach-may-grant-mcp-tool",
+  "chat": {
+    "approval": null,
+    "claude": null,
+    "conversation": "01a25fea-ae92-7642-bf09-7c07c98f4b8c",
+    "head": null,
+    "start": "b982e89daec8f76cdb4c1c3d7830de88774bdd19"
+  },
   "done_when": "Only an administrator attaching an MCP server through the Console's browser routes grants the AI employee its allowed tools. A source approved in chat, settings reconciliation and the control API access document grant nothing until a person approves a capability. Detaching on any path still revokes. The MCP capability authoring Postgres test proves a chat-requested source needs approval with no grant-disabling setup, and the attachment capability Postgres test proves the Console grant and revoke.",
   "fix_kind": "mechanical",
   "fix_kind_explicit": false,
