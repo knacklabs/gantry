@@ -248,6 +248,12 @@ maybeDescribe('Console employee map and audit reads (Postgres)', () => {
       schedule_value: '0 9 * * *',
       workspace_key: 'map-reader',
       session_id: session.sessionId,
+      execution_context: {
+        conversationJid: 'map-job',
+        threadId: null,
+        workspaceKey: 'map-reader',
+        sessionId: session.sessionId,
+      },
       status: 'active',
       next_run: '2026-12-11T09:00:00.000Z',
     });
