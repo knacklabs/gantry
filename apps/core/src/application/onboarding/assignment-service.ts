@@ -6,7 +6,8 @@ import { onboardingRequestHash } from './operations.js';
 export interface OnboardingAssignmentInput {
   setupId: string;
   expectedVersion: number;
-  conversationId: string;
+  conversationId?: string;
+  externalConversationId?: string;
   approverUserId?: string;
   replyUserIds: string[];
 }
@@ -34,8 +35,10 @@ export class OnboardingAssignmentService {
         context.actorId,
         context.idempotencyKey,
         input.setupId,
-        input.conversationId,
       ].every(
+        (value) => typeof value === 'string' && value.trim().length > 0,
+      ) ||
+      ![input.conversationId, input.externalConversationId].some(
         (value) => typeof value === 'string' && value.trim().length > 0,
       ) ||
       context.idempotencyKey.length > 200 ||
@@ -53,7 +56,10 @@ export class OnboardingAssignmentService {
     const choices: OnboardingAssignmentInput = {
       setupId: input.setupId,
       expectedVersion: input.expectedVersion,
-      conversationId: input.conversationId,
+      ...(input.conversationId ? { conversationId: input.conversationId } : {}),
+      ...(input.externalConversationId
+        ? { externalConversationId: input.externalConversationId }
+        : {}),
       ...(input.approverUserId
         ? { approverUserId: input.approverUserId.trim() }
         : {}),

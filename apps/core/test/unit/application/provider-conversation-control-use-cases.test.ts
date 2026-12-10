@@ -322,6 +322,7 @@ describe('DiscoverProviderConversationsService', () => {
         saveConversation: vi.fn(async () => {}),
       } as never,
       discovery: {
+        checkMembership: vi.fn(),
         join: vi.fn(),
         discover: vi.fn(async () => ({
           items: [
@@ -720,6 +721,7 @@ describe('paged conversation discovery account boundaries', () => {
       getConversation: vi.fn(async () => stored),
     };
     const discovery = {
+      checkMembership: vi.fn(),
       discover: vi.fn(async () => ({
         items: [
           { externalId: 'C12345678', kind: 'channel' as const, joined: false },

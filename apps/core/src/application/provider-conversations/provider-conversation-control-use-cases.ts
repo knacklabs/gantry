@@ -80,6 +80,10 @@ export interface ProviderConversationDiscoveryPort {
     limit: number;
     providerMetadata?: Record<string, unknown>;
   }): Promise<DiscoveredConversationPage>;
+  checkMembership(input: {
+    providerAccount: ProviderAccount;
+    conversationId: string;
+  }): Promise<DiscoveredConversation>;
   join(input: {
     providerAccount: ProviderAccount;
     conversationId: string;

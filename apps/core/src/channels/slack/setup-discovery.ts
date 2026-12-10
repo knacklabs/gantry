@@ -1,4 +1,7 @@
-import { SLACK_APP_MANIFEST } from '../../cli/slack-install-scopes.js';
+import {
+  SLACK_APP_MANIFEST,
+  slackBotScopeFailure,
+} from '../../cli/slack-install-scopes.js';
 import { z } from 'zod';
 import { ApplicationError } from '../../application/common/application-error.js';
 import type {
@@ -55,7 +58,7 @@ export const setupDiscoveryErrorGuidance: Record<string, string> = {
   SLACK_WRONG_TOKEN_TYPE:
     'Use an app-level Slack token for Socket Mode and a bot token from OAuth & Permissions.',
   SLACK_MISSING_SCOPE:
-    'Update the Slack app permissions and reinstall it. Socket Mode needs connections:write; discovery needs channels:read and groups:read; joining needs channels:join. You can also invite the bot to the channel.',
+    'Update the Slack app permissions and reinstall it. Socket Mode needs connections:write; messaging needs chat:write and app_mentions:read; discovery needs channels:read and groups:read; joining needs channels:join. You can also invite the bot to the channel.',
   SLACK_TOKEN_REVOKED:
     'Reconnect Slack with a current bot token from the installed app.',
   SLACK_UNKNOWN_WORKSPACE:
@@ -175,7 +178,7 @@ export class SlackSetupDiscoveryClient {
     };
   }
 
-  async join(input: {
+  async checkMembership(input: {
     botToken: string;
     conversationId: string;
     timeoutMs?: number;
@@ -193,9 +196,17 @@ export class SlackSetupDiscoveryClient {
     const channel = current.channel;
     if (!channel || channel.id !== input.conversationId)
       throw failure(undefined);
-    if (channel.is_member || channel.is_im || channel.is_mpim)
-      return { ...conversation(channel), joined: true };
-    if (channel.is_private || !input.conversationId.startsWith('C')) {
+    return conversation(channel);
+  }
+
+  async join(input: {
+    botToken: string;
+    conversationId: string;
+    timeoutMs?: number;
+  }): Promise<DiscoveredConversation> {
+    const current = await this.checkMembership(input);
+    if (current.joined) return current;
+    if (current.isPrivate || !input.conversationId.startsWith('C')) {
       throw new ApplicationError(
         'INVALID_REQUEST',
         'Private channels need an invite. Invite the bot, then retry.',
@@ -225,6 +236,7 @@ export class SlackSetupDiscoveryClient {
     if (!token.trim().startsWith(openingSocket ? 'xapp-' : 'xoxb-'))
       throw failure('not_allowed_token_type');
     let rawPayload: unknown;
+    let grantedScopes: string | null = null;
     try {
       const response = await fetch(`https://slack.com/api/${method}`, {
         method: channel || openingSocket ? 'POST' : 'GET',
@@ -237,6 +249,7 @@ export class SlackSetupDiscoveryClient {
       });
       if (!response.ok) throw failure(undefined);
       rawPayload = await response.json();
+      grantedScopes = response.headers.get('x-oauth-scopes');
     } catch {
       throw new ApplicationError(
         'UNAVAILABLE',
@@ -247,6 +260,8 @@ export class SlackSetupDiscoveryClient {
     if (!parsed.success) throw failure(undefined);
     const payload = parsed.data;
     if (!payload.ok) throw failure(payload.error);
+    if (method === 'auth.test' && slackBotScopeFailure(grantedScopes))
+      throw failure('missing_scope');
     return payload;
   }
 }

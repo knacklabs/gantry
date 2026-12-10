@@ -1,3 +1,4 @@
+import { RuntimeSecretConversationDiscovery } from '../../channels/control-provider-catalog.js';
 import { createOnboardingWorkspaceService } from './routes/browser-onboarding-workspace.js';
 import { OnboardingVerificationService } from '../../application/onboarding/verification-service.js';
 import { PostgresOnboardingVerificationStore } from '../../adapters/storage/postgres/repositories/onboarding/verification-store.postgres.js';
@@ -448,16 +449,16 @@ export function startControlServer(input: {
       createOnboardingWorkspaceService(editOnboardingWorkspaceSettings),
     saveOnboardingAssignment: (context, choices) => {
       const storage = getRuntimeStorage();
+      const secrets = createRepositoryRuntimeSecretProvider({
+        appId: context.appId as AppId,
+        repository: storage.repositories.capabilitySecrets,
+      });
       return new OnboardingAssignmentService(
         new PostgresOnboardingAssignmentStore(
           storage.service.db,
-          new RuntimeSecretConversationMembershipValidator(
-            createRepositoryRuntimeSecretProvider({
-              appId: context.appId as AppId,
-              repository: storage.repositories.capabilitySecrets,
-            }),
-          ),
+          new RuntimeSecretConversationMembershipValidator(secrets),
           editOnboardingAssignmentSettings,
+          new RuntimeSecretConversationDiscovery(secrets),
         ),
       ).save(context, choices);
     },

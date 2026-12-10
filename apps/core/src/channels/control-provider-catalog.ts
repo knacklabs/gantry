@@ -236,6 +236,24 @@ export class RuntimeSecretConversationDiscovery implements ProviderConversationD
     );
   }
 
+  async checkMembership(
+    input: Parameters<ProviderConversationDiscoveryPort['checkMembership']>[0],
+  ) {
+    if (input.providerAccount.providerId !== 'slack')
+      throw new ApplicationError(
+        'NOT_IMPLEMENTED',
+        'Exact conversation membership is only supported for Slack.',
+      );
+    const botToken = await this.resolveSecret(
+      input.providerAccount.runtimeSecretRefs,
+      ['bot_token'],
+    );
+    return this.slackDiscoveryClient.checkMembership({
+      botToken,
+      conversationId: input.conversationId,
+    });
+  }
+
   async join(input: Parameters<ProviderConversationDiscoveryPort['join']>[0]) {
     if (input.providerAccount.providerId !== 'slack')
       throw new ApplicationError(

@@ -9,7 +9,10 @@ import {
   ConversationAdministrationService,
   type ConversationMembershipValidator,
 } from '../../../../../application/provider-conversations/conversation-administration-service.js';
-import { ConversationInstallControlService } from '../../../../../application/provider-conversations/provider-conversation-control-use-cases.js';
+import {
+  ConversationInstallControlService,
+  type ProviderConversationDiscoveryPort,
+} from '../../../../../application/provider-conversations/provider-conversation-control-use-cases.js';
 import type { AppId } from '../../../../../domain/app/app.js';
 import type { AgentId } from '../../../../../domain/agent/agent.js';
 import type { ConversationId } from '../../../../../domain/conversation/conversation.js';
@@ -38,6 +41,10 @@ export class PostgresOnboardingAssignmentStore implements OnboardingAssignmentSt
     private readonly db: CanonicalDb,
     private readonly membership: ConversationMembershipValidator,
     private readonly editSettings: OnboardingAssignmentSettingsEditor,
+    private readonly discovery: Pick<
+      ProviderConversationDiscoveryPort,
+      'checkMembership'
+    >,
   ) {}
 
   async save(input: Parameters<OnboardingAssignmentStore['save']>[0]) {
@@ -75,18 +82,17 @@ export class PostgresOnboardingAssignmentStore implements OnboardingAssignmentSt
       }
       const appId = input.appId as AppId;
       const agentId = setup.agentId as AgentId;
-      const conversationId = input.conversationId as ConversationId;
       const accounts = new PostgresProviderAccountRepository(tx);
       const conversations = new PostgresConversationRepository(tx);
-      const conversation = await conversations.getConversation(conversationId);
+      let conversation = input.conversationId
+        ? await conversations.getConversation(
+            input.conversationId as ConversationId,
+          )
+        : null;
       const account = await accounts.getProviderAccount(
         setup.providerAccountId as ProviderAccountId,
       );
       if (
-        !conversation ||
-        conversation.appId !== appId ||
-        conversation.status !== 'active' ||
-        conversation.providerAccountId !== setup.providerAccountId ||
         !account ||
         account.appId !== appId ||
         account.agentId !== agentId ||
@@ -97,6 +103,64 @@ export class PostgresOnboardingAssignmentStore implements OnboardingAssignmentSt
           'Choose an active conversation in the connected workspace.',
         );
       }
+      if (input.conversationId && !conversation)
+        throw new ApplicationError(
+          'INVALID_REQUEST',
+          'Choose a conversation in the connected workspace.',
+        );
+      if (
+        conversation &&
+        (conversation.appId !== appId ||
+          conversation.providerAccountId !== account.id ||
+          (input.externalConversationId &&
+            conversation.externalRef?.value !== input.externalConversationId))
+      )
+        throw new ApplicationError(
+          'INVALID_REQUEST',
+          'Choose a conversation in the connected workspace.',
+        );
+      const externalId =
+        input.externalConversationId ?? conversation?.externalRef?.value;
+      if (!externalId)
+        throw new ApplicationError(
+          'UNAVAILABLE',
+          'Conversation membership could not be checked. Retry setup.',
+        );
+      const selected = await this.discovery.checkMembership({
+        providerAccount: account,
+        conversationId: externalId,
+      });
+      if (!selected.joined || (selected.status && selected.status !== 'active'))
+        throw new ApplicationError(
+          'INVALID_REQUEST',
+          'Join this public channel, or invite the bot to a private channel, then retry.',
+        );
+      const existing = await conversations.getConversationByExternalRef({
+        appId,
+        providerId: account.providerId,
+        providerAccountId: account.id,
+        externalConversationId: selected.externalId,
+        includeInactive: true,
+      });
+      const materializedAt = nowIso();
+      conversation = {
+        id:
+          existing?.id ??
+          (`conversation:${account.id}:${selected.externalId}` as ConversationId),
+        appId,
+        providerAccountId: account.id,
+        externalRef: selected.externalRef ?? {
+          kind: 'conversation',
+          value: selected.externalId,
+        },
+        kind: selected.kind,
+        title: selected.title,
+        status: 'active',
+        createdAt: existing?.createdAt ?? materializedAt,
+        updatedAt: materializedAt,
+      };
+      await conversations.saveConversation(conversation);
+      const conversationId = conversation.id;
       const revisions = new PostgresSettingsRevisionRepository(tx);
       const latest = await revisions.getLatestSettingsRevision(appId);
       if (!latest)

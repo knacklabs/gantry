@@ -198,9 +198,26 @@ export class PostgresOnboardingWorkspaceStore implements OnboardingWorkspaceStor
           updatedAt: now,
         });
       await accounts.saveProviderAccount(account);
-      const page = await this.createDiscovery(appId, secretRepository).discover(
-        { providerAccount: account, limit: 100 },
-      );
+      const discovery = this.createDiscovery(appId, secretRepository);
+      let page = await discovery.discover({
+        providerAccount: account,
+        limit: 100,
+      });
+      const cursors = new Set<string>();
+      const maxDiscoveryPages = 5;
+      for (
+        let pages = 1;
+        !page.items.length && page.nextCursor && pages < maxDiscoveryPages;
+        pages++
+      ) {
+        if (cursors.has(page.nextCursor)) break;
+        cursors.add(page.nextCursor);
+        page = await discovery.discover({
+          providerAccount: account,
+          cursor: page.nextCursor,
+          limit: 100,
+        });
+      }
       if (!page.items.length) empty();
       const revisions = new PostgresSettingsRevisionRepository(tx);
       const latest = await revisions.getLatestSettingsRevision(appId);
@@ -253,25 +270,17 @@ export class PostgresOnboardingWorkspaceStore implements OnboardingWorkspaceStor
   }
 
   async discover(input: Parameters<OnboardingWorkspaceStore['discover']>[0]) {
-    return this.db.transaction(async (tx) => {
-      await tx
-        .select({ id: onboardingSetupsPostgres.id })
-        .from(onboardingSetupsPostgres)
-        .where(eq(onboardingSetupsPostgres.appId, input.appId))
-        .for('update');
-      const account = await ownedAccount(tx, input, this.providerId);
-      const page = await this.createDiscovery(
-        account.appId,
-        new PostgresCapabilitySecretRepository(tx),
-      ).discover({
-        providerAccount: account,
-        cursor: input.cursor,
-        limit: input.limit ?? 100,
-      });
-      if (!page.items.length && !page.nextCursor) empty();
-      await persistPage(tx, account, page.items);
-      return page;
+    const account = await ownedAccount(this.db, input, this.providerId);
+    const page = await this.createDiscovery(
+      account.appId,
+      new PostgresCapabilitySecretRepository(this.db),
+    ).discover({
+      providerAccount: account,
+      cursor: input.cursor,
+      limit: input.limit ?? 100,
     });
+    if (!page.items.length && !page.nextCursor) empty();
+    return page;
   }
 
   async join(input: Parameters<OnboardingWorkspaceStore['join']>[0]) {
@@ -380,15 +389,7 @@ async function persistPage(
       includeInactive: true,
     });
     const now = nowIso();
-    if (!item.joined) {
-      if (existing?.status === 'active')
-        await conversations.saveConversation({
-          ...existing,
-          status: 'disabled',
-          updatedAt: now,
-        });
-      continue;
-    }
+    if (!item.joined) continue;
     const id = existing?.id ?? conversationId(account, item.externalId);
     await conversations.saveConversation({
       id,

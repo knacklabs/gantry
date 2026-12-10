@@ -49,7 +49,9 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
     let appError: string | undefined;
     let identityError: string | undefined;
     let botScopes: string[];
-    let discoveryPages: Array<{ empty: boolean; nextCursor: string }> | undefined;
+    let discoveryPages:
+      | Array<{ empty: boolean; nextCursor: string }>
+      | undefined;
     let privateChannel: boolean;
     let joined: boolean;
     let channelKind: 'channel' | 'direct' | 'group';
@@ -79,7 +81,8 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
     const durableWorkspace = async () => ({
       setup: await setups.getByAppId(APP),
       revision: await revisions.getLatestSettingsRevision(APP),
-      accounts: await runtime.repositories.providerAccounts.listProviderAccounts(APP),
+      accounts:
+        await runtime.repositories.providerAccounts.listProviderAccounts(APP),
       secrets: (await query('SELECT * FROM capability_secrets')).rows,
       receipts: (await query('SELECT * FROM onboarding_operations')).rows,
       conversations: (await query('SELECT * FROM conversations')).rows,
@@ -166,12 +169,14 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           );
           if (endpoint.pathname === '/api/auth.test')
             return Response.json(
-              identityError ? { ok: false, error: identityError } : {
-                ok: true,
-                user_id: 'UBOT12345',
-                team_id: 'T12345678',
-                bot_id: 'BBOT12345',
-              },
+              identityError
+                ? { ok: false, error: identityError }
+                : {
+                    ok: true,
+                    user_id: 'UBOT12345',
+                    team_id: 'T12345678',
+                    bot_id: 'BBOT12345',
+                  },
               { headers: { 'x-oauth-scopes': botScopes.join(',') } },
             );
           if (endpoint.pathname === '/api/apps.connections.open')
@@ -187,18 +192,21 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
                 ? { ok: false, error: providerError }
                 : {
                     ok: true,
-                    channels: (page?.empty ?? empty)
-                      ? []
-                      : [
-                          {
-                            id: CHANNEL,
-                            name: 'general',
-                            is_member: joined,
-                            is_im: channelKind === 'direct',
-                            is_mpim: channelKind === 'group',
-                          },
-                        ],
-                    response_metadata: { next_cursor: page?.nextCursor ?? nextCursor },
+                    channels:
+                      (page?.empty ?? empty)
+                        ? []
+                        : [
+                            {
+                              id: CHANNEL,
+                              name: 'general',
+                              is_member: joined,
+                              is_im: channelKind === 'direct',
+                              is_mpim: channelKind === 'group',
+                            },
+                          ],
+                    response_metadata: {
+                      next_cursor: page?.nextCursor ?? nextCursor,
+                    },
                   },
             );
           }
@@ -570,79 +578,162 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       ['bot', 'not_allowed_token_type', 'SLACK_WRONG_TOKEN_TYPE'],
       ['bot', 'team_not_found', 'SLACK_UNKNOWN_WORKSPACE'],
       ['discovery', 'missing_scope', 'SLACK_MISSING_SCOPE'],
-    ])('keeps %s HTTP %s Connect failures atomic and permits the same request key after correction', async (target, error, code) => {
-      const before = await durableWorkspace();
-      if (target === 'app') appError = error;
-      else if (target === 'bot') identityError = error;
-      else providerError = error;
-      const request = input();
-      await expect(service.connect(context('provider-retry'), request)).rejects.toMatchObject({
-        code,
-        message: expect.stringMatching(/token|permission|install|reconnect|scope/i),
-      });
-      expect(await durableWorkspace()).toEqual(before);
-      expect(calls.some((url) => url.pathname === (target === 'app' ? '/api/apps.connections.open' : target === 'bot' ? '/api/auth.test' : '/api/conversations.list'))).toBe(true);
-      appError = undefined;
-      identityError = undefined;
-      providerError = undefined;
-      const connected = await service.connect(context('provider-retry'), request);
-      expect(connected.providerAccountId).toBeTruthy();
-      const callCount = calls.length;
-      expect(await workspace().connect(context('provider-retry'), request)).toEqual(connected);
-      expect(calls).toHaveLength(callCount);
-    });
+    ])(
+      'keeps %s HTTP %s Connect failures atomic and permits the same request key after correction',
+      async (target, error, code) => {
+        const before = await durableWorkspace();
+        if (target === 'app') appError = error;
+        else if (target === 'bot') identityError = error;
+        else providerError = error;
+        const request = input();
+        await expect(
+          service.connect(context('provider-retry'), request),
+        ).rejects.toMatchObject({
+          code,
+          message: expect.stringMatching(
+            /token|permission|install|reconnect|scope/i,
+          ),
+        });
+        expect(await durableWorkspace()).toEqual(before);
+        expect(
+          calls.some(
+            (url) =>
+              url.pathname ===
+              (target === 'app'
+                ? '/api/apps.connections.open'
+                : target === 'bot'
+                  ? '/api/auth.test'
+                  : '/api/conversations.list'),
+          ),
+        ).toBe(true);
+        appError = undefined;
+        identityError = undefined;
+        providerError = undefined;
+        const connected = await service.connect(
+          context('provider-retry'),
+          request,
+        );
+        expect(connected.providerAccountId).toBeTruthy();
+        const callCount = calls.length;
+        expect(
+          await workspace().connect(context('provider-retry'), request),
+        ).toEqual(connected);
+        expect(calls).toHaveLength(callCount);
+      },
+    );
 
-    it.each(['chat:write', 'app_mentions:read'])('rejects granted bot scopes lacking %s before Connect persists and permits correction', async (missingScope) => {
-      botScopes = botScopes.filter((scope) => scope !== missingScope);
-      const before = await durableWorkspace();
-      const request = input();
-      await expect(service.connect(context('scope-retry'), request)).rejects.toMatchObject({
-        code: 'SLACK_MISSING_SCOPE',
-        message: expect.stringMatching(/permission|scope|reinstall/i),
-      });
-      expect(await durableWorkspace()).toEqual(before);
-      expect(calls.some((url) => url.pathname === '/api/auth.test')).toBe(true);
-      botScopes = [...SLACK_REQUIRED_BOT_SCOPES];
-      // Required scopes suffice: the optional channels:join scope is absent.
-      const connected = await service.connect(context('scope-retry'), request);
-      expect(connected.providerAccountId).toBeTruthy();
-    });
+    it.each(['chat:write', 'app_mentions:read'])(
+      'rejects granted bot scopes lacking %s before Connect persists and permits correction',
+      async (missingScope) => {
+        botScopes = botScopes.filter((scope) => scope !== missingScope);
+        const before = await durableWorkspace();
+        const request = input();
+        await expect(
+          service.connect(context('scope-retry'), request),
+        ).rejects.toMatchObject({
+          code: 'SLACK_MISSING_SCOPE',
+          message: expect.stringMatching(/permission|scope|reinstall/i),
+        });
+        expect(await durableWorkspace()).toEqual(before);
+        expect(calls.some((url) => url.pathname === '/api/auth.test')).toBe(
+          true,
+        );
+        botScopes = [...SLACK_REQUIRED_BOT_SCOPES];
+        // Required scopes suffice: the optional channels:join scope is absent.
+        const connected = await service.connect(
+          context('scope-retry'),
+          request,
+        );
+        expect(connected.providerAccountId).toBeTruthy();
+      },
+    );
 
     it('continues a filtered empty first page during Connect without changing single-page GET discovery', async () => {
-      discoveryPages = [{ empty: true, nextCursor: 'usable-page' }, { empty: false, nextCursor: '' }];
-      const connected = await service.connect(context('filtered-connect'), input());
-      const connectPages = calls.filter((url) => url.pathname === '/api/conversations.list');
+      discoveryPages = [
+        { empty: true, nextCursor: 'usable-page' },
+        { empty: false, nextCursor: '' },
+      ];
+      const connected = await service.connect(
+        context('filtered-connect'),
+        input(),
+      );
+      const connectPages = calls.filter(
+        (url) => url.pathname === '/api/conversations.list',
+      );
       expect(connectPages).toHaveLength(2);
       expect(connectPages[1]!.searchParams.get('cursor')).toBe('usable-page');
       calls = [];
-      discoveryPages = [{ empty: true, nextCursor: 'later-page' }, { empty: false, nextCursor: '' }];
-      expect(await service.discover({ appId: APP, providerAccountId: connected.providerAccountId!, limit: 2 })).toEqual({ items: [], nextCursor: 'later-page' });
-      expect(calls.filter((url) => url.pathname === '/api/conversations.list')).toHaveLength(1);
+      discoveryPages = [
+        { empty: true, nextCursor: 'later-page' },
+        { empty: false, nextCursor: '' },
+      ];
+      expect(
+        await service.discover({
+          appId: APP,
+          providerAccountId: connected.providerAccountId!,
+          limit: 2,
+        }),
+      ).toEqual({ items: [], nextCursor: 'later-page' });
+      expect(
+        calls.filter((url) => url.pathname === '/api/conversations.list'),
+      ).toHaveLength(1);
     });
 
-    it.each(['exhausted', 'repeated', 'unending'])('leaves %s empty discovery incomplete with bounded provider calls', async (scenario) => {
-      const before = await durableWorkspace();
-      empty = true;
-      nextCursor = scenario === 'exhausted' ? '' : 'same-page';
-      if (scenario === 'unending') discoveryPages = Array.from({ length: 5 }, (_, index) => ({ empty: true, nextCursor: `page-${index + 1}` }));
-      await expect(service.connect(context('empty-pages'), input())).rejects.toMatchObject({ code: 'CONVERSATION_DISCOVERY_EMPTY' });
-      expect(await durableWorkspace()).toEqual(before);
-      const pages = calls.filter((url) => url.pathname === '/api/conversations.list');
-      expect(pages.length).toBeLessThanOrEqual(5);
-      expect(pages.length).toBeGreaterThanOrEqual(scenario === 'exhausted' ? 1 : 2);
-    });
+    it.each(['exhausted', 'repeated', 'unending'])(
+      'leaves %s empty discovery incomplete with bounded provider calls',
+      async (scenario) => {
+        const before = await durableWorkspace();
+        empty = true;
+        nextCursor = scenario === 'exhausted' ? '' : 'same-page';
+        if (scenario === 'unending')
+          discoveryPages = Array.from({ length: 5 }, (_, index) => ({
+            empty: true,
+            nextCursor: `page-${index + 1}`,
+          }));
+        await expect(
+          service.connect(context('empty-pages'), input()),
+        ).rejects.toMatchObject({ code: 'CONVERSATION_DISCOVERY_EMPTY' });
+        expect(await durableWorkspace()).toEqual(before);
+        const pages = calls.filter(
+          (url) => url.pathname === '/api/conversations.list',
+        );
+        expect(pages.length).toBeLessThanOrEqual(5);
+        expect(pages.length).toBeGreaterThanOrEqual(
+          scenario === 'exhausted' ? 1 : 2,
+        );
+      },
+    );
 
     it('keeps discovery read-only when membership appears or disappears', async () => {
       const connected = await service.connect(context('connect'), input());
       joined = true;
       const beforeJoined = await durableWorkspace();
-      expect((await service.discover({ appId: APP, providerAccountId: connected.providerAccountId! })).items[0]?.joined).toBe(true);
+      expect(
+        (
+          await service.discover({
+            appId: APP,
+            providerAccountId: connected.providerAccountId!,
+          })
+        ).items[0]?.joined,
+      ).toBe(true);
       expect(await durableWorkspace()).toEqual(beforeJoined);
-      const request = { setupId: setup.id, expectedVersion: connected.setupVersion!, providerAccountId: connected.providerAccountId!, externalConversationId: CHANNEL };
+      const request = {
+        setupId: setup.id,
+        expectedVersion: connected.setupVersion!,
+        providerAccountId: connected.providerAccountId!,
+        externalConversationId: CHANNEL,
+      };
       await service.join(context('join'), request);
       joined = false;
       const beforeUnjoined = await durableWorkspace();
-      expect((await service.discover({ appId: APP, providerAccountId: connected.providerAccountId! })).items[0]?.joined).toBe(false);
+      expect(
+        (
+          await service.discover({
+            appId: APP,
+            providerAccountId: connected.providerAccountId!,
+          })
+        ).items[0]?.joined,
+      ).toBe(false);
       expect(await durableWorkspace()).toEqual(beforeUnjoined);
     });
 

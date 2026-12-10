@@ -56,18 +56,18 @@ export async function resolveOnboardingAssignmentConversation(
       providerId: account.providerId,
       providerAccountId: account.id,
       externalConversationId,
+      includeInactive: true,
     });
   if (
-    !conversation ||
-    conversation.appId !== appId ||
-    conversation.providerAccountId !== account.id ||
-    conversation.status !== 'active'
+    conversation &&
+    (conversation.appId !== appId ||
+      conversation.providerAccountId !== account.id)
   )
     throw new ApplicationError(
       'INVALID_REQUEST',
-      'Choose an active conversation in the connected workspace.',
+      'Choose a conversation in the connected workspace.',
     );
-  return { setup, conversation };
+  return { setup, account, conversation };
 }
 
 export async function handleOnboardingAssignmentRoute(
@@ -92,7 +92,7 @@ export async function handleOnboardingAssignmentRoute(
       typeof body.approverExternalUserId !== 'string')
   )
     throw new ApplicationError('INVALID_REQUEST', 'Check assignment fields.');
-  const { setup, conversation } = await resolveOnboardingAssignmentConversation(
+  const { setup } = await resolveOnboardingAssignmentConversation(
     input,
     body.providerAccountId,
     body.externalConversationId,
@@ -111,7 +111,7 @@ export async function handleOnboardingAssignmentRoute(
     {
       setupId: setup.id,
       expectedVersion: body.expectedVersion as number,
-      conversationId: conversation.id,
+      externalConversationId: body.externalConversationId as string,
       approverUserId: body.approverExternalUserId as string | undefined,
       replyUserIds: body.replyAllowedExternalUserIds,
     },

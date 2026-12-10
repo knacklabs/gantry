@@ -62,6 +62,23 @@ vi.mock('@core/channels/conversation-membership-validation.js', () => ({
   },
 }));
 
+const checkMembership = vi.hoisted(() => vi.fn());
+vi.mock(
+  '@core/channels/control-provider-catalog.js',
+  async (importOriginal) => {
+    const original =
+      await importOriginal<
+        typeof import('@core/channels/control-provider-catalog.js')
+      >();
+    return {
+      ...original,
+      RuntimeSecretConversationDiscovery: class {
+        checkMembership = checkMembership;
+      },
+    };
+  },
+);
+
 const preflight = vi.hoisted(() => vi.fn());
 
 vi.mock(
@@ -935,6 +952,11 @@ const memberPath =
   'members?providerAccountId=account%3Aone&externalConversationId=C123';
 function assignmentFixture() {
   savedStatusFixture();
+  checkMembership.mockResolvedValue({
+    externalId: 'C123',
+    kind: 'channel',
+    joined: true,
+  });
   storage.repositories.conversations.getConversationByExternalRef.mockResolvedValue(
     {
       id: 'conversation:one',
@@ -960,7 +982,7 @@ it('saves browser assignment choices through the assignment service with session
       idempotencyKey: 'browser-request-one',
       setupId: 'setup:one',
       expectedVersion: 3,
-      conversationId: 'conversation:one',
+      externalConversationId: 'C123',
       approverUserId: 'U123',
       replyUserIds: ['U456'],
     }),
@@ -1062,6 +1084,30 @@ it('returns human names for only the requested member page and preserves its cur
     expect.objectContaining({ cursor: 'page-two', limit: 2 }),
   );
 });
+it('lists members of a live joined selection before a canonical conversation exists', async () => {
+  assignmentFixture();
+  storage.repositories.conversations.getConversationByExternalRef.mockResolvedValue(
+    null,
+  );
+  membership.listConversationMemberIds.mockResolvedValue({
+    members: [],
+    nextCursor: null,
+  });
+  expect((await invoke('GET', memberPath)).status).toBe(200);
+  expect(checkMembership).toHaveBeenCalledWith(
+    expect.objectContaining({ conversationId: 'C123' }),
+  );
+});
+it('refuses member paging for an unjoined selection without joining it', async () => {
+  assignmentFixture();
+  checkMembership.mockResolvedValue({
+    externalId: 'C123',
+    kind: 'channel',
+    joined: false,
+  });
+  expect((await invoke('GET', memberPath)).status).toBe(400);
+  expect(membership.listConversationMemberIds).not.toHaveBeenCalled();
+});
 it.each([
   'limit=0',
   'limit=101',
@@ -1140,17 +1186,13 @@ it('reports unsupported member discovery so manual approver entry can be offered
   expect(result.status).toBe(501);
   expect(result.body.error.code).toBe('NOT_IMPLEMENTED');
 });
-it.each(['setup', 'account', 'conversation'])(
+it.each(['setup', 'account'])(
   'rejects missing %s records before assignment or member discovery',
   async (record) => {
     assignmentFixture();
     if (record === 'setup') setupRepository.getByAppId.mockResolvedValue(null);
     if (record === 'account')
       storage.repositories.providerAccounts.getProviderAccount.mockResolvedValue(
-        null,
-      );
-    if (record === 'conversation')
-      storage.repositories.conversations.getConversationByExternalRef.mockResolvedValue(
         null,
       );
     expect(

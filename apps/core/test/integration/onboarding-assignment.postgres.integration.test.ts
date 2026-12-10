@@ -9,6 +9,8 @@ import { PostgresOnboardingSetupStore } from '@core/adapters/storage/postgres/re
 import { PostgresSettingsRevisionRepository } from '@core/adapters/storage/postgres/repositories/settings-revision-repository.postgres.js';
 import { OnboardingAssignmentService } from '@core/application/onboarding/assignment-service.js';
 import { OnboardingSetupService } from '@core/application/onboarding/setup-service.js';
+import { createRepositoryRuntimeSecretProvider } from '@core/adapters/credentials/repository-runtime-secret-provider.js';
+import { RuntimeSecretConversationDiscovery } from '@core/channels/control-provider-catalog.js';
 import { RuntimeSecretConversationMembershipValidator } from '@core/channels/conversation-membership-validation.js';
 import { applyConversationInstallToSettings } from '@core/config/settings/conversation-install-settings.js';
 import { editOnboardingAssignmentSettings } from '@core/config/settings/onboarding-assignment-settings.js';
@@ -47,6 +49,8 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
     let nextConversation: Conversation;
     let keptConversation: Conversation;
     let keptInstallId: string;
+    let botJoined: boolean;
+    let providerAvailable: boolean;
     const query = (text: string, values: unknown[] = []) =>
       runtime.service.pool.query(text, values);
     const context = (idempotencyKey: string) => ({
@@ -89,6 +93,9 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
     });
 
     beforeEach(async () => {
+      botJoined = true;
+      providerAvailable = true;
+      vi.stubEnv('ASSIGNMENT_SLACK_TOKEN', 'xoxb-assignment-fixture');
       runtime = await createPostgresIntegrationRuntime({
         schemaPrefix: 'onboarding_assignment',
       });
@@ -123,9 +130,9 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         label: 'Workspace',
         runtimeSecretRefs: { bot_token: 'env:ASSIGNMENT_SLACK_TOKEN' },
       };
-      oldConversation = conversation('COLD');
-      nextConversation = conversation('CNEXT');
-      keptConversation = conversation('CKEEP');
+      oldConversation = conversation('COLD00001');
+      nextConversation = conversation('CNEXT0001');
+      keptConversation = conversation('CKEEP0001');
       applyConversationInstallToSettings({
         settings,
         conversation: keptConversation,
@@ -179,13 +186,22 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       vi.stubGlobal(
         'fetch',
         vi.fn(async (url: string | URL | Request) => {
+          if (!providerAvailable) throw new Error('Provider unavailable');
           const endpoint = new URL(String(url));
           if (endpoint.origin !== 'https://slack.com')
             throw new Error('Unexpected provider host');
           if (endpoint.pathname === '/api/conversations.info')
             return Response.json({
               ok: true,
-              channel: { is_im: true, user: 'UAPPROVER' },
+              channel: {
+                id: endpoint.searchParams.get('channel'),
+                is_im: endpoint.searchParams.get('channel')?.startsWith('D'),
+                is_channel: endpoint.searchParams
+                  .get('channel')
+                  ?.startsWith('C'),
+                is_member: botJoined,
+                user: 'UAPPROVER',
+              },
             });
           if (endpoint.pathname !== '/api/conversations.members')
             throw new Error('Unexpected provider call');
@@ -199,17 +215,26 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       service = new OnboardingAssignmentService(
         new PostgresOnboardingAssignmentStore(
           runtime.service.db,
-          new RuntimeSecretConversationMembershipValidator({
-            getSecret: () => 'test-bot-token',
-            getOptionalSecret: () => 'test-bot-token',
-          }),
+          new RuntimeSecretConversationMembershipValidator(
+            createRepositoryRuntimeSecretProvider({
+              appId: APP,
+              repository: runtime.repositories.capabilitySecrets,
+            }),
+          ),
           editOnboardingAssignmentSettings,
+          new RuntimeSecretConversationDiscovery(
+            createRepositoryRuntimeSecretProvider({
+              appId: APP,
+              repository: runtime.repositories.capabilitySecrets,
+            }),
+          ),
         ),
       );
     }, 60_000);
 
     afterEach(async () => {
       vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
       await runtime?.cleanup();
     });
 
@@ -258,17 +283,17 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           entry,
         ]),
       );
-      expect(byExternal.COLD?.senderPolicy).toEqual({
+      expect(byExternal.COLD00001?.senderPolicy).toEqual({
         allow: '*',
         mode: 'trigger',
       });
-      expect(Object.values(byExternal.COLD!.installedAgents)).toEqual([
+      expect(Object.values(byExternal.COLD00001!.installedAgents)).toEqual([
         expect.objectContaining({ status: 'disabled' }),
       ]);
-      expect(byExternal.CKEEP).toMatchObject({
+      expect(byExternal.CKEEP0001).toMatchObject({
         senderPolicy: { allow: ['UKEEP'], mode: 'trigger' },
       });
-      expect(Object.values(byExternal.CKEEP!.installedAgents)).toEqual([
+      expect(Object.values(byExternal.CKEEP0001!.installedAgents)).toEqual([
         expect.objectContaining({
           memoryScope: 'agent',
           trigger: '@Keep',
@@ -334,7 +359,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
     it('preserves an installation that existed before onboarding when switching away', async () => {
       const settings = await latestSettings();
       const selected = Object.values(settings.conversations).find(
-        (entry) => entry.externalId === 'CKEEP',
+        (entry) => entry.externalId === 'CKEEP0001',
       );
       if (!selected) throw new Error('Missing existing conversation settings');
       const folder = setup.agentId.slice('agent:'.length);
@@ -381,7 +406,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       expect(
         senderMayTrigger(
           route,
-          'sl:CKEEP',
+          'sl:CKEEP0001',
           { sender: 'UOUTSIDER', is_from_me: false },
           allowlist,
         ),
@@ -390,7 +415,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         expect(
           senderMayTrigger(
             route,
-            'sl:CKEEP',
+            'sl:CKEEP0001',
             { sender, is_from_me: false },
             allowlist,
           ),
@@ -398,7 +423,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       }
       expect(
         Object.values((await latestSettings()).conversations).find(
-          (entry) => entry.externalId === 'CKEEP',
+          (entry) => entry.externalId === 'CKEEP0001',
         )?.installedAgents,
       ).toEqual(expectedInstalls);
       expect(await setups.getByAppId(APP)).toMatchObject({
@@ -421,7 +446,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       });
       expect(
         Object.values((await latestSettings()).conversations).find(
-          (entry) => entry.externalId === 'CKEEP',
+          (entry) => entry.externalId === 'CKEEP0001',
         )?.installedAgents,
       ).toEqual(expectedInstalls);
     });
@@ -513,7 +538,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       expect(await service.save(context('assign'), request)).toEqual(first);
       const settings = await latestSettings();
       const selected = Object.values(settings.conversations).find(
-        (entry) => entry.externalId === 'COLD',
+        (entry) => entry.externalId === 'COLD00001',
       );
       expect(selected?.senderPolicy).toEqual({
         allow: ['UAPPROVER', 'UREPLIER'],
@@ -543,7 +568,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       expect(unrestricted.installationId).toBe(first.installationId);
       expect(
         Object.values((await latestSettings()).conversations).find(
-          (entry) => entry.externalId === 'COLD',
+          (entry) => entry.externalId === 'COLD00001',
         )?.senderPolicy,
       ).toEqual({ allow: '*', mode: 'trigger' });
       expect(
@@ -556,14 +581,89 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       ).toHaveLength(1);
     });
 
+    it('requires live bot membership after settings reconciliation and retries without replacing the canonical conversation', async () => {
+      expect(
+        (await desired().reconcile(await latestSettings())).invalidReferences,
+      ).toEqual([]);
+      expect(
+        await runtime.repositories.conversations.getConversation(
+          keptConversation.id,
+        ),
+      ).toMatchObject({
+        id: keptConversation.id,
+        status: 'active',
+      });
+      botJoined = false;
+      const request = input(keptConversation);
+      const beforeSettings = await revisions.getLatestSettingsRevision(APP);
+      await expect(
+        service.save(context('membership-selection'), request),
+      ).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
+      expect(await setups.getByAppId(APP)).toEqual(setup);
+      expect(await revisions.getLatestSettingsRevision(APP)).toEqual(
+        beforeSettings,
+      );
+      expect(
+        (
+          await query(
+            'SELECT idempotency_key FROM onboarding_operations WHERE idempotency_key = $1',
+            ['membership-selection'],
+          )
+        ).rows,
+      ).toEqual([]);
+      expect(
+        await runtime.repositories.conversations.resolveConversationApproverPrincipal(
+          {
+            appId: APP,
+            conversationId: keptConversation.id,
+            externalUserId: 'UAPPROVER',
+          },
+        ),
+      ).toBeNull();
+      expect(
+        await runtime.repositories.providerAccounts.getConversationInstall({
+          appId: APP,
+          agentId: setup.agentId as never,
+          conversationId: keptConversation.id,
+        }),
+      ).toMatchObject({ id: keptInstallId, status: 'active' });
+      botJoined = true;
+      const assigned = await service.save(
+        context('membership-selection'),
+        request,
+      );
+      expect(assigned).toMatchObject({
+        conversationId: keptConversation.id,
+        installationId: keptInstallId,
+      });
+      expect(
+        (await desired().reconcile(await latestSettings())).invalidReferences,
+      ).toEqual([]);
+      expect(
+        await runtime.repositories.conversations.getConversationByExternalRef({
+          appId: APP,
+          providerId: 'slack' as never,
+          providerAccountId: ACCOUNT as never,
+          externalConversationId: 'CKEEP0001',
+          includeInactive: true,
+        }),
+      ).toMatchObject({ id: keptConversation.id, status: 'active' });
+      providerAvailable = false;
+      const providerCalls = vi.mocked(fetch).mock.calls.length;
+      expect(
+        await service.save(context('membership-selection'), request),
+      ).toEqual(assigned);
+      expect(vi.mocked(fetch).mock.calls).toHaveLength(providerCalls);
+    });
+
     it('automatically binds a direct conversation counterpart as approver', async () => {
-      const direct = conversation('DDIRECT', 'direct');
+      const direct = conversation('DDIRECT01', 'direct');
       await runtime.repositories.conversations.saveConversation(direct);
       const { approverUserId: _approverUserId, ...request } = input(direct);
       await service.save(context('direct'), { ...request, replyUserIds: [] });
       const selected = Object.values(
         (await latestSettings()).conversations,
-      ).find((entry) => entry.externalId === 'DDIRECT');
+      ).find((entry) => entry.externalId === 'DDIRECT01');
       expect(selected?.controlApprovers).toEqual(['UAPPROVER']);
       expect(selected?.senderPolicy).toEqual({ allow: '*', mode: 'trigger' });
       const principal =
