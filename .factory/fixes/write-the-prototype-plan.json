@@ -47,6 +47,7 @@
     "last_finding_number": 1,
     "status": "blocked"
   },
+  "round": 1,
   "status": "fixing",
   "steps": [
     {
@@ -56,8 +57,22 @@
     {
       "at": "2026-12-10T19:28:54.512394+00:00",
       "step": "review"
+    },
+    {
+      "at": "2026-12-10T19:29:06.781437+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
+  "stuck": {
+    "close": "826223c1-7422-40a0-bf91-5c91cc7ac6f8",
+    "head": "9fd9a2d59bda0c860f588ed71adc1b420cf1855a",
+    "keys": {
+      "the open P0 not done: the owner approved the prototype plan in docs/decisions/2030-app-constitution.md": 1
+    },
+    "round": null
+  },
   "touch_tracking": true,
-  "why": "Write the prototype plan"
+  "why": "Write the prototype plan",
+  "worker": "codex"
 }
