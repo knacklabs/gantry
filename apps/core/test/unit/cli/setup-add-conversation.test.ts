@@ -39,12 +39,19 @@ function mockPrompts(
   options: {
     confirmSave?: boolean;
     senderPolicy?: 'all' | 'listed';
+    nextPage?: boolean;
   } = {},
 ) {
   const select = vi.fn(async ({ message }: { message: string }) => {
     if (message === 'Choose an existing agent') return 'main_agent';
     if (message === 'Choose the Provider Account to reuse') return 'slack_ops';
-    if (message === 'Choose a conversation to install') return 'C12345678';
+    if (message === 'Choose a conversation to install') {
+      if (options.nextPage) {
+        options.nextPage = false;
+        return '__next';
+      }
+      return 'C12345678';
+    }
     if (message === 'Sender policy') return options.senderPolicy ?? 'all';
     if (message === 'Memory scope') return 'conversation';
     return '__cancel';
@@ -86,7 +93,13 @@ function mockPrompts(
   return { select, text, confirm, note, log };
 }
 
-function mockProviderValidation() {
+function mockProviderValidation(
+  options: { joinFailure?: boolean; paged?: boolean } = {},
+) {
+  const discover = vi.fn();
+  const join = vi.fn(async () => {
+    if (options.joinFailure) throw new Error('Invite the bot to the channel.');
+  });
   vi.doMock('@core/channels/provider-registry.js', () => ({
     getProvider: () => ({
       id: 'slack',
@@ -104,14 +117,22 @@ function mockProviderValidation() {
   }));
   vi.doMock('@core/channels/control-provider-catalog.js', () => ({
     RuntimeSecretConversationDiscovery: class {
-      async discover() {
-        return [
-          {
-            externalId: 'C12345678',
-            title: 'incident-room',
-            kind: 'channel',
-          },
-        ];
+      join = join;
+      async discover(input: { cursor?: string }) {
+        discover(input);
+        if (options.paged && !input.cursor)
+          return { items: [], nextCursor: 'page-two' };
+        return {
+          items: [
+            {
+              joined: !options.paged && !options.joinFailure,
+              externalId: 'C12345678',
+              title: 'incident-room',
+              kind: 'channel',
+            },
+          ],
+          nextCursor: null,
+        };
       }
     },
   }));
@@ -125,6 +146,7 @@ function mockProviderValidation() {
       }
     },
   }));
+  return { discover, join };
 }
 
 async function setupDependencies(
@@ -305,4 +327,37 @@ describe('add conversation to existing agent setup slice', () => {
     );
     expect(prompts.text).not.toHaveBeenCalled();
   });
+  it.each([false, true])(
+    'loads an explicit next page and saves only after join succeeds (failure=%s)',
+    async (joinFailure) => {
+      const settings = createSettings();
+      const prompts = mockPrompts({ nextPage: true });
+      const provider = mockProviderValidation({ paged: true, joinFailure });
+      vi.doMock('@core/cli/runtime-group-db.js', () => ({
+        openRuntimeGroupDb: vi.fn(async () => ({
+          getRuntimeSecrets: () => ({ get: vi.fn() }),
+          close: vi.fn(async () => undefined),
+        })),
+      }));
+      const writeSettings = vi.fn(async () => ({}));
+      const { runAddConversationSetupSlice } =
+        await import('@core/cli/setup-add-conversation.js');
+      const code = await runAddConversationSetupSlice(
+        '/tmp/gantry',
+        await setupDependencies(settings, writeSettings),
+      );
+      expect(
+        provider.discover.mock.calls.map(([input]) => input.cursor),
+      ).toEqual([undefined, 'page-two']);
+      expect(provider.join).toHaveBeenCalledWith(
+        expect.objectContaining({ conversationId: 'C12345678' }),
+      );
+      expect(code).toBe(joinFailure ? 1 : 0);
+      expect(writeSettings).toHaveBeenCalledTimes(joinFailure ? 0 : 1);
+      if (joinFailure)
+        expect(prompts.log.error).toHaveBeenCalledWith(
+          'Invite the bot to the channel.',
+        );
+    },
+  );
 });

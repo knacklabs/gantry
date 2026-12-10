@@ -143,6 +143,18 @@ function conversationStatusToContract(status: Conversation['status']) {
   return status === 'disabled' ? 'inactive' : status;
 }
 
+export function browserConversationToResponse(conversation: Conversation) {
+  return {
+    id: conversation.id,
+    providerAccountId: conversation.providerAccountId,
+    kind: conversation.kind,
+    title: conversation.title ?? null,
+    status: conversation.status,
+    createdAt: conversation.createdAt,
+    updatedAt: conversation.updatedAt,
+  };
+}
+
 export function conversationToResponse(conversation: Conversation) {
   return {
     id: conversation.id,

@@ -11,7 +11,7 @@ import {
 } from '../domain/ports/runtime-secret-provider.js';
 import { runtimeSecretKeyForEnv } from '../domain/provider/provider-runtime-secret-keys.js';
 import type { IsoTimestamp } from '../shared/time/primitives.js';
-import { listSlackRecentChats } from '../cli/slack-chat-discovery.js';
+import { SlackSetupDiscoveryClient } from './slack/setup-discovery.js';
 import { listTelegramRecentChats } from '../cli/telegram-chat-discovery.js';
 import {
   GraphTeamsSetupDiscoveryClient,
@@ -66,6 +66,7 @@ export class RuntimeSecretConversationDiscovery implements ProviderConversationD
     private readonly secrets: RuntimeSecretProvider,
     private readonly teamsDiscoveryClient: TeamsSetupDiscoveryClient = new GraphTeamsSetupDiscoveryClient(),
     private readonly discordDiscoveryClient: DiscordSetupDiscoveryClient = new RestDiscordSetupDiscoveryClient(),
+    private readonly slackDiscoveryClient = new SlackSetupDiscoveryClient(),
   ) {}
 
   async discover(
@@ -80,7 +81,7 @@ export class RuntimeSecretConversationDiscovery implements ProviderConversationD
         `Unknown provider: ${input.providerAccount.providerId}`,
       );
     }
-    if (providerId === 'app') return [];
+    if (providerId === 'app') return { items: [], nextCursor: null };
     if (providerId === 'telegram') {
       const token = await this.resolveSecret(
         input.providerAccount.runtimeSecretRefs,
@@ -93,60 +94,51 @@ export class RuntimeSecretConversationDiscovery implements ProviderConversationD
       if (!result.ok) {
         throw new ApplicationError('UNAVAILABLE', result.message);
       }
-      return filterDiscoveredConversations(
-        result.chats.map(
-          (chat): DiscoveredConversation => ({
-            externalId: canonicalConversationExternalId(
-              providerId,
-              chat.chatJid,
-            ),
-            title: chat.chatTitle,
-            kind:
-              chat.chatType === 'private'
-                ? 'direct'
-                : chat.chatType === 'channel'
-                  ? 'channel'
-                  : 'group',
-            externalRef: {
-              kind: 'conversation',
-              value: canonicalConversationExternalId(providerId, chat.chatJid),
-            },
-          }),
+      return {
+        items: filterDiscoveredConversations(
+          result.chats.map(
+            (chat): DiscoveredConversation => ({
+              joined: true,
+              externalId: canonicalConversationExternalId(
+                providerId,
+                chat.chatJid,
+              ),
+              title: chat.chatTitle,
+              kind:
+                chat.chatType === 'private'
+                  ? 'direct'
+                  : chat.chatType === 'channel'
+                    ? 'channel'
+                    : 'group',
+              externalRef: {
+                kind: 'conversation',
+                value: canonicalConversationExternalId(
+                  providerId,
+                  chat.chatJid,
+                ),
+              },
+            }),
+          ),
+          input,
         ),
-        input,
-      );
+        nextCursor: null,
+      };
     }
     if (providerId === 'slack') {
       const botToken = await this.resolveSecret(
         input.providerAccount.runtimeSecretRefs,
         ['bot_token'],
       );
-      const result = await listSlackRecentChats({
+      const result = await this.slackDiscoveryClient.discover({
         botToken,
+        cursor: input.cursor,
         limit: input.limit,
         includeArchived: input.includeArchived,
       });
-      if (!result.ok) {
-        throw new ApplicationError('UNAVAILABLE', result.message);
-      }
-      return filterDiscoveredConversations(
-        result.chats.map(
-          (chat): DiscoveredConversation => ({
-            externalId: canonicalConversationExternalId(
-              providerId,
-              chat.chatJid,
-            ),
-            title: chat.chatTitle,
-            kind: chat.chatType === 'im' ? 'direct' : 'channel',
-            ...(chat.isArchived === true ? { status: 'archived' } : {}),
-            externalRef: {
-              kind: 'conversation',
-              value: canonicalConversationExternalId(providerId, chat.chatJid),
-            },
-          }),
-        ),
-        input,
-      );
+      return {
+        ...result,
+        items: filterDiscoveredConversations(result.items, input),
+      };
     }
     if (providerId === 'teams') {
       const result = await this.teamsDiscoveryClient.listChannels({
@@ -170,27 +162,31 @@ export class RuntimeSecretConversationDiscovery implements ProviderConversationD
       if (!result.ok) {
         throw new ApplicationError('UNAVAILABLE', result.message);
       }
-      return filterDiscoveredConversations(
-        result.channels.map(
-          (channel): DiscoveredConversation => ({
-            externalId: canonicalConversationExternalId(
-              providerId,
-              channel.chatJid,
-            ),
-            title: channel.chatTitle,
-            kind: 'channel',
-            ...(channel.isArchived === true ? { status: 'archived' } : {}),
-            externalRef: {
-              kind: 'conversation',
-              value: canonicalConversationExternalId(
+      return {
+        items: filterDiscoveredConversations(
+          result.channels.map(
+            (channel): DiscoveredConversation => ({
+              joined: true,
+              externalId: canonicalConversationExternalId(
                 providerId,
                 channel.chatJid,
               ),
-            },
-          }),
+              title: channel.chatTitle,
+              kind: 'channel',
+              ...(channel.isArchived === true ? { status: 'archived' } : {}),
+              externalRef: {
+                kind: 'conversation',
+                value: canonicalConversationExternalId(
+                  providerId,
+                  channel.chatJid,
+                ),
+              },
+            }),
+          ),
+          input,
         ),
-        input,
-      );
+        nextCursor: null,
+      };
     }
     if (providerId === 'discord') {
       const result = await this.discordDiscoveryClient.listChannels({
@@ -209,31 +205,51 @@ export class RuntimeSecretConversationDiscovery implements ProviderConversationD
       if (!result.ok) {
         throw new ApplicationError('UNAVAILABLE', result.message);
       }
-      return filterDiscoveredConversations(
-        result.channels.map(
-          (channel): DiscoveredConversation => ({
-            externalId: canonicalConversationExternalId(
-              providerId,
-              channel.chatJid,
-            ),
-            title: channel.chatTitle,
-            kind: 'channel',
-            externalRef: {
-              kind: 'conversation',
-              value: canonicalConversationExternalId(
+      return {
+        items: filterDiscoveredConversations(
+          result.channels.map(
+            (channel): DiscoveredConversation => ({
+              joined: true,
+              externalId: canonicalConversationExternalId(
                 providerId,
                 channel.chatJid,
               ),
-            },
-          }),
+              title: channel.chatTitle,
+              kind: 'channel',
+              externalRef: {
+                kind: 'conversation',
+                value: canonicalConversationExternalId(
+                  providerId,
+                  channel.chatJid,
+                ),
+              },
+            }),
+          ),
+          input,
         ),
-        input,
-      );
+        nextCursor: null,
+      };
     }
     throw new ApplicationError(
       'NOT_IMPLEMENTED',
       `Conversation discovery is not implemented for ${providerId}`,
     );
+  }
+
+  async join(input: Parameters<ProviderConversationDiscoveryPort['join']>[0]) {
+    if (input.providerAccount.providerId !== 'slack')
+      throw new ApplicationError(
+        'NOT_IMPLEMENTED',
+        'Joining is only supported for Slack public channels.',
+      );
+    const botToken = await this.resolveSecret(
+      input.providerAccount.runtimeSecretRefs,
+      ['bot_token'],
+    );
+    return this.slackDiscoveryClient.join({
+      botToken,
+      conversationId: input.conversationId,
+    });
   }
 
   private async resolveSecret(

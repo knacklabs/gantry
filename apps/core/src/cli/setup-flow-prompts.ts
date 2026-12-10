@@ -34,3 +34,7 @@ export async function chooseProgressAction(options: {
   });
   return toAction(value);
 }
+
+export function setupBlocked(reason: string, nextAction: string): string {
+  return [`Setup blocked: ${reason}`, `Next action: ${nextAction}`].join('\n');
+}
