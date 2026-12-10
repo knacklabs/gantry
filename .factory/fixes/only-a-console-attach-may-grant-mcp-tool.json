@@ -6,13 +6,26 @@
   "fix_kind_explicit": false,
   "human_touches": 0,
   "kind": "fix",
-  "status": "started",
+  "round": 1,
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-10T12:25:30.544291+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-10T12:25:44.270376+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
+  "stuck": {
+    "close": null,
+    "head": "21b20a4c6757ecaa78eea625681109db6256a3c1",
+    "keys": {},
+    "round": null
+  },
   "touch_tracking": true,
-  "why": "Only a Console attach may grant MCP tool access (decision 2029), but every attach path grants it today"
+  "why": "Only a Console attach may grant MCP tool access (decision 2029), but every attach path grants it today",
+  "worker": "codex"
 }
