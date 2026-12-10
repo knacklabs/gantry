@@ -54,6 +54,22 @@ maybeDescribe('MCP capability authoring (Postgres)', () => {
       agentId: AGENT_ID as never,
       serverId: server.id,
     });
+    // Exercise permission authoring for an attached source after its execution
+    // grant has been revoked; the attachment grant has its own integration test.
+    const attachedToolBindings =
+      await runtime.repositories.tools.listAgentToolBindings({
+        appId: APP_ID as never,
+        agentId: AGENT_ID as never,
+      });
+    for (const binding of attachedToolBindings) {
+      if (binding.status !== 'active') continue;
+      await runtime.repositories.tools.disableAgentToolBinding({
+        appId: APP_ID as never,
+        agentId: AGENT_ID as never,
+        toolId: binding.toolId,
+        updatedAt: new Date().toISOString(),
+      });
+    }
     proxy = new McpToolProxy(runtime.repositories.mcpServers, {
       tools: runtime.repositories.tools,
       skills: runtime.repositories.skills,
@@ -93,9 +109,11 @@ maybeDescribe('MCP capability authoring (Postgres)', () => {
       displayName: 'E2E sum read',
       mode: 'allow_once',
     });
-    const candidate = Object.values(
-      allowOnce.request!.semanticCapabilityDefinitions ?? {},
-    )[0]!;
+    // The request also carries catalog definitions from the source attachment.
+    const candidate = (allowOnce.request!.semanticCapabilityDefinitions ?? {})[
+      allowOnce.request!.toolInput.capabilityId
+    ]!;
+    expect(candidate).toBeDefined();
     const capabilityRule = `capability:${candidate.capabilityId}`;
     const capabilityToolId = `tool:${capabilityRule}`;
 
