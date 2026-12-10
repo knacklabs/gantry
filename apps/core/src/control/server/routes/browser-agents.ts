@@ -210,6 +210,8 @@ export async function handleBrowserAgentRoutes(
     }
     if (
       await handleBrowserAgentObservabilityRoutes({
+        req,
+        canonicalOrigin: settings.authentication.canonicalOrigin,
         res,
         pathname,
         url,

@@ -171,6 +171,10 @@ export async function publishProviderSessionRuntimeEvent(
 export interface RuntimeEventFilter {
   appId: AppId;
   afterEventId?: RuntimeEventId;
+  /** One-based, 50-event browser audit page; newest timestamp first, then id.
+   * limit may include a lookahead row. Omitted for ascending runtime cursor reads.
+   */
+  auditPage?: number;
   agentId?: AgentId;
   sessionId?: AgentSessionId;
   runId?: AgentRunId;
