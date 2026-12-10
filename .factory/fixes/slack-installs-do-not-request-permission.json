@@ -6,19 +6,32 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
+  "round": 1,
   "scope": [
     "apps/core/src/adapters/llm/deepagents-langchain/execution-adapter.ts",
     "apps/core/src/cli/slack-install-scopes.ts",
     "apps/core/test/unit/adapters/deepagents-execution-adapter.test.ts",
     "apps/core/test/unit/cli/slack.test.ts"
   ],
-  "status": "started",
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-10T19:20:43.331939+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-10T19:21:51.037430+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
+  "stuck": {
+    "close": null,
+    "head": "ade684c9fb3ce45ba02c47ddbeb093e9c1793de7",
+    "keys": {},
+    "round": null
+  },
   "touch_tracking": true,
-  "why": "Slack installs do not request permission to add reactions, and the missing runner error gives source-checkout users the wrong recovery advice."
+  "why": "Slack installs do not request permission to add reactions, and the missing runner error gives source-checkout users the wrong recovery advice.",
+  "worker": "codex"
 }
