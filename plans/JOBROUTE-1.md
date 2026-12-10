@@ -1,10 +1,10 @@
 # Approve job notifications sent to another conversation
 
-<n> parts · Risks: ... · New moving parts: ...
+2 parts · Risks: none · New moving parts: none
 
 ## What changes for you
 
-- Ask for approval in the conversation where the job is created or updated before accepting a notification route to another conversation.
+- When you create or update a job in chat and choose to send its notices to another conversation, Gantry asks for approval in the chat where you made the request. Gantry saves the destination only after approval.
 
 ## Why
 
@@ -18,49 +18,52 @@ The current job service rejects notification routes to another conversation when
 
 ## Risks
 
-<!-- Each one-way step: deleting data, a destructive migration, a new vendor. -->
-
-Risks: none
+Risks: none. The existing job record can store the originating account without a schema migration or data rewrite.
 
 ## For the builders
 
-<!-- Everything from here down is for the agents. The owner doesn't see it when approving, and
-tightening it needs no new approval. -->
-
 ### Done-when details
 
-<!-- Under each Done-when item's number: its evidence, edge cases and the tests that prove it.
-Workers and reviewers get the entries of the items they cover. An item with nothing to add has
-no entry. -->
-
-1. <Evidence, edge cases and the tests that prove item 1.>
+1. In **“approves notification destinations from the originating conversation”**, use the real scheduler tools to preview a job, create it with an external destination, and then approve a replacement destination on update. The preview does not ask for approval or save a job. Check that the request reaches the originating conversation, account and thread and that the saved routes change only after the decision. Run the updated job and observe its notice at the approved destination. Use a replacement that omits the origin from the delivery list so the same test also proves that the origin can still manage and run the job.
+2. In **“leaves notification routes unsaved when approval is denied or undeliverable”**, deny an update and simulate a failed delivery of the approval request on create. Check that the update leaves the existing destination in place, the new job is absent, and both tool calls report failure.
+3. In **“saves a same-conversation notification route without approval”**, use an account-bound chat and choose a different topic in that same conversation and account. Check that the scheduler saves the destination without opening a permission prompt and that the origin can still read the job. The existing service rule treats another provider account as outside the origin, even when the conversation identifier matches.
 
 ## Tasks
 
-<!-- One row per task. Covers: the Done-when numbers it delivers, at most three. Scope: the paths
-it may change. Before writing each Scope, search the code for the files the task needs. The plan
-check refuses two tasks whose Scope paths have the same prefix up to the first wildcard, unless
-one waits for the other through After, directly or through another task; it names both tasks.
-Paths with a segment named `tests`, `test`, `__tests__` or `spec` do not cause Scope overlaps
-and can be shared without an After link. Explicit After links still apply.
-When tasks need the same production file, put it in the first task's Scope with the shared names and stubs;
-tasks that need them wait for that task through After and then own only their files. Keep a file
-that a script can make at build time out of the repo and out of every Scope; when the repo keeps such
-a file on purpose, give its change to one part that the others wait for. Tests: the
-tests it adds or changes. After: the tasks it waits for. When two tasks share a function, field,
-file format or command, the first task pins it: it commits the shared names and stubs plus one
-test that crosses both sides, and the tasks that use it list it under After. Split tasks so each
-owns its files; shared lines (command table, guide list, registry) go to one task or a small last
-wiring task; After only when a task needs another task's code. The
-Developer column is optional: the lead fills or changes a GitHub username here, below For the
-builders, without another approval. Leave it blank for an unassigned part. Forge next uses
-the caller's GitHub login; another developer may start it with a warning. Existing tables
-without Developer still work. The moving-parts line stays last: "none", or each new dependency, service, datastore,
-queue, background job or abstraction layer, with the Done-when item that needs it. -->
-
 | ID | Name | What it delivers | Covers | Scope | Tests | After | User-facing | Developer |
 |---|---|---|---|---|---|---|---|---|
+| T1 | Keep job ownership with the originating chat | The job keeps its originating account separately from its notice destinations. A destination in the originating conversation and account saves without an approval step. | 3 | `apps/core/src/domain/job-types.ts`, `apps/core/src/adapters/storage/postgres/services/canonical-job-target-state.ts`, `apps/core/src/application/jobs/job-management-access.ts`, `apps/core/src/application/jobs/job-management-types.ts`, `apps/core/src/application/jobs/job-management-service.ts`, `apps/core/src/application/jobs/job-management-update.ts`, `apps/core/src/jobs/execution-context.ts`, `apps/core/src/runner/mcp/tools/scheduler-tool-helpers.ts`, `apps/core/test/e2e/job-notification-route-approval.postgres.e2e.test.ts` (new) | E2E “saves a same-conversation notification route without approval”. Run `apps/core/test/unit/application/jobs-use-cases.test.ts`, `apps/core/test/unit/application/job-notification-route-approval.test.ts`, and `apps/core/test/unit/jobs/execution-context.test.ts`. | | yes | |
+| T2 | Ask in the originating chat before saving another destination | The existing permission request lets someone approve the exact destinations for a create or update. An approved destination receives notices, and a decline or failed prompt leaves the requested routes unsaved. | 1, 2 | `apps/core/src/jobs/ipc-scheduler-create-handlers.ts`, `apps/core/src/jobs/ipc-scheduler-mutate-handlers.ts`, `apps/core/src/jobs/ipc-scheduler-notification-route-approval.ts` (new), `apps/core/src/runtime/ipc-long-running-task.ts`, `apps/core/src/runner/mcp/tools/scheduler.ts`, `apps/core/test/e2e/job-notification-route-approval.postgres.e2e.test.ts`, `docs/architecture/agent-e2e-test-matrix.md` | E2E “approves notification destinations from the originating conversation” and “leaves notification routes unsaved when approval is denied or undeliverable”. Run `apps/core/test/unit/runner/mcp/scheduler-tools.test.ts` and `apps/core/test/unit/runner/ipc-mcp-stdio.test.ts`. | T1 | yes | |
+
+### T1 details
+
+**Done when**
+
+- The originating chat can save a different topic in the same conversation and account without approval, then read the job.
+
+- Estimate eight hand-edited production files. Store the provider account from signed scheduler context in the existing job execution context on create or upsert and preserve it on update. Have management access and scheduled execution use that account even when the originating conversation is absent from the delivery list. Keep the existing account check for records without an execution account and verify the new value survives the Postgres round trip. Delivery still follows the stored destination list.
+- When a scheduler tool argument supplies a topic in the originating conversation without an account, fill in the originating account before checking the route. Expose whether the resulting route list crosses origin conversation or account so T2 can choose the existing interactive wait. The host remains responsible for the approval decision.
+- Give `JobManagementServiceDeps` the existing optional `approveJobNotificationRoutes` contract and use it in the existing pre-write gates for scheduler create and update. T2 supplies the callback at the scheduler IPC boundary.
+
+### T2 details
+
+**Done when**
+
+- An approval in the originating chat lets the job send notices to the chosen destination.
+- Declining the request or failing to deliver it leaves the requested destinations unsaved.
+
+- Estimate five hand-edited production files. Supply the same callback to both signed scheduler mutation handlers. Use the existing durable permission request and origin-channel approver check. Bind the request to the normalized destinations and accept only a human decision for that request from the origin. It applies to that mutation only. Follow the approved flow design for what users see, including the creation result so it reports where notices will go.
+- Use the existing long-running IPC dispatch and interactive approval wait for mutations that may prompt. The watcher must keep handling other requests while approval is pending. Use existing cancellation and source-turn checks so a decision for an ended turn cannot authorize a write. A missing prompt surface, declined decision or delivery failure must fail before the job write.
 
 New moving parts: none
 
 ## Notes
+
+- Use the existing permission path and scheduled delivery. This plan covers job creation and updates through scheduler tools in chat. The Control API keeps its existing route checks.
+- Compared both task scopes with the started job-run removal and permission-flow parts. Those parts own the schema and migration files, background-work tests and shared permission UI implementation. This story reads their contracts through the existing interfaces. T1 owns the job-service and route-normalization changes. T2 follows T1 and extends its end-to-end file. T2 owns the jobs section of the end-to-end matrix for this story.
+- Share one real-runtime and disposable Postgres fixture across the three cases. Fake the runner and channel at their boundaries and use the real permission request, job storage and delivery paths. Reuse the existing harness and aim to keep the three cases within about 250 new hand-written test lines. Add the three test citations to the jobs section of the end-to-end matrix. End-to-end tests run nightly. Use `npm run typecheck` and `npm run check:architecture` for the implementation checks.
+- Surface impact. The scheduler tools, runtime and job JSON stored in Postgres change. Tests and the end-to-end matrix gain evidence. Approval audit and cancellation use the existing path. Settings, Control API, SDK, CLI and provider adapters keep their current contracts.
+
+### Question for the owner
+
+Can you add the chat approval flow for job notifications, using the existing approval prompt if it fits?
