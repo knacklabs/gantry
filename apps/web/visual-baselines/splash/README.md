@@ -23,3 +23,8 @@ local packaged fonts, blocked external network and frozen animation frames.
 Pixel comparisons use Ubuntu 24.04 (x86-64), the nightly runner's platform.
 The employee setup flow still runs on other platforms with Postgres and
 Playwright installed.
+
+The test browser disables partial rasterization so earlier focus and scroll
+damage cannot change rounded-edge pixels. Splash pointer states start after a
+fresh reload, independently of the input-focus capture. Exact PNG comparison
+remains required.
