@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/web/src/features/operations/routes/skill-install-attachments.tsx\tPreserve actionable attachment errors during reconciliation\tCONSOLE-1/W7",
+      "kind": "bug",
+      "path": "apps/web/src/features/operations/routes/skill-install-attachments.tsx",
+      "line": 73,
+      "text": "Preserve actionable attachment errors during reconciliation",
+      "from": "blocking",
+      "item": "CONSOLE-1/W7",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}
