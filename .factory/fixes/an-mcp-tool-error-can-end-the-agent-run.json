@@ -6,6 +6,7 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
+  "round": 1,
   "scope": [
     "apps/core/src/adapters/llm/deepagents-langchain/runner/deep-agent-runner.ts",
     "apps/core/src/adapters/llm/deepagents-langchain/runner/mcp-tools.ts",
@@ -13,13 +14,25 @@
     "apps/core/test/unit/adapters/deepagents-mcp-tools.test.ts",
     "apps/core/test/unit/adapters/deepagents-raw-authority-denial.test.ts"
   ],
-  "status": "started",
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-10T19:22:12.148723+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-10T19:28:16.565390+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
+  "stuck": {
+    "close": null,
+    "head": "4325892b138b45c27cfbb0db16a375c1530948bf",
+    "keys": {},
+    "round": null
+  },
   "touch_tracking": true,
-  "why": "An MCP tool error can end the agent run, and the runner denies access to its own stored large tool results."
+  "why": "An MCP tool error can end the agent run, and the runner denies access to its own stored large tool results.",
+  "worker": "codex"
 }
