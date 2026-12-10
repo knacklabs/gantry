@@ -82,11 +82,14 @@ export async function buildAgentWorkflowMap(
   );
   const accountById = new Map(accounts.map((account) => [account.id, account]));
   const conversationIds = installs.map((install) => install.conversationId);
-  const approvers = conversationIds.length
-    ? await storage.repositories.conversations.listConversationApproversForConversations(
-        conversationIds,
-      )
-    : [];
+  // Storage keeps an empty external user id to record a cleared approver list.
+  const approvers = (
+    conversationIds.length
+      ? await storage.repositories.conversations.listConversationApproversForConversations(
+          conversationIds,
+        )
+      : []
+  ).filter((approver) => approver.externalUserId !== '');
   const personIds = [
     ...new Set(
       approvers.flatMap((approver) =>

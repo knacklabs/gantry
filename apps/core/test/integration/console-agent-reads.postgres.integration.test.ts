@@ -311,6 +311,26 @@ maybeDescribe('Console employee map and audit reads (Postgres)', () => {
     const empty = await read('workflow-map', emptyId);
     expect(empty.status).toBe(200);
     expect(await empty.json()).toEqual({ relationships: [] });
+
+    // Extend the relationship owner test: clearing the last approver must not
+    // invent a person. Mapping the durable clear marker regresses this state;
+    // an employee with no installed conversations cannot exercise it. The real
+    // repository write and HTTP read need no additional production seam.
+    await repositories.conversations.replaceConversationApprovers({
+      appId,
+      conversationId,
+      externalUserIds: [],
+      updatedAt: now,
+    });
+    const cleared = await read('workflow-map');
+    expect(cleared.status).toBe(200);
+    const clearedMap = (await cleared.json()) as { relationships: unknown[] };
+    expect(clearedMap.relationships).toContainEqual(
+      expect.objectContaining({ kind: 'conversation', id: 'install:map' }),
+    );
+    expect(clearedMap.relationships).not.toContainEqual(
+      expect.objectContaining({ kind: 'approver' }),
+    );
   });
 
   it('Done when 4: pages audit by newest time at 50 and preserves successive ascending cursor batches', async () => {
