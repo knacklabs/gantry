@@ -82,6 +82,7 @@ export interface OnboardingStatusResponse {
     authMode: string | null;
   } | null;
   workspace: { id: string; label: string } | null;
+  slackCreateManifestUrl: string | null;
   conversation: {
     id: string;
     title: string;
