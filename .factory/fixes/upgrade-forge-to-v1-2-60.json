@@ -23,8 +23,8 @@
     "mechanical": true,
     "status": "clean"
   },
-  "round": 1,
-  "status": "waiting for checks",
+  "round": 2,
+  "status": "fixing",
   "steps": [
     {
       "at": "2026-12-10T19:40:22.798764+00:00",
@@ -42,13 +42,18 @@
     {
       "at": "2026-12-10T20:43:00.694443+00:00",
       "step": "review"
+    },
+    {
+      "at": "2026-12-10T20:48:50.319132+00:00",
+      "round": 2,
+      "step": "resume"
     }
   ],
   "stuck": {
-    "close": "889bda9f-3a64-403d-9662-33507469e28e",
-    "head": "ef40bfc42aa6a6e8d07f4617637d4e9471704f00",
+    "close": "58cb6997-63f4-442a-a4be-58c19b45c248",
+    "head": "efce2d46eabc7be435aad8cae99673be9c69738f",
     "keys": {},
-    "round": null
+    "round": 1
   },
   "why": "Upgrade Forge to v1.2.60.",
   "worker": "codex"
