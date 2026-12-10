@@ -1,6 +1,13 @@
 {
   "base": "e0e64a09a074c3e78895bcfeb0dabd02f0f9a00c",
   "branch": "fix/slack-installs-do-not-request-permission",
+  "chat": {
+    "approval": null,
+    "claude": null,
+    "conversation": "01a26167-a53b-72b0-bb3e-1e79de656193",
+    "head": null,
+    "start": "61031d8ac0c529bc6d70ebfce527574181673bc6"
+  },
   "done_when": "Slack setup requests reactions:write as an optional scope and documents it, while a missing runner error gives the expected path and recovery steps for both source and npm installs.",
   "fix_kind": "backend",
   "fix_kind_explicit": true,
