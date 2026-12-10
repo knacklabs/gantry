@@ -10,6 +10,10 @@ import {
   handleBrowserAgentRoutes,
   isBrowserAgentsPath,
 } from './routes/browser-agents.js';
+import {
+  handleBrowserAgentProfileRoutes,
+  isBrowserAgentProfilesPath,
+} from './routes/browser-agent-profiles.js';
 import { handleBrowserAuthRoutes } from './routes/browser-auth.js';
 import {
   handleBrowserChannelAccountRoutes,
@@ -132,6 +136,17 @@ export async function handleBrowserControlRoutes(input: {
   )
     return true;
   if (
+    isBrowserAgentProfilesPath(input.pathname) &&
+    (await handleBrowserAgentProfileRoutes(
+      input.req,
+      input.res,
+      input.ctx,
+      input.pathname,
+      settings,
+    ))
+  )
+    return true;
+  if (
     isBrowserAgentsPath(input.pathname) &&
     (await handleBrowserAgentRoutes(
       input.req,
@@ -150,6 +165,7 @@ export async function handleBrowserControlRoutes(input: {
       input.res,
       input.pathname,
       settings,
+      input.url,
     ))
   )
     return true;
