@@ -6,11 +6,56 @@
   "fix_kind_explicit": false,
   "human_touches": 0,
   "kind": "fix",
-  "status": "started",
+  "known": [
+    {
+      "area": "docs/decisions/2030-app-constitution.md",
+      "file": "docs/decisions/2030-app-constitution.md",
+      "gain": 5,
+      "harm": 2,
+      "line": 17,
+      "outcome": "open",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Not done: The owner approved the prototype plan",
+      "work": 2
+    }
+  ],
+  "review": {
+    "blocking_level": "P0",
+    "branch_diff": "02a64031e444d848cc88f84ccb94bbcb94c2c794b410bebdde07137756e4bbba",
+    "changed": "f1610079399a677ba53f16d57408ecfb077fd02459e1ee7693a797a8d9faf9b4",
+    "commit": "66de6ff5dabe35f4012749aa430dd52408c68b7b",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {
+      "1": 1
+    },
+    "findings": [
+      {
+        "body": "Gain 5, Work 2, Harm 2\nRaise: Not done\nCase: normal use - closing the fix against its stated deliverable.\nThis decision adopts an app constitution, and the proof list records approval of that constitution. The branch adds no prototype plan; the constitution describes product defaults, roles and architecture rather than the proposed prototype. Approval of this different document does not meet the stated Done-when. Supply the prototype plan and its owner approval, or record the owner's explicit replacement of the requested deliverable.",
+        "file": "docs/decisions/2030-app-constitution.md",
+        "gain": 5,
+        "harm": 2,
+        "line": 17,
+        "priority": "P1",
+        "title": "Not done: The owner approved the prototype plan",
+        "work": 2
+      }
+    ],
+    "id": "5ccc4922-f342-4cdf-912d-c5deb9839989",
+    "last_finding_number": 1,
+    "status": "blocked"
+  },
+  "status": "fixing",
   "steps": [
     {
       "at": "2026-12-10T19:24:42.278867+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-10T19:28:54.512394+00:00",
+      "step": "review"
     }
   ],
   "touch_tracking": true,
