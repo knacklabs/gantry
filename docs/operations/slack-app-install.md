@@ -5,7 +5,13 @@ Gantry's Slack bot installation requests these bot scopes:
 `chat:write`, `files:read`, `files:write`, `canvases:read`,
 `canvases:write`, `app_mentions:read`, `channels:read`, `channels:history`,
 `groups:read`, `groups:history`, `im:read`, `im:history`, `mpim:read`, and
-`mpim:history`.
+`mpim:history`, `channels:join`, and `reactions:write`.
+
+`reactions:write` is optional. It lets Gantry add and remove message reactions,
+including the seen and running indicators. Gantry accepts a token without this
+scope and warns about the missing reaction access. Messaging still works.
+Add `reactions:write` in Slack app settings and reinstall the app to enable
+reactions for an existing installation.
 
 The canonical machine-readable list is `SLACK_APP_MANIFEST` in
 `apps/core/src/cli/slack-install-scopes.ts`; both setup flows render that same
