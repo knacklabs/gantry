@@ -103,12 +103,13 @@ Use Mainline Deploy only when the user explicitly requests deployment. Open the
 | "Bring our live app into Forge" | [Adopt a live app](adopt-reference.md) |
 | "CI is over 10 minutes" | [Slow CI](slow-ci-reference.md) |
 | "Name this fix" or "Make it a fix" | [Fix recipes](settings-reference.md#choose-a-command-for-the-work), with `--kind <kind>` in a prototype repo |
-| "Close it" or "Land it" | See [Close and release checks](close-reference.md) and the [close and land recipes](settings-reference.md#choose-a-command-for-the-work) |
+| "Close it" or "Land it" | See [Close and release checks](close-reference.md) |
 | "Set up or fix my setup" | [Setup and repair recipes](settings-reference.md#set-up-or-repair-forge) |
 | "Change tests, tools or reviewers" | [Settings recipes](settings-reference.md#change-tests-tools-or-reviewers) |
 
-For other commands, see the [command recipes](settings-reference.md#choose-a-command-for-the-work).
-For `forge ask`, see [what a read-only turn gets](https://github.com/vrknetha/symphony-forge/blob/main/docs/guide.md#what-a-read-only-turn-gets).
+See [command recipes](settings-reference.md#choose-a-command-for-the-work).
+`forge ask` resumes the last [read-only chat](https://github.com/vrknetha/symphony-forge/blob/main/docs/guide.md#what-a-read-only-turn-gets)
+in the same checkout and model family. `--new` starts fresh.
 Before a fix, read [Preparing work and proof](close-reference.md#preparing-work-and-proof)
 for branch choices and size allowances.
 
@@ -129,14 +130,15 @@ read cold, answers blocking notes, and repeats until the plan is ready or needs 
 coordinator does not write these plans, start their cold reads, or answer their notes.
 The runner starts ready parts of approved stories and runs `forge land` on started parts and fixes.
 Leave routine builds and close checks to the runner.
-If the chosen reviewer helped build any round, the runner uses the first available independent
-reviewer for this attempt. It keeps the saved choice. If it cannot find one, it stops with a next step.
-It retries a check that GitHub cancels twice. Close can switch reviewers after two unreadable replies.
-Set `review_backup = "claude"` at the top of `forge.toml`. Choose `codex`, `claude` or `antigravity`.
-Close tries the backup once, even with a named primary. The backup must be signed in, differ
-from the primary, have built no round and be allowed by `tools`. Antigravity needs `tools = "both"`.
-Close prints the path to each saved unreadable Antigravity reply. After two, it tries one eligible
-reviewer even without a named backup.
+If the reviewer helped build, the runner saves an independent choice or stops with a next step.
+Forge retries cancelled checks twice. A quota or usage limit switches reviewers at once and
+costs no attempt. Close tries the named backup after one review with no verdict. Without a
+backup, two unreadable replies can also trigger a switch. Set `review_backup` to `codex`,
+`claude` or `antigravity`. The next reviewer must be signed in, allowed by `tools` and have
+built no round. Antigravity needs `tools = "both"`. Close shows where it saved unreadable replies.
+Close retries the selected reviewer on temporary capacity or network errors. If a reviewer
+outage or confirmed CI interruption exhausts retries, evidence stays pending. Run the command
+shown. Forge keeps evidence for the same revision.
 When Forge prints `<item> waits for <fix>`, the runner resumes it when the default branch repair
 merges or stops for the owner. If a run hits an unpublished Forge release or a full disk, the
 runner sends one notice and retries for up to 24 hours. On a full disk it tries to remove finished
@@ -161,9 +163,10 @@ Codex and Antigravity also show pending merges and failures on the hooks that ca
 Antigravity's command hook cannot add text for the model. In Antigravity, run `forge next` first.
 No host can wake an idle chat.
 
-The runner never approves a plan. The owner gets one desktop notice when a plan is
-ready for approval or needs a choice. A plan writer's question or a high-harm cold-read stop from before the upgrade stops
-that story while other stories continue. When a writer asks a question, add your answer under the
+Owners can approve plans in their own terminal. The runner never approves.
+Forge sends the owner one desktop notice when a plan needs approval or a choice.
+A writer's question or a high-harm cold-read stop from before the upgrade pauses only that story.
+When a writer asks a question, add your answer under the
 existing `Question for the owner` heading in the plan's Notes, commit the plan and story record
 together, and leave the heading for the resumed write turn. The coordinator shows the plan and
 choices made while answering notes when asking for approval, and asks the owner only when a notice
@@ -341,7 +344,7 @@ protection API gives no release proof.
 
 ## Merges and settings
 
-Open [Merges and settings](settings-reference.md#merges-and-settings) for merge holds, retests, and settings changes.
+Open [Merges and settings](settings-reference.md#merges-and-settings) for merge holds, check reuse, retests, and settings changes.
 See [CI runners](settings-reference.md#ci-runners) for runner setup and queued checks.
 
 The `merge` setting is the owner's, because it is a gate on your own work: never change it to
@@ -770,15 +773,15 @@ fix's folder:
    declared ranges; recursive `yarn up -R` starts in Yarn 3.
 2. Pull each Dockerfile's base image at its current tag, or move it to the newest patch of the
    same tag, and rebuild the image.
-3. Without an explicit `test_place`, use CI only if `checks` names a check other than
-   `forge-pr-check`, which runs no app tests. Otherwise close runs tests locally.
-   An explicit choice keeps its value.
-   Keep `test` as the full suite for the nightly run and change selection in `fast_test`.
-   With the owner's agreement, use a settings fix to set `test_select = "small"` for a pytest
-   repo with a nightly full run. See [Slow CI](slow-ci-reference.md) for pytest selection rules.
-   Doctor warns about a `test` that looks like change selection, without failing the check.
-   Follow the repo's `test_place`: in local mode, run the related tests through
-   `forge test`; in CI mode, do not run them here. Commit, then `forge close <fix>`.
+3. Follow the repo's `test_place`. In local mode, run the related tests through
+   `forge test`. In CI mode, do not run them here.
+   By default, any check besides the review-only `forge-pr-check` selects CI.
+   Use `test` for nightly runs and `fast_test` for change selection. GitHub pull requests that
+   change shared templates, test or build settings, or ignore files run all `test` groups,
+   or `fast_test` if `test` is unset. Setup and upgrade sync this rule.
+   With the owner's agreement, set `test_select = "small"` in a settings fix for pytest repos
+   with a nightly full run. See [Slow CI](slow-ci-reference.md).
+   Doctor warns if `test` looks like change selection. Commit, then `forge close <fix>`.
 
 ## Planning a story
 
@@ -863,10 +866,9 @@ See [setup for TypeScript 7, Oxlint and the testing rules](slow-ci-reference.md#
 
 ## Keeping work moving
 
-Leave routine work to the runner. Use `forge land <item>` when Forge gives it as the next step.
-Open [run and recovery steps](run-reference.md#keeping-work-moving) for check waits and stopped runs.
-For a merge conflict, open the [merge recovery steps](run-reference.md#keep-ci-fast).
-Get the owner's choice when Forge asks for one.
+Let the runner work. Run `forge land <item>` when told. Ask the owner when prompted.
+See [wait and recovery](run-reference.md#keeping-work-moving) and [merge conflicts](run-reference.md#keep-ci-fast).
+In Forge, fix guide conflicts in `src/forge/templates/skill.md`. For stale or conflicting entries, run `uv run --frozen forge sync`.
 
 ### Keep CI fast
 
@@ -943,7 +945,7 @@ Open known issues in this Forge release, from its release notes. When one affect
 - **Antigravity chat helper handoff is unconfirmed.** A live chat on Antigravity 1.5.17 has yet to show that it starts a helper and receives its final message. Workaround: use the standard Forge commands in Antigravity. Forge runs Antigravity work in a separate `agy acp` process and returns the result directly. (Since v1.2.55.)
 - **AWS runner setup permissions need live verification.** Open findings cover the one-stack restriction, required limits on roles the setup identity can change, and enforcement of machine type and ownership tags at launch. Setup can write local state during the checks in a fresh clone. The check for an existing stack can miss a change to the Ubuntu image its roles can launch. Workaround: Keep AWS runner setup off. Use the current CI runner until the Forge team verifies these limits in a real AWS account. (Since v1.2.56.)
 - **AWS runner setup updates still need a live trial.** This release checks the pinned Ubuntu image and delays local setup writes until checks complete. The setup permissions issue in v1.2.56 still needs verification in a real AWS account. Workaround: Keep AWS runner setup off and use the current CI runner until that verification is complete. (Since v1.2.57.)
-- **SSH box reviews can fail without a local default branch.** Forge can report an unexpected snapshot or branch because the review worktree has no local `main`. Workaround: Move the Autoreview helper aside on the box so reviews run on the laptop. Builds can stay on the box. (Since v1.2.59.)
 - **SSH box setup leaves out Autoreview.** A review can fall back to the laptop because the pinned helper is missing on the box. Workaround: Install the pinned Autoreview helper on the box. (Since v1.2.59.)
 - **SSH box setup leaves the clone untrusted in Claude Code.** Claude rounds can ignore `.claude/settings.json`. Workaround: Accept the Claude Code folder trust prompt for the Forge clone on the box. (Since v1.2.59.)
 - **A finished story plan on an SSH box can remain stuck.** Forge records the plan round as a fix. The read and work commands send you back to each other. Workaround: none known; leave the saved round record in place and tell the owner. (Since v1.2.59.)
+- **Client instructions can still require duplicate local tests.** Forge can miss some phrases or checklist formats in client-owned instructions. Workaround: Review those instructions and update required local test steps to agree with the repo's CI rule. (Since v1.2.60.)
