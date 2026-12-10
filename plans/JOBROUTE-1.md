@@ -67,3 +67,5 @@ New moving parts: none
 ### Question for the owner
 
 Can you add the chat approval flow for job notifications, using the existing approval prompt if it fits?
+
+Owner answer (2026-12-11): Yes. Add the chat approval step and reuse the existing permission prompt (the approve/deny card people already see). No new card type.
