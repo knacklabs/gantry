@@ -111,6 +111,17 @@
       "closed_by": null
     },
     {
+      "key": "bug\tapps/core/src/application/mcp/mcp-server-service.ts\tNot done: MCP attachment grants and revocation do not cover all attachment paths\tattaching-an-mcp-server-never-lets-the-a",
+      "kind": "bug",
+      "path": "apps/core/src/application/mcp/mcp-server-service.ts",
+      "line": 410,
+      "text": "Not done: MCP attachment grants and revocation do not cover all attachment paths",
+      "from": "blocking",
+      "item": "attaching-an-mcp-server-never-lets-the-a",
+      "status": "open",
+      "closed_by": null
+    },
+    {
       "key": "bug\tapps/core/src/application/onboarding/model-validation.ts\tNot done: policy-disabled configuration reports deployment-deferred\tONBOARD-2/B4",
       "kind": "bug",
       "path": "apps/core/src/application/onboarding/model-validation.ts",
@@ -888,6 +899,17 @@
       "text": "[P2] Persist successful revalidation for an existing setup",
       "from": "review",
       "item": "ONBOARD-2/B5",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "edge\tapps/core/src/control/server/routes/mcp-servers.ts\tUpdate the existing management test's tools repository for capability writes",
+      "kind": "edge",
+      "path": "apps/core/src/control/server/routes/mcp-servers.ts",
+      "line": 41,
+      "text": "Update the existing management test's tools repository for capability writes",
+      "from": "review",
+      "item": "attaching-an-mcp-server-never-lets-the-a",
       "status": "open",
       "closed_by": null
     },
