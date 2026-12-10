@@ -10,6 +10,17 @@
       "item": "only-a-console-attach-may-grant-mcp-tool",
       "status": "open",
       "closed_by": null
+    },
+    {
+      "key": "bug\tscripts/check_refactor_line_delta.py\tThe check uses the checkout's parent as the repository root and cannot find its baseline.",
+      "kind": "bug",
+      "path": "scripts/check_refactor_line_delta.py",
+      "line": 21,
+      "text": "The check uses the checkout's parent as the repository root and cannot find its baseline.",
+      "from": "worker",
+      "item": "only-a-console-attach-may-grant-mcp-tool",
+      "status": "open",
+      "closed_by": null
     }
   ]
 }
