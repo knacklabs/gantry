@@ -143,6 +143,13 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       const checkbox = (name: string) =>
         row(name).getByRole('checkbox', { name: `Select ${name}` });
 
+      // Use hosted browser error handling with the real local sign-in session.
+      const sessionPath = `${origin}/ui/api/auth/session`;
+      await page.route(sessionPath, async (route) => {
+        const response = await route.fetch();
+        const session = (await response.json()) as Record<string, unknown>;
+        await route.fulfill({ response, json: { ...session, mode: 'hosted' } });
+      });
       await page.goto(detailUrl);
       await employees.getByText('Cedar', { exact: true }).waitFor();
       await attach.press('Enter');
@@ -165,7 +172,15 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       await page.route(
         attachmentPath,
         async (route) => {
-          await route.fulfill({ status: 503, json: {} });
+          await route.fulfill({
+            status: 401,
+            json: {
+              error: {
+                code: 'REAUTHENTICATION_REQUIRED',
+                message: 'Sign in again to continue.',
+              },
+            },
+          });
         },
         { times: 1 },
       );
@@ -174,7 +189,12 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         .click();
       const retry = picker.getByRole('button', { name: 'Retry', exact: true });
       await retry.waitFor();
+      await picker
+        .getByRole('alert')
+        .filter({ hasText: 'Sign in again to continue.' })
+        .waitFor();
       await row('Maple').getByText('Eligible', { exact: true }).waitFor();
+      await page.unroute(sessionPath);
 
       await page.route(
         attachmentPath,
