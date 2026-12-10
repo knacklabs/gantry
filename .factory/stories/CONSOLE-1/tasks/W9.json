@@ -2,13 +2,26 @@
   "base": "603db18db5c9a3501fba792aa11b309c86374317",
   "branch": "task/CONSOLE-1-W9",
   "human_touches": 0,
+  "round": 1,
   "stacked_on": "CONSOLE-1/W8",
-  "status": "started",
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-10T14:04:28.381744+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-10T14:04:54.893675+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
-  "touch_tracking": true
+  "stuck": {
+    "close": null,
+    "head": "4e8f344389a3e7cad79730eeb23192ffc2aa3d82",
+    "keys": {},
+    "round": null
+  },
+  "touch_tracking": true,
+  "worker": "codex"
 }
