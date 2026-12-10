@@ -198,6 +198,8 @@ export function McpServersRoute() {
         open={connectOpen}
         replacement={replacement}
         onConnected={(server) => {
+          setConnectOpen(false);
+          setReplacement(undefined);
           setReceipt({
             message: replacement
               ? `Replacement connected. ${replacement.displayName ?? replacement.name} remains ${replacement.status} and keeps its attachments.`

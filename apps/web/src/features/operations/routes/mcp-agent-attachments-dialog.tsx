@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 
 import {
   browserCsrfHeader,
@@ -29,12 +29,16 @@ type AttachFeedback =
   | { kind: 'retry' | 'confirmed'; message: string };
 
 export function McpAgentAttachmentsDialog({
+  children,
   onAttached,
+  onCloseAutoFocus,
   onOpenChange,
   open,
   serverId,
 }: {
+  children?: ReactNode;
   onAttached: (count: number) => Promise<void>;
+  onCloseAutoFocus?: (event: Event) => void;
   onOpenChange: (open: boolean) => void;
   open: boolean;
   serverId: string;
@@ -174,11 +178,14 @@ export function McpAgentAttachmentsDialog({
               ? document.activeElement
               : null;
         }}
-        onCloseAutoFocus={(event) => {
-          if (!opener.current?.isConnected) return;
-          event.preventDefault();
-          opener.current.focus();
-        }}
+        onCloseAutoFocus={
+          onCloseAutoFocus ??
+          ((event) => {
+            if (!opener.current?.isConnected) return;
+            event.preventDefault();
+            opener.current.focus();
+          })
+        }
       >
         <header className="grid gap-1 border-b border-border px-5 py-5 pr-12">
           <DialogTitle className="text-section">
@@ -189,6 +196,7 @@ export function McpAgentAttachmentsDialog({
           </DialogDescription>
         </header>
         <div className="overflow-y-auto p-5">
+          {children}
           {open ? (
             <McpEligibleAgentsPicker
               disabled={saving || needsCheck}
