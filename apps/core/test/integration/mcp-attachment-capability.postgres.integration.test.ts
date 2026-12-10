@@ -140,6 +140,13 @@ describe.runIf(hasPostgresIntegrationDatabase)(
             }
           }
           for (const serverId of serverIds) {
+            if (
+              existing.some(
+                (binding) =>
+                  binding.serverId === serverId && binding.status === 'active',
+              )
+            )
+              continue;
             if (mode === 'single')
               await service.bindToAgent({ appId, agentId, serverId });
             else
