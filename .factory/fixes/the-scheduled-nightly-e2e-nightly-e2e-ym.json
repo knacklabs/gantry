@@ -1,0 +1,81 @@
+{
+  "amendments": [
+    {
+      "at": "2026-12-10T18:47:26.940517+00:00",
+      "because": "The owner chose to merge the runner pin now; the remaining onboarding screenshot mismatch on GitHub's machine and the 900-second step limit are separate follow-ups",
+      "done_when": "e2e of the scheduled Nightly E2E (nightly-e2e.yml) workflow pass again on the next scheduled run on main"
+    }
+  ],
+  "base": "eeb87fc41eb80abe26467c4652140cf434421a98",
+  "branch": "fix/the-scheduled-nightly-e2e-nightly-e2e-ym",
+  "chat": {
+    "approval": null,
+    "claude": null,
+    "conversation": "01a26047-a435-7743-947b-69d1f3af783c",
+    "head": null,
+    "start": "5d68b0fbf7f2c60779eeed266df54805051c9263"
+  },
+  "done_when": "Chromium installs and the end-to-end tests run again in the scheduled Nightly E2E (nightly-e2e.yml) on Ubuntu 24.04",
+  "fix_kind": "mechanical",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "known": [],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "883ca34321bdf33ad40a05c602f9453aad2a180352b3f0e6d41b178febb4bfbe",
+    "changed": "cb9b28509d403e07c0ef934baad78e8d2de1b9085498eabaf6436a89fc653c6f",
+    "commit": "e5f33bd9384ad6278ef763dbe364782bfb5009ae",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {
+      "1": 1
+    },
+    "findings": [
+      {
+        "body": "Gain 2, Work 1, Harm 1\nThe Done-when requires a scheduled run on main, so its final proof remains pending until after merge. This does not block merging.\nCheck: Read the next scheduled Nightly E2E run on main and confirm Chromium installation and all E2E steps pass.\nOwner: Repository maintainer.",
+        "file": ".github/workflows/nightly-e2e.yml",
+        "follow_up": "Pending after merge",
+        "gain": 2,
+        "harm": 1,
+        "line": 35,
+        "priority": "P2",
+        "title": "After merge: e2e of the scheduled Nightly E2E (nightly-e2e.yml) workflow pass again on the next scheduled run on main",
+        "work": 1
+      }
+    ],
+    "id": "96492623-78c5-46ec-9726-b323b9d8d819",
+    "last_finding_number": 1,
+    "status": "clean"
+  },
+  "round": 1,
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-10T14:06:49.897739+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-10T14:07:16.627218+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-10T14:10:01.318400+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-10T18:47:58.108938+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": null,
+    "head": "5c53b0b6b89455a9a990142f2e94cb44286360bf",
+    "keys": {},
+    "round": null
+  },
+  "touch_tracking": true,
+  "why": "The scheduled Nightly E2E (nightly-e2e.yml) run fails on main",
+  "worker": "codex"
+}
