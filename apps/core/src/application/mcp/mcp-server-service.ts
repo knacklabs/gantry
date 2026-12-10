@@ -18,6 +18,7 @@ import {
 import type {
   AgentRepository,
   McpServerRepository,
+  ToolCatalogRepository,
 } from '../../domain/ports/repositories.js';
 import type { PermissionPolicyId } from '../../domain/permissions/permissions.js';
 import { ApplicationError } from '../common/application-error.js';
@@ -29,6 +30,7 @@ import {
   normalizeMcpNetworkHosts,
   validateCredentialRefs,
   validateTransportConfig,
+  validateToolPatternPolicy,
 } from './mcp-server-policy.js';
 import type { HostnameLookup } from '../../domain/network/public-address-policy.js';
 import {
@@ -42,6 +44,10 @@ import {
 } from './mcp-server-materialization.js';
 import { nowIso } from '../../shared/time/datetime.js';
 import { bindAgentsToMcpServer } from './mcp-server-bulk-binding.js';
+import {
+  grantMcpServerCapability,
+  revokeMcpServerCapability,
+} from './mcp-server-capability-grant.js';
 
 export type { MaterializedMcpCapability } from './mcp-server-materialization.js';
 
@@ -54,6 +60,7 @@ export class McpServerService {
     private readonly mcpServers: McpServerRepository,
     private readonly agents?: AgentRepository,
     private readonly options: {
+      tools?: ToolCatalogRepository;
       lookupHostname?: HostnameLookup;
       dnsValidationCache?: RemoteMcpDnsValidationCache;
       dnsLookupTimeoutMs?: number;
@@ -246,7 +253,10 @@ export class McpServerService {
         serverId: server.id,
         updatedAt: now,
       });
-      if (disabled) disabledBindings.push(disabled);
+      if (disabled) {
+        await this.revokeBindingCapability(disabled);
+        disabledBindings.push(disabled);
+      }
     }
     const reconnected: McpServerDefinition = {
       ...server,
@@ -397,6 +407,11 @@ export class McpServerService {
       updatedAt: now,
     };
     await this.mcpServers.saveAgentBinding(binding);
+    await grantMcpServerCapability({
+      ...binding,
+      tools: this.options.tools,
+      server: latestServer,
+    });
     await this.audit({
       appId: input.appId,
       agentId: input.agentId,
@@ -417,13 +432,24 @@ export class McpServerService {
     agentIds: AgentId[];
     serverId: McpServerId;
   }): Promise<AgentMcpServerBinding[]> {
-    return bindAgentsToMcpServer({
+    const bindings = await bindAgentsToMcpServer({
       ...input,
       agents: this.agents,
       audit: (event) => this.audit(event),
       mcpServers: this.mcpServers,
       requireServer: (appId, serverId) => this.requireServer(appId, serverId),
     });
+    if (this.options.tools) {
+      const server = await this.requireServer(input.appId, input.serverId);
+      for (const binding of bindings) {
+        await grantMcpServerCapability({
+          ...binding,
+          tools: this.options.tools,
+          server,
+        });
+      }
+    }
+    return bindings;
   }
 
   async unbindFromAgent(input: {
@@ -437,6 +463,7 @@ export class McpServerService {
       updatedAt: nowIso(),
     });
     if (binding) {
+      await this.revokeBindingCapability(input);
       await this.audit({
         appId: input.appId,
         agentId: input.agentId,
@@ -446,6 +473,19 @@ export class McpServerService {
       });
     }
     return binding;
+  }
+
+  private async revokeBindingCapability(input: {
+    appId: AppId;
+    agentId: AgentId;
+    serverId: McpServerId;
+  }): Promise<void> {
+    if (!this.options.tools) return;
+    await revokeMcpServerCapability({
+      ...input,
+      tools: this.options.tools,
+      server: await this.requireServer(input.appId, input.serverId),
+    });
   }
 
   async rollbackBinding(input: {
@@ -460,6 +500,7 @@ export class McpServerService {
       serverId: input.serverId,
       updatedAt: now,
     });
+    await this.revokeBindingCapability(input);
     await this.audit({
       appId: input.appId,
       agentId: input.agentId,
@@ -481,6 +522,7 @@ export class McpServerService {
       serverId: input.serverId,
       updatedAt: now,
     });
+    await this.revokeBindingCapability(input);
     const server = await this.mcpServers.getServer(input.serverId);
     if (server && server.appId === input.appId && isMcpServerActive(server)) {
       const disabled: McpServerDefinition = {
@@ -655,44 +697,4 @@ export class McpServerService {
       ...input,
     });
   }
-}
-
-const MCP_TOOL_PATTERN = /^[A-Za-z0-9_.-]+(?:\*)?$/;
-
-function validateToolPatternPolicy(input: {
-  allowedToolPatterns: string[];
-  autoApproveToolPatterns: string[];
-}): void {
-  const allowed = new Set(input.allowedToolPatterns);
-  for (const pattern of [
-    ...input.allowedToolPatterns,
-    ...input.autoApproveToolPatterns,
-  ]) {
-    if (!MCP_TOOL_PATTERN.test(pattern)) {
-      throw new ApplicationError(
-        'INVALID_REQUEST',
-        `Invalid MCP tool pattern: ${pattern}`,
-      );
-    }
-  }
-  if (allowed.size === 0) return;
-  for (const pattern of input.autoApproveToolPatterns) {
-    if (
-      ![...allowed].some((allowedPattern) =>
-        toolPatternCovers(allowedPattern, pattern),
-      )
-    ) {
-      throw new ApplicationError(
-        'INVALID_REQUEST',
-        `Auto-approved MCP tool must also be listed in allowedToolPatterns: ${pattern}`,
-      );
-    }
-  }
-}
-
-function toolPatternCovers(allowedPattern: string, candidate: string): boolean {
-  if (allowedPattern === candidate) return true;
-  return allowedPattern.endsWith('*')
-    ? candidate.startsWith(allowedPattern.slice(0, -1))
-    : false;
 }

@@ -51,7 +51,10 @@ function service() {
   return new McpServerService(
     storage.repositories.mcpServers,
     storage.repositories.agents,
-    { lookupHostname: defaultHostnameLookup },
+    {
+      lookupHostname: defaultHostnameLookup,
+      tools: storage.repositories.tools,
+    },
   );
 }
 
