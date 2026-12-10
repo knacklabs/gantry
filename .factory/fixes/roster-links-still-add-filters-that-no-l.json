@@ -1,4 +1,5 @@
 {
+  "allow_large": "The owner allowed this fix to touch the three Roster route files, the workflow diagram file and one browser test (2026-12-11): it is one kind of cleanup.",
   "base": "e0e64a09a074c3e78895bcfeb0dabd02f0f9a00c",
   "branch": "fix/roster-links-still-add-filters-that-no-l",
   "chat": {
