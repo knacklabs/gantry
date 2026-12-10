@@ -2,12 +2,12 @@
   "chat": {
     "approval": null,
     "claude": null,
-    "conversation": "01a26196-4a58-7392-9938-caf2e988e8c1",
+    "conversation": "01a261a8-36c8-7d20-bbfc-8f2c9d0cd8c5",
     "head": null,
-    "start": "e6001a0dbfe10f7d7494363b88f776284152a0e2"
+    "start": "b392a9db181b95ae1cafa3510b4864c5b87fa000"
   },
   "doc": "plans/SLACK-REPLAY-1.md",
-  "human_touches": 0,
+  "human_touches": 1,
   "status": "planning",
   "steps": [
     {
@@ -16,6 +16,9 @@
     }
   ],
   "title": "Recover Slack messages after reconnecting",
+  "touch_ids": [
+    "9e45de0186f5072b174a40e4"
+  ],
   "touch_tracking": true,
-  "touches": 0
+  "touches": 1
 }
