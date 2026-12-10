@@ -656,6 +656,39 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       expect(vi.mocked(fetch).mock.calls).toHaveLength(providerCalls);
     });
 
+    it('materializes a newly selected joined conversation only inside protected assignment', async () => {
+      const externalConversationId = 'CNEW00001';
+      const lookup = {
+        appId: APP,
+        providerId: 'slack' as never,
+        providerAccountId: ACCOUNT as never,
+        externalConversationId,
+        includeInactive: true,
+      };
+      expect(
+        await runtime.repositories.conversations.getConversationByExternalRef(
+          lookup,
+        ),
+      ).toBeNull();
+      const { conversationId: _conversationId, ...choices } =
+        input(oldConversation);
+      const request = { ...choices, externalConversationId };
+      const assigned = await service.save(context('new-selection'), request);
+      expect(
+        await runtime.repositories.conversations.getConversationByExternalRef(
+          lookup,
+        ),
+      ).toMatchObject({
+        id: assigned.conversationId,
+        status: 'active',
+        externalRef: { value: externalConversationId },
+      });
+      providerAvailable = false;
+      expect(await service.save(context('new-selection'), request)).toEqual(
+        assigned,
+      );
+    });
+
     it('automatically binds a direct conversation counterpart as approver', async () => {
       const direct = conversation('DDIRECT01', 'direct');
       await runtime.repositories.conversations.saveConversation(direct);
