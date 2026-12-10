@@ -73,8 +73,11 @@ Agent Detail tab structure in the confirmed Agents Web UI spec (decision
 - States: "Loading roster"; "Roster could not be loaded" with Retry; "No AI
   employees yet. Onboard one to start your roster."
 - The Roster lists AI employees only. The people listing, kind picker,
-  filters, Role library button and paging on main's Directory page are
-  removed; people move to the People page.
+  filters, Role library button and page controls on main's Directory page
+  are removed; people move to the People page.
+- The Roster has no page controls, so it loads every page of AI employees
+  from the server and lists them all; an employee beyond the first server
+  page is listed and opens like any other.
 
 ### AI employee detail (`/agents/:id`)
 
@@ -114,6 +117,10 @@ Agent Detail tab structure in the confirmed Agents Web UI spec (decision
   a character counter, and reports "This profile changed elsewhere" with a
   reload when someone saved first. Saving writes a new profile version
   through the existing profile service.
+- A save is checked against the version that was loaded when editing
+  started. A background refresh during an edit never moves that version, so
+  saving over someone else's newer save always reports the conflict; only
+  the explicit reload adopts the newer version.
 - The employee page reads its map from one browser read endpoint and its
   profiles from browser read and write endpoints. These endpoints use the
   same browser session, same-site and administrator rules as the existing
@@ -174,12 +181,13 @@ Agent Detail tab structure in the confirmed Agents Web UI spec (decision
 - The navigation, header and sidebar match the reference, every route that
   leaves the navigation still opens by URL, and the phone layout and the
   onboarding reminder still work in the V2 style.
-- The Roster lists AI employees as the reference does and opens an
-  employee's Overview.
+- The Roster lists AI employees as the reference does, including employees
+  beyond the first server page, and opens an employee's Overview.
 - An employee's page shows the workflow map with its conversations, jobs,
   model, sources and approvers, and clicking a node opens the matching tab.
 - The Jobs, Audit, Approvals and Settings tabs behave as described, and both
-  profile editors save a new version and report a conflicting save.
+  profile editors save a new version and report a conflicting save, even
+  when the profile was refreshed in the background during the edit.
 - The Skills and MCP servers pages show card grids and details dialogs, and
   installing a skill or connecting a server can attach AI employees in the
   same flow.
