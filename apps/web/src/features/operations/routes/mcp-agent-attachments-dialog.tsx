@@ -24,10 +24,9 @@ import {
   McpEligibleAgentsPicker,
 } from './mcp-eligible-agents-picker';
 
-type AttachFeedback = {
-  kind: 'check' | 'retry' | 'confirmed';
-  message: string;
-};
+type AttachFeedback =
+  | { kind: 'check'; message: string; failure: string }
+  | { kind: 'retry' | 'confirmed'; message: string };
 
 export function McpAgentAttachmentsDialog({
   onAttached,
@@ -101,6 +100,7 @@ export function McpAgentAttachmentsDialog({
       if (!(error instanceof Error)) throw error;
       setFeedback({
         kind: 'check',
+        failure,
         message:
           'Attachment status could not be checked. Check your connection, then check attachments again.',
       });
@@ -111,15 +111,15 @@ export function McpAgentAttachmentsDialog({
     if (saving || selected.size === 0) return;
     setSaving(true);
     const ids = [...selected];
-    const failure =
-      'Some AI employees could not be attached. Select Retry to attach the remaining employees.';
     try {
       if (needsCheck) {
-        await checkAttachments(ids, failure);
+        await checkAttachments(ids, feedback.failure);
         return;
       }
       setFeedback(undefined);
-      let count: number;
+      let failure =
+        'Some AI employees could not be attached. Select Retry to attach the remaining employees.';
+      let count: number | undefined;
       try {
         const response = await browserFetch(
           `/ui/api/mcp-servers/${encodeURIComponent(serverId)}/agents`,
@@ -132,12 +132,22 @@ export function McpAgentAttachmentsDialog({
             body: JSON.stringify({ agentIds: ids }),
           },
         );
-        if (!response.ok) throw new Error(failure);
-        const result = (await response.json()) as { attached?: number };
-        if (typeof result.attached !== 'number') throw new Error(failure);
-        count = result.attached;
+        const result = (await response.json()) as {
+          attached?: number;
+          error?: { message?: unknown };
+        } | null;
+        if (response.ok) {
+          count = result?.attached;
+        } else if (
+          typeof result?.error?.message === 'string' &&
+          result.error.message
+        ) {
+          failure = result.error.message;
+        }
       } catch (error) {
         if (!(error instanceof Error)) throw error;
+      }
+      if (typeof count !== 'number') {
         await checkAttachments(ids, failure);
         return;
       }
