@@ -163,10 +163,11 @@ describe('declarative DeepAgents tool-rule wrapper', () => {
         return { content, artifact, tool_call_id: input.id };
       },
     };
+    const invokeMemorySearch = vi.fn(async () => 'results');
     const memorySearch = structuredTool(
       'memory_search',
       'Search memory.',
-      vi.fn(async () => 'results'),
+      invokeMemorySearch,
     );
     mcpState.serverTools = {
       gantry: [callable, memorySearch],
@@ -212,7 +213,7 @@ describe('declarative DeepAgents tool-rule wrapper', () => {
       { objective: 'Review this' },
       expect.objectContaining({ timeout: 80_000 }),
     );
-    expect(memorySearch.invoke).not.toHaveBeenCalled();
+    expect(invokeMemorySearch).not.toHaveBeenCalled();
     await connected.close();
   });
 
