@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams, useSearch } from '@tanstack/react-router';
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 
 import {
   browserCsrfHeader,
@@ -25,6 +25,7 @@ import { AgentJobsTab } from '../detail/tabs/agent-jobs-tab';
 import { AgentOverviewTab } from '../detail/tabs/agent-overview-tab';
 import { AgentSettingsTab } from '../detail/tabs/agent-settings-tab';
 import { AgentUsageTab } from '../detail/tabs/agent-usage-tab';
+import { AgentWorkflowMapView } from '../detail/workflow-map/agent-workflow-map';
 import { AgentCreateDialog } from './agent-create-route';
 
 export function AgentDetailRoute() {
@@ -34,6 +35,10 @@ export function AgentDetailRoute() {
   const queryClient = useQueryClient();
   const detail = useQuery(agentDetailQuery(agentId));
   const workflow = useQuery(agentWorkflowMapQuery(agentId));
+  const detailRef = useRef<HTMLDivElement>(null);
+  const [pendingMapTab, setPendingMapTab] = useState<AgentDetailTab | null>(
+    null,
+  );
   const [statusOpen, setStatusOpen] = useState(false);
   const [deploymentOpen, setDeploymentOpen] = useState(false);
   const status = useMutation({
@@ -56,6 +61,14 @@ export function AgentDetailRoute() {
         }),
       ]),
   });
+  useLayoutEffect(() => {
+    if (pendingMapTab === null || tab !== pendingMapTab) return;
+
+    detailRef.current
+      ?.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]')
+      ?.focus();
+    setPendingMapTab(null);
+  }, [pendingMapTab, tab]);
   if (!detail.data)
     return <AgentDetailReadState label="the AI employee" query={detail} />;
 
@@ -99,9 +112,17 @@ export function AgentDetailRoute() {
   };
 
   return (
-    <div className="grid w-full min-w-0 gap-4">
+    <div ref={detailRef} className="grid w-full min-w-0 gap-4">
       <AgentDetailHeader agent={agent} />
-      {/* The employee workflow map mounts here. Its nodes call selectTab. */}
+      <AgentWorkflowMapView
+        key={`workflow:${agent.id}`}
+        agent={agent}
+        workflow={workflow}
+        onActivate={(next) => {
+          setPendingMapTab(next);
+          selectTab(next);
+        }}
+      />
       <AgentDetailTabs key={agent.id} value={tab} onValueChange={selectTab}>
         {panels[tab]}
       </AgentDetailTabs>
