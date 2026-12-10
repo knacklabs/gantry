@@ -1,4 +1,11 @@
 {
+  "chat": {
+    "approval": null,
+    "claude": null,
+    "conversation": "01a26196-4a58-7392-9938-caf2e988e8c1",
+    "head": null,
+    "start": "e6001a0dbfe10f7d7494363b88f776284152a0e2"
+  },
   "doc": "plans/SLACK-REPLAY-1.md",
   "human_touches": 0,
   "status": "planning",
