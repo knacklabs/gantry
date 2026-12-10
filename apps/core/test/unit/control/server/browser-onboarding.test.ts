@@ -13,6 +13,11 @@ import { ApplicationError } from '@core/application/common/application-error.js'
 import { OnboardingAssignmentService } from '@core/application/onboarding/assignment-service.js';
 import { OnboardingSetupService } from '@core/application/onboarding/setup-service.js';
 import { logger } from '@core/infrastructure/logging/logger.js';
+import {
+  createDefaultRuntimeSettings,
+  ensureConfiguredAgent,
+} from '@core/config/settings/runtime-settings.js';
+import { settingsToRevisionDocument } from '@core/config/settings/settings-revision-document.js';
 import type { ControlRouteContext } from '@core/control/server/handler-context.js';
 import { handleBrowserOnboardingRoutes } from '@core/control/server/routes/browser-onboarding.js';
 
@@ -340,6 +345,12 @@ it('does not expose a thrown storage error or its secret in status responses', a
 });
 
 function savedStatusFixture() {
+  const settings = createDefaultRuntimeSettings();
+  ensureConfiguredAgent(settings, {
+    agentId: 'one',
+    agentName: 'First employee',
+  });
+  settings.agents.one!.agentHarness = 'auto';
   const checkedChoice = resolveOnboardingModelChoice({
     providerId: 'anthropic',
     authMode: 'api_key',
@@ -409,7 +420,7 @@ function savedStatusFixture() {
   });
   storage.repositories.settingsRevisions.getLatestSettingsRevision.mockResolvedValue(
     {
-      settingsDocument: { agents: { one: { agent_harness: 'auto' } } },
+      settingsDocument: settingsToRevisionDocument(settings),
     },
   );
   storage.repositories.providerAccounts.getProviderAccount.mockResolvedValue({
@@ -425,6 +436,8 @@ function savedStatusFixture() {
     id: 'conversation:one',
     appId: 'app:one',
     providerAccountId: 'account:one',
+    kind: 'channel',
+    externalRef: { kind: 'conversation', value: 'CSTATUS' },
     status: 'active',
   });
   storage.repositories.providerAccounts.getConversationInstall.mockResolvedValue(

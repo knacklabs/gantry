@@ -5,6 +5,7 @@ import type { OnboardingStage } from '../state';
 import type { OnboardingStep } from '../shell/onboarding-shell';
 import type { EmployeeIdentity } from '../splash/identity';
 import { SplashScreen } from '../splash/splash-screen';
+import { AssignmentStep } from './assignment/assignment-step';
 import { ModelScreen } from './model/model-screen';
 import { VerificationScreen } from './verification/verification-screen';
 
@@ -31,7 +32,7 @@ export const onboardingScreens: Record<OnboardingStage, OnboardingScreen> = {
   },
   model: { title: 'Create Employee', railStep: 1, component: ModelScreen },
   workspace: { title: 'Connect Workspace', railStep: 2 },
-  assignment: { title: 'Assign Work', railStep: 3 },
+  assignment: { title: 'Assign Work', railStep: 3, component: AssignmentStep },
   verification: {
     title: 'Say Hello',
     railStep: 4,

@@ -172,7 +172,10 @@ export async function handleOnboardingStatusRoute(
         )
       : [];
   const validAssignment =
-    conversation?.appId === appId &&
+    (conversation?.kind === 'direct' ||
+      conversation?.kind === 'group' ||
+      conversation?.kind === 'channel') &&
+    conversation.appId === appId &&
     conversation.providerAccountId === account?.id &&
     conversation.status === 'active' &&
     install?.id === setup.installationId &&
@@ -191,12 +194,34 @@ export async function handleOnboardingStatusRoute(
     setup.assignmentVersion !== null;
   if (
     conversation?.appId === appId &&
-    conversation.providerAccountId === account?.id
-  )
+    conversation.providerAccountId === account?.id &&
+    (conversation.kind === 'direct' ||
+      conversation.kind === 'group' ||
+      conversation.kind === 'channel')
+  ) {
+    const configured = Object.values(
+      object(revision?.settingsDocument.conversations),
+    )
+      .map(object)
+      .find(
+        (entry) =>
+          entry.provider_account === account.id &&
+          entry.external_id === conversation.externalRef?.value,
+      );
+    const allow = object(configured?.sender_policy).allow;
     result.conversation = {
       id: conversation.id,
       title: conversation.title ?? '',
+      externalConversationId: conversation.externalRef?.value ?? '',
+      kind: conversation.kind,
+      approverExternalUserId:
+        approvers.find((binding) => binding.personId === setup.approverPersonId)
+          ?.externalUserId ?? null,
+      replyAllowedExternalUserIds: Array.isArray(allow)
+        ? allow.filter((id): id is string => typeof id === 'string')
+        : [],
     };
+  }
   if (validModel && validWorkspace && validAssignment)
     result.step = 'verification';
   const verification = await new PostgresOnboardingVerificationRepository(

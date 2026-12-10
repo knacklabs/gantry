@@ -237,7 +237,16 @@ export const onboardingOpenApiPaths: Record<
             }),
           ),
           workspace: nullable(object({ id: string, label: string })),
-          conversation: nullable(object({ id: string, title: string })),
+          conversation: nullable(
+            object({
+              id: string,
+              title: string,
+              externalConversationId: string,
+              kind: { type: 'string', enum: ['direct', 'group', 'channel'] },
+              approverExternalUserId: nullableString,
+              replyAllowedExternalUserIds: { type: 'array', items: string },
+            }),
+          ),
           verification: nullable(verification),
           step: {
             type: 'string',

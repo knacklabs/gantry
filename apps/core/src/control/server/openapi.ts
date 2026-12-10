@@ -150,7 +150,69 @@ function buildPaths(): Record<string, Record<string, Record<string, unknown>>> {
       },
     },
   };
-  return { ...paths, ...onboardingOpenApiPaths };
+  return {
+    ...paths,
+    ...onboardingOpenApiPaths,
+    '/ui/api/channel-accounts/{providerAccountId}/conversations/{conversationId}/join':
+      {
+        post: {
+          operationId: 'joinBrowserChannelConversation',
+          summary:
+            'Confirm membership or join a public channel before installation.',
+          description:
+            'Requires an administrator browser session, canonical Origin and synchronizer CSRF token. Uses the selected account credentials; private channels require an invite. Provider failures retain their typed guidance.',
+          security: [{ browserSession: [] }, { hostedBrowserSession: [] }],
+          parameters: [
+            ...['providerAccountId', 'conversationId'].map((name) => ({
+              name,
+              in: 'path',
+              required: true,
+              schema: { type: 'string' },
+            })),
+            ...['Origin', 'X-CSRF-Token'].map((name) => ({
+              name,
+              in: 'header',
+              required: true,
+              schema: { type: 'string' },
+            })),
+          ],
+          responses: {
+            '200': response(
+              'The provider confirms membership. No membership copy is persisted.',
+              {
+                type: 'object',
+                required: ['conversation'],
+                properties: {
+                  conversation: {
+                    type: 'object',
+                    required: [
+                      'id',
+                      'providerAccountId',
+                      'kind',
+                      'status',
+                      'joined',
+                      'createdAt',
+                      'updatedAt',
+                    ],
+                    properties: {
+                      id: { type: 'string' },
+                      providerAccountId: { type: 'string' },
+                      kind: { type: 'string' },
+                      title: { type: 'string' },
+                      status: { type: 'string' },
+                      createdAt: { type: 'string', format: 'date-time' },
+                      updatedAt: { type: 'string', format: 'date-time' },
+                      joined: { type: 'boolean', const: true },
+                    },
+                  },
+                },
+              },
+            ),
+            ...errors,
+          },
+        },
+      },
+  };
 }
 
 export const GANTRY_OPENAPI_DOCUMENT = {

@@ -37,6 +37,7 @@ import { handleObserverRoutes } from '@core/control/server/routes/observer.js';
 import { handleMcpServerRoutes } from '@core/control/server/routes/mcp-servers.js';
 import { handleModelRoutes } from '@core/control/server/routes/models.js';
 import { handleOpenApiRoutes } from '@core/control/server/routes/openapi.js';
+import { handleBrowserChannelAccountRoutes } from '@core/control/server/routes/browser-channel-accounts.js';
 import { handleBrowserOnboardingRoutes } from '@core/control/server/routes/browser-onboarding.js';
 import { handlePeopleRoutes } from '@core/control/server/routes/people.js';
 import { handleProviderConversationRoutes } from '@core/control/server/routes/provider-conversation-routes.js';
@@ -66,6 +67,7 @@ const expectedOnboardingRoutes = [
 
 const expectedControlRoutes = [
   ...expectedOnboardingRoutes,
+  'POST /ui/api/channel-accounts/{providerAccountId}/conversations/{conversationId}/join',
   'POST /llm/v1/chat/completions',
   'POST /llm/v1/messages',
   'POST /llm/v1/messages/count_tokens',
@@ -397,6 +399,10 @@ async function isRecognizedByRuntime(method: string, pathname: string) {
   const ctx = mockContext();
   const url = new URL(pathname, 'http://localhost');
   const handlers = [
+    () =>
+      handleBrowserChannelAccountRoutes(req, res, ctx, pathname, {
+        authentication: { mode: 'local', canonicalOrigin: 'http://localhost' },
+      }),
     () =>
       handleBrowserOnboardingRoutes(req, res, ctx, pathname, {
         authentication: { mode: 'local', canonicalOrigin: 'http://localhost' },

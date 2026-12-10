@@ -87,7 +87,8 @@ export type UpdateProviderAccountRequest = z.infer<
   typeof UpdateProviderAccountRequestSchema
 >;
 
-export const DiscoverProviderAccountRequestSchema = z.object({
+export const DiscoverProviderAccountRequestSchema = z.strictObject({
+  cursor: z.string().trim().min(1).max(2000).optional(),
   query: z.string().optional(),
   limit: z.number().int().positive().max(200).optional(),
   includeArchived: z.boolean().optional(),
