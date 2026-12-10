@@ -1,0 +1,25 @@
+{
+  "base": "e0e64a09a074c3e78895bcfeb0dabd02f0f9a00c",
+  "branch": "fix/roster-links-still-add-filters-that-no-l",
+  "done_when": "Roster navigation uses a clean /agents address, and the workflow diagram no longer announces deletion instructions.",
+  "fix_kind": "ui",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "scope": [
+    "apps/web/src/app/routes/administration-routes.ts",
+    "apps/web/src/features/agents/detail/agent-detail-header.tsx",
+    "apps/web/src/features/agents/detail/workflow-map/agent-workflow-map.tsx",
+    "apps/web/src/features/agents/routes/agent-create-route.tsx",
+    "apps/web/src/features/agents/routes/role-library-route.tsx"
+  ],
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-10T19:20:06.442030+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true,
+  "why": "Roster links still add filters that no longer exist, and the workflow diagram gives screen-reader users instructions to delete parts they cannot remove."
+}
