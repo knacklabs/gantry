@@ -15,7 +15,7 @@
       "gain": 3,
       "harm": 3,
       "line": 202,
-      "outcome": "open",
+      "outcome": "fixed in round 2",
       "reason": "",
       "round": 1,
       "security": false,
@@ -25,33 +25,19 @@
   ],
   "review": {
     "blocking_level": "P1",
-    "branch_diff": "d632d8dde43a0802407b9274facbb87d5d9a9377af8649197618981db2454ba4",
-    "changed": "17e3d701cd1389956e0176d9f06fe2d1dfb8e69081056541338654fe7d5dad67",
-    "commit": "d01c6714beab0289e1ebbc45f36857dd5dcf4f6d",
+    "branch_diff": "a3f49b25804f164781a00769e144029a974363cb7d50a05d0d2be7b64eac2a83",
+    "changed": "b48dc50584b00c25311720afb83f1712e02ace82b5d014652cc5075bab0c7f15",
+    "commit": "2a9d6122245f0814cef5a4725044a34b2468bf9e",
     "dismissals": [],
     "family": "codex",
-    "finding_numbers": {
-      "1": 1
-    },
-    "findings": [
-      {
-        "body": "Gain 3, Work 2, Harm 3\nRaise: Functional\nCase: normal use - an administrator views the roster after offboarding an employee.\nThis ternary labels every non-active employee \u201cPaused\u201d, including `offboarded` employees returned by the unfiltered agents endpoint. Offboarding is permanent: `apps/web/src/features/agents/components/agent-settings.tsx:97\u2013115` explicitly describes permanent unavailability and removes the enable action. The roster therefore presents a retired employee as temporarily paused. Preserve the offboarded status separately. The new browser test seeds only active and disabled employees, so it misses this incorrect status.",
-        "file": "apps/web/src/features/agents/routes/agents-route.tsx",
-        "gain": 3,
-        "harm": 3,
-        "line": 202,
-        "priority": "P1",
-        "required_done_when": true,
-        "title": "Not done: The Roster lists every AI employee with where it works and its status, and opens that employee's page.",
-        "work": 2
-      }
-    ],
-    "id": "a5f958d5-9bed-43c7-87c0-c27b2de7da51",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "1914fd08-3e43-4160-b018-c271c2e51e6a",
     "last_finding_number": 1,
-    "status": "blocked"
+    "status": "clean"
   },
   "round": 2,
-  "status": "fixing",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-10T11:28:43.605001+00:00",
@@ -70,6 +56,10 @@
       "at": "2026-12-10T11:54:30.185239+00:00",
       "round": 2,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-10T13:06:11.974599+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
