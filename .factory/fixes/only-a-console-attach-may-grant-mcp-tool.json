@@ -42,7 +42,7 @@
     "last_finding_number": 1,
     "status": "clean"
   },
-  "round": 6,
+  "round": 7,
   "status": "fixing",
   "steps": [
     {
@@ -89,6 +89,11 @@
     {
       "at": "2026-12-10T13:42:59.520174+00:00",
       "round": 6,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-10T13:52:29.761620+00:00",
+      "round": 7,
       "step": "resume"
     }
   ],
