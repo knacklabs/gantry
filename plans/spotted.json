@@ -12,6 +12,17 @@
       "closed_by": null
     },
     {
+      "key": "bug\t.factory/stories/ONBOARD-2/story.json\tNot done: proof list\trecord-the-browser-onboarding-story-as-d",
+      "kind": "bug",
+      "path": ".factory/stories/ONBOARD-2/story.json",
+      "line": 35,
+      "text": "Not done: proof list",
+      "from": "blocking",
+      "item": "record-the-browser-onboarding-story-as-d",
+      "status": "open",
+      "closed_by": null
+    },
+    {
       "key": "bug\tapps/core/src/adapters/storage/postgres/repositories/onboarding/verification-store.postgres.ts\tNot done: correlate challenge replies consumed by an active run\tONBOARD-2/B11",
       "kind": "bug",
       "path": "apps/core/src/adapters/storage/postgres/repositories/onboarding/verification-store.postgres.ts",

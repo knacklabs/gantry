@@ -2,12 +2,37 @@
   "base": "8ea4f28480fc489ad7c5d1e6a9a4428374a2b0c4",
   "branch": "fix/record-the-browser-onboarding-story-as-d",
   "done_when": "main records the browser onboarding story as done with its outcome sentence and merge dates",
+  "flagged": [
+    ".factory/stories/ONBOARD-2/story.json"
+  ],
   "kind": "fix",
-  "status": "started",
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "1427d19bbf8e7d3367634f5c7f64e7063b06f7a8c72360b85468645af36333c2",
+    "changed": "677b7cef1b427c43c005f5e3a523a5461285b9e087aefd2b7adeda4374b146e1",
+    "commit": "7024838391ef011371ef530b31d63992403b3854",
+    "dismissals": [],
+    "findings": [
+      {
+        "body": "The latest commit contains only its subject, and the supplied proof list is explicitly missing. Add a proof list to the commit body covering the done status, outcome sentence and all task merge dates, with the record inspection and Git merge-history checks used to verify them. This documentation-only fix needs no new runtime test.",
+        "file": ".factory/stories/ONBOARD-2/story.json",
+        "line": 35,
+        "priority": "P1",
+        "title": "Not done: proof list"
+      }
+    ],
+    "id": "bdf3f2fd-925f-4fd1-a3cc-4568a8db0245",
+    "status": "blocked"
+  },
+  "status": "fixing",
   "steps": [
     {
       "at": "2026-12-10T05:49:33+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-10T05:55:49+00:00",
+      "step": "review"
     }
   ],
   "why": "Record the browser onboarding story as done"
