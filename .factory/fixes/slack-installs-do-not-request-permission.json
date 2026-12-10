@@ -13,6 +13,20 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
+  "known": [],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "41e1478707182f7034fe3d72c15295500eca1a593c5e2f8bf40c5a53fbe01fa1",
+    "changed": "4a518efa33096ec8967459435f054271f56e4b620e0718ea0d3721729df10ffa",
+    "commit": "9d2c7c818805b643c24b29bbd12a6150ad751a5e",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "d332904c-1f59-423c-bb0b-e260bf3379a1",
+    "last_finding_number": 0,
+    "status": "clean"
+  },
   "round": 1,
   "scope": [
     "apps/core/src/adapters/llm/deepagents-langchain/execution-adapter.ts",
@@ -20,7 +34,7 @@
     "apps/core/test/unit/adapters/deepagents-execution-adapter.test.ts",
     "apps/core/test/unit/cli/slack.test.ts"
   ],
-  "status": "working",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-10T19:20:43.331939+00:00",
@@ -30,6 +44,10 @@
       "at": "2026-12-10T19:21:51.037430+00:00",
       "round": 1,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-10T19:28:30.914327+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
