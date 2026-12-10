@@ -13,6 +13,20 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
+  "known": [],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "09fe976e60108b5ba8f77520c5c97dc84921a914a6b7c4ff3cde8b0c7b6745ce",
+    "changed": "3ebc46c56839560d1d2e98861277002327cf604cd1662df1b093c4d8c62ef3ee",
+    "commit": "ed0ab62ad1b954fa8edbe2003e25d8b8b1fb0b9e",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "5dbe1a0d-a577-4bd6-9fbe-9aac7b0dc84a",
+    "last_finding_number": 0,
+    "status": "clean"
+  },
   "round": 1,
   "scope": [
     "apps/core/src/adapters/llm/deepagents-langchain/runner/deep-agent-runner.ts",
@@ -21,7 +35,7 @@
     "apps/core/test/unit/adapters/deepagents-mcp-tools.test.ts",
     "apps/core/test/unit/adapters/deepagents-raw-authority-denial.test.ts"
   ],
-  "status": "working",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-10T19:22:12.148723+00:00",
@@ -31,6 +45,10 @@
       "at": "2026-12-10T19:28:16.565390+00:00",
       "round": 1,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-10T20:11:59.466017+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
