@@ -372,7 +372,6 @@ async function persistPage(
   const conversations = new PostgresConversationRepository(db);
   const savedIds: ConversationId[] = [];
   for (const item of items) {
-    if (!item.joined) continue;
     const existing = await conversations.getConversationByExternalRef({
       appId: account.appId,
       providerId: account.providerId,
@@ -380,6 +379,15 @@ async function persistPage(
       externalConversationId: item.externalId,
     });
     const now = nowIso();
+    if (!item.joined) {
+      if (existing?.status === 'active')
+        await conversations.saveConversation({
+          ...existing,
+          status: 'disabled',
+          updatedAt: now,
+        });
+      continue;
+    }
     const id = existing?.id ?? conversationId(account, item.externalId);
     await conversations.saveConversation({
       id,
