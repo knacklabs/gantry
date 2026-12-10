@@ -1,6 +1,13 @@
 {
   "base": "e0e64a09a074c3e78895bcfeb0dabd02f0f9a00c",
   "branch": "fix/roster-links-still-add-filters-that-no-l",
+  "chat": {
+    "approval": null,
+    "claude": null,
+    "conversation": "01a26167-a15e-7d32-8006-5d7d9e38c004",
+    "head": null,
+    "start": "008afd248493e2943fb87f9b4f7682cf56832cc5"
+  },
   "done_when": "Roster navigation uses a clean /agents address, and the workflow diagram no longer announces deletion instructions.",
   "fix_kind": "ui",
   "fix_kind_explicit": true,
