@@ -1,0 +1,12 @@
+{
+  "branch": "task/CONSOLE-1-W7",
+  "human_touches": 0,
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-10T11:29:01.827025+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true
+}
