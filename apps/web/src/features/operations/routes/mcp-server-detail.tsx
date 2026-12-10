@@ -1,14 +1,16 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { useState } from 'react';
+import { PackageCheck } from 'lucide-react';
+import { useRef, useState } from 'react';
 
 import {
   browserCsrfHeader,
   browserFetch,
 } from '../../../lib/auth/browser-auth';
-import { Panel } from '../../../ui/compositions/panel';
+import { PageState } from '../../../ui/compositions/page-state';
 import {
   AlertDialog,
+  AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
   AlertDialogFooter,
@@ -28,10 +30,12 @@ import {
   TabsList,
   TabsTrigger,
 } from '../../../ui/primitives/tabs';
+import { agentSourcesQuery } from '../../agents/agents-queries';
 import { navigationSummaryQuery } from '../../navigation/navigation-summary-query';
 import { mcpServerQuery, type McpServer } from '../operations-queries';
 import type { McpTab } from '../operations-search';
 import { McpAgentAttachmentsDialog } from './mcp-agent-attachments-dialog';
+import { mcpEligibleAgentsKey } from './mcp-eligible-agents-picker';
 import { McpServerOverview, McpServerStatus } from './mcp-server-overview';
 
 type BrowserResponse = { error?: { message?: string }; message?: string };
@@ -56,7 +60,10 @@ export function McpServerDetail({
   tab: McpTab;
 }) {
   const client = useQueryClient();
+  const agentsTab = useRef<HTMLButtonElement>(null);
+  const detachButton = useRef<HTMLButtonElement>(null);
   const [attachOpen, setAttachOpen] = useState(false);
+  const [detaching, setDetaching] = useState(false);
   const [detachTarget, setDetachTarget] = useState<{
     id: string;
     name: string;
@@ -104,14 +111,34 @@ export function McpServerDetail({
   }
 
   async function detach(id: string) {
-    const result = await request(
-      `/ui/api/mcp-servers/${encodeURIComponent(server.id)}/agents/${encodeURIComponent(id)}`,
-      'DELETE',
-    );
-    if (result !== false) {
-      setDetachTarget(undefined);
-      setNotice('MCP source detached.');
+    if (detaching) return;
+    setDetaching(true);
+    try {
+      const result = await request(
+        `/ui/api/mcp-servers/${encodeURIComponent(server.id)}/agents/${encodeURIComponent(id)}`,
+        'DELETE',
+      );
+      if (result !== false) {
+        await Promise.all([
+          client.invalidateQueries({
+            queryKey: agentSourcesQuery(id).queryKey,
+          }),
+          client.invalidateQueries({
+            queryKey: mcpEligibleAgentsKey(server.id),
+          }),
+        ]);
+        setDetachTarget(undefined);
+        setNotice('MCP source detached.');
+      }
+    } finally {
+      setDetaching(false);
     }
+  }
+
+  function cancelDetach() {
+    if (detaching) return;
+    setDetachTarget(undefined);
+    setError(undefined);
   }
 
   const name = server.displayName ?? server.name;
@@ -135,6 +162,15 @@ export function McpServerDetail({
       <DialogContent
         className="flex max-h-[calc(100dvh-32px)] w-[calc(100%_-_2rem)] max-w-[760px] flex-col gap-0 overflow-y-auto p-0 sm:max-w-[760px]"
         onCloseAutoFocus={onCloseAutoFocus}
+        onEscapeKeyDown={(event) => {
+          if (detachTarget) {
+            event.preventDefault();
+            cancelDetach();
+          }
+        }}
+        onInteractOutside={(event) => {
+          if (attachOpen || detachTarget) event.preventDefault();
+        }}
       >
         <div className="grid gap-1 border-b border-border px-5 py-4 pr-12">
           <div className="flex flex-wrap items-center gap-2">
@@ -163,6 +199,7 @@ export function McpServerDetail({
             </TabsTrigger>
             <TabsTrigger
               className="min-h-10 px-2 text-ui text-text-secondary transition-colors data-[state=active]:border-b-text data-[state=active]:text-text pointer-coarse:min-h-11"
+              ref={agentsTab}
               value="agents"
             >
               AI employees
@@ -182,60 +219,61 @@ export function McpServerDetail({
             server={server}
           />
           <TabsContent className="grid gap-4 p-5" value="agents">
-            {feedback}
-            <Panel
-              title="Attached AI employees"
-              description="Connected sources make MCP tools visible. They do not grant authority to act."
-              action={
-                canManage && server.status === 'active' ? (
-                  <Button onClick={() => setAttachOpen(true)} size="sm">
-                    Attach AI employees
-                  </Button>
-                ) : null
-              }
-            >
-              <div className="grid">
-                <ul className="m-0 grid max-h-64 list-none divide-y divide-border overflow-y-auto p-0">
-                  {server.bindings.map(({ agentId: id, name }) => (
-                    <li
-                      className="flex items-center justify-between gap-3 p-4"
-                      key={id}
-                    >
-                      <div>
-                        <p className="m-0 font-medium">{name}</p>
-                        <p className="m-0 text-xs text-text-secondary">
-                          Source attached
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <Link
-                          className="text-xs font-medium text-text underline-offset-4 hover:underline"
-                          params={{ agentId: id }}
-                          search={{ tab: 'access' }}
-                          to="/agents/$agentId"
+            {detachTarget ? null : feedback}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="m-0 text-meta text-text-secondary">
+                Attached AI employees can use permitted tools from this source.
+              </p>
+              {canManage && server.status === 'active' ? (
+                <Button onClick={() => setAttachOpen(true)} size="sm">
+                  Attach AI employees
+                </Button>
+              ) : null}
+            </div>
+            {server.bindings.length === 0 ? (
+              <PageState
+                description="No AI employees are attached to this MCP server."
+                icon={<PackageCheck aria-hidden="true" />}
+                kind="empty"
+                title="No attached AI employees"
+              />
+            ) : (
+              <ul className="m-0 grid max-h-64 list-none gap-2 overflow-y-auto p-0">
+                {server.bindings.map(({ agentId: id, name }) => (
+                  <li
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface-muted px-3 py-2"
+                    key={id}
+                  >
+                    <p className="m-0 min-w-0 wrap-anywhere text-ui font-medium">
+                      {name}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link
+                        className="rounded-sm text-meta text-text underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+                        params={{ agentId: id }}
+                        search={{ tab: 'access' }}
+                        to="/agents/$agentId"
+                      >
+                        Open AI employee access
+                      </Link>
+                      {canManage ? (
+                        <Button
+                          onClick={(event) => {
+                            detachButton.current = event.currentTarget;
+                            setError(undefined);
+                            setDetachTarget({ id, name });
+                          }}
+                          size="sm"
+                          variant="ghost"
                         >
-                          Open AI employee
-                        </Link>
-                        {canManage ? (
-                          <Button
-                            onClick={() => setDetachTarget({ id, name })}
-                            size="sm"
-                            variant="ghost"
-                          >
-                            Detach
-                          </Button>
-                        ) : null}
-                      </div>
-                    </li>
-                  ))}
-                  {server.bindings.length === 0 ? (
-                    <li className="p-4 text-sm text-text-secondary">
-                      No AI employees are attached to this MCP server.
-                    </li>
-                  ) : null}
-                </ul>
-              </div>
-            </Panel>
+                          Detach
+                        </Button>
+                      ) : null}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
             <McpAgentAttachmentsDialog
               open={attachOpen}
               onOpenChange={setAttachOpen}
@@ -248,32 +286,44 @@ export function McpServerDetail({
               }}
             />
             <AlertDialog
-              onOpenChange={(open) => !open && setDetachTarget(undefined)}
+              onOpenChange={(open) => !open && cancelDetach()}
               open={Boolean(detachTarget)}
             >
-              <AlertDialogContent>
+              <AlertDialogContent
+                onCloseAutoFocus={(event) => {
+                  event.preventDefault();
+                  const target = detachButton.current?.isConnected
+                    ? detachButton.current
+                    : agentsTab.current;
+                  target?.focus();
+                }}
+              >
                 <AlertDialogHeader>
-                  <AlertDialogTitle>
-                    Detach {server.displayName ?? server.name} from{' '}
-                    {detachTarget?.name}?
+                  <AlertDialogTitle className="wrap-anywhere">
+                    Detach {name} from {detachTarget?.name}?
                   </AlertDialogTitle>
                   <AlertDialogDescription>
                     This removes the source from future runs. Existing
                     capability policy is unchanged.
                   </AlertDialogDescription>
                 </AlertDialogHeader>
+                {error ? (
+                  <p className="m-0 text-meta text-danger" role="alert">
+                    {error}
+                  </p>
+                ) : null}
                 <AlertDialogFooter>
+                  <AlertDialogCancel asChild>
+                    <Button disabled={detaching} variant="secondary">
+                      Cancel
+                    </Button>
+                  </AlertDialogCancel>
                   <Button
-                    onClick={() => setDetachTarget(undefined)}
-                    variant="secondary"
-                  >
-                    Cancel
-                  </Button>
-                  <Button
+                    disabled={detaching}
                     onClick={() => detachTarget && void detach(detachTarget.id)}
                     variant="destructive"
                   >
-                    Detach source
+                    {detaching ? 'Detaching…' : 'Detach source'}
                   </Button>
                 </AlertDialogFooter>
               </AlertDialogContent>
