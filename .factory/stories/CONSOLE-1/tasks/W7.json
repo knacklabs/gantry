@@ -15,8 +15,8 @@
       "gain": 3,
       "harm": 3,
       "line": 73,
-      "outcome": "open",
-      "reason": "",
+      "outcome": "follow-up",
+      "reason": "Named follow-up at the round limit",
       "round": 1,
       "security": false,
       "title": "Preserve actionable attachment errors during reconciliation",
@@ -38,43 +38,33 @@
   ],
   "review": {
     "blocking_level": "P1",
-    "branch_diff": "a0744f6c86d99c3f3bee67a90f5d4a8c377aab5bb46d4640a689f3be38051404",
-    "changed": "76b9da21bea4f783a2016c7252b56e4e9f73f6e9fc5b495bba77c8f520982624",
-    "commit": "b6aae0606f83ed1e78a9f5b7ae55eb3d175b219b",
+    "branch_diff": "e8837aa079a888597faea562c5c69df1ef45ec07bcdd19be13ee74cadb7f4e48",
+    "changed": "f32d107163f17b02a808d3c2753836030f975ffaa7e3ef34fa1173a160eabb3c",
+    "commit": "c5af7eb5fb728882a1423cbcb111542b356aa7a1",
     "dismissals": [],
     "family": "codex",
     "finding_numbers": {
-      "1": 1,
-      "2": 2
+      "1": 1
     },
     "findings": [
       {
-        "body": "Gain 3, Work 2, Harm 3\nRaise: Functional\nCase: normal use - a hosted administrator's ten-minute reauthentication window expires while choosing employees after installation.\nThe bare catch discards the API's recovery instructions. The attachment endpoint returns REAUTHENTICATION_REQUIRED with \u201cSign in again to continue\u201d (apps/core/src/control/server/routes/browser-skills.controller.ts:450\u2013458), while the subsequent attachment GET still succeeds. This step therefore tells the administrator to Retry, which repeatedly fails until they sign in again. Hosted sessions receive no automatic redirect (apps/web/src/lib/auth/browser-auth.ts:36). Preserve the actionable error alongside the confirmed attachment state.",
+        "body": "Gain 3, Work 2, Harm 3\nRaise: Functional\nCase: normal use - a hosted administrator\u2019s reauthentication window expires while choosing employees after installation.\nThis remains unfixed: the bare catch discards the attachment API\u2019s recovery instructions. browser-skills.controller.ts:450\u2013458 returns REAUTHENTICATION_REQUIRED with \u201cSign in again to continue,\u201d while the attachment GET at lines 290\u2013314 requires no recent reauthentication and still succeeds. The step consequently displays only \u201cRetry,\u201d which repeatedly fails until the administrator signs in again. Hosted sessions receive no automatic redirect (apps/web/src/lib/auth/browser-auth.ts:36). Preserve and display the actionable error alongside the reconciled attachment state when employees remain unattached.",
         "file": "apps/web/src/features/operations/routes/skill-install-attachments.tsx",
+        "follow_up": "Named follow-up at the round limit",
         "gain": 3,
         "harm": 3,
         "line": 73,
         "priority": "P1",
         "title": "Preserve actionable attachment errors during reconciliation",
         "work": 2
-      },
-      {
-        "body": "Gain 3, Work 2, Harm 2\nRaise: Gate\nCase: normal use - installation advances to the new Attach AI employees step.\nThe only checkScreen call opens the upload step before installation. The attachment step is subsequently exercised functionally but never included in the required rendered checks. Consequently, its employee picker and attachment controls receive no automated overflow, clipping or contrast verification. Register the loaded attachment step with checkScreen; the supplied manual screenshots do not satisfy the explicit render-list requirement.",
-        "file": "apps/core/test/e2e/console-skills-install.postgres.e2e.test.ts",
-        "gain": 3,
-        "harm": 2,
-        "line": 169,
-        "priority": "P1",
-        "title": "Gate: rendered check",
-        "work": 2
       }
     ],
-    "id": "ee6cabc1-e97c-4b23-a1be-76e66e5fe066",
+    "id": "3b3b8fef-687e-4945-a61e-cf0518824342",
     "last_finding_number": 2,
-    "status": "blocked"
+    "status": "clean"
   },
   "round": 2,
-  "status": "fixing",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-10T11:29:01.827025+00:00",
@@ -93,6 +83,10 @@
       "at": "2026-12-10T11:55:48.880054+00:00",
       "round": 2,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-10T13:06:28.823417+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
