@@ -2609,6 +2609,11 @@
       "spec": "docs/specs/console-v2-redesign.md",
       "status": "pending",
       "order": 165
+    },
+    {
+      "key": "SLACK-REPLAY-1",
+      "title": "Recover Slack messages after reconnecting",
+      "order": 166
     }
   ],
   "epics": [

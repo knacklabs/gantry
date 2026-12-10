@@ -1,0 +1,14 @@
+{
+  "doc": "plans/SLACK-REPLAY-1.md",
+  "human_touches": 0,
+  "status": "planning",
+  "steps": [
+    {
+      "at": "2026-12-10T20:10:18.163322+00:00",
+      "step": "start"
+    }
+  ],
+  "title": "Recover Slack messages after reconnecting",
+  "touch_tracking": true,
+  "touches": 0
+}
