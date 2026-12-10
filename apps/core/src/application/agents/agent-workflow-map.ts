@@ -132,7 +132,8 @@ export async function buildAgentWorkflowMap(
       name: job.name,
       schedule: `${job.schedule_type} · ${job.schedule_value}`,
       status: job.status,
-      nextRun: job.next_run,
+      nextRun:
+        job.next_run === null ? null : new Date(job.next_run).toISOString(),
     })),
     ...(configuredAlias
       ? [
