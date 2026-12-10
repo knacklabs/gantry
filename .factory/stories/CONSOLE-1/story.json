@@ -1,0 +1,12 @@
+{
+  "doc": "plans/CONSOLE-1.md",
+  "status": "planning",
+  "steps": [
+    {
+      "at": "2026-12-10T10:06:58+00:00",
+      "step": "start"
+    }
+  ],
+  "title": "V2 Console redesign",
+  "touches": 0
+}
