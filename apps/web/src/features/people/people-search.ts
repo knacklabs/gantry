@@ -10,7 +10,3 @@ export const peopleSearchSchema = z.object({
 });
 
 export const defaultPeopleSearch = peopleSearchSchema.parse({});
-
-export const personDetailSearchSchema = z.object({
-  view: z.enum(['profile', 'invite', 'merge', 'history']).catch('profile'),
-});
