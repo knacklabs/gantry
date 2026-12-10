@@ -1,0 +1,213 @@
+{
+  "items": [
+    {
+      "key": "edge\t.claude/skills/fix-layout-shift/scripts/shifts.cjs\tPreserve shift measurements across flow navigations",
+      "kind": "edge",
+      "path": ".claude/skills/fix-layout-shift/scripts/shifts.cjs",
+      "line": 60,
+      "text": "Preserve shift measurements across flow navigations",
+      "from": "review",
+      "item": "upgrade-forge-to-v1-2-59",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "edge\t.claude/skills/impeccable/scripts/live-browser.js\t[P2] Allow native pointer interaction inside the steer input",
+      "kind": "edge",
+      "path": ".claude/skills/impeccable/scripts/live-browser.js",
+      "line": 11798,
+      "text": "[P2] Allow native pointer interaction inside the steer input",
+      "from": "review",
+      "item": "upgrade-forge-to-v1-2-59",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "edge\t.claude/skills/impeccable/scripts/live-browser.js\t[P2] Keep static text aligned when hydrating Svelte expressions",
+      "kind": "edge",
+      "path": ".claude/skills/impeccable/scripts/live-browser.js",
+      "line": 6784,
+      "text": "[P2] Keep static text aligned when hydrating Svelte expressions",
+      "from": "review",
+      "item": "upgrade-forge-to-v1-2-59",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "edge\t.claude/skills/impeccable/scripts/live-browser.js\t[P2] Preserve Enter activation for focused cycling controls",
+      "kind": "edge",
+      "path": ".claude/skills/impeccable/scripts/live-browser.js",
+      "line": 8546,
+      "text": "[P2] Preserve Enter activation for focused cycling controls",
+      "from": "review",
+      "item": "upgrade-forge-to-v1-2-59",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "edge\t.claude/skills/impeccable/scripts/live-browser.js\t[P2] Preserve keyboard focus when leaving the steer input",
+      "kind": "edge",
+      "path": ".claude/skills/impeccable/scripts/live-browser.js",
+      "line": 11821,
+      "text": "[P2] Preserve keyboard focus when leaving the steer input",
+      "from": "review",
+      "item": "upgrade-forge-to-v1-2-59",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "edge\t.claude/skills/impeccable/scripts/live-browser.js\t[P2] Refresh design data when reopening the panel",
+      "kind": "edge",
+      "path": ".claude/skills/impeccable/scripts/live-browser.js",
+      "line": 13133,
+      "text": "[P2] Refresh design data when reopening the panel",
+      "from": "review",
+      "item": "upgrade-forge-to-v1-2-59",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "edge\t.claude/skills/impeccable/scripts/live-browser.js\t[P2] Remove the design panel when exiting live mode",
+      "kind": "edge",
+      "path": ".claude/skills/impeccable/scripts/live-browser.js",
+      "line": 12679,
+      "text": "[P2] Remove the design panel when exiting live mode",
+      "from": "review",
+      "item": "upgrade-forge-to-v1-2-59",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "edge\t.claude/skills/impeccable/scripts/live-browser.js\t[P2] Update the scroll anchor after user scrolling",
+      "kind": "edge",
+      "path": ".claude/skills/impeccable/scripts/live-browser.js",
+      "line": 7213,
+      "text": "[P2] Update the scroll anchor after user scrolling",
+      "from": "review",
+      "item": "upgrade-forge-to-v1-2-59",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "edge\t.claude/skills/simplified-technical-english/scripts/ste_check.py\t[P2] Skip heading lines without discarding following prose",
+      "kind": "edge",
+      "path": ".claude/skills/simplified-technical-english/scripts/ste_check.py",
+      "line": 236,
+      "text": "[P2] Skip heading lines without discarding following prose",
+      "from": "review",
+      "item": "upgrade-forge-to-v1-2-59",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "edge\t.codex/skills/fix-layout-shift/scripts/shifts.cjs\t[P2] Preserve layout-shift observations across navigations",
+      "kind": "edge",
+      "path": ".codex/skills/fix-layout-shift/scripts/shifts.cjs",
+      "line": 59,
+      "text": "[P2] Preserve layout-shift observations across navigations",
+      "from": "review",
+      "item": "upgrade-forge-to-v1-2-59",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "edge\t.codex/skills/impeccable/reference/new-work.md\t[P2] Use a supported Codex fork_turns value",
+      "kind": "edge",
+      "path": ".codex/skills/impeccable/reference/new-work.md",
+      "line": 113,
+      "text": "[P2] Use a supported Codex fork_turns value",
+      "from": "review",
+      "item": "upgrade-forge-to-v1-2-59",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "edge\t.codex/skills/impeccable/scripts/live-browser.js\t[P2] Allow comparison shortcuts through the empty Steer input",
+      "kind": "edge",
+      "path": ".codex/skills/impeccable/scripts/live-browser.js",
+      "line": 11826,
+      "text": "[P2] Allow comparison shortcuts through the empty Steer input",
+      "from": "review",
+      "item": "upgrade-forge-to-v1-2-59",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "edge\t.codex/skills/impeccable/scripts/live-browser.js\t[P2] Escape anchor classes before constructing recovery selectors",
+      "kind": "edge",
+      "path": ".codex/skills/impeccable/scripts/live-browser.js",
+      "line": 2188,
+      "text": "[P2] Escape anchor classes before constructing recovery selectors",
+      "from": "review",
+      "item": "upgrade-forge-to-v1-2-59",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "edge\t.codex/skills/impeccable/scripts/live-browser.js\t[P2] Keep static text aligned when hydrating preview props",
+      "kind": "edge",
+      "path": ".codex/skills/impeccable/scripts/live-browser.js",
+      "line": 6784,
+      "text": "[P2] Keep static text aligned when hydrating preview props",
+      "from": "review",
+      "item": "upgrade-forge-to-v1-2-59",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "edge\t.codex/skills/impeccable/scripts/live-browser.js\t[P2] Preserve comparison controls when changing picking modes",
+      "kind": "edge",
+      "path": ".codex/skills/impeccable/scripts/live-browser.js",
+      "line": 12558,
+      "text": "[P2] Preserve comparison controls when changing picking modes",
+      "from": "review",
+      "item": "upgrade-forge-to-v1-2-59",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "edge\t.codex/skills/impeccable/scripts/live-browser.js\t[P2] Remove the design panel when exiting Live mode",
+      "kind": "edge",
+      "path": ".codex/skills/impeccable/scripts/live-browser.js",
+      "line": 12679,
+      "text": "[P2] Remove the design panel when exiting Live mode",
+      "from": "review",
+      "item": "upgrade-forge-to-v1-2-59",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "edge\t.codex/skills/impeccable/scripts/live-browser.js\t[P2] Retain accepted-variant visibility until framework replacement",
+      "kind": "edge",
+      "path": ".codex/skills/impeccable/scripts/live-browser.js",
+      "line": 9620,
+      "text": "[P2] Retain accepted-variant visibility until framework replacement",
+      "from": "review",
+      "item": "upgrade-forge-to-v1-2-59",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "edge\t.codex/skills/impeccable/scripts/live-browser.js\t[P2] Stop the shader during shared session cleanup",
+      "kind": "edge",
+      "path": ".codex/skills/impeccable/scripts/live-browser.js",
+      "line": 10162,
+      "text": "[P2] Stop the shader during shared session cleanup",
+      "from": "review",
+      "item": "upgrade-forge-to-v1-2-59",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "edge\t.codex/skills/impeccable/scripts/live-browser.js\t[P2] Update the scroll anchor after user scrolling",
+      "kind": "edge",
+      "path": ".codex/skills/impeccable/scripts/live-browser.js",
+      "line": 7213,
+      "text": "[P2] Update the scroll anchor after user scrolling",
+      "from": "review",
+      "item": "upgrade-forge-to-v1-2-59",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}
