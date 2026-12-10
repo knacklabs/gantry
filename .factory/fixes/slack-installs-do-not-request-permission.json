@@ -1,0 +1,24 @@
+{
+  "base": "e0e64a09a074c3e78895bcfeb0dabd02f0f9a00c",
+  "branch": "fix/slack-installs-do-not-request-permission",
+  "done_when": "Slack setup requests reactions:write as an optional scope and documents it, while a missing runner error gives the expected path and recovery steps for both source and npm installs.",
+  "fix_kind": "backend",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "scope": [
+    "apps/core/src/adapters/llm/deepagents-langchain/execution-adapter.ts",
+    "apps/core/src/cli/slack-install-scopes.ts",
+    "apps/core/test/unit/adapters/deepagents-execution-adapter.test.ts",
+    "apps/core/test/unit/cli/slack.test.ts"
+  ],
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-10T19:20:43.331939+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true,
+  "why": "Slack installs do not request permission to add reactions, and the missing runner error gives source-checkout users the wrong recovery advice."
+}
