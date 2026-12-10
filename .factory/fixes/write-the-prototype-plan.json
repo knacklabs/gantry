@@ -18,7 +18,7 @@
   "done_when": "The owner approved the app constitution in docs/product/CONSTITUTION.md, and decision 2030 (app-constitution) is accepted",
   "fix_kind": "mechanical",
   "fix_kind_explicit": false,
-  "human_touches": 0,
+  "human_touches": 1,
   "kind": "fix",
   "known": [
     {
@@ -86,7 +86,11 @@
     },
     "round": null
   },
+  "touch_ids": [
+    "b47f56fd056ea5052fcb6eae"
+  ],
   "touch_tracking": true,
+  "touches": 1,
   "why": "Write the prototype plan",
   "worker": "codex"
 }
