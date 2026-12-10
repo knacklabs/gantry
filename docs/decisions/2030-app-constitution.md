@@ -1,6 +1,6 @@
 ---
-status: proposed
-confirmed_by: ""
+status: accepted
+confirmed_by: "Ashirwad Shetye"
 date: 2026-12-11
 stories: []
 supersedes: ""
