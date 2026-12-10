@@ -377,6 +377,7 @@ async function persistPage(
       providerId: account.providerId,
       providerAccountId: account.id,
       externalConversationId: item.externalId,
+      includeInactive: true,
     });
     const now = nowIso();
     if (!item.joined) {
