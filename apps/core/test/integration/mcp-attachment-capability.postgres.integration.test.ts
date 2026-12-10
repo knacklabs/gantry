@@ -130,33 +130,37 @@ describe.runIf(hasPostgresIntegrationDatabase)(
         const agentId = agentIds[index]!;
         const sourceEditor = index % 3 === 0;
         const bulk = index % 3 === 1;
-        const path = sourceEditor
-          ? `/ui/api/agents/${encodeURIComponent(agentId)}/sources`
-          : `/ui/api/mcp-servers/${encodeURIComponent(serverIds[serverIds.length - 1]!)}/agents${bulk ? '' : '/' + encodeURIComponent(agentId)}`;
-        const response = await fetch(baseUrl + path, {
-          method: 'PUT',
-          headers: {
-            cookie: 'gantry_session=console-attach',
-            'x-csrf-token': 'csrf',
-            origin: baseUrl,
-            'content-type': 'application/json',
-          },
-          body: JSON.stringify(
-            sourceEditor
-              ? {
-                  sources: {
-                    skills: [],
-                    tools: [],
-                    mcpServers: serverIds.map((id) => ({ id })),
-                  },
-                }
-              : bulk
-                ? { agentIds: [agentId] }
-                : {},
-          ),
-        });
-        expect(await response.text()).not.toContain('INVALID_REQUEST');
-        expect(response.status).toBe(200);
+        // The Sources editor replaces the whole list; server routes attach one
+        // server per request.
+        for (const serverId of sourceEditor ? serverIds.slice(-1) : serverIds) {
+          const path = sourceEditor
+            ? `/ui/api/agents/${encodeURIComponent(agentId)}/sources`
+            : `/ui/api/mcp-servers/${encodeURIComponent(serverId)}/agents${bulk ? '' : '/' + encodeURIComponent(agentId)}`;
+          const response = await fetch(baseUrl + path, {
+            method: 'PUT',
+            headers: {
+              cookie: 'gantry_session=console-attach',
+              'x-csrf-token': 'csrf',
+              origin: baseUrl,
+              'content-type': 'application/json',
+            },
+            body: JSON.stringify(
+              sourceEditor
+                ? {
+                    sources: {
+                      skills: [],
+                      tools: [],
+                      mcpServers: serverIds.map((id) => ({ id })),
+                    },
+                  }
+                : bulk
+                  ? { agentIds: [agentId] }
+                  : {},
+            ),
+          });
+          expect(await response.text()).not.toContain('INVALID_REQUEST');
+          expect(response.status).toBe(200);
+        }
       };
       // The approved agent-request path constructs this service without tools.
       const service = new McpServerService(
@@ -284,6 +288,7 @@ describe.runIf(hasPostgresIntegrationDatabase)(
         expect(
           await repositories.tools.listAgentToolBindings({ appId, agentId }),
         ).toEqual([]);
+        await replaceAttachments(index, []);
         await consoleAttach(index, [emptyServer.id]);
         expect(
           await repositories.tools.listAgentToolBindings({ appId, agentId }),
@@ -325,6 +330,7 @@ describe.runIf(hasPostgresIntegrationDatabase)(
               }
               await originalSave.call(this, binding);
             });
+          await replaceAttachments(index, []);
           const attachment = consoleAttach(index, [emptyServer.id, server.id]);
           let detach: Promise<unknown> | undefined;
           let detachCommitted = false;
@@ -388,6 +394,7 @@ describe.runIf(hasPostgresIntegrationDatabase)(
               await this.unbindFromAgent(input);
               return binding;
             });
+          await replaceAttachments(index, []);
           try {
             await consoleAttach(index, [emptyServer.id, server.id]);
           } finally {
@@ -408,6 +415,7 @@ describe.runIf(hasPostgresIntegrationDatabase)(
           ).toEqual([]);
           await replaceAttachments(index, [emptyServer.id, server.id]);
         }
+        await replaceAttachments(index, []);
         await consoleAttach(index, [emptyServer.id, server.id]);
         const policy = await resolveAgentToolRuntimePolicy({
           repository: repositories.tools,
