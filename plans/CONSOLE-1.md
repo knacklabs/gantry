@@ -22,13 +22,12 @@ Onboarding already uses the V2 look, so the Console an administrator lands in ne
 
 ## Done when
 
-1. **The Console's menu, header and sidebar have the new look, every page that leaves the menu still opens from its link, and the phone layout and onboarding reminder still work.**
+1. **The Console's menu, header and sidebar have the new look, every page that leaves the menu still opens from its link, and the phone layout, the onboarding reminder and onboarding itself work as before.**
 2. **The Roster lists every AI employee with where it works and its status, and opens that employee's page.**
 3. **An AI employee's page shows a diagram of what comes in and what it can reach, and clicking a part of the diagram opens the matching tab.**
 4. **An AI employee's page has its Jobs, Audit, Approvals and Settings tabs, and an administrator can edit its persona and working instructions without silently overwriting someone else's newer save.**
 5. **The Skills and MCP server pages show cards with details in a pop-up, and installing a skill or connecting a server can attach AI employees in the same flow.**
 6. **The People page lists every recorded person, however many there are, and a person's page shows their identities.**
-7. **Onboarding looks and works exactly as it did before.**
 
 ## Risks
 
@@ -78,6 +77,7 @@ Write plain, standard code: no clever abstractions, no facade that only forwards
      - new `apps/core/test/e2e/console-shell.postgres.e2e.test.ts`: desktop navigation, collapse, full screen, and each removed-from-menu route opening by URL
      - the existing `apps/core/test/e2e/phone-console-navigation.postgres.e2e.test.ts`, updated for the new menu
      - `apps/core/test/e2e/onboarding-console-reminder.postgres.e2e.test.ts`, which stays green unchanged
+   - No file under `apps/web/src/features/onboarding/**`, `apps/web/visual-baselines/**` or `apps/web/public/onboarding/**` changes. The onboarding end-to-end suites and the three onboarding web tests stay green unchanged.
 2. The Roster has no page controls, so it requests every page of `/ui/api/agents` at the server's largest page size until `hasNext` is false. It lists employees only, with the spec's columns, states and copy. The Employee link opens `/agents/:id?tab=overview`.
    - Test: new `apps/core/test/e2e/console-roster.postgres.e2e.test.ts` seeds more AI employees than one server page holds and opens an employee from beyond the first page.
 3. The map reads B1's workflow-map endpoint. Columns, node kinds, placeholders, edges and node-to-tab targets follow the spec.
@@ -138,8 +138,6 @@ Write plain, standard code: no clever abstractions, no facade that only forwards
      - new `apps/core/test/e2e/console-people.postgres.e2e.test.ts` (W11) seeds more people than one directory page holds, sees the last one, and opens a person.
      - In the same suite, an intercepted response with a repeated cursor shows the incomplete-directory alert and Retry, and doesn't loop.
    - W12 removes `people-preview.ts`, `invite-person-form.tsx`, `merge-person-preview.tsx` and the preview search schema once nothing imports them. The proof is the build and the People suite staying green.
-7. No file under `apps/web/src/features/onboarding/**`, `apps/web/visual-baselines/**` or `apps/web/public/onboarding/**` changes.
-   - Tests: the onboarding end-to-end suites and the three onboarding web tests stay green unchanged.
 
 ### Shared seams and wiring
 
@@ -176,7 +174,7 @@ Write plain, standard code: no clever abstractions, no facade that only forwards
 |---|---|---|---|---|---|---|---|
 | B1 | Workflow map and audit reads | Workflow-map read model and route; audit paging | 3, 4 | `apps/core/src/application/agents/agent-workflow-map*.ts`, `apps/core/src/control/server/routes/browser-agent-observability.ts`, `apps/core/src/control/server/routes/browser-agents.ts`, `apps/core/src/adapters/storage/postgres/repositories/runtime-event-repository.postgres.ts`, `apps/core/src/domain/events/events.ts`, `apps/core/test/integration/console-agent-reads.postgres.integration.test.ts` | Map relationships from real installs, jobs, model, skill and MCP sources and approvers, and an empty employee; audit page boundaries and order; default ascending cursor reads still return successive batches; cross-site and non-admin reads refused | - | No |
 | B2 | Profile and directory endpoints | Persona and instructions read and write with version checks; people cursor | 4, 6 | `apps/core/src/control/server/routes/browser-agent-profiles.ts`, its line in `apps/core/src/control/server/browser-route-dispatch.ts`, `apps/core/src/control/server/routes/browser-people.ts` and its dispatch line, `apps/core/test/integration/console-profile-directory.postgres.integration.test.ts` | Profile save; stale version 409; missing or malformed version 400 with nothing written; people cursor continuation; cross-site and non-admin writes refused | B1 | No |
-| W1 | Console shell | V2 navigation, collapsible sidebar, header with full-screen toggle, restyled compositions; phone layout and onboarding reminder kept | 1, 7 | `apps/web/src/app/app-navigation.tsx`, `apps/web/src/app/app-shell.tsx`, `apps/web/src/ui/compositions/**`, `apps/web/src/ui/primitives/button.tsx`, `dialog.tsx`, `switch.tsx`, new `copy-button.tsx`, shell rules in `apps/web/src/styles.css`, `apps/core/test/e2e/console-shell.postgres.e2e.test.ts`, `apps/core/test/e2e/phone-console-navigation.postgres.e2e.test.ts` | Item 1 end-to-end; phone navigation updated; reminder suite unchanged and green | - | Yes |
+| W1 | Console shell | V2 navigation, collapsible sidebar, header with full-screen toggle, restyled compositions; phone layout and onboarding reminder kept | 1 | `apps/web/src/app/app-navigation.tsx`, `apps/web/src/app/app-shell.tsx`, `apps/web/src/ui/compositions/**`, `apps/web/src/ui/primitives/button.tsx`, `dialog.tsx`, `switch.tsx`, new `copy-button.tsx`, shell rules in `apps/web/src/styles.css`, `apps/core/test/e2e/console-shell.postgres.e2e.test.ts`, `apps/core/test/e2e/phone-console-navigation.postgres.e2e.test.ts` | Item 1 end-to-end; phone navigation updated; reminder suite unchanged and green | - | Yes |
 | W2 | Roster | Employees-only Roster loading every page, with the spec's columns and states; unused directory components removed | 2 | `apps/web/src/features/agents/routes/agents-route.tsx`, new `apps/web/src/features/agents/roster-queries.ts`, removing `apps/web/src/features/agents/components/agent-directory-table.tsx` and `agents-directory-toolbar.tsx` if unused, `apps/core/test/e2e/console-roster.postgres.e2e.test.ts` | Item 2 end-to-end beyond the first server page | W1 | Yes |
 | W3 | Employee tabs | Header, eight tabs, Jobs tab, paged Audit, named Approvals; the map query and the map mount point | 4 | `apps/web/src/features/agents/routes/agent-detail-route.tsx`, `apps/web/src/features/agents/detail/**` (except `workflow-map/**` and `tabs/agent-settings-tab.tsx`), `apps/web/src/features/agents/agents-queries.ts`, `apps/web/src/features/agents/agents-search.ts`, `apps/core/test/e2e/console-employee-tabs.postgres.e2e.test.ts` | Item 4 tabs end-to-end | B1, W1 | Yes |
 | W4 | Profile settings | Settings tab with role, persona and working-instructions editors, Version history and enable or disable | 4 | `apps/web/src/features/agents/detail/tabs/agent-settings-tab.tsx`, the Settings tab line in `agent-detail-route.tsx`, `apps/web/src/features/agents/components/agent-persona-editor.tsx`, `agent-version-history.tsx`, `agent-settings.tsx`, `apps/web/src/features/agents/agents-queries.ts` (profile queries only), `apps/core/test/e2e/console-employee-profiles.postgres.e2e.test.ts` | Item 4 profiles end-to-end: both editors independently, and the conflict after a background refetch | B2, W3 | Yes |
