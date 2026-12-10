@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/web/src/features/agents/routes/agents-route.tsx\tNot done: The Roster lists every AI employee with where it works and its status, and opens that employee's page.\tCONSOLE-1/W2",
+      "kind": "bug",
+      "path": "apps/web/src/features/agents/routes/agents-route.tsx",
+      "line": 202,
+      "text": "Not done: The Roster lists every AI employee with where it works and its status, and opens that employee's page.",
+      "from": "blocking",
+      "item": "CONSOLE-1/W2",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}
