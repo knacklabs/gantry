@@ -6,13 +6,26 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
-  "status": "started",
+  "round": 1,
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-10T14:06:49.897739+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-10T14:07:16.627218+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
+  "stuck": {
+    "close": null,
+    "head": "5c53b0b6b89455a9a990142f2e94cb44286360bf",
+    "keys": {},
+    "round": null
+  },
   "touch_tracking": true,
-  "why": "The scheduled Nightly E2E (nightly-e2e.yml) run fails on main"
+  "why": "The scheduled Nightly E2E (nightly-e2e.yml) run fails on main",
+  "worker": "codex"
 }
