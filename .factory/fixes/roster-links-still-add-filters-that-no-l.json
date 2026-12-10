@@ -12,7 +12,7 @@
   "done_when": "Roster navigation uses a clean /agents address, and the workflow diagram no longer announces deletion instructions.",
   "fix_kind": "ui",
   "fix_kind_explicit": true,
-  "human_touches": 0,
+  "human_touches": 1,
   "kind": "fix",
   "round": 1,
   "scope": [
@@ -40,7 +40,11 @@
     "keys": {},
     "round": null
   },
+  "touch_ids": [
+    "328bb45f6423d1d228c3b96e"
+  ],
   "touch_tracking": true,
+  "touches": 1,
   "why": "Roster links still add filters that no longer exist, and the workflow diagram gives screen-reader users instructions to delete parts they cannot remove.",
   "worker": "codex"
 }
