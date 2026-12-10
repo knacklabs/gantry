@@ -804,6 +804,17 @@
       "closed_by": null
     },
     {
+      "key": "edge\tapps/core/src/channels/slack/setup-discovery.ts\tValidate that the app and bot tokens belong to the same Slack app",
+      "kind": "edge",
+      "path": "apps/core/src/channels/slack/setup-discovery.ts",
+      "line": 156,
+      "text": "Validate that the app and bot tokens belong to the same Slack app",
+      "from": "review",
+      "item": "ONBOARD-2/B7",
+      "status": "open",
+      "closed_by": null
+    },
+    {
       "key": "edge\tapps/core/src/channels/teams/sdk-client.ts\tPreserve safe provider status codes when sanitizing delivery errors",
       "kind": "edge",
       "path": "apps/core/src/channels/teams/sdk-client.ts",

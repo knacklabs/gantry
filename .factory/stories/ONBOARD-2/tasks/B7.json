@@ -7,59 +7,31 @@
   ],
   "review": {
     "blocking_level": "P1",
-    "branch_diff": "a76b1d747c6dc54c53f30368350dcd7736bffc13bd7f769196da5e2de6d321c7",
-    "changed": "f35c579b49a3a8977813ded0f4d39f81ed3e7768b239b90a93c502b841d3087f",
-    "commit": "7fc11e462237e2219cd13914c231fa880900a9e2",
+    "branch_diff": "1c3a21949debbd41140c1c2a6068479fad5a2b6efa81e2e8c12bb812c70496c3",
+    "changed": "f1cea67c29ddd064278ee9e6d209223b6670848832c28096ee0477d2e41267e2",
+    "commit": "bea0d0d37c0cb8c75bac6861fc784630f317039e",
     "dismissals": [],
     "findings": [
       {
-        "body": "The discovery GET now calls persistPage, which creates, reactivates and disables conversation records. However, browser-onboarding.ts:65\u201387 treats GET as read-only and skips canonical Origin, CSRF and recent reauthentication checks. An administrator session whose reauthentication has expired can therefore change assignment eligibility through this endpoint. This violates \u201cGET never changes anything\u201d and bypasses the mutation boundary. Keep discovery read-only or protect these writes through an authorized mutation.",
-        "file": "apps/core/src/adapters/storage/postgres/repositories/onboarding/workspace-store.postgres.ts",
-        "line": 272,
-        "priority": "P1",
-        "title": "Standard: GET never changes anything"
-      },
-      {
-        "body": "identify checks token prefixes and successful responses but discards the granted bot scopes. A bot with discovery permissions but without chat:write or app_mentions:read passes Connect and persists a completed workspace choice, although it cannot deliver the intended employee interaction. auth.test requires no scopes ([Slack documentation](https://docs.slack.dev/reference/methods/auth.test/)). Main already checks the response's x-oauth-scopes against required scopes in cli/slack.ts:177\u2013181. Reuse that validation and return SLACK_MISSING_SCOPE with guidance before completing Connect; keep optional channels:join permission optional.",
+        "body": "Connect accepts a valid app token from app A alongside a valid bot token from app B: these independent probes both succeed, and discovery uses only B's token. However, apps/core/src/channels/slack/channel-connect.ts:25\u201328 constructs the Socket Mode receiver with A's token and the API client with B's token. The workspace is therefore marked connected although B's events cannot reach that receiver. Slack documents that the [Socket Mode URL belongs to the authenticated app](https://docs.slack.dev/reference/methods/apps.connections.open/). Validate the pair's app identity before committing Connect and return actionable mismatch guidance.",
         "file": "apps/core/src/channels/slack/setup-discovery.ts",
-        "line": 150,
-        "priority": "P1",
-        "title": "Not done: clear guidance when Slack permissions are wrong"
-      },
-      {
-        "body": "Disabling only the conversation row does not durably retire eligibility for an already assigned channel. New evidence beyond the membership-loss ruling: desired-state-conversation-reconcile.ts:432\u2013437 performs an active-only lookup, then lines 150\u2013164 create an active conversation when that lookup misses; lines 242\u2013250 also restore its installation. The saved settings still contain the assigned channel, so reconciliation restores eligibility without a successful rejoin and can replace its canonical ID. Preserve the disabled state through the settings owner and extend the Postgres proof through reconciliation; the current membership-loss test stops before this path.",
-        "file": "apps/core/src/adapters/storage/postgres/repositories/onboarding/workspace-store.postgres.ts",
-        "line": 387,
-        "priority": "P1",
-        "title": "Preserve lost-membership ineligibility through reconciliation"
-      },
-      {
-        "body": "The handoff says this test covers app-token missing scope and revoked-token failures, but it exercises only empty discovery and a rejected receipt write. Throughout the suite, appError and providerError remain undefined, and auth.test always succeeds. Existing Slack unit tests exercise discovery/join errors, not the newly added identify path. Consequently, incorrect handling of an app-token missing_scope or token_revoked response would pass the named proof. Add Connect cases with Slack HTTP failures and assert the typed error, unchanged durable state and successful retry after correction.",
-        "file": "apps/core/test/integration/onboarding-workspace.postgres.integration.test.ts",
-        "line": 545,
-        "priority": "P1",
-        "title": "Not done: Connect token and scope failure proof"
-      },
-      {
-        "body": "Connect rejects every empty first page even when nextCursor is present. Slack applies filtering after selecting a virtual page, so an archived-only first page can be empty while later pages contain usable channels ([Slack documentation](https://docs.slack.dev/reference/methods/conversations.list/)). The transaction then rolls back the account and discards the cursor; discover requires a saved account, and retrying Connect requests the same first page. Provide a continuation path while keeping genuinely empty discovery incomplete.",
-        "file": "apps/core/src/adapters/storage/postgres/repositories/onboarding/workspace-store.postgres.ts",
-        "line": 204,
+        "line": 156,
         "priority": "P2",
-        "title": "Preserve continuation when initial discovery returns an empty page"
+        "title": "Validate that the app and bot tokens belong to the same Slack app"
       },
       {
-        "body": "The named apps/core/test/e2e/onboarding-workspace.postgres.e2e.test.ts is absent. The service integration tests and mocked route tests do not exercise browser Connect, guidance, paging or Join through the running API. plans/ONBOARD-2.md:261 assigns this proof to W6, matching the coordinator's ruling, so this remains a W6 follow-up rather than a B7 blocker.",
+        "body": "apps/core/test/e2e/onboarding-workspace.postgres.e2e.test.ts remains absent. The Postgres service tests and mocked route tests do not exercise browser Connect, permission guidance, channel paging and Join through the running API. plans/ONBOARD-2.md:261 assigns this proof to W6, consistent with the coordinator's ruling, so it remains a W6 follow-up rather than a B7 blocker.",
         "file": "apps/core/src/control/server/routes/browser-onboarding-workspace.ts",
-        "line": 113,
+        "line": 123,
         "priority": "P2",
         "title": "Later: W6 workspace browser acceptance"
       }
     ],
-    "id": "0fa7a85b-ad97-45f8-81ab-65ca0c960552",
-    "status": "blocked"
+    "id": "edb938e1-dad3-4033-8412-8e41c2b2b604",
+    "status": "clean"
   },
   "round": 3,
-  "status": "fixing",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-10T02:34:51+00:00",
@@ -67,6 +39,10 @@
     },
     {
       "at": "2026-12-10T03:20:56+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-10T03:44:40+00:00",
       "step": "review"
     }
   ],
