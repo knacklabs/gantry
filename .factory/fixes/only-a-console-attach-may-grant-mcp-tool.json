@@ -54,7 +54,7 @@
     "last_finding_number": 1,
     "status": "blocked"
   },
-  "round": 2,
+  "round": 3,
   "status": "fixing",
   "steps": [
     {
@@ -74,13 +74,20 @@
     {
       "at": "2026-12-10T13:13:00.381191+00:00",
       "step": "review"
+    },
+    {
+      "at": "2026-12-10T13:13:55.406558+00:00",
+      "round": 3,
+      "step": "resume"
     }
   ],
   "stuck": {
-    "close": null,
-    "head": "21b20a4c6757ecaa78eea625681109db6256a3c1",
-    "keys": {},
-    "round": null
+    "close": "b155b4e2-ba8f-479a-a123-47c8bd25a62d",
+    "head": "955aa0e38feedcd9a7ab1fa83d627bb4ea7afce0",
+    "keys": {
+      "the open P0 p1: serialize console grants with attachment revocation in apps/core/src/application/mcp/mcp-attachment-capability.ts": 1
+    },
+    "round": 2
   },
   "touch_tracking": true,
   "why": "Only a Console attach may grant MCP tool access (decision 2029), but every attach path grants it today",
