@@ -135,7 +135,7 @@ export class PostgresOnboardingAssignmentStore implements OnboardingAssignmentSt
           'INVALID_REQUEST',
           'Join this public channel, or invite the bot to a private channel, then retry.',
         );
-      const existing = await conversations.getConversationByExternalRef({
+      const canonical = await conversations.getConversationByExternalRef({
         appId,
         providerId: account.providerId,
         providerAccountId: account.id,
@@ -145,7 +145,7 @@ export class PostgresOnboardingAssignmentStore implements OnboardingAssignmentSt
       const materializedAt = nowIso();
       conversation = {
         id:
-          existing?.id ??
+          canonical?.id ??
           (`conversation:${account.id}:${selected.externalId}` as ConversationId),
         appId,
         providerAccountId: account.id,
@@ -156,7 +156,7 @@ export class PostgresOnboardingAssignmentStore implements OnboardingAssignmentSt
         kind: selected.kind,
         title: selected.title,
         status: 'active',
-        createdAt: existing?.createdAt ?? materializedAt,
+        createdAt: canonical?.createdAt ?? materializedAt,
         updatedAt: materializedAt,
       };
       await conversations.saveConversation(conversation);
