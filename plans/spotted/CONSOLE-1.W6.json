@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/web/src/ui/primitives/tabs.tsx\tThe default horizontal tab layout expects a marker Radix does not supply, so a tab panel can sit beside the tab list.",
+      "kind": "bug",
+      "path": "apps/web/src/ui/primitives/tabs.tsx",
+      "line": 17,
+      "text": "The default horizontal tab layout expects a marker Radix does not supply, so a tab panel can sit beside the tab list.",
+      "from": "worker",
+      "item": "CONSOLE-1/W6",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}
