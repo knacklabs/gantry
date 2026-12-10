@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/web/src/features/agents/detail/tabs/agent-jobs-tab.tsx\tReplace the Jobs tab\u2019s nonfunctional management link\tCONSOLE-1/W3",
+      "kind": "bug",
+      "path": "apps/web/src/features/agents/detail/tabs/agent-jobs-tab.tsx",
+      "line": 31,
+      "text": "Replace the Jobs tab\u2019s nonfunctional management link",
+      "from": "blocking",
+      "item": "CONSOLE-1/W3",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}
