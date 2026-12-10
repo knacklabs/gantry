@@ -526,6 +526,7 @@ function resolveConfigTimezone(): string {
 }
 export const TIMEZONE = resolveConfigTimezone();
 
+export { editOnboardingWorkspaceSettings } from './settings/onboarding-workspace-settings.js';
 export { editOnboardingAssignmentSettings } from './settings/onboarding-assignment-settings.js';
 
 export { allowsOnboardingVerificationReply } from './settings/onboarding-verification-policy.js';

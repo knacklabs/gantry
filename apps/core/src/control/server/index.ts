@@ -1,3 +1,5 @@
+import { RuntimeSecretConversationDiscovery } from '../../channels/control-provider-catalog.js';
+import { createOnboardingWorkspaceService } from './routes/browser-onboarding-workspace.js';
 import { OnboardingVerificationService } from '../../application/onboarding/verification-service.js';
 import { PostgresOnboardingVerificationStore } from '../../adapters/storage/postgres/repositories/onboarding/verification-store.postgres.js';
 import { ONBOARDING_CHANNEL_PROVIDER } from './routes/browser-onboarding-contract.js';
@@ -25,6 +27,7 @@ import {
 import {
   GANTRY_HOME,
   editOnboardingAssignmentSettings,
+  editOnboardingWorkspaceSettings,
   configureDesiredSettingsStorageProvider,
   getControlEnvValue,
   getDefaultModelConfig,
@@ -442,18 +445,20 @@ export function startControlServer(input: {
     getDefaultModelConfig,
     getModelDefaults: getRuntimeModelDefaults,
     patchModelDefaults: patchRuntimeModelDefaults,
+    createOnboardingWorkspaceService: () =>
+      createOnboardingWorkspaceService(editOnboardingWorkspaceSettings),
     saveOnboardingAssignment: (context, choices) => {
       const storage = getRuntimeStorage();
+      const secrets = createRepositoryRuntimeSecretProvider({
+        appId: context.appId as AppId,
+        repository: storage.repositories.capabilitySecrets,
+      });
       return new OnboardingAssignmentService(
         new PostgresOnboardingAssignmentStore(
           storage.service.db,
-          new RuntimeSecretConversationMembershipValidator(
-            createRepositoryRuntimeSecretProvider({
-              appId: context.appId as AppId,
-              repository: storage.repositories.capabilitySecrets,
-            }),
-          ),
+          new RuntimeSecretConversationMembershipValidator(secrets),
           editOnboardingAssignmentSettings,
+          new RuntimeSecretConversationDiscovery(secrets),
         ),
       ).save(context, choices);
     },

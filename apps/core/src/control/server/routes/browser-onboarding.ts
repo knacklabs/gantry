@@ -1,3 +1,4 @@
+import { setupDiscoveryErrorGuidance } from '../../../channels/control-provider-catalog.js';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
 import { isRecentlyReauthenticated } from '../../../application/auth/auth-foundations.js';
@@ -136,6 +137,10 @@ export async function handleBrowserOnboardingRoutes(
     // Never pass exception messages or details across this secret-bearing boundary.
     const code =
       error instanceof ApplicationError ? error.code : 'INTERNAL_ERROR';
+    if (setupDiscoveryErrorGuidance[code]) {
+      sendError(res, 400, code, setupDiscoveryErrorGuidance[code]);
+      return true;
+    }
     const status = ['INVALID_REQUEST', 'INVALID_CONTROL_ALLOWLIST'].includes(
       code,
     )
@@ -159,7 +164,11 @@ export async function handleBrowserOnboardingRoutes(
       status,
       code,
       status === 400
-        ? 'Check the onboarding fields and try again.'
+        ? pathname === ONBOARDING_ROUTES.workspaceJoin.path
+          ? 'Check the workspace fields and retry. Private channels need an invite; invite the bot before retrying.'
+          : pathname === ONBOARDING_ROUTES.workspaceConnect.path
+            ? 'Check the workspace fields, token values or named env:/aws-sm: secret references and access, then retry.'
+            : 'Check the onboarding fields and try again.'
         : status === 409
           ? 'Setup changed or this request key was already used. Reload and retry.'
           : 'Onboarding could not load or save this request. Please retry.',

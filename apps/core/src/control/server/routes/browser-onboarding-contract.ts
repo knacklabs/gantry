@@ -83,6 +83,7 @@ export interface OnboardingModelsResponse {
   aliases: [];
 }
 export interface OnboardingStatusResponse {
+  slackCreateManifestUrl: string | null;
   setup: {
     id: string;
     version: number;

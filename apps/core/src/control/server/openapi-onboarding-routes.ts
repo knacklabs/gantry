@@ -237,6 +237,12 @@ export const onboardingOpenApiPaths: Record<
             }),
           ),
           workspace: nullable(object({ id: string, label: string })),
+          slackCreateManifestUrl: {
+            ...nullableString,
+            format: 'uri',
+            description:
+              'Create manifest URL generated locally for the authorized saved employee before workspace tokens exist; null before employee setup.',
+          },
           conversation: nullable(
             object({
               id: string,
@@ -356,10 +362,19 @@ export const onboardingOpenApiPaths: Record<
   },
   '/ui/api/onboarding/slack/connect': {
     post: operation('connectOnboardingSlack', 'Connect the Slack workspace.', {
-      stub: true,
       request: fencedRequest({
-        appToken: { ...string, writeOnly: true },
-        botToken: { ...string, writeOnly: true },
+        appToken: {
+          ...string,
+          writeOnly: true,
+          description:
+            'App token or named env:/aws-sm: runtime secret reference. Named references are resolved without copying their values.',
+        },
+        botToken: {
+          ...string,
+          writeOnly: true,
+          description:
+            'Bot token or named env:/aws-sm: runtime secret reference. Raw tokens are ingested securely and never returned.',
+        },
         label: string,
       }),
       response: receipt,
@@ -370,7 +385,6 @@ export const onboardingOpenApiPaths: Record<
       'discoverOnboardingSlackChannels',
       'List visible Slack conversations and bot membership.',
       {
-        stub: true,
         parameters: [accountParameter, ...pageParameters],
         response: object({
           items: {
@@ -393,7 +407,6 @@ export const onboardingOpenApiPaths: Record<
       'joinOnboardingSlackChannel',
       'Join a visible public Slack channel.',
       {
-        stub: true,
         request: fencedRequest({
           providerAccountId: string,
           externalConversationId: string,

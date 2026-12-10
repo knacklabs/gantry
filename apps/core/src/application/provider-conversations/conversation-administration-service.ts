@@ -188,12 +188,18 @@ export class ConversationAdministrationService {
     });
   }
 
-  async listConversationMemberIds(input: {
-    appId: AppId;
-    conversationId: ConversationId;
-    cursor?: string;
-    limit: number;
-  }): Promise<ConversationMemberPage> {
+  async listConversationMemberIds(
+    input: {
+      appId: AppId;
+      conversationId: ConversationId;
+      cursor?: string;
+      limit: number;
+    },
+    selection?: {
+      conversation: Conversation;
+      providerAccount: ProviderAccount;
+    },
+  ): Promise<ConversationMemberPage> {
     if (
       !Number.isInteger(input.limit) ||
       input.limit < 1 ||
@@ -205,7 +211,17 @@ export class ConversationAdministrationService {
       );
     }
     const { conversation, providerAccount } =
-      await this.requireConversation(input);
+      selection ?? (await this.requireConversation(input));
+    if (
+      conversation.appId !== input.appId ||
+      providerAccount.appId !== input.appId ||
+      conversation.providerAccountId !== providerAccount.id ||
+      conversation.id !== input.conversationId
+    )
+      throw new ApplicationError(
+        'INVALID_REQUEST',
+        'Choose a conversation in the connected workspace.',
+      );
     if (!this.membershipValidator?.listConversationMemberIds) {
       throw new ApplicationError(
         'NOT_IMPLEMENTED',
@@ -222,7 +238,8 @@ export class ConversationAdministrationService {
         cursor: input.cursor,
         limit: input.limit,
       });
-    } catch {
+    } catch (error) {
+      if (error instanceof ApplicationError) throw error;
       throw new ApplicationError(
         'UNAVAILABLE',
         'Conversation members could not be loaded. Verify the account and retry.',
@@ -237,17 +254,24 @@ export class ConversationAdministrationService {
     return page;
   }
 
-  async listConversationMembers(input: {
-    appId: AppId;
-    conversationId: ConversationId;
-    cursor?: string;
-    limit: number;
-  }): Promise<{
+  async listConversationMembers(
+    input: {
+      appId: AppId;
+      conversationId: ConversationId;
+      cursor?: string;
+      limit: number;
+    },
+    selection?: {
+      conversation: Conversation;
+      providerAccount: ProviderAccount;
+    },
+  ): Promise<{
     members: Array<{ externalUserId: string; displayName: string }>;
     nextCursor: string | null;
   }> {
-    const page = await this.listConversationMemberIds(input);
-    const { providerAccount } = await this.requireConversation(input);
+    const page = await this.listConversationMemberIds(input, selection);
+    const { providerAccount } =
+      selection ?? (await this.requireConversation(input));
     const members = await Promise.all(
       page.members.map(async (externalUserId) => ({
         externalUserId,

@@ -62,6 +62,23 @@ vi.mock('@core/channels/conversation-membership-validation.js', () => ({
   },
 }));
 
+const checkMembership = vi.hoisted(() => vi.fn());
+vi.mock(
+  '@core/channels/control-provider-catalog.js',
+  async (importOriginal) => {
+    const original =
+      await importOriginal<
+        typeof import('@core/channels/control-provider-catalog.js')
+      >();
+    return {
+      ...original,
+      RuntimeSecretConversationDiscovery: class {
+        checkMembership = checkMembership;
+      },
+    };
+  },
+);
+
 const preflight = vi.hoisted(() => vi.fn());
 
 vi.mock(
@@ -125,20 +142,11 @@ const routes = [
   ['POST', 'verification/project'],
 ] as const;
 const mutations = routes.filter(([method]) => method === 'POST');
-const stubs = routes.filter(
-  ([, path]) =>
-    ![
-      'status',
-      'models',
-      'setup',
-      'model/check',
-      'assignment',
-      'members',
-      'challenge',
-      'verification',
-      'verification/project',
-    ].includes(path),
-);
+const workspace = vi.hoisted(() => ({
+  connect: vi.fn(),
+  discover: vi.fn(),
+  join: vi.fn(),
+}));
 
 function session() {
   return {
@@ -188,6 +196,7 @@ async function invoke(
     res,
     {
       preflightModelProvider: preflight,
+      createOnboardingWorkspaceService: () => workspace,
       saveOnboardingAssignment: (
         context: Parameters<OnboardingAssignmentService['save']>[0],
         choices: Parameters<OnboardingAssignmentService['save']>[1],
@@ -310,10 +319,143 @@ describe.each(mutations)('%s onboarding/%s mutation', (method, path) => {
   );
 });
 
-it.each(stubs)(
-  '%s onboarding/%s reaches its guarded unavailable response',
-  async (method, path) => {
-    expect((await invoke(method, path)).status).toBe(501);
+// These cases own HTTP validation; Postgres tests own workspace persistence.
+it.each([
+  [
+    'slack/connect',
+    {
+      expectedVersion: 1,
+      appToken: 'xapp-test',
+      botToken: 'xoxb-test',
+      label: 'Team',
+      extra: true,
+    },
+  ],
+  [
+    'slack/channels/join',
+    {
+      expectedVersion: 0,
+      providerAccountId: 'account',
+      externalConversationId: 'C12345678',
+    },
+  ],
+] as const)(
+  'rejects invalid workspace mutation fields at %s',
+  async (path, body) => {
+    expect((await invoke('POST', path, { body })).status).toBe(400);
+    expect(workspace.connect).not.toHaveBeenCalled();
+    expect(workspace.join).not.toHaveBeenCalled();
+  },
+);
+
+it('decodes one bounded channel query without losing the opaque cursor', async () => {
+  workspace.discover.mockResolvedValue({
+    items: [
+      {
+        externalId: 'G12345678',
+        title: 'Private team',
+        kind: 'channel',
+        joined: true,
+        isPrivate: true,
+      },
+    ],
+    nextCursor: 'next',
+  });
+  const result = await invoke(
+    'GET',
+    'slack/channels?providerAccountId=account%3Aone&cursor=page%2B%2F%3D&limit=2',
+  );
+  expect(result.status).toBe(200);
+  expect(workspace.discover).toHaveBeenCalledWith({
+    appId: 'app:one',
+    providerAccountId: 'account:one',
+    cursor: 'page+/=',
+    limit: 2,
+  });
+  expect(result.body).toEqual({
+    items: [
+      {
+        id: 'G12345678',
+        name: 'Private team',
+        kind: 'channel',
+        joined: true,
+        isPrivate: true,
+      },
+    ],
+    nextCursor: 'next',
+  });
+});
+
+it.each([
+  ['SLACK_WRONG_TOKEN_TYPE', 'bot token'],
+  ['SLACK_MISSING_SCOPE', 'channels:join'],
+  ['SLACK_TOKEN_REVOKED', 'Reconnect Slack'],
+  ['SLACK_UNKNOWN_WORKSPACE', 'Install the Slack app'],
+  ['CONVERSATION_DISCOVERY_EMPTY', 'Invite the bot'],
+])(
+  'returns actionable %s guidance without exposing provider exception text',
+  async (code, guidance) => {
+    workspace.discover.mockRejectedValue(
+      new ApplicationError(code, 'xoxb-secret-provider-error'),
+    );
+    const result = await invoke(
+      'GET',
+      'slack/channels?providerAccountId=account',
+    );
+    expect(result.status).toBe(400);
+    expect(result.body.error.code).toBe(code);
+    expect(result.body.error.message).toContain(guidance);
+    expect(JSON.stringify(result.body)).not.toContain('xoxb-secret');
+  },
+);
+
+it.each([
+  [
+    'slack/connect',
+    'connect',
+    {
+      expectedVersion: 1,
+      appToken: 'xapp-test',
+      botToken: 'xoxb-test',
+      label: 'Team',
+    },
+  ],
+  [
+    'slack/channels/join',
+    'join',
+    {
+      expectedVersion: 1,
+      providerAccountId: 'workspace',
+      externalConversationId: 'C12345678',
+    },
+  ],
+] as const)(
+  'scopes %s to the session app and saved setup',
+  async (path, method, body) => {
+    setupRepository.getByAppId.mockResolvedValue({
+      id: 'saved-setup',
+      appId: 'app:one',
+    });
+    workspace[method].mockResolvedValue({
+      setupId: 'saved-setup',
+      setupVersion: 2,
+    });
+    expect((await invoke('POST', path, { body })).status).toBe(200);
+    expect(workspace[method]).toHaveBeenCalledWith(
+      {
+        appId: 'app:one',
+        actorId: 'user:administrator',
+        idempotencyKey: 'browser-request-one',
+      },
+      { ...body, setupId: 'saved-setup' },
+    );
+    workspace[method].mockClear();
+    setupRepository.getByAppId.mockResolvedValue({
+      id: 'foreign-setup',
+      appId: 'app:other',
+    });
+    expect((await invoke('POST', path, { body })).status).toBe(404);
+    expect(workspace[method]).not.toHaveBeenCalled();
   },
 );
 
@@ -332,6 +474,60 @@ it('returns an empty setup without requiring a recent reauthentication for the s
   });
 });
 
+it('provides a credential-free Create manifest URL for the saved employee before connecting a workspace', async () => {
+  const employeeName = 'North America Customer Support Lead for Onboarding';
+  savedStatusFixture(employeeName);
+  const saved = await setupRepository.getByAppId('app:one');
+  setupRepository.getByAppId.mockResolvedValue({
+    ...saved,
+    providerAccountId: null,
+    workspaceChoiceFingerprint: null,
+    workspaceVersion: null,
+  });
+  const network = vi
+    .spyOn(globalThis, 'fetch')
+    .mockRejectedValue(new Error('Status must not call Slack'));
+  const result = await invoke('GET', 'status');
+  expect(result.status).toBe(200);
+  const url = new URL(result.body.slackCreateManifestUrl);
+  expect(url.origin).toBe('https://api.slack.com');
+  expect(url.pathname).toBe('/apps');
+  expect(url.searchParams.get('new_app')).toBe('1');
+  const manifest = JSON.parse(url.searchParams.get('manifest_json')!);
+  expect(manifest.display_information.name).toBe(
+    'North America Customer Support Lead',
+  );
+  expect(manifest.features.bot_user.display_name).toBe(employeeName);
+  expect(manifest.features.app_home).toMatchObject({
+    messages_tab_enabled: true,
+    messages_tab_read_only_enabled: false,
+  });
+  expect(manifest.settings).toMatchObject({
+    socket_mode_enabled: true,
+    interactivity: { is_enabled: true },
+    event_subscriptions: {
+      bot_events: expect.arrayContaining([
+        'app_mention',
+        'message.channels',
+        'message.groups',
+        'message.im',
+        'message.mpim',
+        'member_joined_channel',
+      ]),
+    },
+  });
+  expect(manifest.oauth_config.scopes.bot).toEqual(
+    expect.arrayContaining([
+      'channels:join',
+      'chat:write',
+      'im:history',
+      'groups:read',
+    ]),
+  );
+  expect(JSON.stringify(manifest)).not.toMatch(/xoxb-|xapp-|private-value/);
+  expect(network).not.toHaveBeenCalled();
+});
+
 it('does not expose a thrown storage error or its secret in status responses', async () => {
   setupRepository.getByAppId.mockRejectedValue(
     new Error('raw-upstream-body private-secret-value'),
@@ -344,11 +540,11 @@ it('does not expose a thrown storage error or its secret in status responses', a
   expectLogsToExclude('private-secret-value');
 });
 
-function savedStatusFixture() {
+function savedStatusFixture(employeeName = 'First employee') {
   const settings = createDefaultRuntimeSettings();
   ensureConfiguredAgent(settings, {
     agentId: 'one',
-    agentName: 'First employee',
+    agentName: employeeName,
   });
   settings.agents.one!.agentHarness = 'auto';
   const checkedChoice = resolveOnboardingModelChoice({
@@ -406,7 +602,7 @@ function savedStatusFixture() {
   storage.repositories.agents.getAgent.mockResolvedValue({
     id: 'agent:one',
     appId: 'app:one',
-    name: 'First employee',
+    name: employeeName,
     currentConfigVersionId: 'config:one',
     status: 'active',
     apiKey: 'agent-private-value',
@@ -756,6 +952,11 @@ const memberPath =
   'members?providerAccountId=account%3Aone&externalConversationId=C123';
 function assignmentFixture() {
   savedStatusFixture();
+  checkMembership.mockResolvedValue({
+    externalId: 'C123',
+    kind: 'channel',
+    joined: true,
+  });
   storage.repositories.conversations.getConversationByExternalRef.mockResolvedValue(
     {
       id: 'conversation:one',
@@ -781,7 +982,7 @@ it('saves browser assignment choices through the assignment service with session
       idempotencyKey: 'browser-request-one',
       setupId: 'setup:one',
       expectedVersion: 3,
-      conversationId: 'conversation:one',
+      externalConversationId: 'C123',
       approverUserId: 'U123',
       replyUserIds: ['U456'],
     }),
@@ -883,6 +1084,30 @@ it('returns human names for only the requested member page and preserves its cur
     expect.objectContaining({ cursor: 'page-two', limit: 2 }),
   );
 });
+it('lists members of a live joined selection before a canonical conversation exists', async () => {
+  assignmentFixture();
+  storage.repositories.conversations.getConversationByExternalRef.mockResolvedValue(
+    null,
+  );
+  membership.listConversationMemberIds.mockResolvedValue({
+    members: [],
+    nextCursor: null,
+  });
+  expect((await invoke('GET', memberPath)).status).toBe(200);
+  expect(checkMembership).toHaveBeenCalledWith(
+    expect.objectContaining({ conversationId: 'C123' }),
+  );
+});
+it('refuses member paging for an unjoined selection without joining it', async () => {
+  assignmentFixture();
+  checkMembership.mockResolvedValue({
+    externalId: 'C123',
+    kind: 'channel',
+    joined: false,
+  });
+  expect((await invoke('GET', memberPath)).status).toBe(400);
+  expect(membership.listConversationMemberIds).not.toHaveBeenCalled();
+});
 it.each([
   'limit=0',
   'limit=101',
@@ -961,17 +1186,13 @@ it('reports unsupported member discovery so manual approver entry can be offered
   expect(result.status).toBe(501);
   expect(result.body.error.code).toBe('NOT_IMPLEMENTED');
 });
-it.each(['setup', 'account', 'conversation'])(
+it.each(['setup', 'account'])(
   'rejects missing %s records before assignment or member discovery',
   async (record) => {
     assignmentFixture();
     if (record === 'setup') setupRepository.getByAppId.mockResolvedValue(null);
     if (record === 'account')
       storage.repositories.providerAccounts.getProviderAccount.mockResolvedValue(
-        null,
-      );
-    if (record === 'conversation')
-      storage.repositories.conversations.getConversationByExternalRef.mockResolvedValue(
         null,
       );
     expect(

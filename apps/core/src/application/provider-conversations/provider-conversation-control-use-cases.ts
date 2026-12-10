@@ -58,6 +58,7 @@ export interface ConversationInstallPatch {
 
 export interface DiscoveredConversation {
   joined: boolean;
+  isPrivate?: boolean;
   externalId: string;
   title?: string;
   kind: 'direct' | 'group' | 'channel' | 'service' | 'web';
@@ -79,6 +80,10 @@ export interface ProviderConversationDiscoveryPort {
     limit: number;
     providerMetadata?: Record<string, unknown>;
   }): Promise<DiscoveredConversationPage>;
+  checkMembership(input: {
+    providerAccount: ProviderAccount;
+    conversationId: string;
+  }): Promise<DiscoveredConversation>;
   join(input: {
     providerAccount: ProviderAccount;
     conversationId: string;

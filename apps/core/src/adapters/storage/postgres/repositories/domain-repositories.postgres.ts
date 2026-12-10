@@ -888,6 +888,7 @@ export class PostgresConversationRepository implements ConversationRepository {
     providerId: ProviderId;
     providerAccountId: ProviderAccount['id'];
     externalConversationId: string;
+    includeInactive?: boolean;
   }): Promise<Conversation | null> {
     const c = pgSchema.conversationsPostgres;
     const ci = pgSchema.providerAccountsPostgres;
@@ -898,7 +899,7 @@ export class PostgresConversationRepository implements ConversationRepository {
       .where(
         and(
           eq(c.appId, input.appId),
-          eq(c.status, 'active'),
+          input.includeInactive ? undefined : eq(c.status, 'active'),
           eq(ci.providerId, input.providerId),
           eq(c.providerAccountId, input.providerAccountId),
           jsonTextEquals(

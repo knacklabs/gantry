@@ -60,6 +60,23 @@ describe('Slack paged discovery and join', () => {
     ).resolves.toEqual({ items: [], nextCursor: 'more' });
   });
 
+  it('checks exact public membership without joining', async () => {
+    const fetch = slack({
+      ok: true,
+      channel: { id: 'C12345678', is_member: false },
+    });
+    await expect(
+      new SlackSetupDiscoveryClient().checkMembership({
+        botToken: 'xoxb-test',
+        conversationId: 'C12345678',
+      }),
+    ).resolves.toMatchObject({ externalId: 'C12345678', joined: false });
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(
+      'https://slack.com/api/conversations.info?channel=C12345678',
+      expect.objectContaining({ method: 'GET' }),
+    );
+  });
+
   it('joins a public channel and reports membership', async () => {
     const fetch = slack({
       ok: true,

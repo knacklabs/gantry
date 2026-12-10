@@ -84,10 +84,10 @@ async function expectReadableText(locator: Locator) {
 const APP = 'default' as AppId;
 const ACCOUNT = 'assignment-slack' as ProviderAccountId;
 const channels = [
-  { id: 'COLD', name: 'team-support', kind: 'channel' as const },
-  { id: 'CNEXT', name: 'customer-success', kind: 'channel' as const },
-  { id: 'DDIRECT', name: 'Alex Morgan', kind: 'direct' as const },
-  { id: 'CMANUAL', name: 'restricted-members', kind: 'channel' as const },
+  { id: 'COLD00001', name: 'team-support', kind: 'channel' as const },
+  { id: 'CNEXT0001', name: 'customer-success', kind: 'channel' as const },
+  { id: 'DDIRECT01', name: 'Alex Morgan', kind: 'direct' as const },
+  { id: 'CMANUAL01', name: 'restricted-members', kind: 'channel' as const },
 ];
 const names: Record<string, string> = {
   UAPPROVER: 'Alex Morgan',
@@ -97,7 +97,7 @@ const names: Record<string, string> = {
 
 // Authoring gate: this owns the browser-to-B9 contract, which storage integration
 // cannot observe. A broken selection, cursor, form payload or navigation fails it.
-// No production seam: only Slack HTTP and the not-yet-dispatched B6/B7 list are fake.
+// No production seam: Slack HTTP is faked at the provider boundary.
 describe.skipIf(!hasPostgresIntegrationDatabase)(
   'onboarding assignment (Postgres browser)',
   () => {
@@ -128,7 +128,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       memberPages.length = 0;
       vi.stubEnv('SECRET_ENCRYPTION_KEY', randomBytes(32).toString('base64'));
       vi.stubEnv('SECRET_ENCRYPTION_KEYRING_JSON', '');
-      vi.stubEnv('ASSIGNMENT_SLACK_TOKEN', 'test-bot-token');
+      vi.stubEnv('ASSIGNMENT_SLACK_TOKEN', 'xoxb-assignment-fixture');
       runtime = await createPostgresIntegrationRuntime({
         schemaPrefix: 'onboarding_assignment_browser',
       });
@@ -151,10 +151,32 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           if (url.origin !== 'https://slack.com')
             return originalFetch(input, init);
           const channel = url.searchParams.get('channel') ?? '';
+          if (url.pathname === '/api/conversations.list') {
+            const second = Boolean(url.searchParams.get('cursor'));
+            return Response.json({
+              ok: true,
+              channels: (second ? channels.slice(1) : channels.slice(0, 1)).map(
+                ({ id, name, kind }) => ({
+                  id,
+                  name,
+                  is_im: kind === 'direct',
+                  is_member: true,
+                }),
+              ),
+              response_metadata: {
+                next_cursor: second ? '' : 'channels-page-2',
+              },
+            });
+          }
           if (url.pathname === '/api/conversations.info')
             return Response.json({
               ok: true,
-              channel: { is_im: channel === 'DDIRECT', user: 'UAPPROVER' },
+              channel: {
+                id: channel,
+                is_im: channel === 'DDIRECT01',
+                is_member: true,
+                user: 'UAPPROVER',
+              },
             });
           if (url.pathname === '/api/users.info') {
             const id = url.searchParams.get('user') ?? '';
@@ -172,7 +194,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           };
           memberPages.push(request);
           // Listing can be temporarily unavailable while a later save can validate membership.
-          if (channel === 'CMANUAL' && request.limit !== '1000')
+          if (channel === 'CMANUAL01' && request.limit !== '1000')
             return Response.json({ ok: false, error: 'missing_scope' });
           const second = Boolean(request.cursor);
           return Response.json({
@@ -260,7 +282,6 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         },
         now,
       });
-      await discover(page);
     }, 60_000);
 
     afterEach(async () => {
@@ -279,24 +300,6 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         await createLocalAuthorizationUrl({ canonicalOrigin: origin }),
       );
       await target.waitForURL(`${origin}/ui`);
-    }
-    async function discover(target: Page) {
-      await target.route(
-        '**/ui/api/onboarding/slack/channels?*',
-        async (route) => {
-          const cursor = new URL(route.request().url()).searchParams.get(
-            'cursor',
-          );
-          await route.fulfill({
-            json: {
-              items: (cursor ? channels.slice(1) : channels.slice(0, 1)).map(
-                (channel) => ({ ...channel, joined: true, isPrivate: false }),
-              ),
-              nextCursor: cursor ? null : 'channels-page-2',
-            },
-          });
-        },
-      );
     }
     async function openAssignment(target: Page = page) {
       const failures: Array<{ pathname: string; status: number }> = [];
@@ -450,7 +453,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         .getByRole('combobox', { name: 'Approver', exact: true })
         .waitFor();
       expect(
-        memberPages.filter((entry) => entry.channel === 'COLD'),
+        memberPages.filter((entry) => entry.channel === 'COLD00001'),
       ).toHaveLength(1);
       await page
         .getByRole('button', { name: 'Load more members', exact: true })
@@ -500,7 +503,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         runtime.service.db,
       ).getByAppId(APP);
       const selected = Object.values((await readSettings()).conversations).find(
-        (entry) => entry.externalId === 'COLD',
+        (entry) => entry.externalId === 'COLD00001',
       );
       expect(selected?.controlApprovers).toEqual(['UAPPROVER']);
       expect(selected?.senderPolicy).toEqual({
@@ -514,18 +517,18 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       try {
         await proof.refresh();
         await proof.send({
-          channelId: 'COLD',
+          channelId: 'COLD00001',
           sender: 'UREPLIER',
           text: '@Alex listed request',
         });
         expect(proof.replies).toHaveLength(1);
         await proof.send({
-          channelId: 'COLD',
+          channelId: 'COLD00001',
           sender: 'UOUTSIDER',
           text: '@Alex outsider request',
         });
         expect(
-          (await proof.messages('COLD')).some(
+          (await proof.messages('COLD00001')).some(
             (message) => message.content === '@Alex outsider request',
           ),
         ).toBe(true);
@@ -581,24 +584,24 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         ).toBe('active');
         expect(
           Object.values((await readSettings()).conversations).find(
-            (entry) => entry.externalId === 'CNEXT',
+            (entry) => entry.externalId === 'CNEXT0001',
           )?.senderPolicy,
         ).toEqual({ allow: '*', mode: 'trigger' });
         await proof.refresh();
         await proof.send({
-          channelId: 'COLD',
+          channelId: 'COLD00001',
           sender: 'UREPLIER',
           text: '@Alex old request',
         });
         expect(proof.replies).toHaveLength(1);
         expect(proof.prompts).toHaveLength(1);
         await proof.send({
-          channelId: 'CNEXT',
+          channelId: 'CNEXT0001',
           sender: 'UOUTSIDER',
           text: '@Alex new request',
         });
         expect(proof.replies).toHaveLength(2);
-        expect(proof.replies.at(-1)?.chatJid).toBe('sl:CNEXT');
+        expect(proof.replies.at(-1)?.chatJid).toBe('sl:CNEXT0001');
       } finally {
         await proof.close();
       }
@@ -613,7 +616,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       await save();
       expect(
         Object.values((await readSettings()).conversations).find(
-          (entry) => entry.externalId === 'DDIRECT',
+          (entry) => entry.externalId === 'DDIRECT01',
         )?.controlApprovers,
       ).toEqual(['UAPPROVER']);
       await openAssignment();
@@ -641,7 +644,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       await save();
       expect(
         Object.values((await readSettings()).conversations).find(
-          (entry) => entry.externalId === 'CMANUAL',
+          (entry) => entry.externalId === 'CMANUAL01',
         )?.controlApprovers,
       ).toEqual(['UAPPROVER']);
     }, 60_000);
@@ -660,7 +663,6 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
               });
               try {
                 await visual.context.addCookies(await page.context().cookies());
-                await discover(visual.page);
                 await openAssignment(visual.page);
                 await prepareStaticVisual(visual);
                 await visual.page
@@ -696,7 +698,6 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           });
           try {
             await visual.context.addCookies(await page.context().cookies());
-            await discover(visual.page);
             if (state === 'empty' || state === 'discovery-error') {
               await visual.page.route(
                 '**/ui/api/onboarding/slack/channels?*',

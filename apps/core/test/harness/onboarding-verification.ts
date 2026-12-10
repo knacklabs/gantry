@@ -1,6 +1,9 @@
 import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, vi } from 'vitest';
 
+import { createRepositoryRuntimeSecretProvider } from '@core/adapters/credentials/repository-runtime-secret-provider.js';
+import { RuntimeSecretConversationDiscovery } from '@core/channels/control-provider-catalog.js';
+import { RuntimeSecretConversationMembershipValidator } from '@core/channels/conversation-membership-validation.js';
 import { PostgresOnboardingAssignmentStore } from '@core/adapters/storage/postgres/repositories/onboarding/assignment-store.postgres.js';
 import { PostgresOnboardingSetupRepository } from '@core/adapters/storage/postgres/repositories/onboarding/setup-repository.postgres.js';
 import { PostgresOnboardingSetupStore } from '@core/adapters/storage/postgres/repositories/onboarding/setup-store.postgres.js';
@@ -172,24 +175,51 @@ export function onboardingVerificationFixture() {
     });
     if (!workspace) throw new Error('Could not save workspace choice');
     setup = workspace;
-    await new OnboardingAssignmentService(
-      new PostgresOnboardingAssignmentStore(
-        runtime.service.db,
-        {
-          validateControlApprovers: async ({ userIds }) => ({
-            validUserIds: userIds,
-            invalidUserIds: [],
-          }),
-        },
-        editOnboardingAssignmentSettings,
-      ),
-    ).save(context('assignment'), {
-      setupId: setup.id,
-      expectedVersion: setup.version,
-      conversationId: conversation.id,
-      approverUserId: APPROVER_USER,
-      replyUserIds: [REPLY_USER],
+    const assignmentProvider = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async (url) => {
+        const endpoint = new URL(String(url));
+        if (endpoint.origin !== 'https://slack.com')
+          throw new Error('Unexpected provider host');
+        if (endpoint.pathname === '/api/conversations.info')
+          return Response.json({
+            ok: true,
+            channel: {
+              id: EXTERNAL_CONVERSATION,
+              is_channel: true,
+              is_member: true,
+            },
+          });
+        if (endpoint.pathname === '/api/conversations.members')
+          return Response.json({
+            ok: true,
+            members: [APPROVER_USER, REPLY_USER],
+            response_metadata: { next_cursor: '' },
+          });
+        throw new Error('Unexpected provider call');
+      });
+    const secrets = createRepositoryRuntimeSecretProvider({
+      appId: APP,
+      repository: runtime.repositories.capabilitySecrets,
     });
+    try {
+      await new OnboardingAssignmentService(
+        new PostgresOnboardingAssignmentStore(
+          runtime.service.db,
+          new RuntimeSecretConversationMembershipValidator(secrets),
+          editOnboardingAssignmentSettings,
+          new RuntimeSecretConversationDiscovery(secrets),
+        ),
+      ).save(context('assignment'), {
+        setupId: setup.id,
+        expectedVersion: setup.version,
+        conversationId: conversation.id,
+        approverUserId: APPROVER_USER,
+        replyUserIds: [REPLY_USER],
+      });
+    } finally {
+      assignmentProvider.mockRestore();
+    }
     setup = (await setupRepository.getByAppId(APP))!;
     primarySession = await getContext(ACCOUNT, VERIFY_THREAD);
     verification = service();
