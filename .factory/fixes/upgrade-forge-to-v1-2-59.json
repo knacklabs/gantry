@@ -3,11 +3,431 @@
   "branch": "fix/upgrade-forge-to-v1-2-59",
   "done_when": "This repo pins and runs Forge v1.2.59.",
   "kind": "fix",
-  "status": "started",
+  "known": [
+    {
+      "area": ".claude/skills/fix-layout-shift/scripts/shifts.cjs",
+      "file": ".claude/skills/fix-layout-shift/scripts/shifts.cjs",
+      "gain": null,
+      "harm": null,
+      "line": 60,
+      "outcome": "lived with",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Preserve shift measurements across flow navigations",
+      "work": null
+    },
+    {
+      "area": ".claude/skills/impeccable/scripts/live-browser.js",
+      "file": ".claude/skills/impeccable/scripts/live-browser.js",
+      "gain": null,
+      "harm": null,
+      "line": 8546,
+      "outcome": "lived with",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "[P2] Preserve Enter activation for focused cycling controls",
+      "work": null
+    },
+    {
+      "area": ".claude/skills/impeccable/scripts/live-browser.js",
+      "file": ".claude/skills/impeccable/scripts/live-browser.js",
+      "gain": null,
+      "harm": null,
+      "line": 6784,
+      "outcome": "lived with",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "[P2] Keep static text aligned when hydrating Svelte expressions",
+      "work": null
+    },
+    {
+      "area": ".claude/skills/impeccable/scripts/live-browser.js",
+      "file": ".claude/skills/impeccable/scripts/live-browser.js",
+      "gain": null,
+      "harm": null,
+      "line": 7213,
+      "outcome": "lived with",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "[P2] Update the scroll anchor after user scrolling",
+      "work": null
+    },
+    {
+      "area": ".claude/skills/impeccable/scripts/live-browser.js",
+      "file": ".claude/skills/impeccable/scripts/live-browser.js",
+      "gain": null,
+      "harm": null,
+      "line": 11821,
+      "outcome": "lived with",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "[P2] Preserve keyboard focus when leaving the steer input",
+      "work": null
+    },
+    {
+      "area": ".claude/skills/impeccable/scripts/live-browser.js",
+      "file": ".claude/skills/impeccable/scripts/live-browser.js",
+      "gain": null,
+      "harm": null,
+      "line": 11798,
+      "outcome": "lived with",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "[P2] Allow native pointer interaction inside the steer input",
+      "work": null
+    },
+    {
+      "area": ".claude/skills/impeccable/scripts/live-browser.js",
+      "file": ".claude/skills/impeccable/scripts/live-browser.js",
+      "gain": null,
+      "harm": null,
+      "line": 12679,
+      "outcome": "lived with",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "[P2] Remove the design panel when exiting live mode",
+      "work": null
+    },
+    {
+      "area": ".claude/skills/impeccable/scripts/live-browser.js",
+      "file": ".claude/skills/impeccable/scripts/live-browser.js",
+      "gain": null,
+      "harm": null,
+      "line": 13133,
+      "outcome": "lived with",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "[P2] Refresh design data when reopening the panel",
+      "work": null
+    },
+    {
+      "area": ".codex/skills/fix-layout-shift/scripts/shifts.cjs",
+      "file": ".codex/skills/fix-layout-shift/scripts/shifts.cjs",
+      "gain": null,
+      "harm": null,
+      "line": 59,
+      "outcome": "lived with",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "[P2] Preserve layout-shift observations across navigations",
+      "work": null
+    },
+    {
+      "area": "check_text() in .claude/skills/simplified-technical-english/scripts/ste_check.py",
+      "file": ".claude/skills/simplified-technical-english/scripts/ste_check.py",
+      "gain": null,
+      "harm": null,
+      "line": 236,
+      "outcome": "lived with",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "[P2] Skip heading lines without discarding following prose",
+      "work": null
+    },
+    {
+      "area": ".codex/skills/impeccable/reference/new-work.md",
+      "file": ".codex/skills/impeccable/reference/new-work.md",
+      "gain": null,
+      "harm": null,
+      "line": 113,
+      "outcome": "lived with",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "[P2] Use a supported Codex fork_turns value",
+      "work": null
+    },
+    {
+      "area": ".codex/skills/impeccable/scripts/live-browser.js",
+      "file": ".codex/skills/impeccable/scripts/live-browser.js",
+      "gain": null,
+      "harm": null,
+      "line": 6784,
+      "outcome": "lived with",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "[P2] Keep static text aligned when hydrating preview props",
+      "work": null
+    },
+    {
+      "area": ".codex/skills/impeccable/scripts/live-browser.js",
+      "file": ".codex/skills/impeccable/scripts/live-browser.js",
+      "gain": null,
+      "harm": null,
+      "line": 2188,
+      "outcome": "lived with",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "[P2] Escape anchor classes before constructing recovery selectors",
+      "work": null
+    },
+    {
+      "area": ".codex/skills/impeccable/scripts/live-browser.js",
+      "file": ".codex/skills/impeccable/scripts/live-browser.js",
+      "gain": null,
+      "harm": null,
+      "line": 7213,
+      "outcome": "lived with",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "[P2] Update the scroll anchor after user scrolling",
+      "work": null
+    },
+    {
+      "area": ".codex/skills/impeccable/scripts/live-browser.js",
+      "file": ".codex/skills/impeccable/scripts/live-browser.js",
+      "gain": null,
+      "harm": null,
+      "line": 10162,
+      "outcome": "lived with",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "[P2] Stop the shader during shared session cleanup",
+      "work": null
+    },
+    {
+      "area": ".codex/skills/impeccable/scripts/live-browser.js",
+      "file": ".codex/skills/impeccable/scripts/live-browser.js",
+      "gain": null,
+      "harm": null,
+      "line": 12558,
+      "outcome": "lived with",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "[P2] Preserve comparison controls when changing picking modes",
+      "work": null
+    },
+    {
+      "area": ".codex/skills/impeccable/scripts/live-browser.js",
+      "file": ".codex/skills/impeccable/scripts/live-browser.js",
+      "gain": null,
+      "harm": null,
+      "line": 9620,
+      "outcome": "lived with",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "[P2] Retain accepted-variant visibility until framework replacement",
+      "work": null
+    },
+    {
+      "area": ".codex/skills/impeccable/scripts/live-browser.js",
+      "file": ".codex/skills/impeccable/scripts/live-browser.js",
+      "gain": null,
+      "harm": null,
+      "line": 11826,
+      "outcome": "lived with",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "[P2] Allow comparison shortcuts through the empty Steer input",
+      "work": null
+    },
+    {
+      "area": ".codex/skills/impeccable/scripts/live-browser.js",
+      "file": ".codex/skills/impeccable/scripts/live-browser.js",
+      "gain": null,
+      "harm": null,
+      "line": 12679,
+      "outcome": "lived with",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "[P2] Remove the design panel when exiting Live mode",
+      "work": null
+    }
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "e298e6eb727ec451d90adef9f237b8bf23f04db90ba713e6598095ee5de05487",
+    "changed": "35f26db625dbab3462e139ffa5a051cf79dc5cb784f45ddb5e76459ed554052f",
+    "commit": "7e4d5f8424815ff5a6712a1a4a2725dfb8f124c8",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {
+      "1": 1,
+      "10": 10,
+      "11": 11,
+      "12": 12,
+      "13": 13,
+      "14": 14,
+      "15": 15,
+      "16": 16,
+      "17": 17,
+      "18": 18,
+      "19": 19,
+      "2": 2,
+      "3": 3,
+      "4": 4,
+      "5": 5,
+      "6": 6,
+      "7": 7,
+      "8": 8,
+      "9": 9
+    },
+    "findings": [
+      {
+        "body": "chunk 1/11:\n\nWhen a configured flow performs a full-page navigation, such as signing in and redirecting to a dashboard, Playwright reruns this initialization in the new document. This clears earlier measurements and resets the phase to `load`. Because `measure` reads the arrays only after the flow finishes, its report loses shifts from earlier pages and misclassifies subsequent flow shifts as load shifts. Accumulate measurements across documents and preserve the flow phase through navigation.",
+        "file": ".claude/skills/fix-layout-shift/scripts/shifts.cjs",
+        "line": 60,
+        "priority": "P2",
+        "title": "Preserve shift measurements across flow navigations"
+      },
+      {
+        "body": "chunk 4/11:\n\nWhen a keyboard user focuses Discard, Tune, or a navigation button and presses Enter, this document-level capture handler prevents the button's native activation and calls handleAccept(). Attempting to discard can therefore save the variant instead. Exempt focused interactive controls from the global Enter shortcut.",
+        "file": ".claude/skills/impeccable/scripts/live-browser.js",
+        "line": 8546,
+        "priority": "P2",
+        "title": "[P2] Preserve Enter activation for focused cycling controls"
+      },
+      {
+        "body": "chunk 4/11:\n\nThe source list excludes static text nodes, while liveTexts includes them, so the positional mapping assigns incorrect prop values. For example, source `<section><h2>Account</h2><p>{name}</p></section>` rendered with name `Ada` hydrates name as `Account`. Both manifest versions use this mapping, causing previews to display different content from the source. Preserve corresponding static positions when matching expression values.",
+        "file": ".claude/skills/impeccable/scripts/live-browser.js",
+        "line": 6784,
+        "priority": "P2",
+        "title": "[P2] Keep static text aligned when hydrating Svelte expressions"
+      },
+      {
+        "body": "chunk 4/11:\n\nGesture handlers record scrollLockTargetY and scrollLockAnchorTop before the browser performs its default scrolling. This branch then ignores the resulting scroll events without updating either value. If a user presses PageDown during generation, the next variant DOM mutation corrects against the old anchor and snaps the page back. Reanchor from the resulting user scroll position so subsequent HMR updates preserve it.",
+        "file": ".claude/skills/impeccable/scripts/live-browser.js",
+        "line": 7213,
+        "priority": "P2",
+        "title": "[P2] Update the scroll anchor after user scrolling"
+      },
+      {
+        "body": "chunk 5/11:\n\nShift+Tab from the steer input focuses the DESIGN.md button, but this blur handler schedules focus recovery after 120 ms. The recovery checks exclude editable elements, not focused buttons, so focus returns to the steer input. This prevents normal backward keyboard navigation through the toolbar. Skip automatic recovery when focus moved through keyboard navigation to another control.",
+        "file": ".claude/skills/impeccable/scripts/live-browser.js",
+        "line": 11821,
+        "priority": "P2",
+        "title": "[P2] Preserve keyboard focus when leaving the steer input"
+      },
+      {
+        "body": "chunk 5/11:\n\nBoth pointerdown and mousedown invoke keepSteerPointerInside, which calls preventDefault(). This cancels native caret positioning and drag selection inside an existing message; the click handler only restores focus. Users cannot click a typo or select words to edit them. Stop propagation without cancelling the input's native pointer behavior, including in the parent handlers.",
+        "file": ".claude/skills/impeccable/scripts/live-browser.js",
+        "line": 11798,
+        "priority": "P2",
+        "title": "[P2] Allow native pointer interaction inside the steer input"
+      },
+      {
+        "body": "chunk 5/11:\n\nOpening DESIGN.md and then clicking Exit leaves the design panel covering the host page. initDesignPanel appends designHost separately from globalBarEl, but teardown never removes that host or closes its panel. Remove the design host and reset its references during teardown so Exit removes all live-mode UI.",
+        "file": ".claude/skills/impeccable/scripts/live-browser.js",
+        "line": 12679,
+        "priority": "P2",
+        "title": "[P2] Remove the design panel when exiting live mode"
+      },
+      {
+        "body": "chunk 5/11:\n\nThe first successful fetch sets designState.present to true or false, so this null-only condition prevents every subsequent reopen from fetching again. In particular, the empty state tells users to create DESIGN.md and reopen the panel, but following that instruction still shows the cached empty state. Updated tokens and sidecars also remain stale until a page reload. Refetch on reopening or invalidate the cached presence state.",
+        "file": ".claude/skills/impeccable/scripts/live-browser.js",
+        "line": 13133,
+        "priority": "P2",
+        "title": "[P2] Refresh design data when reopening the panel"
+      },
+      {
+        "body": "chunk 6/11:\n\nA flow that performs a full-page navigation, such as signing in or submitting a server-rendered form, loses all shifts recorded before that navigation. [Playwright reruns addInitScript on every navigation](https://playwright.dev/docs/api/class-page#page-add-init-script), resetting this array and the phase, while measure() reads only the final document's array. The report can therefore claim no shifts despite shifts earlier in the flow. Accumulate observations outside the document across navigations.",
+        "file": ".codex/skills/fix-layout-shift/scripts/shifts.cjs",
+        "line": 59,
+        "priority": "P2",
+        "title": "[P2] Preserve layout-shift observations across navigations"
+      },
+      {
+        "body": "chunk 6/11:\n\nValid Markdown does not require a blank line after a heading. For input such as `# Procedure\\nYou should inspect the connector.`, the entire paragraph starts with `#`, so this condition skips both the heading and the body. The checker reports zero errors even though the body contains a banned modal. Remove heading lines individually before checking the remaining prose.",
+        "file": ".claude/skills/simplified-technical-english/scripts/ste_check.py",
+        "line": 236,
+        "priority": "P2",
+        "title": "[P2] Skip heading lines without discarding following prose"
+      },
+      {
+        "body": "chunk 8/11:\n\nThe finish-review handoff explicitly prescribes `fork_turns: 0`, but Codex's exposed `spawn_agent` contract accepts only the strings `\"all\"` and `\"none\"`. Following this instruction rejects the spawn instead of starting the required reviewer, interrupting the normal build completion flow. Use `fork_turns: \"none\"` to request an isolated reviewer.",
+        "file": ".codex/skills/impeccable/reference/new-work.md",
+        "line": 113,
+        "priority": "P2",
+        "title": "[P2] Use a supported Codex fork_turns value"
+      },
+      {
+        "body": "chunk 9/11:\n\nThe source list excludes static text nodes, but the live list retains them, so the positional mapping assigns the wrong content to dynamic props. For example, `<section><h2>Profile</h2><p>{name}</p></section>` rendered with `name = 'Alice'` maps `{name}` to `Profile`. Both contract versions use this mapper, causing component previews to replace real values with unrelated labels. Align corresponding source and live nodes before extracting expressions.",
+        "file": ".codex/skills/impeccable/scripts/live-browser.js",
+        "line": 6784,
+        "priority": "P2",
+        "title": "[P2] Keep static text aligned when hydrating preview props"
+      },
+      {
+        "body": "chunk 9/11:\n\nInsert recovery interpolates the anchor's first class directly into a CSS selector. Valid Tailwind classes such as `md:flex` or `w-1/2` therefore produce invalid selectors and make `querySelectorAll` throw. After a reload or HMR replacement detaches the remembered anchor, this prevents the insert session from recovering. Escape the class with the existing CSS identifier helper.",
+        "file": ".codex/skills/impeccable/scripts/live-browser.js",
+        "line": 2188,
+        "priority": "P2",
+        "title": "[P2] Escape anchor classes before constructing recovery selectors"
+      },
+      {
+        "body": "chunk 9/11:\n\nGesture handlers capture the scroll position before the wheel or keyboard default action, while this branch ignores the resulting scroll events without updating the target or anchor. Pressing PageDown during generation consequently leaves the lock at the previous position; the next streamed variant mutation scrolls the page back. Reanchor from the actual scroll position while handling user-initiated scrolling.",
+        "file": ".codex/skills/impeccable/scripts/live-browser.js",
+        "line": 7213,
+        "priority": "P2",
+        "title": "[P2] Update the scroll anchor after user scrolling"
+      },
+      {
+        "body": "chunk 10/11:\n\nIf generation fails after screenshot capture, the SSE error handler calls cleanup(), but this function never calls hideShaderOverlay(). The screenshot therefore remains painted over the page and its animation loop continues after the session is cleared. Exiting Live mode also uses this cleanup path and leaves the shader behind. Call hideShaderOverlay() here to remove the canvas, release WebGL resources, and invalidate any pending construction.",
+        "file": ".codex/skills/impeccable/scripts/live-browser.js",
+        "line": 10162,
+        "priority": "P2",
+        "title": "[P2] Stop the shader during shared session cleanup"
+      },
+      {
+        "body": "chunk 10/11:\n\nTurning Pick off during CYCLING calls teardownConfigureChrome(), hides the comparison bar, and clears selectedElement while leaving the state CYCLING. Turning Pick back on does not restore the bar, and page clicks cannot select anything in that state. Enabling Insert has the same problem at lines 12575\u201312582. Both toggles remain enabled during comparison, so an ordinary click removes the visible Accept/Discard controls without completing or cancelling the session.",
+        "file": ".codex/skills/impeccable/scripts/live-browser.js",
+        "line": 12558,
+        "priority": "P2",
+        "title": "[P2] Preserve comparison controls when changing picking modes"
+      },
+      {
+        "body": "chunk 10/11:\n\nFor framework-owned wrappers, this branch skips DOM promotion but immediately calls cleanupAcceptedSession(), which removes the variant-state stylesheet at line 9734. showVariantInDOM() implements selection through that stylesheet, while the source markup leaves variant 1 visible and later variants hidden. Accepting variant 2 or 3 therefore displays the original/source-default content until HMR finishes. The accept acknowledgment explicitly precedes source promotion, so preserve the accepted session's visibility rules until its wrapper is replaced.",
+        "file": ".codex/skills/impeccable/scripts/live-browser.js",
+        "line": 9620,
+        "priority": "P2",
+        "title": "[P2] Retain accepted-variant visibility until framework replacement"
+      },
+      {
+        "body": "chunk 10/11:\n\nShowing the cycling bar automatically focuses Steer because shouldFocusSteerChat() permits CYCLING. With that input focused, the document key handler returns early, and this listener consumes Left, Right, Enter, and Escape even when the field is empty. Consequently the implemented cycle, accept, and discard shortcuts do not work when variants arrive. Pass those empty-input shortcuts through both handlers, or avoid automatically focusing Steer during comparison.",
+        "file": ".codex/skills/impeccable/scripts/live-browser.js",
+        "line": 11826,
+        "priority": "P2",
+        "title": "[P2] Allow comparison shortcuts through the empty Steer input"
+      },
+      {
+        "body": "chunk 10/11:\n\nOpening DESIGN.md and clicking Exit leaves the 440-pixel panel visible and interactive. teardown() removes the other chrome elements but never removes designHost or closes designState.open; stopping the modal watcher merely moves remaining chrome back onto the page. Remove the design host during teardown so exiting restores access to the page underneath.",
+        "file": ".codex/skills/impeccable/scripts/live-browser.js",
+        "line": 12679,
+        "priority": "P2",
+        "title": "[P2] Remove the design panel when exiting Live mode"
+      }
+    ],
+    "id": "756c212c-76f1-43aa-8154-67d595ae4cc7",
+    "last_finding_number": 19,
+    "status": "clean"
+  },
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-10T10:09:24.685931+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-10T10:27:00.710475+00:00",
+      "step": "review"
     }
   ],
   "why": "Upgrade Forge to v1.2.59."
