@@ -13,9 +13,8 @@ import {
   startTestControlServer,
 } from '../harness/control-http-server.js';
 
-// Fix-owned proof: phone-users-can-t-open-the-web-console-b.
-// The old shell refused phones; navigation must now work at the same boundary
-// as desktop, with focus recovery and wide content contained in scroll areas.
+// Item 1 phone proof: navigation, focus recovery, and wide content work at the
+// browser boundary while the Console remains usable at narrow widths.
 describe('phone console navigation (Postgres)', () => {
   let runtime: PostgresIntegrationRuntime;
   let api: Awaited<ReturnType<typeof startTestControlServer>>;
@@ -70,13 +69,29 @@ describe('phone console navigation (Postgres)', () => {
     vi.unstubAllEnvs();
   }, 60_000);
 
-  it('navigates at phone width with keyboard focus and contained wide tables', async () => {
+  it('item 1 keeps phone navigation, keyboard focus and wide tables usable', async () => {
     await expect.poll(() => page.locator('main').isVisible()).toBe(true);
     const menu = page.getByRole('button', { name: 'Open navigation' });
     await menu.focus();
     await page.keyboard.press('Enter');
     const dialog = page.getByRole('dialog', { name: 'Navigation' });
     await dialog.waitFor();
+    await expect
+      .poll(() =>
+        dialog
+          .locator('nav')
+          .evaluateAll((groups) =>
+            groups
+              .map((group) => group.getAttribute('aria-label'))
+              .filter((label) => label !== 'Account'),
+          ),
+      )
+      .toEqual(['Today', 'Employees', 'Workspace', 'Runtime']);
+    const account = dialog.getByRole('navigation', { name: 'Account' });
+    await account.getByRole('link', { name: 'Profile', exact: true }).waitFor();
+    await account
+      .getByRole('link', { name: 'Authentication & Access', exact: true })
+      .waitFor();
     await expect
       .poll(() =>
         dialog.evaluate((element) => element.contains(document.activeElement)),
@@ -153,17 +168,26 @@ describe('phone console navigation (Postgres)', () => {
     ).toBe(true);
   });
 
-  it('scopes onboarding typography outside the Console and preserves the phone drawer on return', async () => {
+  it('item 1 scopes onboarding typography and restores the phone drawer on return', async () => {
     await page.goto(`${origin}/ui/profile`);
-    const consoleFont = await page
+    const shellFont = await page
+      .locator('.console-shell')
+      .evaluate((element) => getComputedStyle(element).fontFamily);
+    expect(shellFont).toContain('DM Sans');
+    const bodyFont = await page
       .locator('body')
       .evaluate((element) => getComputedStyle(element).fontFamily);
-    expect(consoleFont).toContain('Spline Sans');
+    expect(bodyFont).toContain('Spline Sans');
     await page.goto(`${origin}/ui/onboarding`);
     const onboarding = page.getByRole('region', {
       name: 'Employee onboarding',
     });
     await onboarding.waitFor();
+    expect(
+      await page
+        .locator('body')
+        .evaluate((element) => getComputedStyle(element).fontFamily),
+    ).toBe(bodyFont);
     await page.evaluate(() => document.fonts.ready);
     expect(
       await onboarding.evaluate((element) =>
@@ -197,7 +221,7 @@ describe('phone console navigation (Postgres)', () => {
       await page
         .locator('body')
         .evaluate((element) => getComputedStyle(element).fontFamily),
-    ).toBe(consoleFont);
+    ).toBe(bodyFont);
     const menu = page.getByRole('button', { name: 'Open navigation' });
     await menu.focus();
     await page.keyboard.press('Enter');
