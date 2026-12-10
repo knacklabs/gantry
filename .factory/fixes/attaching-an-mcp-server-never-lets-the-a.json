@@ -55,8 +55,8 @@
     "last_finding_number": 2,
     "status": "clean"
   },
-  "round": 6,
-  "status": "waiting for checks",
+  "round": 7,
+  "status": "fixing",
   "steps": [
     {
       "at": "2026-12-10T09:36:58+00:00",
@@ -87,13 +87,18 @@
     {
       "at": "2026-12-10T11:07:33.090808+00:00",
       "step": "review"
+    },
+    {
+      "at": "2026-12-10T11:18:15.705507+00:00",
+      "round": 7,
+      "step": "resume"
     }
   ],
   "stuck": {
-    "close": "8ea8dfe2-d1f9-41eb-9935-48b193e39834",
-    "head": "13a3387f00b4e18e71f27604cab98904b26efa9d",
+    "close": "1c6e6eb1-f400-4ab1-99c1-535b774cf74a",
+    "head": "7c07b78f12b28d53f67d58070dc91b0f3b8f8295",
     "keys": {},
-    "round": 5
+    "round": 6
   },
   "why": "Attaching an MCP server never lets the AI employee run its tools",
   "worker": "codex"
