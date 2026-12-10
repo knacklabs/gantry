@@ -6,19 +6,32 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
+  "round": 1,
   "scope": [
     "apps/core/test/integration/mcp-attachment-capability.postgres.integration.test.ts",
     "apps/core/test/unit/adapters/storage/postgres/agent-repository.postgres.test.ts",
     "apps/core/test/unit/adapters/storage/postgres/mcp-server-repository.postgres.test.ts",
     "apps/core/test/unit/control/openapi.test.ts"
   ],
-  "status": "started",
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-10T20:00:47.142941+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-10T20:12:48.901369+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
+  "stuck": {
+    "close": null,
+    "head": "0d0bfbd23945571674ef77335c41ae4baecf3f05",
+    "keys": {},
+    "round": null
+  },
   "touch_tracking": true,
-  "why": "Three test files fail after the Console redesign, leaving the route inventory and MCP binding protections without passing checks."
+  "why": "Three test files fail after the Console redesign, leaving the route inventory and MCP binding protections without passing checks.",
+  "worker": "codex"
 }
