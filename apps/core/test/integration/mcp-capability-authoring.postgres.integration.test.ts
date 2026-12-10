@@ -109,9 +109,11 @@ maybeDescribe('MCP capability authoring (Postgres)', () => {
       displayName: 'E2E sum read',
       mode: 'allow_once',
     });
-    const candidate = Object.values(
-      allowOnce.request!.semanticCapabilityDefinitions ?? {},
-    )[0]!;
+    // The request also carries catalog definitions from the source attachment.
+    const candidate = (allowOnce.request!.semanticCapabilityDefinitions ?? {})[
+      allowOnce.request!.toolInput.capabilityId
+    ]!;
+    expect(candidate).toBeDefined();
     const capabilityRule = `capability:${candidate.capabilityId}`;
     const capabilityToolId = `tool:${capabilityRule}`;
 
