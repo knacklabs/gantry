@@ -736,7 +736,11 @@ describe('the-agent-can-t-tell-which-gantry-tools', () => {
             });
             prompt = deepProbe.prompt;
             completeMounted = new Set(deepProbe.tools);
-            expect(completeMounted).toEqual(deepMounted);
+            // DeepAgents also exposes its virtual result reader. It is not
+            // part of the Gantry-owned tool inventory in the prompt.
+            expect(completeMounted).toEqual(
+              new Set([...deepMounted, 'read_file']),
+            );
           } else {
             const { runQuery } =
               await import('@core/adapters/llm/anthropic-claude-agent/runner/query-loop.js');
@@ -801,7 +805,9 @@ describe('the-agent-can-t-tell-which-gantry-tools', () => {
                 ? options.systemPrompt
                 : '';
           }
-          expect(advertisedTools(prompt)).toEqual(completeMounted);
+          expect(advertisedTools(prompt)).toEqual(
+            agentEngine === DEEPAGENTS_ENGINE ? deepMounted : completeMounted,
+          );
           expect
             .soft(unavailableTools(prompt), agentEngine)
             .toEqual(expectedUnavailableTools(scenario, agentEngine));
