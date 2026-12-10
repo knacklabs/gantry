@@ -153,6 +153,94 @@ function buildPaths(): Record<string, Record<string, Record<string, unknown>>> {
   return {
     ...paths,
     ...onboardingOpenApiPaths,
+    '/ui/api/agents/{agentId}/workflow-map': {
+      get: {
+        operationId: 'getBrowserAgentWorkflowMap',
+        summary:
+          'Read employee conversations, jobs, model, sources and approvers.',
+        description:
+          'Requires an administrator browser session. Cross-site reads are refused. The employee must belong to the session app.',
+        security: [{ browserSession: [] }, { hostedBrowserSession: [] }],
+        'x-gantry-required-scopes': ['agents:admin'],
+        parameters: [
+          {
+            name: 'agentId',
+            in: 'path',
+            required: true,
+            schema: { type: 'string' },
+          },
+        ],
+        responses: {
+          '200': response('Relationships grouped by kind, then label and id.', {
+            type: 'object',
+            required: ['relationships'],
+            properties: {
+              relationships: { type: 'array', items: { type: 'object' } },
+            },
+          }),
+          '401': response('Sign in is required.', { type: 'object' }),
+          '403': response(
+            'Administrator and same-origin access are required.',
+            { type: 'object' },
+          ),
+          '404': response('Employee not found in this app.', {
+            type: 'object',
+          }),
+        },
+      },
+    },
+    '/ui/api/agents/{agentId}/audit': {
+      get: {
+        operationId: 'getBrowserAgentAudit',
+        summary: 'Read employee audit pages, newest first.',
+        description:
+          'Requires an administrator browser session. Cross-site reads are refused. Returns 50 events per page ordered by creation time and event id descending, without event payloads. Runtime cursor subscriptions keep their ascending order.',
+        security: [{ browserSession: [] }, { hostedBrowserSession: [] }],
+        'x-gantry-required-scopes': ['agents:admin'],
+        parameters: [
+          {
+            name: 'agentId',
+            in: 'path',
+            required: true,
+            schema: { type: 'string' },
+          },
+          {
+            name: 'page',
+            in: 'query',
+            schema: {
+              type: 'integer',
+              minimum: 1,
+              maximum: 42949673,
+              default: 1,
+            },
+          },
+        ],
+        responses: {
+          '200': response('Audit page with page, pageSize and hasNext.', {
+            type: 'object',
+            required: ['events', 'page', 'pageSize', 'hasNext'],
+            properties: {
+              events: { type: 'array', items: { type: 'object' } },
+              page: { type: 'integer' },
+              pageSize: { type: 'integer', const: 50 },
+              hasNext: { type: 'boolean' },
+            },
+          }),
+          '400': response(
+            'Page must be a positive whole number within the supported range.',
+            { type: 'object' },
+          ),
+          '401': response('Sign in is required.', { type: 'object' }),
+          '403': response(
+            'Administrator and same-origin access are required.',
+            { type: 'object' },
+          ),
+          '404': response('Employee not found in this app.', {
+            type: 'object',
+          }),
+        },
+      },
+    },
     '/ui/api/channel-accounts/{providerAccountId}/conversations/{conversationId}/join':
       {
         post: {
