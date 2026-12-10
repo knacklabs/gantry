@@ -169,6 +169,11 @@ function WorkflowCanvas({
       {/* Not shadcn: React Flow supplies the diagram and viewport controls. */}
       <ReactFlow
         aria-label={`Workflow map for ${agent.name}`}
+        ariaLabelConfig={{
+          'node.a11yDescription.default': '',
+          'node.a11yDescription.keyboardDisabled': '',
+          'edge.a11yDescription.default': '',
+        }}
         connectOnClick={false}
         disableKeyboardA11y
         edges={edges}

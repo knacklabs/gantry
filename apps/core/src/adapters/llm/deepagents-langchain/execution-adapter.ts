@@ -86,7 +86,9 @@ export class DeepAgentsLangChainExecutionAdapter implements AgentExecutionAdapte
     );
     if (!fs.existsSync(runnerPath)) {
       throw new Error(
-        'Host runtime is missing required DeepAgents execution adapter runner files. Reinstall Gantry from npm and restart.',
+        `Host runtime is missing required DeepAgents execution adapter runner files. Expected runner: ${runnerPath}. ` +
+          'For a source checkout, run npm run build:core from the repository root, then restart Gantry. ' +
+          'For an npm install, reinstall Gantry from npm, then restart Gantry.',
       );
     }
 

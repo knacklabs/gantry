@@ -136,6 +136,7 @@ describe('Slack install scopes', () => {
       'files:write',
       'canvases:read',
       'canvases:write',
+      'reactions:write',
     ]);
   });
 
