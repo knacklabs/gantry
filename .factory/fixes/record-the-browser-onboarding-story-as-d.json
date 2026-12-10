@@ -1,0 +1,14 @@
+{
+  "base": "8ea4f28480fc489ad7c5d1e6a9a4428374a2b0c4",
+  "branch": "fix/record-the-browser-onboarding-story-as-d",
+  "done_when": "main records the browser onboarding story as done with its outcome sentence and merge dates",
+  "kind": "fix",
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-10T05:49:33+00:00",
+      "step": "start"
+    }
+  ],
+  "why": "Record the browser onboarding story as done"
+}
