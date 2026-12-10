@@ -322,3 +322,8 @@ function canonicalConversationExternalId(
   }
   return jid;
 }
+
+export {
+  SlackSetupDiscoveryClient,
+  setupDiscoveryErrorGuidance,
+} from './slack/setup-discovery.js';

@@ -5,7 +5,10 @@ import type {
   OnboardingVerificationStatus,
 } from './types.js';
 import type { Conversation } from '../conversation/conversation.js';
-import type { ConversationInstall } from '../provider/provider.js';
+import type {
+  ConversationInstall,
+  ProviderAccount,
+} from '../provider/provider.js';
 
 // Settings owns its document format; persistence supplies the canonical assignment records.
 export type OnboardingAssignmentSettingsEditor = (input: {
@@ -122,3 +125,9 @@ export interface OnboardingVerificationRepository {
     },
   ): Promise<OnboardingVerification | null>;
 }
+
+export type OnboardingWorkspaceSettingsEditor = (input: {
+  document: Record<string, unknown>;
+  account: ProviderAccount;
+  previousAccount?: ProviderAccount;
+}) => Record<string, unknown> | null;

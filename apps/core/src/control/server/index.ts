@@ -1,3 +1,4 @@
+import { createOnboardingWorkspaceService } from './routes/browser-onboarding-workspace.js';
 import { OnboardingVerificationService } from '../../application/onboarding/verification-service.js';
 import { PostgresOnboardingVerificationStore } from '../../adapters/storage/postgres/repositories/onboarding/verification-store.postgres.js';
 import { ONBOARDING_CHANNEL_PROVIDER } from './routes/browser-onboarding-contract.js';
@@ -25,6 +26,7 @@ import {
 import {
   GANTRY_HOME,
   editOnboardingAssignmentSettings,
+  editOnboardingWorkspaceSettings,
   configureDesiredSettingsStorageProvider,
   getControlEnvValue,
   getDefaultModelConfig,
@@ -442,6 +444,8 @@ export function startControlServer(input: {
     getDefaultModelConfig,
     getModelDefaults: getRuntimeModelDefaults,
     patchModelDefaults: patchRuntimeModelDefaults,
+    createOnboardingWorkspaceService: () =>
+      createOnboardingWorkspaceService(editOnboardingWorkspaceSettings),
     saveOnboardingAssignment: (context, choices) => {
       const storage = getRuntimeStorage();
       return new OnboardingAssignmentService(

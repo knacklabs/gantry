@@ -1,3 +1,4 @@
+import type { OnboardingWorkspaceService } from '../../application/onboarding/workspace-service.js';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
 import type { RuntimeSettingsResponse } from '@gantry/contracts';
@@ -150,6 +151,7 @@ export type ControlRouteContext = {
       getConfiguredModelProviderIds?: () => Promise<ReadonlySet<string>>;
     },
   ) => Promise<ControlModelDefaultsPatchResult>;
+  createOnboardingWorkspaceService?: () => OnboardingWorkspaceService;
   saveOnboardingAssignment?: OnboardingAssignmentService['save'];
   createOnboardingSetup?: OnboardingSetupService['create'];
   preflightModelProvider: (

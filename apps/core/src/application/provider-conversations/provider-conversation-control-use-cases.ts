@@ -58,6 +58,7 @@ export interface ConversationInstallPatch {
 
 export interface DiscoveredConversation {
   joined: boolean;
+  isPrivate?: boolean;
   externalId: string;
   title?: string;
   kind: 'direct' | 'group' | 'channel' | 'service' | 'web';

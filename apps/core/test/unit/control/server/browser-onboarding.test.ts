@@ -125,20 +125,11 @@ const routes = [
   ['POST', 'verification/project'],
 ] as const;
 const mutations = routes.filter(([method]) => method === 'POST');
-const stubs = routes.filter(
-  ([, path]) =>
-    ![
-      'status',
-      'models',
-      'setup',
-      'model/check',
-      'assignment',
-      'members',
-      'challenge',
-      'verification',
-      'verification/project',
-    ].includes(path),
-);
+const workspace = vi.hoisted(() => ({
+  connect: vi.fn(),
+  discover: vi.fn(),
+  join: vi.fn(),
+}));
 
 function session() {
   return {
@@ -188,6 +179,7 @@ async function invoke(
     res,
     {
       preflightModelProvider: preflight,
+      createOnboardingWorkspaceService: () => workspace,
       saveOnboardingAssignment: (
         context: Parameters<OnboardingAssignmentService['save']>[0],
         choices: Parameters<OnboardingAssignmentService['save']>[1],
@@ -310,10 +302,143 @@ describe.each(mutations)('%s onboarding/%s mutation', (method, path) => {
   );
 });
 
-it.each(stubs)(
-  '%s onboarding/%s reaches its guarded unavailable response',
-  async (method, path) => {
-    expect((await invoke(method, path)).status).toBe(501);
+// These cases own HTTP validation; Postgres tests own workspace persistence.
+it.each([
+  [
+    'slack/connect',
+    {
+      expectedVersion: 1,
+      appToken: 'xapp-test',
+      botToken: 'xoxb-test',
+      label: 'Team',
+      extra: true,
+    },
+  ],
+  [
+    'slack/channels/join',
+    {
+      expectedVersion: 0,
+      providerAccountId: 'account',
+      externalConversationId: 'C12345678',
+    },
+  ],
+] as const)(
+  'rejects invalid workspace mutation fields at %s',
+  async (path, body) => {
+    expect((await invoke('POST', path, { body })).status).toBe(400);
+    expect(workspace.connect).not.toHaveBeenCalled();
+    expect(workspace.join).not.toHaveBeenCalled();
+  },
+);
+
+it('decodes one bounded channel query without losing the opaque cursor', async () => {
+  workspace.discover.mockResolvedValue({
+    items: [
+      {
+        externalId: 'G12345678',
+        title: 'Private team',
+        kind: 'channel',
+        joined: true,
+        isPrivate: true,
+      },
+    ],
+    nextCursor: 'next',
+  });
+  const result = await invoke(
+    'GET',
+    'slack/channels?providerAccountId=account%3Aone&cursor=page%2B%2F%3D&limit=2',
+  );
+  expect(result.status).toBe(200);
+  expect(workspace.discover).toHaveBeenCalledWith({
+    appId: 'app:one',
+    providerAccountId: 'account:one',
+    cursor: 'page+/=',
+    limit: 2,
+  });
+  expect(result.body).toEqual({
+    items: [
+      {
+        id: 'G12345678',
+        name: 'Private team',
+        kind: 'channel',
+        joined: true,
+        isPrivate: true,
+      },
+    ],
+    nextCursor: 'next',
+  });
+});
+
+it.each([
+  ['SLACK_WRONG_TOKEN_TYPE', 'bot token'],
+  ['SLACK_MISSING_SCOPE', 'channels:join'],
+  ['SLACK_TOKEN_REVOKED', 'Reconnect Slack'],
+  ['SLACK_UNKNOWN_WORKSPACE', 'Install the Slack app'],
+  ['CONVERSATION_DISCOVERY_EMPTY', 'Invite the bot'],
+])(
+  'returns actionable %s guidance without exposing provider exception text',
+  async (code, guidance) => {
+    workspace.discover.mockRejectedValue(
+      new ApplicationError(code, 'xoxb-secret-provider-error'),
+    );
+    const result = await invoke(
+      'GET',
+      'slack/channels?providerAccountId=account',
+    );
+    expect(result.status).toBe(400);
+    expect(result.body.error.code).toBe(code);
+    expect(result.body.error.message).toContain(guidance);
+    expect(JSON.stringify(result.body)).not.toContain('xoxb-secret');
+  },
+);
+
+it.each([
+  [
+    'slack/connect',
+    'connect',
+    {
+      expectedVersion: 1,
+      appToken: 'xapp-test',
+      botToken: 'xoxb-test',
+      label: 'Team',
+    },
+  ],
+  [
+    'slack/channels/join',
+    'join',
+    {
+      expectedVersion: 1,
+      providerAccountId: 'workspace',
+      externalConversationId: 'C12345678',
+    },
+  ],
+] as const)(
+  'scopes %s to the session app and saved setup',
+  async (path, method, body) => {
+    setupRepository.getByAppId.mockResolvedValue({
+      id: 'saved-setup',
+      appId: 'app:one',
+    });
+    workspace[method].mockResolvedValue({
+      setupId: 'saved-setup',
+      setupVersion: 2,
+    });
+    expect((await invoke('POST', path, { body })).status).toBe(200);
+    expect(workspace[method]).toHaveBeenCalledWith(
+      {
+        appId: 'app:one',
+        actorId: 'user:administrator',
+        idempotencyKey: 'browser-request-one',
+      },
+      { ...body, setupId: 'saved-setup' },
+    );
+    workspace[method].mockClear();
+    setupRepository.getByAppId.mockResolvedValue({
+      id: 'foreign-setup',
+      appId: 'app:other',
+    });
+    expect((await invoke('POST', path, { body })).status).toBe(404);
+    expect(workspace[method]).not.toHaveBeenCalled();
   },
 );
 
