@@ -14,6 +14,8 @@ The Console an administrator reaches after onboarding takes on the redesigned V2
 
 Chat, memory, channel accounts, capacity, activity and workflow pages leave the menu but still open from their links. The onboarding reminder and the phone layout stay. Onboarding itself does not change.
 
+Design: docs/design/CONSOLE-1/ (28367e23b5ef99fb0910e7b24b227557aef20a9e)
+
 ## Why
 
 Onboarding already uses the V2 look, so the Console an administrator lands in next looks like a different product. The owner reviewed the redesigned Console on the earlier onboarding branch and chose it as the Console's design (decision 2028, confirmed spec). This story rebuilds it on current main in small, separately reviewed parts.
