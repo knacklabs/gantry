@@ -146,6 +146,8 @@ export async function assertOnboardingVisualBaseline(
     baselineRoot?: string;
     animationTimeMs?: number;
     locator?: Locator;
+    mask?: Locator[];
+    fullPage?: boolean;
   },
 ): Promise<void> {
   const name = [
@@ -184,6 +186,8 @@ export async function assertOnboardingVisualBaseline(
     animations: options.locator ? 'disabled' : 'allow',
     caret: 'hide',
     scale: 'css',
+    mask: options.mask,
+    fullPage: options.fullPage,
   });
   // Font and image requests can start while the screenshot waits for readiness.
   if (visual.blockedRequests.length > 0) {
