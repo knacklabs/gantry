@@ -96,9 +96,10 @@ export type McpInventory = {
 
 export const mcpServerQuery = queryOptions({
   queryKey: operationsQueryKeys.mcpServers(),
-  queryFn: async (): Promise<McpInventory> => {
+  queryFn: async ({ signal }): Promise<McpInventory> => {
     const response = await browserFetch('/ui/api/mcp-servers', {
       credentials: 'same-origin',
+      signal,
     });
     if (!response.ok) throw new Error('MCP servers could not be loaded.');
     return (await response.json()) as McpInventory;
