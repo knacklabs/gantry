@@ -1,0 +1,50 @@
+{
+  "branch": "task/CONSOLE-1-W12",
+  "chat": {
+    "approval": "08bae52612305288c5104c36364a901759bd463300af14353cbb4f4a64f0bd61",
+    "claude": null,
+    "conversation": "01a26093-1ad2-7510-ab40-74111d503d5b",
+    "head": null,
+    "start": "12658ec4038fa13ccaec5c95eb6eb8b0269f83a0"
+  },
+  "human_touches": 0,
+  "known": [],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "99e79756b711d0d540551fbdd5f46ce03d4c9f69d04e47b08b2829c504443108",
+    "changed": "6d74438c4542ccc2c139d5a729e334f45432f588a557bd4504a8f75f79a25436",
+    "commit": "9c8232140f4eac692868c7774a3239e8d0a61222",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "7ffb70d1-c4ae-459e-98ed-085ce3aee371",
+    "last_finding_number": 0,
+    "status": "clean"
+  },
+  "round": 1,
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-10T15:29:31.387249+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-10T15:29:42.389642+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-10T15:33:20.971047+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": null,
+    "head": "093da84b1a8e558d426f128e5da3d2f7a8d98f48",
+    "keys": {},
+    "round": null
+  },
+  "touch_tracking": true,
+  "worker": "codex"
+}
