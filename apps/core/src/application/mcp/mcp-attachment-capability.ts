@@ -33,7 +33,7 @@ export function capabilityIdForServer(
   return `mcp.${name}.${stableSha256Json([server.appId, server.id]).slice(0, 12)}`;
 }
 
-async function grantMcpServerCapability(
+export async function grantMcpServerCapability(
   input: McpCapabilityGrantInput,
 ): Promise<void> {
   if (input.server.allowedToolPatterns.length === 0) return;
@@ -83,32 +83,4 @@ async function grantMcpServerCapability(
     createdAt: existing?.createdAt ?? now,
     updatedAt: now,
   });
-}
-
-/** Called only after an administrator attaches sources through the Console. */
-export async function grantConsoleMcpAttachments(
-  repositories: {
-    tools: ToolCatalogRepository;
-    mcpServers: import('../../domain/ports/repositories.js').McpServerRepository;
-  },
-  input: {
-    appId: AppId;
-    agentId: AgentId;
-    serverIds: string[];
-  },
-): Promise<void> {
-  const bindings = await repositories.mcpServers.listAgentBindings(input);
-  for (const serverId of input.serverIds) {
-    const binding = bindings.find(
-      (binding) => binding.serverId === serverId && binding.status === 'active',
-    );
-    if (!binding) continue;
-    const server = await repositories.mcpServers.getServer(binding.serverId);
-    if (server?.appId !== input.appId) continue;
-    await grantMcpServerCapability({
-      ...input,
-      server,
-      tools: repositories.tools,
-    });
-  }
 }

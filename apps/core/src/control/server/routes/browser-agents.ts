@@ -1,4 +1,4 @@
-import { grantConsoleMcpAttachments } from '../../../application/mcp/mcp-attachment-capability.js';
+import { grantConsoleMcpAttachments } from '../../../adapters/storage/postgres/repositories/mcp-attachment-capability.postgres.js';
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
@@ -597,7 +597,7 @@ export async function handleBrowserAgentRoutes(
           AgentCapabilityAdministrationService['replaceSources']
         >[0]['sources'],
       });
-      await grantConsoleMcpAttachments(storage.repositories, {
+      await grantConsoleMcpAttachments(storage.service.db, {
         appId,
         agentId,
         serverIds: sources.sources.mcpServers.map((server) => server.id),

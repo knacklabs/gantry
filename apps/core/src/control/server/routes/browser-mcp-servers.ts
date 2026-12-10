@@ -1,4 +1,4 @@
-import { grantConsoleMcpAttachments } from '../../../application/mcp/mcp-attachment-capability.js';
+import { grantConsoleMcpAttachments } from '../../../adapters/storage/postgres/repositories/mcp-attachment-capability.postgres.js';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
 import {
@@ -262,7 +262,7 @@ export async function handleBrowserMcpServerRoutes(
         serverId: decodeURIComponent(bulkBinding[1]) as McpServerId,
       });
       for (const binding of bindings) {
-        await grantConsoleMcpAttachments(getRuntimeStorage().repositories, {
+        await grantConsoleMcpAttachments(getRuntimeStorage().service.db, {
           appId,
           agentId: binding.agentId,
           serverIds: [binding.serverId],
@@ -382,7 +382,7 @@ export async function handleBrowserMcpServerRoutes(
         required: parsed.data.required,
         allowedToolPatterns: parsed.data.allowedToolPatterns,
       });
-      await grantConsoleMcpAttachments(getRuntimeStorage().repositories, {
+      await grantConsoleMcpAttachments(getRuntimeStorage().service.db, {
         appId,
         agentId,
         serverIds: [serverId],

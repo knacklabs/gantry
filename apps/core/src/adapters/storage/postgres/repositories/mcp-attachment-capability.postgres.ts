@@ -1,6 +1,9 @@
 import { and, eq } from 'drizzle-orm';
 
-import type { CanonicalExecutor } from './canonical-graph-repository.postgres.js';
+import type {
+  CanonicalDb,
+  CanonicalExecutor,
+} from './canonical-graph-repository.postgres.js';
 import { PostgresToolCatalogRepository } from './tool-repository.postgres.js';
 import * as pgSchema from '../schema/schema.js';
 import type { AgentId } from '../../../../domain/agent/agent.js';
@@ -9,7 +12,11 @@ import type { McpServerDefinition } from '../../../../domain/mcp/mcp-servers.js'
 import type { ToolCatalogRepository } from '../../../../domain/ports/repositories.js';
 import type { ToolId } from '../../../../domain/tools/tools.js';
 import { nowIso } from '../../../../shared/time/datetime.js';
-import { capabilityIdForServer } from '../../../../application/mcp/mcp-attachment-capability.js';
+import { lockAgentMcpBindingSet } from './mcp-binding-authority-fence.postgres.js';
+import {
+  capabilityIdForServer,
+  grantMcpServerCapability,
+} from '../../../../application/mcp/mcp-attachment-capability.js';
 
 interface McpCapabilityGrantInput {
   tools: ToolCatalogRepository;
@@ -38,10 +45,22 @@ async function revokeMcpServerCapability(
   });
 }
 
+/** Console approval shares the detach lock through its final capability write. */
+export async function grantConsoleMcpAttachments(
+  db: CanonicalDb,
+  input: { appId: AppId; agentId: AgentId; serverIds: string[] },
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    await lockAgentMcpBindingSet(tx, input);
+    await syncMcpAttachmentCapabilities(tx, input, input.serverIds);
+  });
+}
+
 /** Revoke invalid attachment grants in every writer; only the Console grants. */
 export async function syncMcpAttachmentCapabilities(
   db: CanonicalExecutor,
   input: { appId: AppId; agentId: AgentId },
+  grantServerIds: readonly string[] = [],
 ): Promise<void> {
   const rows = await db
     .select({
@@ -89,6 +108,8 @@ export async function syncMcpAttachmentCapabilities(
       grant.server.allowedToolPatterns.length === 0
     ) {
       await revokeMcpServerCapability(grant);
+    } else if (grantServerIds.includes(server.id)) {
+      await grantMcpServerCapability(grant);
     }
   }
 }
