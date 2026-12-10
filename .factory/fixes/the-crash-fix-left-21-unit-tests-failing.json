@@ -1,0 +1,25 @@
+{
+  "base": "8986ac3674eb515d7ea718318e2718a9d28521a7",
+  "branch": "fix/the-crash-fix-left-21-unit-tests-failing",
+  "done_when": "All 21 tests pass without weaker assertions, and MCP errors and large-result reads still work.",
+  "fix_kind": "backend",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "scope": [
+    "apps/core/src/adapters/llm/deepagents-langchain/runner/mcp-tools.ts",
+    "apps/core/test/integration/deepagents-tool-result-recovery.integration.test.ts",
+    "apps/core/test/unit/adapters/deep-agent-runner-startup-diagnostic.test.ts",
+    "apps/core/test/unit/adapters/deepagents-mcp-tools.test.ts",
+    "apps/core/test/unit/runtime/gantry-tools-in-run.test.ts"
+  ],
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-10T21:01:18.522012+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true,
+  "why": "The crash fix left 21 unit tests failing, so each failure needs a code or expectation correction while preserving the intended error handling and large-result access."
+}
