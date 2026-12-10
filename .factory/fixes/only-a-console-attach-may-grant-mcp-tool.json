@@ -1,4 +1,5 @@
 {
+  "allow_large": "Owner allowed: browser-agents-helpers.ts gains isBrowserAgentsPath, moved from browser-agents.ts to keep that route file short; no route path, request, response, OpenAPI or contract change.",
   "base": "7443b63679cad4e888212a5e5cd0fa8867d263ba",
   "branch": "fix/only-a-console-attach-may-grant-mcp-tool",
   "chat": {
