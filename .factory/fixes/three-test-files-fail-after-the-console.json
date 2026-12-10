@@ -13,6 +13,20 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
+  "known": [],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "78d960c0b20412a6e3b099c442e04073a39ce45eb8393bf08f3d187ce0c1c235",
+    "changed": "792e978ec62e4bd14446c09a8fc48ff042d9354d03d3f1087ec510d51d834448",
+    "commit": "98aa235b6700c88a7c1d30796f428014e24261b6",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "f0b55c38-cd8b-4656-9bd5-cc0b4aef64e0",
+    "last_finding_number": 0,
+    "status": "clean"
+  },
   "round": 1,
   "scope": [
     "apps/core/test/integration/mcp-attachment-capability.postgres.integration.test.ts",
@@ -20,7 +34,7 @@
     "apps/core/test/unit/adapters/storage/postgres/mcp-server-repository.postgres.test.ts",
     "apps/core/test/unit/control/openapi.test.ts"
   ],
-  "status": "working",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-10T20:00:47.142941+00:00",
@@ -30,6 +44,10 @@
       "at": "2026-12-10T20:12:48.901369+00:00",
       "round": 1,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-10T20:18:13.956792+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
