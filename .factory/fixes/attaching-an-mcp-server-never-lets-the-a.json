@@ -22,8 +22,8 @@
     "id": "cded0826-233f-49c5-8ec6-2da0c936fae9",
     "status": "clean"
   },
-  "round": 3,
-  "status": "waiting for checks",
+  "round": 4,
+  "status": "fixing",
   "steps": [
     {
       "at": "2026-12-10T09:36:58+00:00",
