@@ -14,6 +14,20 @@
   "fix_kind_explicit": true,
   "human_touches": 1,
   "kind": "fix",
+  "known": [],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "c4883726ae5db8725a6fb68675dcc2280999210006226fc55dc035651a668581",
+    "changed": "6c5ffcd1425b334d5e6b8e6932e2340add31b603434b935340adb5f1eb98ff84",
+    "commit": "925ff99d07845dc4c6c86cea8c42e32211ae37cf",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "be868682-8f0b-40a1-bb42-d333c7b3c688",
+    "last_finding_number": 0,
+    "status": "clean"
+  },
   "round": 3,
   "scope": [
     "apps/web/src/app/routes/administration-routes.ts",
@@ -22,7 +36,7 @@
     "apps/web/src/features/agents/routes/agent-create-route.tsx",
     "apps/web/src/features/agents/routes/role-library-route.tsx"
   ],
-  "status": "working",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-10T19:20:06.442030+00:00",
@@ -42,6 +56,10 @@
       "at": "2026-12-10T20:01:01.461562+00:00",
       "round": 3,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-10T20:06:56.945145+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
