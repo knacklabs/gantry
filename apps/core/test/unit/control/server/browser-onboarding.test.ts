@@ -457,6 +457,57 @@ it('returns an empty setup without requiring a recent reauthentication for the s
   });
 });
 
+it('provides a credential-free Create manifest URL for the saved employee before connecting a workspace', async () => {
+  savedStatusFixture();
+  const saved = await setupRepository.getByAppId('app:one');
+  setupRepository.getByAppId.mockResolvedValue({
+    ...saved,
+    providerAccountId: null,
+    workspaceChoiceFingerprint: null,
+    workspaceVersion: null,
+  });
+  const network = vi
+    .spyOn(globalThis, 'fetch')
+    .mockRejectedValue(new Error('Status must not call Slack'));
+  const result = await invoke('GET', 'status');
+  expect(result.status).toBe(200);
+  const url = new URL(result.body.slackCreateManifestUrl);
+  expect(url.origin).toBe('https://api.slack.com');
+  expect(url.pathname).toBe('/apps');
+  expect(url.searchParams.get('new_app')).toBe('1');
+  const manifest = JSON.parse(url.searchParams.get('manifest_json')!);
+  expect(manifest.display_information.name).toBe('First employee');
+  expect(manifest.features.bot_user.display_name).toBe('First employee');
+  expect(manifest.features.app_home).toMatchObject({
+    messages_tab_enabled: true,
+    messages_tab_read_only_enabled: false,
+  });
+  expect(manifest.settings).toMatchObject({
+    socket_mode_enabled: true,
+    interactivity: { is_enabled: true },
+    event_subscriptions: {
+      bot_events: expect.arrayContaining([
+        'app_mention',
+        'message.channels',
+        'message.groups',
+        'message.im',
+        'message.mpim',
+        'member_joined_channel',
+      ]),
+    },
+  });
+  expect(manifest.oauth_config.scopes.bot).toEqual(
+    expect.arrayContaining([
+      'channels:join',
+      'chat:write',
+      'im:history',
+      'groups:read',
+    ]),
+  );
+  expect(JSON.stringify(manifest)).not.toMatch(/xoxb-|xapp-|private-value/);
+  expect(network).not.toHaveBeenCalled();
+});
+
 it('does not expose a thrown storage error or its secret in status responses', async () => {
   setupRepository.getByAppId.mockRejectedValue(
     new Error('raw-upstream-body private-secret-value'),

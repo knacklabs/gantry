@@ -1,3 +1,4 @@
+import { SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { PostgresOnboardingWorkspaceStore } from '@core/adapters/storage/postgres/repositories/onboarding/workspace-store.postgres.js';
@@ -46,6 +47,9 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
     let providerError: string | undefined;
     let appError: string | undefined;
     let privateChannel: boolean;
+    let joined: boolean;
+    let channelKind: 'channel' | 'direct' | 'group';
+    let authorizationHeaders: string[];
     let joinError: string | undefined;
     let calls: URL[];
     let nextCursor: string;
@@ -127,6 +131,9 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       setup = saved;
       empty = false;
       privateChannel = false;
+      joined = false;
+      channelKind = 'channel';
+      authorizationHeaders = [];
       providerError = undefined;
       appError = undefined;
       joinError = undefined;
@@ -134,11 +141,14 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       nextCursor = 'next-page';
       vi.stubGlobal(
         'fetch',
-        vi.fn(async (url: string | URL | Request) => {
+        vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
           const endpoint = new URL(String(url));
           if (endpoint.origin !== 'https://slack.com')
             throw new Error('Unexpected provider host');
           calls.push(endpoint);
+          authorizationHeaders.push(
+            new Headers(init?.headers).get('authorization') ?? '',
+          );
           if (endpoint.pathname === '/api/auth.test')
             return Response.json({
               ok: true,
@@ -160,7 +170,15 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
                     ok: true,
                     channels: empty
                       ? []
-                      : [{ id: CHANNEL, name: 'general', is_member: false }],
+                      : [
+                          {
+                            id: CHANNEL,
+                            name: 'general',
+                            is_member: joined,
+                            is_im: channelKind === 'direct',
+                            is_mpim: channelKind === 'group',
+                          },
+                        ],
                     response_metadata: { next_cursor: nextCursor },
                   },
             );
@@ -190,6 +208,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
     }, 60_000);
 
     afterEach(async () => {
+      vi.restoreAllMocks();
       vi.unstubAllGlobals();
       vi.unstubAllEnvs();
       await runtime?.cleanup();
@@ -278,6 +297,8 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         service.connect(context('connect'), request),
       ]);
       expect(concurrent).toEqual(first);
+      // Browser identifiers must not disclose a deterministic digest of raw credentials.
+      expect(first.providerAccountId).not.toMatch(/[a-f0-9]{64}/i);
       const callCount = calls.length;
       expect(await workspace().connect(context('connect'), request)).toEqual(
         first,
@@ -301,6 +322,200 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         }),
       ).rejects.toMatchObject({ code: 'IDEMPOTENCY_CONFLICT' });
     });
+
+    it.each(['env', 'aws-sm'] as const)(
+      'connects named %s credential references without ingesting resolved values',
+      async (source) => {
+        const refs =
+          source === 'env'
+            ? {
+                appToken: 'env:ONBOARDING_SLACK_APP_TOKEN',
+                botToken: 'env:ONBOARDING_SLACK_BOT_TOKEN',
+              }
+            : {
+                appToken: 'aws-sm:onboarding/slack/app',
+                botToken: 'aws-sm:onboarding/slack/bot',
+              };
+        vi.stubEnv('ONBOARDING_SLACK_APP_TOKEN', APP_TOKEN);
+        vi.stubEnv('ONBOARDING_SLACK_BOT_TOKEN', BOT);
+        if (source === 'aws-sm') {
+          vi.spyOn(SecretsManagerClient.prototype, 'send').mockImplementation(
+            async (command) => {
+              const secretId = (command.input as { SecretId?: string })
+                .SecretId;
+              if (secretId === 'onboarding/slack/app')
+                return { SecretString: APP_TOKEN };
+              if (secretId === 'onboarding/slack/bot')
+                return { SecretString: BOT };
+              throw new Error('Unexpected AWS secret');
+            },
+          );
+        }
+        const request = { ...input(), ...refs };
+        const connected = await service.connect(
+          context('reference-connect'),
+          request,
+        );
+        const account =
+          await runtime.repositories.providerAccounts.getProviderAccount(
+            connected.providerAccountId as never,
+          );
+        expect(account?.runtimeSecretRefs).toEqual({
+          app_token: refs.appToken,
+          bot_token: refs.botToken,
+        });
+        expect((await query('SELECT * FROM capability_secrets')).rows).toEqual(
+          [],
+        );
+        expect(authorizationHeaders).toContain(`Bearer ${APP_TOKEN}`);
+        expect(authorizationHeaders).toContain(`Bearer ${BOT}`);
+        expect(
+          authorizationHeaders.some(
+            (value) =>
+              value.includes(refs.appToken) || value.includes(refs.botToken),
+          ),
+        ).toBe(false);
+        const callCount = calls.length;
+        expect(
+          await workspace().connect(context('reference-connect'), request),
+        ).toEqual(connected);
+        expect(calls).toHaveLength(callCount);
+        expect(
+          await service.connect(context('reference-unchanged'), {
+            ...request,
+            expectedVersion: connected.setupVersion!,
+          }),
+        ).toEqual(connected);
+        expect((await query('SELECT * FROM capability_secrets')).rows).toEqual(
+          [],
+        );
+        expect(
+          JSON.stringify(
+            (await query('SELECT * FROM onboarding_operations')).rows,
+          ),
+        ).not.toContain(BOT);
+      },
+    );
+
+    it('leaves unavailable AWS references retryable without leaking provider failures or storing values', async () => {
+      vi.spyOn(SecretsManagerClient.prototype, 'send').mockRejectedValue(
+        Object.assign(new Error(`AWS cannot read ${APP_TOKEN}`), {
+          name: 'AccessDeniedException',
+        }),
+      );
+      const request = {
+        ...input(),
+        appToken: 'aws-sm:onboarding/slack/app',
+        botToken: 'aws-sm:onboarding/slack/bot',
+      };
+      let failure: unknown;
+      try {
+        await service.connect(context('unavailable-aws'), request);
+      } catch (error) {
+        failure = error;
+      }
+      expect(failure).toMatchObject({
+        code: 'INVALID_REQUEST',
+        message: expect.stringMatching(/secret|reference|credential/i),
+      });
+      expect(String(failure)).not.toContain(APP_TOKEN);
+      expect(calls).toEqual([]);
+      expect(await setups.getByAppId(APP)).toEqual(setup);
+      expect((await query('SELECT * FROM capability_secrets')).rows).toEqual(
+        [],
+      );
+      expect(
+        await runtime.repositories.providerAccounts.listProviderAccounts(APP),
+      ).toEqual([]);
+    });
+
+    it.each([
+      [
+        'env:ONBOARDING_SLACK_APP_TOKEN',
+        'env:ONBOARDING_SLACK_BOT_TOKEN',
+        undefined,
+      ],
+      ['env:OTHER_APP_TOKEN', 'env:ONBOARDING_SLACK_BOT_TOKEN', APP_TOKEN],
+      ['env:ONBOARDING_SLACK_BOT_TOKEN', 'env:ONBOARDING_SLACK_APP_TOKEN', BOT],
+      ['env:invalid name', 'env:ONBOARDING_SLACK_BOT_TOKEN', APP_TOKEN],
+    ])(
+      'rejects unavailable or wrong-target references before provider calls: %s',
+      async (appToken, botToken, appValue) => {
+        vi.stubEnv('ONBOARDING_SLACK_APP_TOKEN', appValue ?? '');
+        vi.stubEnv('ONBOARDING_SLACK_BOT_TOKEN', BOT);
+        vi.stubEnv('OTHER_APP_TOKEN', APP_TOKEN);
+        const before = await revisions.getLatestSettingsRevision(APP);
+        await expect(
+          service.connect(context('bad-reference'), {
+            ...input(),
+            appToken: appToken!,
+            botToken: botToken!,
+          }),
+        ).rejects.toMatchObject({
+          code: 'INVALID_REQUEST',
+          message: expect.stringMatching(/secret|reference|credential/i),
+        });
+        expect(calls).toEqual([]);
+        expect(await setups.getByAppId(APP)).toEqual(setup);
+        expect(await revisions.getLatestSettingsRevision(APP)).toEqual(before);
+        expect(
+          await runtime.repositories.providerAccounts.listProviderAccounts(APP),
+        ).toEqual([]);
+        expect((await query('SELECT * FROM capability_secrets')).rows).toEqual(
+          [],
+        );
+        expect(
+          (
+            await query(
+              'SELECT * FROM onboarding_operations WHERE idempotency_key = $1',
+              ['bad-reference'],
+            )
+          ).rows,
+        ).toEqual([]);
+      },
+    );
+
+    it.each(['channel', 'direct', 'group'] as const)(
+      'materializes a joined %s and preserves its canonical ID through explicit join receipts',
+      async (kind) => {
+        joined = kind === 'channel';
+        channelKind = kind;
+        const connected = await service.connect(context('connect'), input());
+        const persisted = (
+          await query(
+            'SELECT id, status FROM conversations WHERE provider_account_id = $1',
+            [connected.providerAccountId],
+          )
+        ).rows;
+        expect(persisted).toHaveLength(1);
+        expect(persisted[0].status).toBe('active');
+        if (kind !== 'channel') return;
+        // A conversation may already have a canonical ID from another supported ingestion path.
+        await query(
+          'UPDATE conversations SET id = $1 WHERE provider_account_id = $2',
+          ['canonical-workspace-channel', connected.providerAccountId],
+        );
+        const request = {
+          setupId: setup.id,
+          expectedVersion: connected.setupVersion!,
+          providerAccountId: connected.providerAccountId!,
+          externalConversationId: CHANNEL,
+        };
+        const receipt = await service.join(context('canonical-join'), request);
+        expect(receipt.conversationId).toBe('canonical-workspace-channel');
+        expect(
+          await workspace().join(context('canonical-join'), request),
+        ).toEqual(receipt);
+        expect(
+          (
+            await query(
+              'SELECT id FROM conversations WHERE provider_account_id = $1',
+              [connected.providerAccountId],
+            )
+          ).rows,
+        ).toEqual([{ id: 'canonical-workspace-channel' }]);
+      },
+    );
 
     it('rolls back workspace choices, account, secret and settings when discovery or receipt fails', async () => {
       const before = await revisions.getLatestSettingsRevision(APP);
@@ -340,7 +555,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       expect(await revisions.getLatestSettingsRevision(APP)).toEqual(before);
     });
 
-    it('persists one bounded discovery page and refuses foreign accounts', async () => {
+    it('returns one bounded discovery page without making unjoined public channels eligible and refuses foreign accounts', async () => {
       const connected = await service.connect(context('connect'), input());
       calls = [];
       const page = await service.discover({
@@ -351,6 +566,14 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       });
       expect(page.items).toEqual([expect.objectContaining({ joined: false })]);
       expect(page.nextCursor).toBe('next-page');
+      expect(
+        (
+          await query(
+            "SELECT * FROM conversations WHERE provider_account_id = $1 AND status = 'active'",
+            [connected.providerAccountId],
+          )
+        ).rows,
+      ).toEqual([]);
       const upstream = calls.filter(
         (url) => url.pathname === '/api/conversations.list',
       );
@@ -416,6 +639,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
     });
 
     it('reconnecting invalidates dependent progress and disables only the previous workspace', async () => {
+      joined = true;
       const first = await service.connect(context('connect'), input());
       const saved = (await setups.getByAppId(APP))!;
       const selectedConversation = (
@@ -473,6 +697,14 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
 
     it('keeps failed and private joins retryable and replays a successful public join once', async () => {
       const connected = await service.connect(context('connect'), input());
+      expect(
+        (
+          await query(
+            "SELECT * FROM conversations WHERE provider_account_id = $1 AND status = 'active'",
+            [connected.providerAccountId],
+          )
+        ).rows,
+      ).toEqual([]);
       const request = {
         setupId: setup.id,
         expectedVersion: connected.setupVersion!,
@@ -487,6 +719,14 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         (
           await query(
             "SELECT * FROM onboarding_operations WHERE idempotency_key = 'join'",
+          )
+        ).rows,
+      ).toEqual([]);
+      expect(
+        (
+          await query(
+            "SELECT * FROM conversations WHERE provider_account_id = $1 AND status = 'active'",
+            [connected.providerAccountId],
           )
         ).rows,
       ).toEqual([]);
@@ -509,15 +749,18 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       ).toHaveLength(joins);
       privateChannel = false;
       joinError = undefined;
-      await query(
-        'UPDATE conversations SET id = $1 WHERE provider_account_id = $2',
-        ['visible-channel-record', connected.providerAccountId],
-      );
       const first = await service.join(context('join'), request);
       const afterJoin = calls.length;
       expect(await workspace().join(context('join'), request)).toEqual(first);
       expect(calls).toHaveLength(afterJoin);
-      expect(first.conversationId).toBe('visible-channel-record');
+      expect(
+        (
+          await query(
+            'SELECT id, status FROM conversations WHERE provider_account_id = $1',
+            [connected.providerAccountId],
+          )
+        ).rows,
+      ).toEqual([{ id: first.conversationId, status: 'active' }]);
       expect(
         (
           await query(
