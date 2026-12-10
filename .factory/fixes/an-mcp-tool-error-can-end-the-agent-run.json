@@ -1,6 +1,13 @@
 {
   "base": "e0e64a09a074c3e78895bcfeb0dabd02f0f9a00c",
   "branch": "fix/an-mcp-tool-error-can-end-the-agent-run",
+  "chat": {
+    "approval": null,
+    "claude": null,
+    "conversation": "01a2616d-8856-7103-be9b-bb32f3c9b144",
+    "head": null,
+    "start": "db73d042276eb671af8e2dbb76aa2726ceb03152"
+  },
   "done_when": "An agent can receive an MCP tool error and continue, and can read a large tool result stored by DeepAgents with or without skills attached.",
   "fix_kind": "backend",
   "fix_kind_explicit": true,
