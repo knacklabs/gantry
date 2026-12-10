@@ -1,4 +1,11 @@
 {
+  "amendments": [
+    {
+      "at": "2026-12-10T19:45:38.116617+00:00",
+      "because": "The owner chose on 2026-12-11 to correct the done-when: this repo is a live app, so it needs the app constitution, not a prototype plan.",
+      "done_when": "The owner approved the prototype plan"
+    }
+  ],
   "base": "e0e64a09a074c3e78895bcfeb0dabd02f0f9a00c",
   "branch": "fix/write-the-prototype-plan",
   "chat": {
@@ -8,7 +15,7 @@
     "head": null,
     "start": "90dfe64f6987a1d04b699fc68b8bbdd022a0fe7f"
   },
-  "done_when": "The owner approved the prototype plan",
+  "done_when": "The owner approved the app constitution in docs/product/CONSTITUTION.md, and decision 2030 (app-constitution) is accepted",
   "fix_kind": "mechanical",
   "fix_kind_explicit": false,
   "human_touches": 0,
