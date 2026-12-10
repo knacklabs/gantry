@@ -2,12 +2,12 @@
   "chat": {
     "approval": null,
     "claude": null,
-    "conversation": "01a26196-4d32-7d52-9afd-9f2c07cf62af",
+    "conversation": "01a261a8-36c8-7fd2-ae47-c1ad350d0c77",
     "head": null,
-    "start": "70d0571d4836c2a1ebbef6226de8fb08ddacb276"
+    "start": "2355a827684f1b8756259850abbedeb790de4d0a"
   },
   "doc": "plans/JOBROUTE-1.md",
-  "human_touches": 0,
+  "human_touches": 1,
   "status": "planning",
   "steps": [
     {
@@ -16,6 +16,9 @@
     }
   ],
   "title": "Approve job notifications sent to another conversation",
+  "touch_ids": [
+    "c527604b0bd399be870ebd28"
+  ],
   "touch_tracking": true,
-  "touches": 0
+  "touches": 1
 }
