@@ -203,7 +203,7 @@ maybeDescribe('Console profile editors and directory (Postgres)', () => {
     });
     expect(
       files
-        .filter((file) => file.virtualPath.endsWith('SOUL.md'))
+        .filter((file) => file.path.endsWith('SOUL.md'))
         .map((file) => file.version)
         .sort(),
     ).toEqual([1, 2]);
