@@ -1,0 +1,24 @@
+{
+  "base": "ba5bd6045f5c63e08daf7c132c4d1030c3e806c7",
+  "branch": "fix/three-test-files-fail-after-the-console",
+  "done_when": "All three test files pass without weakening their checks, and the MCP policy and locking behavior remains protected.",
+  "fix_kind": "backend",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "scope": [
+    "apps/core/test/integration/mcp-attachment-capability.postgres.integration.test.ts",
+    "apps/core/test/unit/adapters/storage/postgres/agent-repository.postgres.test.ts",
+    "apps/core/test/unit/adapters/storage/postgres/mcp-server-repository.postgres.test.ts",
+    "apps/core/test/unit/control/openapi.test.ts"
+  ],
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-10T20:00:47.142941+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true,
+  "why": "Three test files fail after the Console redesign, leaving the route inventory and MCP binding protections without passing checks."
+}
