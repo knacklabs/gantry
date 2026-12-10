@@ -15,7 +15,7 @@
       "gain": 3,
       "harm": 3,
       "line": 31,
-      "outcome": "open",
+      "outcome": "fixed in round 2",
       "reason": "",
       "round": 1,
       "security": false,
@@ -25,32 +25,19 @@
   ],
   "review": {
     "blocking_level": "P1",
-    "branch_diff": "26e67bebbe96c3207be702a7472f157876bfaeade00e383fe58d4aabca36b271",
-    "changed": "d0f09c4173c55f0069f5074aaac1d9f31cf66c2c2f6ed4645553818ff9aeae1c",
-    "commit": "446775bca2f544baf14303cb96acef088d941752",
+    "branch_diff": "9d8a0fe491e2b12e6d9ba024796c1f0d44050a13b1b3a9e036504b5f7b359795",
+    "changed": "e60dffd45531bdf231d40545c95953c90660e1044dbc37eb4ab091f98354b074",
+    "commit": "66161853375f54a6a0541ce1dce15de7c6c0f306",
     "dismissals": [],
     "family": "codex",
-    "finding_numbers": {
-      "1": 1
-    },
-    "findings": [
-      {
-        "body": "Gain 3, Work 2, Harm 3\nRaise: Functional\nCase: normal use - An administrator follows \u201cManage jobs,\u201d including the empty state\u2019s instruction to set up scheduled work.\nThe new link opens `/jobs`, which reads hard-coded preview data rather than the employee\u2019s stored jobs (`apps/web/src/features/runtime/runtime-queries.ts:24\u201327`). Its Create job control only invokes the connection placeholder (`apps/web/src/features/runtime/routes/jobs-route.tsx:101`), which reports that API setup is unavailable even with a working connection. Consequently, users cannot find or manage the real jobs shown here, and the empty state directs them to an impossible next step. Remove or replace the link and its empty-state guidance with a supported action; this does not require rebuilding the unrelated Jobs screen.",
-        "file": "apps/web/src/features/agents/detail/tabs/agent-jobs-tab.tsx",
-        "gain": 3,
-        "harm": 3,
-        "line": 31,
-        "priority": "P1",
-        "title": "Replace the Jobs tab\u2019s nonfunctional management link",
-        "work": 2
-      }
-    ],
-    "id": "511a91bf-b9d0-49dd-91da-582d7836b46e",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "eb84beae-25df-4f28-9464-dd1eae83da71",
     "last_finding_number": 1,
-    "status": "blocked"
+    "status": "clean"
   },
   "round": 4,
-  "status": "fixing",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-10T11:58:02.171147+00:00",
@@ -79,6 +66,10 @@
       "at": "2026-12-10T14:34:14.514563+00:00",
       "round": 4,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-10T14:41:21.499436+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
