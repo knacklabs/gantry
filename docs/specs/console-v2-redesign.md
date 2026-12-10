@@ -1,8 +1,10 @@
 ---
 slug: console-v2-redesign
 title: V2 Console redesign
-status: draft
+status: confirmed
 saved: 2026-12-10T09:26:06+00:00
+confirmed_by: "Ashirwad Shetye"
+confirmed_hash: 8ddd4775071ead04e8d5405fa1d4e20110046a67179757d87086a2a30f9f4c7f
 ---
 
 # V2 Console redesign
