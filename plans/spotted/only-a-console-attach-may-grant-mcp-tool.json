@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/core/src/application/mcp/mcp-attachment-capability.ts\tP1: Serialize Console grants with attachment revocation\tonly-a-console-attach-may-grant-mcp-tool",
+      "kind": "bug",
+      "path": "apps/core/src/application/mcp/mcp-attachment-capability.ts",
+      "line": 75,
+      "text": "P1: Serialize Console grants with attachment revocation",
+      "from": "blocking",
+      "item": "only-a-console-attach-may-grant-mcp-tool",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

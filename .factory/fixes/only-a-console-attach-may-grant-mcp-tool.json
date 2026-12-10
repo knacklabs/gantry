@@ -13,8 +13,49 @@
   "fix_kind_explicit": false,
   "human_touches": 0,
   "kind": "fix",
+  "known": [
+    {
+      "area": "apps/core/src/application/mcp/mcp-attachment-capability.ts",
+      "file": "apps/core/src/application/mcp/mcp-attachment-capability.ts",
+      "gain": 5,
+      "harm": 4,
+      "line": 75,
+      "outcome": "open",
+      "reason": "",
+      "round": 1,
+      "security": true,
+      "title": "P1: Serialize Console grants with attachment revocation",
+      "work": 3
+    }
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "e0adc7e7ca49124d9fc80a018939ae2cf1ae33d5aab2e21a1be8becb04ac0a55",
+    "changed": "162183cef70cd850822adec1ed85d172c301f9aa30d38aa2774a53d3bbd99499",
+    "commit": "8c3503ab924a2f747c5c28842523f37efd43f956",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {
+      "1": 1
+    },
+    "findings": [
+      {
+        "body": "Gain 5, Work 3, Harm 4\nRaise: Security\nCase: normal use - Console attachment overlaps a settings reconciliation or another administrator's detach.\nThe active-binding check at line 100 and this grant write run outside the attachment transaction and its lock. A detach can commit after that check, revoke the capability, and then have this write recreate or reactivate it. `mcp-server-repository.postgres.ts:352\u2013368` locks and revokes transactionally, but `tool-repository.postgres.ts:134` performs this upsert without that lock. A later chat/settings attachment then retains the stale active capability and permits tool calls without fresh capability approval. All three Console attachment callers share this race. Perform the attachment check and grant under the same transaction/serialization boundary as detach so a completed revocation cannot be overwritten.",
+        "file": "apps/core/src/application/mcp/mcp-attachment-capability.ts",
+        "gain": 5,
+        "harm": 4,
+        "line": 75,
+        "priority": "P1",
+        "title": "P1: Serialize Console grants with attachment revocation",
+        "work": 3
+      }
+    ],
+    "id": "e2d90bc3-b76b-41e5-ad25-c642ad665cfe",
+    "last_finding_number": 1,
+    "status": "blocked"
+  },
   "round": 2,
-  "status": "working",
+  "status": "fixing",
   "steps": [
     {
       "at": "2026-12-10T12:25:30.544291+00:00",
@@ -29,6 +70,10 @@
       "at": "2026-12-10T13:05:34.098261+00:00",
       "round": 2,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-10T13:13:00.381191+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
