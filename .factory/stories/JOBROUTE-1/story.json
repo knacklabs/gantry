@@ -1,4 +1,11 @@
 {
+  "chat": {
+    "approval": null,
+    "claude": null,
+    "conversation": "01a26196-4d32-7d52-9afd-9f2c07cf62af",
+    "head": null,
+    "start": "70d0571d4836c2a1ebbef6226de8fb08ddacb276"
+  },
   "doc": "plans/JOBROUTE-1.md",
   "human_touches": 0,
   "status": "planning",
