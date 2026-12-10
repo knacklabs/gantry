@@ -1,25 +1,6 @@
 import { queryOptions } from '@tanstack/react-query';
 
 import { browserFetch } from '../../lib/auth/browser-auth';
-import { mergeHistory, people } from './people-preview';
-
-export const peopleQueryKeys = {
-  all: ['people'] as const,
-  list: () => [...peopleQueryKeys.all, 'list'] as const,
-  mergeHistory: () => [...peopleQueryKeys.all, 'merge-history'] as const,
-};
-
-export const peoplePreviewQuery = queryOptions({
-  queryKey: peopleQueryKeys.list(),
-  queryFn: () => people,
-  initialData: people,
-});
-
-export const mergeHistoryPreviewQuery = queryOptions({
-  queryKey: peopleQueryKeys.mergeHistory(),
-  queryFn: () => mergeHistory,
-  initialData: mergeHistory,
-});
 
 export type BrowserPersonDirectoryItem = {
   id: string;
@@ -36,13 +17,42 @@ export type BrowserPersonDirectoryItem = {
   updatedAt: string;
 };
 
+type DirectoryPage = {
+  people: BrowserPersonDirectoryItem[];
+  nextCursor: string | null;
+};
+
+async function fetchDirectoryPage(cursor: string | null, signal: AbortSignal) {
+  const path = cursor
+    ? `/ui/api/people?${new URLSearchParams({ cursor })}`
+    : '/ui/api/people';
+  const response = await browserFetch(path, { signal });
+  if (!response.ok) throw new Error('People could not be loaded.');
+  return response.json() as Promise<DirectoryPage>;
+}
+
 export const peopleDirectoryQuery = queryOptions({
-  queryKey: [...peopleQueryKeys.all, 'browser-list'] as const,
-  queryFn: async (): Promise<{ people: BrowserPersonDirectoryItem[] }> => {
-    const response = await browserFetch('/ui/api/people', {
-      credentials: 'same-origin',
-    });
-    if (!response.ok) throw new Error('People could not be loaded.');
-    return response.json() as Promise<{ people: BrowserPersonDirectoryItem[] }>;
+  queryKey: ['people', 'browser-list'] as const,
+  queryFn: async ({ signal }) => {
+    const people = new Map<string, BrowserPersonDirectoryItem>();
+    const seenCursors = new Set<string>();
+    let cursor: string | null = null;
+    for (;;) {
+      let page: DirectoryPage;
+      try {
+        page = await fetchDirectoryPage(cursor, signal);
+      } catch (error) {
+        signal.throwIfAborted();
+        if (!cursor) throw error;
+        return { people: [...people.values()], complete: false };
+      }
+      for (const person of page.people) people.set(person.id, person);
+      cursor = page.nextCursor;
+      if (!cursor) return { people: [...people.values()], complete: true };
+      if (seenCursors.has(cursor)) {
+        return { people: [...people.values()], complete: false };
+      }
+      seenCursors.add(cursor);
+    }
   },
 });

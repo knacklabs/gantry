@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/web/src/features/operations/routes/mcp-agent-attachments-dialog.tsx\tPreserve the sign-in instruction after an attachment refusal\tCONSOLE-1/W9",
+      "kind": "bug",
+      "path": "apps/web/src/features/operations/routes/mcp-agent-attachments-dialog.tsx",
+      "line": 135,
+      "text": "Preserve the sign-in instruction after an attachment refusal",
+      "from": "blocking",
+      "item": "CONSOLE-1/W9",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}
