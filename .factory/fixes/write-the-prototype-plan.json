@@ -1,6 +1,13 @@
 {
   "base": "e0e64a09a074c3e78895bcfeb0dabd02f0f9a00c",
   "branch": "fix/write-the-prototype-plan",
+  "chat": {
+    "approval": null,
+    "claude": null,
+    "conversation": "01a2616e-4aaa-7f22-8c3c-776a217086f3",
+    "head": null,
+    "start": "90dfe64f6987a1d04b699fc68b8bbdd022a0fe7f"
+  },
   "done_when": "The owner approved the prototype plan",
   "fix_kind": "mechanical",
   "fix_kind_explicit": false,
