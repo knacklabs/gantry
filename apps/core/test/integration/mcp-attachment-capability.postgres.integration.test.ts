@@ -1,4 +1,14 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { once } from 'node:events';
+import { createServer, type Server } from 'node:http';
+import { _setRuntimeStorageForTest } from '@core/adapters/storage/postgres/runtime-store.js';
+import { PostgresAuthenticationRepository } from '@core/adapters/storage/postgres/repositories/authentication-repository.postgres.js';
+import { hashAuthToken } from '@core/application/auth/auth-foundations.js';
+import { createDefaultRuntimeSettings } from '@core/config/settings/runtime-settings.js';
+import { handleBrowserAgentRoutes } from '@core/control/server/routes/browser-agents.js';
+import { handleBrowserMcpServerRoutes } from '@core/control/server/routes/browser-mcp-servers.js';
+import type { ControlRouteContext } from '@core/control/server/handler-context.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { PostgresToolCatalogRepository } from '@core/adapters/storage/postgres/repositories/tool-repository.postgres.js';
 
 import { AgentCapabilityAdministrationService } from '@core/application/agents/agent-capability-administration-service.js';
 import type { AgentId } from '@core/domain/agent/agent.js';
@@ -13,19 +23,24 @@ import {
   hasPostgresIntegrationDatabase,
 } from '../harness/postgres-integration-runtime.js';
 
-// STORY: attaching-an-mcp-server-never-lets-the-a
-// Attachment selects the reviewed server capability; source inventory alone
-// previously left the agent unable to run any of the server's tools.
+// STORY: only-a-console-attach-may-grant-mcp-tool
+// Real Console routes own approval; repository writers own revocation.
 describe.runIf(hasPostgresIntegrationDatabase)(
   'MCP attachment capability',
   () => {
     let runtime: PostgresIntegrationRuntime | undefined;
 
+    let httpServer: Server | undefined;
+
     afterEach(async () => {
+      if (httpServer)
+        await new Promise<void>((resolve, reject) =>
+          httpServer!.close((error) => (error ? reject(error) : resolve())),
+        );
       await runtime?.cleanup();
     });
 
-    it('grants run eligibility through every attachment writer, revokes on detach, and grants nothing without allowed patterns', async () => {
+    it('only Console attachment grants tools while every detach writer revokes', async () => {
       runtime = await createPostgresIntegrationRuntime({
         schemaPrefix: 'mcp_attach',
       });
@@ -59,6 +74,94 @@ describe.runIf(hasPostgresIntegrationDatabase)(
           updatedAt: now,
         });
       }
+      _setRuntimeStorageForTest(runtime.storageRuntime);
+      const settings = createDefaultRuntimeSettings();
+      const authentication = new PostgresAuthenticationRepository(
+        runtime.service.db,
+      );
+      const userId = await authentication.ensureLocalAdministrator(appId, now);
+      const expires = new Date(Date.now() + 120_000).toISOString();
+      await authentication.createBrowserSession({
+        appId,
+        userId,
+        sessionHash: hashAuthToken('console-attach'),
+        csrfHash: hashAuthToken('csrf'),
+        idleExpiresAt: expires,
+        absoluteExpiresAt: expires,
+        now,
+      });
+      const ctx = {
+        syncSettingsFromProjection: async () => {},
+      } as unknown as ControlRouteContext;
+      httpServer = createServer((req, res) => {
+        const url = new URL(req.url!, settings.authentication.canonicalOrigin);
+        void (async () => {
+          if (
+            await handleBrowserMcpServerRoutes(
+              req,
+              res,
+              ctx,
+              url.pathname,
+              settings,
+            )
+          )
+            return;
+          await handleBrowserAgentRoutes(
+            req,
+            res,
+            ctx,
+            url.pathname,
+            url,
+            settings,
+          );
+        })().catch((error) => {
+          res.statusCode = 500;
+          res.end(String(error));
+        });
+      });
+      httpServer.listen(0, '127.0.0.1');
+      await once(httpServer, 'listening');
+      const address = httpServer.address();
+      if (!address || typeof address === 'string')
+        throw new Error('Missing HTTP address');
+      const baseUrl = `http://127.0.0.1:${address.port}`;
+      settings.authentication.canonicalOrigin = baseUrl;
+      const consoleAttach = async (index: number, serverIds: McpServerId[]) => {
+        const agentId = agentIds[index]!;
+        const sourceEditor = index % 3 === 0;
+        const bulk = index % 3 === 1;
+        // The Sources editor replaces the whole list; server routes attach one
+        // server per request.
+        for (const serverId of sourceEditor ? serverIds.slice(-1) : serverIds) {
+          const path = sourceEditor
+            ? `/ui/api/agents/${encodeURIComponent(agentId)}/sources`
+            : `/ui/api/mcp-servers/${encodeURIComponent(serverId)}/agents${bulk ? '' : '/' + encodeURIComponent(agentId)}`;
+          const response = await fetch(baseUrl + path, {
+            method: 'PUT',
+            headers: {
+              cookie: 'gantry_session=console-attach',
+              'x-csrf-token': 'csrf',
+              origin: baseUrl,
+              'content-type': 'application/json',
+            },
+            body: JSON.stringify(
+              sourceEditor
+                ? {
+                    sources: {
+                      skills: [],
+                      tools: [],
+                      mcpServers: serverIds.map((id) => ({ id })),
+                    },
+                  }
+                : bulk
+                  ? { agentIds: [agentId] }
+                  : {},
+            ),
+          });
+          expect(await response.text()).not.toContain('INVALID_REQUEST');
+          expect(response.status).toBe(200);
+        }
+      };
       // The approved agent-request path constructs this service without tools.
       const service = new McpServerService(
         repositories.mcpServers,
@@ -185,7 +288,135 @@ describe.runIf(hasPostgresIntegrationDatabase)(
         expect(
           await repositories.tools.listAgentToolBindings({ appId, agentId }),
         ).toEqual([]);
+        await replaceAttachments(index, []);
+        await consoleAttach(index, [emptyServer.id]);
+        expect(
+          await repositories.tools.listAgentToolBindings({ appId, agentId }),
+        ).toEqual([]);
         await replaceAttachments(index, [emptyServer.id, server.id]);
+        const sourceOnlyPolicy = await resolveAgentToolRuntimePolicy({
+          repository: repositories.tools,
+          appId,
+          agentId,
+          errorSubject: 'Source attachment',
+        });
+        expect(sourceOnlyPolicy.rules).toEqual([]);
+        if (index === 0) {
+          // Hold the real grant at its final write. The detach must either
+          // finish before it (the regression) or wait for its transaction.
+          let releaseWrite!: () => void;
+          const writeGate = new Promise<void>((resolve) => {
+            releaseWrite = resolve;
+          });
+          let grantPaused = false;
+          const originalSave =
+            PostgresToolCatalogRepository.prototype.saveAgentToolBinding;
+          const save = vi
+            .spyOn(
+              PostgresToolCatalogRepository.prototype,
+              'saveAgentToolBinding',
+            )
+            .mockImplementation(async function (
+              this: PostgresToolCatalogRepository,
+              binding,
+            ) {
+              if (
+                binding.agentId === agentId &&
+                binding.status === 'active' &&
+                binding.toolId.startsWith('tool:capability:mcp.')
+              ) {
+                grantPaused = true;
+                await writeGate;
+              }
+              await originalSave.call(this, binding);
+            });
+          await replaceAttachments(index, []);
+          const attachment = consoleAttach(index, [emptyServer.id, server.id]);
+          let detach: Promise<unknown> | undefined;
+          let detachCommitted = false;
+          const { service: storage, schemaName } = runtime;
+          try {
+            await vi.waitFor(() => expect(grantPaused).toBe(true), {
+              timeout: 5_000,
+            });
+            detach = service
+              .unbindFromAgent({ appId, agentId, serverId: server.id })
+              .then((binding) => {
+                detachCommitted = true;
+                return binding;
+              });
+            await vi.waitFor(
+              async () => {
+                const { rows } = await storage.pool.query<{ waiting: boolean }>(
+                  `SELECT EXISTS (
+                    SELECT 1 FROM pg_locks
+                    WHERE relation = to_regclass($1)
+                      AND cardinality(pg_blocking_pids(pid)) > 0
+                  ) AS waiting`,
+                  [`${schemaName}.agents`],
+                );
+                expect(detachCommitted || rows[0]?.waiting).toBe(true);
+              },
+              { timeout: 5_000 },
+            );
+            releaseWrite();
+            await Promise.all([attachment, detach]);
+            const afterDetach = await resolveAgentToolRuntimePolicy({
+              repository: repositories.tools,
+              appId,
+              agentId,
+              errorSubject: 'Concurrent detach',
+            });
+            expect(afterDetach.rules).toEqual([]);
+            // A later chat/settings attach must not inherit stale authority.
+            await replaceAttachments(index, [emptyServer.id, server.id]);
+            expect(
+              (
+                await repositories.tools.listAgentToolBindings({
+                  appId,
+                  agentId,
+                })
+              ).filter((binding) => binding.status === 'active'),
+            ).toEqual([]);
+          } finally {
+            releaseWrite();
+            await Promise.allSettled([attachment, detach]);
+            save.mockRestore();
+          }
+        }
+        if (index === 2) {
+          // Commit a detach after the route attaches, before its grant step.
+          const originalBind = McpServerService.prototype.bindToAgent;
+          const bind = vi
+            .spyOn(McpServerService.prototype, 'bindToAgent')
+            .mockImplementation(async function (this: McpServerService, input) {
+              const binding = await originalBind.call(this, input);
+              await this.unbindFromAgent(input);
+              return binding;
+            });
+          await replaceAttachments(index, []);
+          try {
+            await consoleAttach(index, [emptyServer.id, server.id]);
+          } finally {
+            bind.mockRestore();
+          }
+          expect(
+            (
+              await repositories.mcpServers.listAgentBindings({
+                appId,
+                agentId,
+              })
+            ).find((binding) => binding.serverId === server.id)?.status,
+          ).toBe('disabled');
+          expect(
+            (
+              await repositories.tools.listAgentToolBindings({ appId, agentId })
+            ).filter((binding) => binding.status === 'active'),
+          ).toEqual([]);
+          await replaceAttachments(index, [emptyServer.id, server.id]);
+        }
+        await replaceAttachments(index, []);
+        await consoleAttach(index, [emptyServer.id, server.id]);
         const policy = await resolveAgentToolRuntimePolicy({
           repository: repositories.tools,
           appId,

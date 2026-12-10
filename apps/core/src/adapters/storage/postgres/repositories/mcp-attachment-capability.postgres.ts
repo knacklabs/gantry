@@ -1,21 +1,22 @@
 import { and, eq } from 'drizzle-orm';
 
-import type { CanonicalExecutor } from './canonical-graph-repository.postgres.js';
+import type {
+  CanonicalDb,
+  CanonicalExecutor,
+} from './canonical-graph-repository.postgres.js';
 import { PostgresToolCatalogRepository } from './tool-repository.postgres.js';
 import * as pgSchema from '../schema/schema.js';
 import type { AgentId } from '../../../../domain/agent/agent.js';
 import type { AppId } from '../../../../domain/app/app.js';
 import type { McpServerDefinition } from '../../../../domain/mcp/mcp-servers.js';
 import type { ToolCatalogRepository } from '../../../../domain/ports/repositories.js';
-import { ensureAgentToolCatalogItem } from '../../../../domain/tools/agent-tool-catalog-references.js';
-import type {
-  AgentToolBinding,
-  ToolId,
-} from '../../../../domain/tools/tools.js';
-import { semanticCapabilityRule } from '../../../../shared/semantic-capability-ids.js';
-import type { SemanticCapabilityDefinition } from '../../../../shared/semantic-capabilities.js';
-import { stableSha256Json } from '../../../../shared/stable-hash.js';
+import type { ToolId } from '../../../../domain/tools/tools.js';
 import { nowIso } from '../../../../shared/time/datetime.js';
+import { lockAgentMcpBindingSet } from './mcp-binding-authority-fence.postgres.js';
+import {
+  capabilityIdForServer,
+  grantMcpServerCapability,
+} from '../../../../application/mcp/mcp-attachment-capability.js';
 
 interface McpCapabilityGrantInput {
   tools: ToolCatalogRepository;
@@ -32,67 +33,6 @@ interface McpCapabilityGrantInput {
   >;
 }
 
-function capabilityIdForServer(
-  server: McpCapabilityGrantInput['server'],
-): string {
-  const name =
-    server.name.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'server';
-  // Catalog ids are global; preserve app/server identity when names normalize alike.
-  return `mcp.${name}.${stableSha256Json([server.appId, server.id]).slice(0, 12)}`;
-}
-
-async function grantMcpServerCapability(
-  input: McpCapabilityGrantInput,
-): Promise<void> {
-  if (input.server.allowedToolPatterns.length === 0) return;
-  const now = nowIso();
-  const capabilityId = capabilityIdForServer(input.server);
-  const definition: SemanticCapabilityDefinition = {
-    capabilityId,
-    version: '1',
-    displayName: input.server.displayName ?? input.server.name,
-    category: 'mcp',
-    risk:
-      input.server.riskClass === 'low'
-        ? 'read'
-        : input.server.riskClass === 'medium'
-          ? 'write'
-          : 'admin',
-    can: 'Call the tools allowed by this MCP server.',
-    cannot: 'Call tools outside the reviewed server patterns.',
-    credentialSource: 'configured_access',
-    implementationBindings: [
-      {
-        kind: 'mcp_pattern',
-        mcpServer: input.server.name,
-        mcpToolPatterns: input.server.allowedToolPatterns,
-      },
-    ],
-  };
-  const tool = await ensureAgentToolCatalogItem({
-    repository: input.tools,
-    appId: input.appId,
-    reference: semanticCapabilityRule(capabilityId),
-    now,
-    semanticCapabilityDefinitions: { [capabilityId]: definition },
-  });
-  const existing = (await input.tools.listAgentToolBindings(input)).find(
-    (binding) => binding.toolId === tool.id && binding.personId == null,
-  );
-  if (existing?.status === 'active') return;
-  await input.tools.saveAgentToolBinding({
-    id:
-      existing?.id ??
-      (`agent-tool-binding:${input.agentId}:${tool.id}` as AgentToolBinding['id']),
-    appId: input.appId,
-    agentId: input.agentId,
-    toolId: tool.id,
-    status: 'active',
-    createdAt: existing?.createdAt ?? now,
-    updatedAt: now,
-  });
-}
-
 async function revokeMcpServerCapability(
   input: McpCapabilityGrantInput,
 ): Promise<void> {
@@ -105,10 +45,22 @@ async function revokeMcpServerCapability(
   });
 }
 
-/** Keep automatic grants in the same transaction as every MCP attachment writer. */
+/** Console approval shares the detach lock through its final capability write. */
+export async function grantConsoleMcpAttachments(
+  db: CanonicalDb,
+  input: { appId: AppId; agentId: AgentId; serverIds: string[] },
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    await lockAgentMcpBindingSet(tx, input);
+    await syncMcpAttachmentCapabilities(tx, input, input.serverIds);
+  });
+}
+
+/** Revoke invalid attachment grants in every writer; only the Console grants. */
 export async function syncMcpAttachmentCapabilities(
   db: CanonicalExecutor,
   input: { appId: AppId; agentId: AgentId },
+  grantServerIds: readonly string[] = [],
 ): Promise<void> {
   const rows = await db
     .select({
@@ -152,12 +104,12 @@ export async function syncMcpAttachmentCapabilities(
       },
     };
     if (
-      binding.status === 'active' &&
-      grant.server.allowedToolPatterns.length > 0
+      binding.status !== 'active' ||
+      grant.server.allowedToolPatterns.length === 0
     ) {
-      await grantMcpServerCapability(grant);
-    } else {
       await revokeMcpServerCapability(grant);
+    } else if (grantServerIds.includes(server.id)) {
+      await grantMcpServerCapability(grant);
     }
   }
 }

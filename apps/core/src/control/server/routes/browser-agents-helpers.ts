@@ -207,3 +207,11 @@ export function capabilityService(
     mcpServers: repositories.mcpServers,
   });
 }
+
+export function isBrowserAgentsPath(pathname: string): boolean {
+  return (
+    pathname.startsWith('/ui/api/agents') ||
+    pathname.startsWith('/ui/api/roles') ||
+    pathname === '/ui/api/agent-models'
+  );
+}
