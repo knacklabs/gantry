@@ -1,0 +1,14 @@
+{
+  "doc": "plans/JOBROUTE-1.md",
+  "human_touches": 0,
+  "status": "planning",
+  "steps": [
+    {
+      "at": "2026-12-10T20:09:01.289607+00:00",
+      "step": "start"
+    }
+  ],
+  "title": "Approve job notifications sent to another conversation",
+  "touch_tracking": true,
+  "touches": 0
+}
