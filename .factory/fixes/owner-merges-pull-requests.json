@@ -6,13 +6,26 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
-  "status": "started",
+  "round": 1,
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-10T18:17:26.160560+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-10T18:17:32.912237+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
+  "stuck": {
+    "close": null,
+    "head": "add972f323b6d4365b4051f79a797c10b1d55722",
+    "keys": {},
+    "round": null
+  },
   "touch_tracking": true,
-  "why": "The Forge runner merges pull requests by itself and always squashes them, but the owner merges every pull request with a merge commit"
+  "why": "The Forge runner merges pull requests by itself and always squashes them, but the owner merges every pull request with a merge commit",
+  "worker": "codex"
 }
