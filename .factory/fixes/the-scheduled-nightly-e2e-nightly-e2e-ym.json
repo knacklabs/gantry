@@ -13,8 +13,36 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
+  "known": [],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "a8600eb6aa165fdb8524071ddf3dfcd8d211fec8bef4e621e0f719ef4cf0143a",
+    "changed": "0433052f904b092234f4bbff87ca9b90f1aff9eeca88bda44f5d68bdc4418af7",
+    "commit": "468d954e9ec7992614553ae53212aaad1df7b417",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {
+      "1": 1
+    },
+    "findings": [
+      {
+        "body": "Gain 2, Work 1, Harm 1\nThe Done-when requires a scheduled run on main, so its final proof remains pending until after merge. This does not block merging.\nCheck: Read the next scheduled Nightly E2E run on main and confirm Chromium installation and all E2E steps pass.\nOwner: Repository maintainer.",
+        "file": ".github/workflows/nightly-e2e.yml",
+        "follow_up": "Pending after merge",
+        "gain": 2,
+        "harm": 1,
+        "line": 35,
+        "priority": "P2",
+        "title": "After merge: e2e of the scheduled Nightly E2E (nightly-e2e.yml) workflow pass again on the next scheduled run on main",
+        "work": 1
+      }
+    ],
+    "id": "b67bff4b-f8be-4812-9fe8-79416a8e4803",
+    "last_finding_number": 1,
+    "status": "clean"
+  },
   "round": 1,
-  "status": "working",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-10T14:06:49.897739+00:00",
@@ -24,6 +52,10 @@
       "at": "2026-12-10T14:07:16.627218+00:00",
       "round": 1,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-10T14:10:01.318400+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
