@@ -151,40 +151,87 @@ export function agentCapabilitiesQuery(agentId: string) {
   });
 }
 
-export function agentAuditQuery(agentId: string) {
+export type AgentWorkflowRelationship =
+  | {
+      id: string;
+      kind: 'conversation';
+      title: string;
+      providerLabel: string;
+      status: string;
+    }
+  | {
+      id: string;
+      kind: 'job';
+      name: string;
+      schedule: string;
+      status: string;
+      nextRun: string | null;
+    }
+  | {
+      id: string;
+      kind: 'model';
+      alias: string;
+      displayName: string;
+      provider: string;
+    }
+  | {
+      id: string;
+      kind: 'skill' | 'mcp_server';
+      name: string;
+      sourceStatus: string;
+    }
+  | {
+      id: string;
+      kind: 'approver';
+      displayName: string;
+      conversationId: string;
+      conversation: string;
+    };
+
+export type AgentWorkflowMap = { relationships: AgentWorkflowRelationship[] };
+
+export function agentWorkflowMapQuery(agentId: string) {
   return queryOptions({
-    queryKey: [...agentQueryKeys.all, 'audit', agentId] as const,
-    enabled: Boolean(agentId),
-    queryFn: async (): Promise<{
-      events: Array<{
-        eventId: number;
-        eventType: string;
-        actor:
-          | { kind: 'human'; personId: string; aliasId?: string }
-          | { kind: 'service'; personId: string; aliasId?: string }
-          | { kind: 'system'; source: string };
-        conversationId: string | null;
-        createdAt: string;
-      }>;
-    }> => {
+    queryKey: [...agentQueryKeys.all, 'workflow-map', agentId] as const,
+    queryFn: async ({ signal }): Promise<AgentWorkflowMap> => {
       const response = await browserFetch(
-        `/ui/api/agents/${encodeURIComponent(agentId)}/audit`,
-        { credentials: 'same-origin' },
+        `/ui/api/agents/${encodeURIComponent(agentId)}/workflow-map`,
+        { credentials: 'same-origin', signal },
+      );
+      if (!response.ok)
+        throw new Error('Employee workflow could not be loaded.');
+      return response.json() as Promise<AgentWorkflowMap>;
+    },
+  });
+}
+
+type AgentAuditPage = {
+  page: number;
+  pageSize: number;
+  hasNext: boolean;
+  events: Array<{
+    eventId: number;
+    eventType: string;
+    actor:
+      | { kind: 'human'; personId: string; aliasId?: string }
+      | { kind: 'service'; personId: string; aliasId?: string }
+      | { kind: 'system'; source: string };
+    conversationId: string | null;
+    createdAt: string;
+  }>;
+};
+
+export function agentAuditQuery(agentId: string, page: number) {
+  return queryOptions({
+    queryKey: [...agentQueryKeys.all, 'audit', agentId, page] as const,
+    queryFn: async ({ signal }): Promise<AgentAuditPage> => {
+      const response = await browserFetch(
+        `/ui/api/agents/${encodeURIComponent(agentId)}/audit?page=${page}`,
+        { credentials: 'same-origin', signal },
       );
       if (!response.ok)
         throw new Error('AI employee audit could not be loaded.');
-      return response.json() as Promise<{
-        events: Array<{
-          eventId: number;
-          eventType: string;
-          actor:
-            | { kind: 'human'; personId: string; aliasId?: string }
-            | { kind: 'service'; personId: string; aliasId?: string }
-            | { kind: 'system'; source: string };
-          conversationId: string | null;
-          createdAt: string;
-        }>;
-      }>;
+      return response.json() as Promise<AgentAuditPage>;
     },
   });
 }
