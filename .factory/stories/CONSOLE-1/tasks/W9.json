@@ -9,7 +9,7 @@
     "start": "788f5b4c66f6f387f679af4d0cfffc6eec42f0c3"
   },
   "human_touches": 0,
-  "round": 1,
+  "round": 2,
   "stacked_on": "CONSOLE-1/W8",
   "status": "working",
   "steps": [
@@ -20,6 +20,11 @@
     {
       "at": "2026-12-10T14:04:54.893675+00:00",
       "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-10T14:25:34.169005+00:00",
+      "round": 2,
       "step": "resume"
     }
   ],
