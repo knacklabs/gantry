@@ -1,0 +1,25 @@
+{
+  "base": "e0e64a09a074c3e78895bcfeb0dabd02f0f9a00c",
+  "branch": "fix/an-mcp-tool-error-can-end-the-agent-run",
+  "done_when": "An agent can receive an MCP tool error and continue, and can read a large tool result stored by DeepAgents with or without skills attached.",
+  "fix_kind": "backend",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "scope": [
+    "apps/core/src/adapters/llm/deepagents-langchain/runner/deep-agent-runner.ts",
+    "apps/core/src/adapters/llm/deepagents-langchain/runner/mcp-tools.ts",
+    "apps/core/test/integration/deepagents-langchain-boundary.postgres.integration.test.ts",
+    "apps/core/test/unit/adapters/deepagents-mcp-tools.test.ts",
+    "apps/core/test/unit/adapters/deepagents-raw-authority-denial.test.ts"
+  ],
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-10T19:22:12.148723+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true,
+  "why": "An MCP tool error can end the agent run, and the runner denies access to its own stored large tool results."
+}
