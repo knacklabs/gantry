@@ -96,7 +96,8 @@ export async function handleBrowserAgentProfileRoutes(
   try {
     agentId = decodeURIComponent(match[1]) as AgentId;
     kind = match[2] === undefined ? undefined : decodeURIComponent(match[2]);
-  } catch {
+  } catch (error) {
+    if (!(error instanceof URIError)) throw error;
     sendError(res, 400, 'INVALID_REQUEST', 'Invalid profile path.');
     return true;
   }
