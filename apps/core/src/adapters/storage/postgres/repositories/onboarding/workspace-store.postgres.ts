@@ -250,6 +250,9 @@ export class PostgresOnboardingWorkspaceStore implements OnboardingWorkspaceStor
         kind: 'workspace',
         channel: this.providerId,
         providerAccountId: account.id,
+        validated: page.items.some(
+          (item) => item.joined && (!item.status || item.status === 'active'),
+        ),
       });
       const saved = choices
         ? await setups.updateChoices({ ...input, choices, now })
@@ -290,35 +293,53 @@ export class PostgresOnboardingWorkspaceStore implements OnboardingWorkspaceStor
       const previous = await operations.get(input);
       if (previous)
         return replayOnboardingOperation(previous, input.requestHash);
-      const setup = (await new PostgresOnboardingSetupRepository(tx).getByAppId(
-        input.appId,
-      ))!;
+      const setups = new PostgresOnboardingSetupRepository(tx);
+      const setup = (await setups.getByAppId(input.appId))!;
       if (setup.version !== input.expectedVersion) changed();
       const account = await ownedAccount(tx, input, this.providerId);
-      const item = await this.createDiscovery(
+      const discovery = this.createDiscovery(
         account.appId,
         new PostgresCapabilitySecretRepository(tx),
-      ).join({
+      );
+      const membership = {
         providerAccount: account,
         conversationId: input.externalConversationId,
-      });
-      if (!item.joined || item.externalId !== input.externalConversationId)
+      };
+      const item = input.confirmOnly
+        ? await discovery.checkMembership(membership)
+        : await discovery.join(membership);
+      if (
+        !item.joined ||
+        item.externalId !== input.externalConversationId ||
+        (item.status && item.status !== 'active')
+      )
         throw new ApplicationError(
           'UNAVAILABLE',
-          'The channel could not be joined. Invite the bot and retry.',
+          'The bot is not in this channel. Join the public channel or invite the bot, then retry.',
         );
       const [joinedConversationId] = await persistPage(tx, account, [item]);
+      const now = nowIso();
+      const choices = invalidateOnboardingChoices(setup, {
+        kind: 'workspace',
+        channel: this.providerId,
+        providerAccountId: account.id,
+        validated: true,
+      });
+      const saved = choices
+        ? await setups.updateChoices({ ...input, choices, now })
+        : setup;
+      if (!saved) changed();
       return record(
         operations,
         input,
         {
           setupId: setup.id,
-          setupVersion: setup.version,
+          setupVersion: saved.version,
           agentId: setup.agentId,
           providerAccountId: account.id,
           conversationId: joinedConversationId,
         },
-        nowIso(),
+        now,
       );
     });
   }
@@ -361,8 +382,7 @@ async function ownedAccount(
     account.agentId !== setup.agentId ||
     setup.providerAccountId !== account.id ||
     account.status !== 'active' ||
-    account.providerId !== providerId ||
-    !setup.workspaceChoiceFingerprint
+    account.providerId !== providerId
   )
     throw new ApplicationError(
       'NOT_FOUND',

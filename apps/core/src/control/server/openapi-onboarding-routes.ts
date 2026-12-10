@@ -405,12 +405,17 @@ export const onboardingOpenApiPaths: Record<
   '/ui/api/onboarding/slack/channels/join': {
     post: operation(
       'joinOnboardingSlackChannel',
-      'Join a visible public Slack channel.',
+      'Join a visible public Slack channel, or confirm current membership without joining when confirmOnly is true. Records workspace proof without assigning a conversation.',
       {
-        request: fencedRequest({
-          providerAccountId: string,
-          externalConversationId: string,
-        }),
+        request: object(
+          {
+            expectedVersion: version,
+            providerAccountId: string,
+            externalConversationId: string,
+            confirmOnly: { type: 'boolean' },
+          },
+          ['expectedVersion', 'providerAccountId', 'externalConversationId'],
+        ),
         response: receipt,
       },
     ),

@@ -82,6 +82,7 @@ export interface OnboardingStatusResponse {
     authMode: string | null;
   } | null;
   workspace: { id: string; label: string } | null;
+  slackCreateManifestUrl: string | null;
   conversation: {
     id: string;
     title: string;
@@ -118,6 +119,7 @@ export type OnboardingWorkspaceConnectResponse = OnboardingOperationResult;
 export interface OnboardingWorkspaceJoinRequest extends OnboardingVersionRequest {
   providerAccountId: string;
   externalConversationId: string;
+  confirmOnly?: boolean;
 }
 export interface OnboardingWorkspaceDiscoverResponse {
   items: Array<{

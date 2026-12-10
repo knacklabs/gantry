@@ -247,9 +247,13 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       };
       page.on('request', recordWrite);
       try {
+        // Saved progress now resumes the working workspace form.
         await page.reload();
         await page
-          .getByRole('heading', { name: 'Connect Workspace', exact: true })
+          .getByRole('heading', {
+            name: 'Give Alex a place to work',
+            exact: true,
+          })
           .waitFor();
         await page.screenshot({
           path: path.resolve('.tmp/onboarding-controller-desktop.png'),
@@ -264,7 +268,10 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           .getByRole('button', { name: 'Reload saved progress', exact: true })
           .click();
         await page
-          .getByRole('heading', { name: 'Connect Workspace', exact: true })
+          .getByRole('heading', {
+            name: 'Give Alex a place to work',
+            exact: true,
+          })
           .waitFor();
         await page.setViewportSize({ width: 375, height: 812 });
         await page.emulateMedia({
@@ -273,7 +280,10 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         });
         await page.reload();
         await page
-          .getByRole('heading', { name: 'Connect Workspace', exact: true })
+          .getByRole('heading', {
+            name: 'Give Alex a place to work',
+            exact: true,
+          })
           .waitFor();
         expect(
           await page.evaluate(
@@ -285,7 +295,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         });
         await expectReadableText(
           page.getByText(
-            'This setup screen is not available yet. Retry after Gantry has been updated.',
+            'Connect Slack, then choose a conversation for your employee.',
             { exact: true },
           ),
         );

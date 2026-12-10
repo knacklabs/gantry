@@ -46,6 +46,7 @@ describe('onboarding dependency rules', () => {
     });
     const workspace = invalidateOnboardingChoices(setup, {
       kind: 'workspace',
+      validated: true,
       providerAccountId: 'new-account',
       channel: 'slack',
     });
@@ -126,6 +127,7 @@ describe('onboarding dependency rules', () => {
       expect(
         invalidateOnboardingChoices(workspaceSetup, {
           kind: 'workspace',
+          validated: true,
           providerAccountId: 'new-account',
           channel: 'slack',
           ...patch,
@@ -141,6 +143,7 @@ describe('onboarding dependency rules', () => {
     expect(
       invalidateOnboardingChoices(workspaceSetup, {
         kind: 'workspace',
+        validated: true,
         providerAccountId: 'new-account',
         channel: 'slack',
       }),

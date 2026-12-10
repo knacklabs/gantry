@@ -958,6 +958,17 @@
       "closed_by": null
     },
     {
+      "key": "edge\tapps/web/src/features/onboarding/steps/workspace/use-workspace.ts\t[P2] Retry the operation that required reauthentication",
+      "kind": "edge",
+      "path": "apps/web/src/features/onboarding/steps/workspace/use-workspace.ts",
+      "line": 217,
+      "text": "[P2] Retry the operation that required reauthentication",
+      "from": "review",
+      "item": "ONBOARD-2/W6",
+      "status": "open",
+      "closed_by": null
+    },
+    {
       "key": "edge\tdocs/context/subagent-research-2026-10-02.md\tRepair the remaining broken research citations",
       "kind": "edge",
       "path": "docs/context/subagent-research-2026-10-02.md",

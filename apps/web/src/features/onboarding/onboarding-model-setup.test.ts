@@ -26,6 +26,7 @@ function status(
           },
     agent: null,
     workspace: null,
+    slackCreateManifestUrl: null,
     conversation: null,
     verification: null,
   };

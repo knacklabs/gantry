@@ -13,7 +13,12 @@ type AssignmentChoice = Pick<
 export type OnboardingChoiceChange =
   | { kind: 'model'; fingerprint: string }
   | { kind: 'model-validation'; choiceFingerprint: string; fingerprint: string }
-  | { kind: 'workspace'; channel: string; providerAccountId: string }
+  | {
+      kind: 'workspace';
+      channel: string;
+      providerAccountId: string;
+      validated: boolean;
+    }
   | ({
       kind: 'assignment';
       approverUserId: string;
@@ -80,9 +85,13 @@ export function invalidateOnboardingChoices(
       channel: change.channel,
       providerAccountId: change.providerAccountId,
     });
-    if (setup.workspaceChoiceFingerprint === fingerprint) return null;
-    choices.workspaceChoiceFingerprint = fingerprint;
-    choices.workspaceVersion = setup.version + 1;
+    if (
+      setup.providerAccountId === change.providerAccountId &&
+      (!change.validated || setup.workspaceChoiceFingerprint === fingerprint)
+    )
+      return null;
+    choices.workspaceChoiceFingerprint = change.validated ? fingerprint : null;
+    choices.workspaceVersion = change.validated ? setup.version + 1 : null;
     choices.providerAccountId = change.providerAccountId;
   } else {
     if (setup.modelChoiceFingerprint === change.fingerprint) return null;
