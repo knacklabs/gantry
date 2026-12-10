@@ -2602,6 +2602,13 @@
       "spec": "docs/specs/v2-first-agent-onboarding.md",
       "status": "pending",
       "order": 164
+    },
+    {
+      "key": "CONSOLE-1",
+      "title": "V2 Console redesign",
+      "spec": "docs/specs/console-v2-redesign.md",
+      "status": "pending",
+      "order": 165
     }
   ],
   "epics": [
