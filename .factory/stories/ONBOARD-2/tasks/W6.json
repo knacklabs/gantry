@@ -19,8 +19,8 @@
     "id": "6fc43dd4-abcc-4f4a-83b6-c0fec148572a",
     "status": "clean"
   },
-  "round": 2,
-  "status": "waiting for checks",
+  "round": 3,
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-10T03:57:40+00:00",
