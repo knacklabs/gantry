@@ -32,6 +32,7 @@ import {
 const appId = 'default' as AppId;
 const agentId = 'agent:employee-tabs' as AgentId;
 const agentName = 'Employee tabs reader';
+const employeeWithoutJobs = 'employee-without-jobs';
 const providerAccountId =
   'channel-providerAccount:employee-tabs:slack' as ProviderAccountId;
 const providerId = 'slack' as ProviderId;
@@ -63,6 +64,11 @@ async function seedEmployeeTabs(
     agentId: 'employee-tabs',
     agentFolder: 'employee-tabs',
     agentName,
+  });
+  ensureConfiguredAgent(settings, {
+    agentId: employeeWithoutJobs,
+    agentFolder: employeeWithoutJobs,
+    agentName: 'Employee without jobs',
   });
   await new SettingsDesiredStateService({
     ops: runtime.ops,
@@ -276,11 +282,15 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         );
         await page.waitForURL(`${origin}/ui`);
 
-        const employeePath = (tab: string, auditPage?: number) => {
+        const employeePath = (
+          tab: string,
+          auditPage?: number,
+          employeeId = fixture.agentId,
+        ) => {
           const search = new URLSearchParams({ tab });
           if (auditPage !== undefined)
             search.set('auditPage', String(auditPage));
-          return `${origin}/ui/agents/${encodeURIComponent(fixture.agentId)}?${search.toString()}`;
+          return `${origin}/ui/agents/${encodeURIComponent(employeeId)}?${search.toString()}`;
         };
         const waitForTab = async (tab: string, auditPage?: number) => {
           await page.waitForURL((url) => {
@@ -339,10 +349,19 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           .getByText(fixture.jobSchedule, { exact: true })
           .waitFor();
         await jobsPanel.getByText(/Read-only jobs scoped/i).waitFor();
-        await jobsPanel
-          .getByRole('link', { name: 'Manage jobs', exact: true })
-          .waitFor();
+        expect(await jobsPanel.getByRole('link').count()).toBe(0);
         expect(await jobsPanel.getByRole('button').count()).toBe(0);
+
+        await page.goto(
+          employeePath(
+            'jobs',
+            undefined,
+            `agent:${employeeWithoutJobs}` as AgentId,
+          ),
+        );
+        await jobsPanel
+          .getByText('No jobs for this AI employee yet.', { exact: true })
+          .waitFor();
 
         await page.goto(employeePath('approvals'));
         await waitForTab('approvals');
