@@ -9,6 +9,13 @@
     "start": "919dbd68b412c8d8cf614615396b4329d6cff146"
   },
   "done_when": "forge.toml says merge = \"human\", so only the owner merges pull requests",
+  "drop": {
+    "at": "2026-12-10T18:33:13.169648+00:00",
+    "because": "The owner chose to let Forge merge and squash pull requests, so merge stays agent",
+    "by": "Ashirwad Shetye <ashirwad.shetye@caw.tech> 1796927593 +0530",
+    "pull_request": 692,
+    "status": "waiting for checks"
+  },
   "fix_kind": "mechanical",
   "fix_kind_explicit": true,
   "human_touches": 0,
@@ -28,7 +35,7 @@
     "status": "clean"
   },
   "round": 1,
-  "status": "waiting for checks",
+  "status": "dropped",
   "steps": [
     {
       "at": "2026-12-10T18:17:26.160560+00:00",
@@ -46,6 +53,10 @@
     {
       "at": "2026-12-10T18:18:51.450115+00:00",
       "step": "review"
+    },
+    {
+      "at": "2026-12-10T18:33:13.169793+00:00",
+      "step": "drop"
     }
   ],
   "stuck": {
