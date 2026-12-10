@@ -8,8 +8,73 @@
     "start": "76a9228a432bb06561ccb9e9b231a38c0da299ca"
   },
   "human_touches": 0,
+  "known": [
+    {
+      "area": "apps/core/src/application/agents/agent-workflow-map.ts",
+      "file": "apps/core/src/application/agents/agent-workflow-map.ts",
+      "gain": 3,
+      "harm": 3,
+      "line": 157,
+      "outcome": "open",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Exclude cleared-approver markers from workflow relationships",
+      "work": 2
+    },
+    {
+      "area": "DESIGN.md",
+      "file": "DESIGN.md",
+      "gain": 3,
+      "harm": 1,
+      "line": 1,
+      "outcome": "follow-up",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Gate: unrelated design files outside B1 scope",
+      "work": 2
+    }
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "9cfe33ba21f0495181d5bc212db81029447b26cee7689629ec0263dfe6eacd57",
+    "changed": "301dee553b692a83b1a2cba829fd4633c893630ac6d937b0f40a4085711c13dc",
+    "commit": "a8f794dfcb79b3c8b3671089edfef22e95b84ee0",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {
+      "1": 1,
+      "2": 2
+    },
+    "findings": [
+      {
+        "body": "Gain 3, Work 2, Harm 3\nRaise: Functional.\nCase: normal use - an administrator removes the last approver from an installed conversation.\nThe storage implementation deliberately writes an empty externalUserId marker for this state (conversation-approver-identities.postgres.ts:258\u2013267). The batch reader used here returns that marker unchanged (domain-repositories.postgres.ts:1104\u20131107). Mapping every row therefore emits a nonexistent approver with an empty displayName, preventing consumers from showing the no-approver state. Filter the marker before projecting relationships and cover this case in the existing HTTP integration test.",
+        "file": "apps/core/src/application/agents/agent-workflow-map.ts",
+        "gain": 3,
+        "harm": 3,
+        "line": 157,
+        "priority": "P1",
+        "title": "Exclude cleared-approver markers from workflow relationships",
+        "work": 2
+      },
+      {
+        "body": "Gain 3, Work 2, Harm 1\nRaise: Gate.\nCase: normal use - reviewing and merging the workflow-map and audit-read backend slice.\nThe branch also adds DESIGN.md, docs/design/CONSOLE-1/README.md and all 44 design PNGs. Neither backend read nor its tests needs these additions; the approved reference is already identified by the story. These files fall outside the expressly allowed B1 paths without a recorded allowance. Remove them from this slice or place them in the task that needs the design assets.",
+        "file": "DESIGN.md",
+        "gain": 3,
+        "harm": 1,
+        "line": 1,
+        "priority": "P1",
+        "title": "Gate: unrelated design files outside B1 scope",
+        "work": 2
+      }
+    ],
+    "id": "97cc07ac-44b7-4eea-9da7-f93025103cfb",
+    "last_finding_number": 2,
+    "status": "blocked"
+  },
   "round": 1,
-  "status": "working",
+  "status": "fixing",
   "steps": [
     {
       "at": "2026-12-10T10:50:55.957151+00:00",
@@ -19,6 +84,10 @@
       "at": "2026-12-10T10:51:14.588490+00:00",
       "round": 1,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-10T11:13:32.445803+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
