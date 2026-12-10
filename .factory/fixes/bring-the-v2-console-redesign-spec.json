@@ -2,12 +2,27 @@
   "base": "58464588a919e95c4ceb8a3bece7f6c715fb256f",
   "branch": "fix/bring-the-v2-console-redesign-spec",
   "done_when": "A confirmed spec describes the V2 Console shell, AI employee directory and detail with workflow map, Skills, MCP servers, People and Roster pages; an accepted decision records that it replaces the DESIGN-1 canvas and the Agents Web UI detail tabs for those pages",
+  "flagged": [],
   "kind": "fix",
-  "status": "started",
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "c78776c34471c301ed10c130293578b22623eef07471d0646707e2f2ef59a491",
+    "changed": "f755702f0dc2b7f78e16709559a93c53d94ff4edd7af1aaf1d16f9be40f5901a",
+    "commit": "d6c33322e59ba20742bf04fb3c1102d71fe3b682",
+    "dismissals": [],
+    "findings": [],
+    "id": "0f9cc138-59b0-4b70-8dcd-bb1c2fb604c5",
+    "status": "clean"
+  },
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-10T09:17:26+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-10T09:37:18+00:00",
+      "step": "review"
     }
   ],
   "why": "Bring the V2 Console redesign spec"
