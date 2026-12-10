@@ -14,33 +14,49 @@
     "apps/core/src/application/mcp/mcp-server-service.ts"
   ],
   "kind": "fix",
+  "known": [
+    {
+      "area": "apps/core/src/application/mcp/mcp-server-service.ts",
+      "file": "apps/core/src/application/mcp/mcp-server-service.ts",
+      "gain": null,
+      "harm": null,
+      "line": 410,
+      "outcome": "fixed in round 3",
+      "reason": "",
+      "round": 2,
+      "security": false,
+      "title": "Not done: MCP attachment grants and revocation do not cover all attachment paths",
+      "work": null
+    },
+    {
+      "area": "apps/core/src/control/server/routes/mcp-servers.ts",
+      "file": "apps/core/src/control/server/routes/mcp-servers.ts",
+      "gain": null,
+      "harm": null,
+      "line": 41,
+      "outcome": "lived with",
+      "reason": "",
+      "round": 2,
+      "security": false,
+      "title": "Update the existing management test's tools repository for capability writes",
+      "work": null
+    }
+  ],
   "review": {
     "blocking_level": "P1",
-    "branch_diff": "e9e84d18469bca342fdf10c1652f423b8eb59e87945a038080639ace0bce6541",
-    "changed": "ac729f9aeb0ac2ca65a84cbab79d9f579e8bad2c1537b0205a6fe7644531473e",
-    "commit": "8d12539085676fc768e3a13954aba2bdc675873c",
+    "branch_diff": "227f0155a3c3cd09f523ad0cc1fbbfce6ae0a33ea9ce2969caccfd5f3ef65c52",
+    "changed": "ae152b06753daf2aaeed9e6c6f3c4c5b3f474302c9de45dbc8d78c0b14280d2f",
+    "commit": "3bec871c577c27bbb31274e37b57c2cc39c9e2a7",
     "dismissals": [],
-    "findings": [
-      {
-        "body": "The new grant runs only through McpServerService attachment methods, but the employee Sources editor uses PUT /ui/api/agents/:id/sources (browser-agents.ts:595). Its replaceSources implementation writes MCP bindings while preserving toolBindings unchanged (agent-capability-administration-service.ts:486), so attaching there still grants no capability, and detaching there leaves an automatic grant active. The same omission exists in access-document replacement (agent-access-document-replacement.ts:144) and settings reconciliation (desired-state-capability-reconcile.ts:59). Additionally, the approved agent-request flow calls bindToAgent at ipc-admin-handlers.ts:774 using a service constructed without tools at line 266, making the new grant a no-op. These attachment mutations need the same grant/revocation behavior; the new Postgres test exercises only the explicitly wired service instance.",
-        "file": "apps/core/src/application/mcp/mcp-server-service.ts",
-        "line": 410,
-        "priority": "P1",
-        "title": "Not done: MCP attachment grants and revocation do not cover all attachment paths"
-      },
-      {
-        "body": "Passing tools here breaks the existing management integration test. Its runtime-store fixture supplies only listTools and listAgentToolBindingsForAgents (mcp-server-management.integration.test.ts:285), while the enable request at line 371 now attempts to persist a semantic capability. ensureAgentToolCatalogItem calls repository.saveTool (agent-tool-catalog-references.ts:196), which that fixture lacks, so the request returns 400 instead of the expected successful binding. Update the fixture to support the repository operations required by this change.",
-        "file": "apps/core/src/control/server/routes/mcp-servers.ts",
-        "line": 41,
-        "priority": "P2",
-        "title": "Update the existing management test's tools repository for capability writes"
-      }
-    ],
-    "id": "bcada3d4-aabf-4003-8136-5a532dcba3ba",
-    "status": "blocked"
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "8fb9eab5-65ff-4988-8a06-23ef556ea3a4",
+    "last_finding_number": 2,
+    "status": "clean"
   },
   "round": 5,
-  "status": "fixing",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-10T09:36:58+00:00",
@@ -58,6 +74,10 @@
       "at": "2026-12-10T10:36:56.925627+00:00",
       "round": 5,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-10T10:49:57.072565+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
