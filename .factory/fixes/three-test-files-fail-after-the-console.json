@@ -1,6 +1,13 @@
 {
   "base": "ba5bd6045f5c63e08daf7c132c4d1030c3e806c7",
   "branch": "fix/three-test-files-fail-after-the-console",
+  "chat": {
+    "approval": null,
+    "claude": null,
+    "conversation": "01a26196-5160-7dd1-bf31-485579775465",
+    "head": null,
+    "start": "a51fa92e9e2879ba0467d63f56638a1ef5e15568"
+  },
   "done_when": "All three test files pass without weakening their checks, and the MCP policy and locking behavior remains protected.",
   "fix_kind": "backend",
   "fix_kind_explicit": true,
