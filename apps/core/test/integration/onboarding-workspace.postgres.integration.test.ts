@@ -495,12 +495,37 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           'UPDATE conversations SET id = $1 WHERE provider_account_id = $2',
           ['canonical-workspace-channel', connected.providerAccountId],
         );
+        // Discovery must retire earlier eligibility when the bot is no longer joined.
+        joined = false;
+        await service.discover({
+          appId: APP,
+          providerAccountId: connected.providerAccountId!,
+        });
+        expect(
+          (
+            await query('SELECT status FROM conversations WHERE id = $1', [
+              'canonical-workspace-channel',
+            ])
+          ).rows,
+        ).toEqual([{ status: 'disabled' }]);
         const request = {
           setupId: setup.id,
           expectedVersion: connected.setupVersion!,
           providerAccountId: connected.providerAccountId!,
           externalConversationId: CHANNEL,
         };
+        joinError = 'missing_scope';
+        await expect(
+          service.join(context('canonical-join'), request),
+        ).rejects.toMatchObject({ code: 'SLACK_MISSING_SCOPE' });
+        expect(
+          (
+            await query('SELECT status FROM conversations WHERE id = $1', [
+              'canonical-workspace-channel',
+            ])
+          ).rows,
+        ).toEqual([{ status: 'disabled' }]);
+        joinError = undefined;
         const receipt = await service.join(context('canonical-join'), request);
         expect(receipt.conversationId).toBe('canonical-workspace-channel');
         expect(
