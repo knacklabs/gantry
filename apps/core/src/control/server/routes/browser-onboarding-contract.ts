@@ -140,6 +140,7 @@ export type OnboardingWorkspaceConnectResponse = OnboardingOperationResult;
 export interface OnboardingWorkspaceJoinRequest extends OnboardingVersionRequest {
   providerAccountId: string;
   externalConversationId: string;
+  confirmOnly?: boolean;
 }
 export interface OnboardingWorkspaceDiscoverResponse {
   items: Array<{

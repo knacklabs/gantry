@@ -16,6 +16,7 @@ export interface OnboardingWorkspaceJoinInput {
   expectedVersion: number;
   providerAccountId: string;
   externalConversationId: string;
+  confirmOnly?: boolean;
 }
 export interface OnboardingWorkspaceDiscoveryInput {
   appId: string;
@@ -83,7 +84,9 @@ export class OnboardingWorkspaceService {
     validateMutation(context, input);
     if (
       !input.providerAccountId?.trim() ||
-      !/^[CGD][A-Z0-9]{7,20}$/.test(input.externalConversationId)
+      !/^[CGD][A-Z0-9]{7,20}$/.test(input.externalConversationId) ||
+      (input.confirmOnly !== undefined &&
+        typeof input.confirmOnly !== 'boolean')
     )
       invalid();
     const choices = {
@@ -91,6 +94,9 @@ export class OnboardingWorkspaceService {
       expectedVersion: input.expectedVersion,
       providerAccountId: input.providerAccountId,
       externalConversationId: input.externalConversationId,
+      ...(input.confirmOnly !== undefined
+        ? { confirmOnly: input.confirmOnly }
+        : {}),
     };
     return this.store.join({
       ...context,

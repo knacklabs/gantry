@@ -196,7 +196,10 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
               channel: {
                 id,
                 name: 'team-support',
-                is_member: id === PUBLIC && joined,
+                is_member:
+                  id === 'CSECOND01' ||
+                  (id === PUBLIC && joined) ||
+                  (id === PRIVATE && privateJoined),
                 is_private: id === PRIVATE,
               },
             });
@@ -403,8 +406,15 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           .count(),
       ).toBe(0);
       const firstAccount = (await saved())!.providerAccountId;
+      // Pending credentials survive reload, but no joined conversation means
+      // Step 2 is still the last valid step; do not repair navigation via the rail.
       await page.reload();
-      await openWorkspace();
+      await page
+        .getByRole('heading', {
+          name: 'Give Alex a place to work',
+          exact: true,
+        })
+        .waitFor();
       await page.getByText('team-support', { exact: true }).waitFor();
       expect(await bot().inputValue()).toBe('');
       expect((await saved())!.providerAccountId).toBe(firstAccount);
@@ -457,8 +467,43 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         .filter({ hasText: /permissions.*invite/i })
         .waitFor();
       expect(await next().isDisabled()).toBe(true);
+      const pending = await saved();
+      await page.reload();
+      await page
+        .getByRole('heading', {
+          name: 'Give Alex a place to work',
+          exact: true,
+        })
+        .waitFor();
+      await join.waitFor();
+      expect(await next().isDisabled()).toBe(true);
+      expect((await saved())!.providerAccountId).toBe(
+        pending!.providerAccountId,
+      );
       joinError = undefined;
-      await join.click();
+      const [joinedResponse] = await Promise.all([
+        page.waitForResponse(
+          (response) =>
+            response.url().endsWith('/ui/api/onboarding/slack/channels/join') &&
+            response.request().method() === 'POST',
+        ),
+        join.click(),
+      ]);
+      const joinedResult = await joinedResponse.json();
+      const joinedVersion = (await saved())!.version;
+      expect(joinedVersion).toBeGreaterThan(pending!.version);
+      const joinCallsAfterSuccess = calls.filter(
+        (url) => url.pathname === '/api/conversations.join',
+      ).length;
+      const replayedJoin = await page.evaluate(`(async () => {
+        const { onboardingApi } = await import('/ui/src/features/onboarding/api.ts');
+        return onboardingApi.joinChannel(${joinedResponse.request().postData()}, { idempotencyKey: ${JSON.stringify(joinedResponse.request().headers()['idempotency-key'])} });
+      })()`);
+      expect(replayedJoin).toEqual(joinedResult);
+      expect((await saved())!.version).toBe(joinedVersion);
+      expect(
+        calls.filter((url) => url.pathname === '/api/conversations.join'),
+      ).toHaveLength(joinCallsAfterSuccess);
       await page.waitForFunction(
         () =>
           !Array.from(document.querySelectorAll('button')).find(
@@ -470,6 +515,12 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       ).toBeGreaterThan(0);
       expect((await saved())!.conversationId).toBeNull();
       await expectReadableText(next());
+      await page.reload();
+      await page
+        .getByRole('heading', { name: 'Put Alex to work', exact: true })
+        .waitFor();
+      // Deliberately return to Step 2 only after proving durable Join resume.
+      await openWorkspace();
       // Refresh replaces the local Join receipt with Slack's current membership.
       joined = false;
       await page
@@ -495,6 +546,71 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         .getByRole('heading', { name: 'Put Alex to work', exact: true })
         .waitFor();
     }, 90_000);
+
+    it('confirms a joined conversation on a later page without joining or assigning it, and resumes its durable version', async () => {
+      await openWorkspace();
+      await fillTokens();
+      expect((await connect()).status()).toBe(200);
+      await page.getByText('team-support', { exact: true }).waitFor();
+      const pending = await saved();
+      expect(await next().isDisabled()).toBe(true);
+      const beforeDiscovery = pending!.version;
+      await page
+        .getByRole('button', { name: 'Load more channels', exact: true })
+        .click();
+      await page.getByText('customer-success', { exact: true }).waitFor();
+      await page.waitForFunction(
+        () =>
+          !Array.from(document.querySelectorAll('button')).find(
+            (element) => element.textContent?.trim() === 'Continue',
+          )?.disabled,
+      );
+      expect((await saved())!.version).toBe(beforeDiscovery);
+      const [confirmation] = await Promise.all([
+        page.waitForResponse(
+          (response) =>
+            response.url().endsWith('/ui/api/onboarding/slack/channels/join') &&
+            response.request().method() === 'POST',
+        ),
+        next().click(),
+      ]);
+      expect(confirmation.request().postDataJSON()).toMatchObject({
+        providerAccountId: pending!.providerAccountId,
+        externalConversationId: 'CSECOND01',
+        confirmOnly: true,
+      });
+      expect(confirmation.status()).toBe(200);
+      const confirmedResult = await confirmation.json();
+      await page
+        .getByRole('heading', { name: 'Put Alex to work', exact: true })
+        .waitFor();
+      const confirmed = await saved();
+      expect(confirmed!.version).toBeGreaterThan(beforeDiscovery);
+      expect(confirmed!.conversationId).toBeNull();
+      expect(
+        calls.filter((url) => url.pathname === '/api/conversations.join'),
+      ).toHaveLength(0);
+      expect(
+        calls.some(
+          (url) =>
+            url.pathname === '/api/conversations.info' &&
+            url.searchParams.get('channel') === 'CSECOND01',
+        ),
+      ).toBe(true);
+      const replayed = await page.evaluate(`(async () => {
+        const { onboardingApi } = await import('/ui/src/features/onboarding/api.ts');
+        return onboardingApi.joinChannel(${confirmation.request().postData()}, { idempotencyKey: ${JSON.stringify(confirmation.request().headers()['idempotency-key'])} });
+      })()`);
+      expect(replayed).toEqual(confirmedResult);
+      expect((await saved())!.version).toBe(confirmed!.version);
+      expect(
+        calls.filter((url) => url.pathname === '/api/conversations.join'),
+      ).toHaveLength(0);
+      await page.reload();
+      await page
+        .getByRole('heading', { name: 'Put Alex to work', exact: true })
+        .waitFor();
+    }, 60_000);
 
     it('keeps empty and invalid Slack discovery incomplete and retryable without saving workspace progress', async () => {
       await openWorkspace();

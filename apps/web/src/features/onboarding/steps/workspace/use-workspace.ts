@@ -42,9 +42,10 @@ export function useWorkspace({
   const [error, setError] = useState<unknown>(null);
   const [pending, setPending] = useState<'connect' | string | null>(null);
   const [failedJoin, setFailedJoin] = useState<string | null>(null);
+  const [failedConfirmation, setFailedConfirmation] = useState(false);
   const [joined, setJoined] = useState<Set<string>>(new Set());
   const connectKey = useRef<string | null>(null);
-  const joinKeys = useRef(new Map<string, string>());
+  const joinKeys = useRef(new Map<string, { key: string; version: number }>());
   const busy = useRef(false);
   const channels = useInfiniteQuery({
     queryKey: [
@@ -133,28 +134,37 @@ export function useWorkspace({
       setPending(null);
     }
   });
-  const join = async (id: string) => {
+  const join = async (id: string, confirmOnly = false) => {
     if (busy.current || !status.setup) return;
     busy.current = true;
     setPending(id);
     setError(null);
-    const key = joinKeys.current.get(id) ?? crypto.randomUUID();
-    joinKeys.current.set(id, key);
+    const intent = `${confirmOnly ? 'confirm' : 'join'}:${id}`;
+    const request = joinKeys.current.get(intent) ?? {
+      key: crypto.randomUUID(),
+      version: status.setup.version,
+    };
+    joinKeys.current.set(intent, request);
     try {
       await onboardingApi.joinChannel(
         {
-          expectedVersion: status.setup.version,
+          expectedVersion: request.version,
           providerAccountId: accountId,
           externalConversationId: id,
+          ...(confirmOnly ? { confirmOnly: true } : {}),
         },
-        { idempotencyKey: key },
+        { idempotencyKey: request.key },
       );
-      joinKeys.current.delete(id);
+      await refresh();
+      navigate(confirmOnly ? 'assignment' : 'workspace');
+      joinKeys.current.delete(intent);
       setJoined((previous) => new Set([...previous, id]));
       setFailedJoin(null);
-      toast.success('Channel joined. Continue to choose its approver.');
+      if (!confirmOnly)
+        toast.success('Channel joined. Continue to choose its approver.');
     } catch (failure) {
       setFailedJoin(id);
+      setFailedConfirmation(confirmOnly);
       report(failure);
     } finally {
       busy.current = false;
@@ -199,8 +209,17 @@ export function useWorkspace({
     channels,
     choices,
     refreshChannels,
-    retryLast: () => (failedJoin ? join(failedJoin) : connect()),
-    retryLabel: failedJoin ? 'Retry join' : 'Retry connect',
+    continue: () => {
+      const item = choices.find((choice) => choice.joined);
+      if (item) return join(item.id, true);
+    },
+    retryLast: () =>
+      failedJoin ? join(failedJoin, failedConfirmation) : connect(),
+    retryLabel: failedJoin
+      ? failedConfirmation
+        ? 'Retry confirmation'
+        : 'Retry join'
+      : 'Retry connect',
     canContinue: Boolean(
       accountId &&
       !pending &&

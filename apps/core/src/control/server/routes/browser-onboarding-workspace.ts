@@ -91,13 +91,27 @@ export async function handleOnboardingWorkspaceRoute(
     input,
     connect
       ? ['expectedVersion', 'appToken', 'botToken', 'label']
-      : ['expectedVersion', 'providerAccountId', 'externalConversationId'],
+      : [
+          'expectedVersion',
+          'providerAccountId',
+          'externalConversationId',
+          'confirmOnly',
+        ],
   );
   if (
     !Number.isInteger(body.expectedVersion) ||
     (body.expectedVersion as number) < 1
   )
     throw new ApplicationError('INVALID_REQUEST', 'Resume setup and retry.');
+  if (
+    !connect &&
+    body.confirmOnly !== undefined &&
+    typeof body.confirmOnly !== 'boolean'
+  )
+    throw new ApplicationError(
+      'INVALID_REQUEST',
+      'Check the channel confirmation.',
+    );
   const fields = connect
     ? ['appToken', 'botToken', 'label']
     : ['providerAccountId', 'externalConversationId'];
@@ -131,6 +145,9 @@ export async function handleOnboardingWorkspaceRoute(
         ...fence,
         providerAccountId: body.providerAccountId as string,
         externalConversationId: body.externalConversationId as string,
+        ...(body.confirmOnly !== undefined
+          ? { confirmOnly: body.confirmOnly as boolean }
+          : {}),
       });
   sendJson(input.res, 200, result);
 }

@@ -242,14 +242,14 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       await runtime?.cleanup();
     });
 
-    it('commits checked workspace, employee service identity, encrypted credentials and projected settings together', async () => {
+    it('commits a pending workspace, employee service identity, encrypted credentials and projected settings together', async () => {
       const result = await service.connect(context('connect'), input());
       const saved = await setups.getByAppId(APP);
       expect(saved).toMatchObject({
         providerAccountId: result.providerAccountId,
-        workspaceVersion: result.setupVersion,
+        workspaceVersion: null,
       });
-      expect(saved?.workspaceChoiceFingerprint).toBeTruthy();
+      expect(saved?.workspaceChoiceFingerprint).toBeNull();
       const account =
         await runtime.repositories.providerAccounts.getProviderAccount(
           result.providerAccountId as never,
@@ -881,6 +881,14 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         now: new Date().toISOString(),
       });
       if (!assigned) throw new Error('Assignment choices were not saved');
+      joined = false;
+      // An incomplete first page does not revoke an already validated account.
+      const unchanged = await service.connect(
+        context('same-workspace'),
+        input(assigned.version),
+      );
+      expect(unchanged.setupVersion).toBe(assigned.version);
+      expect(await setups.getByAppId(APP)).toEqual(assigned);
       const second = await service.connect(context('reconnect'), {
         ...input(assigned.version),
         botToken: 'xoxb-replacement-secret',
@@ -888,7 +896,8 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       expect(second.providerAccountId).not.toBe(first.providerAccountId);
       expect(await setups.getByAppId(APP)).toMatchObject({
         providerAccountId: second.providerAccountId,
-        workspaceVersion: second.setupVersion,
+        workspaceVersion: null,
+        workspaceChoiceFingerprint: null,
         assignmentChoiceFingerprint: null,
         assignmentVersion: null,
         conversationId: null,
@@ -931,6 +940,20 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         providerAccountId: connected.providerAccountId!,
         externalConversationId: CHANNEL,
       };
+      const beforeConfirmation = await durableWorkspace();
+      const beforeJoinCalls = calls.filter(
+        (url) => url.pathname === '/api/conversations.join',
+      ).length;
+      await expect(
+        service.join(context('confirm-unjoined'), {
+          ...request,
+          confirmOnly: true,
+        }),
+      ).rejects.toMatchObject({ code: 'UNAVAILABLE' });
+      expect(await durableWorkspace()).toEqual(beforeConfirmation);
+      expect(
+        calls.filter((url) => url.pathname === '/api/conversations.join'),
+      ).toHaveLength(beforeJoinCalls);
       joinError = 'missing_scope';
       await expect(
         service.join(context('join'), request),
@@ -970,6 +993,14 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       privateChannel = false;
       joinError = undefined;
       const first = await service.join(context('join'), request);
+      expect(first.setupVersion).toBe(connected.setupVersion! + 1);
+      expect(await setups.getByAppId(APP)).toMatchObject({
+        version: first.setupVersion,
+        workspaceVersion: first.setupVersion,
+        workspaceChoiceFingerprint: expect.any(String),
+        assignmentVersion: null,
+        conversationId: null,
+      });
       const afterJoin = calls.length;
       expect(await workspace().join(context('join'), request)).toEqual(first);
       expect(calls).toHaveLength(afterJoin);

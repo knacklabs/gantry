@@ -110,7 +110,7 @@ function WorkspaceForm(props: OnboardingScreenProps) {
         <Button
           type="button"
           disabled={!state.canContinue}
-          onClick={() => navigate('assignment')}
+          onClick={() => void state.continue()}
         >
           Continue
           <ArrowRight aria-hidden="true" />
