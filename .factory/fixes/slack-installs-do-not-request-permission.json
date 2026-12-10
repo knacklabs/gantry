@@ -1,0 +1,62 @@
+{
+  "base": "e0e64a09a074c3e78895bcfeb0dabd02f0f9a00c",
+  "branch": "fix/slack-installs-do-not-request-permission",
+  "chat": {
+    "approval": null,
+    "claude": null,
+    "conversation": "01a26167-a53b-72b0-bb3e-1e79de656193",
+    "head": null,
+    "start": "61031d8ac0c529bc6d70ebfce527574181673bc6"
+  },
+  "done_when": "Slack setup requests reactions:write as an optional scope and documents it, while a missing runner error gives the expected path and recovery steps for both source and npm installs.",
+  "fix_kind": "backend",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "known": [],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "41e1478707182f7034fe3d72c15295500eca1a593c5e2f8bf40c5a53fbe01fa1",
+    "changed": "4a518efa33096ec8967459435f054271f56e4b620e0718ea0d3721729df10ffa",
+    "commit": "9d2c7c818805b643c24b29bbd12a6150ad751a5e",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "d332904c-1f59-423c-bb0b-e260bf3379a1",
+    "last_finding_number": 0,
+    "status": "clean"
+  },
+  "round": 1,
+  "scope": [
+    "apps/core/src/adapters/llm/deepagents-langchain/execution-adapter.ts",
+    "apps/core/src/cli/slack-install-scopes.ts",
+    "apps/core/test/unit/adapters/deepagents-execution-adapter.test.ts",
+    "apps/core/test/unit/cli/slack.test.ts"
+  ],
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-10T19:20:43.331939+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-10T19:21:51.037430+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-10T19:28:30.914327+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": null,
+    "head": "ade684c9fb3ce45ba02c47ddbeb093e9c1793de7",
+    "keys": {},
+    "round": null
+  },
+  "touch_tracking": true,
+  "why": "Slack installs do not request permission to add reactions, and the missing runner error gives source-checkout users the wrong recovery advice.",
+  "worker": "codex"
+}

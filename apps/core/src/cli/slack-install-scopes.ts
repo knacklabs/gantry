@@ -1,4 +1,4 @@
-// Feature scopes are advisory: join, canvas and file calls name the missing
+// Feature scopes are advisory: join, canvas, file and reaction calls name the missing
 // scope, so existing installations can still connect and use messaging.
 export const SLACK_FEATURE_BOT_SCOPES = [
   'channels:join',
@@ -6,6 +6,7 @@ export const SLACK_FEATURE_BOT_SCOPES = [
   'files:write',
   'canvases:read',
   'canvases:write',
+  'reactions:write',
 ] as const;
 
 export const SLACK_REQUIRED_BOT_SCOPES = [
@@ -105,10 +106,11 @@ export const slackInstallScopes = {
 export function slackSetupNoteText(): string {
   return [
     'Create the Slack app first: create an app in the target workspace, add a bot user, then install it.',
-    `Required bot scopes: ${slackInstallScopes.text()}.`,
+    `Required bot scopes: ${SLACK_REQUIRED_BOT_SCOPES.join(', ')}.`,
+    `Optional bot scopes: ${SLACK_FEATURE_BOT_SCOPES.join(', ')}.`,
     'Enable Socket Mode and generate an app-level xapp token with connections:write.',
     'For Slack DMs, enable App Home > Messages Tab and allow users to send messages from the tab.',
-    'After adding files:read, files:write, canvases:read, canvases:write, or changing any scope or App Home setting, reinstall the app so existing workspace installations receive the new access, then invite it to the target channel or DM it once before discovery.',
+    'After changing any scope or App Home setting, reinstall the app so existing workspace installations receive the new access, then invite it to the target channel or DM it once before discovery.',
     'Docs: https://docs.slack.dev/apis/events-api/using-socket-mode/',
   ].join('\n');
 }
