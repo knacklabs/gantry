@@ -1,12 +1,25 @@
 {
   "branch": "task/CONSOLE-1-W2",
   "human_touches": 0,
-  "status": "started",
+  "round": 1,
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-10T11:28:43.605001+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-10T11:29:19.844778+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
-  "touch_tracking": true
+  "stuck": {
+    "close": null,
+    "head": "213fe8fc8dec82c092bca781b501ecef1c566657",
+    "keys": {},
+    "round": null
+  },
+  "touch_tracking": true,
+  "worker": "codex"
 }
