@@ -1,6 +1,13 @@
 {
   "base": "8986ac3674eb515d7ea718318e2718a9d28521a7",
   "branch": "fix/the-crash-fix-left-21-unit-tests-failing",
+  "chat": {
+    "approval": null,
+    "claude": null,
+    "conversation": "01a261c4-bd08-7663-9768-a9ce7e4a60f2",
+    "head": null,
+    "start": "f117a6c91a3bfcebfb49efd50858f09ffa428c49"
+  },
   "done_when": "All 21 tests pass without weaker assertions, and MCP errors and large-result reads still work.",
   "fix_kind": "backend",
   "fix_kind_explicit": true,
