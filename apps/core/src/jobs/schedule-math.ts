@@ -21,9 +21,14 @@ export function computeNextJobRun(
   }
 
   if (job.schedule_type === 'cron') {
+    const now = currentIso();
+    const anchor =
+      scheduledFor && Date.parse(scheduledFor) > Date.parse(now)
+        ? scheduledFor
+        : now;
     const interval = CronExpressionParser.parse(job.schedule_value, {
       tz: TIMEZONE,
-      currentDate: scheduledFor || currentIso(),
+      currentDate: anchor,
     });
     return interval.next().toISOString();
   }
