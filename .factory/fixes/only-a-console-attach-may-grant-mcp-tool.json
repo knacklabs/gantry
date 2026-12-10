@@ -12,7 +12,7 @@
   "done_when": "Only an administrator attaching an MCP server through the Console's browser routes grants the AI employee its allowed tools. A source approved in chat, settings reconciliation and the control API access document grant nothing until a person approves a capability. Detaching on any path still revokes. The MCP capability authoring Postgres test proves a chat-requested source needs approval with no grant-disabling setup, and the attachment capability Postgres test proves the Console grant and revoke.",
   "fix_kind": "mechanical",
   "fix_kind_explicit": false,
-  "human_touches": 1,
+  "human_touches": 2,
   "kind": "fix",
   "known": [
     {
@@ -99,10 +99,11 @@
     "round": 5
   },
   "touch_ids": [
-    "9cc25cce88465d22684ff05e"
+    "9cc25cce88465d22684ff05e",
+    "c35a25b248f7c548f8611afb"
   ],
   "touch_tracking": true,
-  "touches": 1,
+  "touches": 2,
   "why": "Only a Console attach may grant MCP tool access (decision 2029), but every attach path grants it today",
   "worker": "codex"
 }
