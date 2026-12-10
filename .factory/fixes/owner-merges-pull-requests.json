@@ -1,0 +1,18 @@
+{
+  "base": "65ca88c89676db027d6e01418e6795fa10cdbf8f",
+  "branch": "fix/owner-merges-pull-requests",
+  "done_when": "forge.toml says merge = \"human\", so only the owner merges pull requests",
+  "fix_kind": "mechanical",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-10T18:17:26.160560+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true,
+  "why": "The Forge runner merges pull requests by itself and always squashes them, but the owner merges every pull request with a merge commit"
+}
