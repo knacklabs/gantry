@@ -30,19 +30,19 @@ export function AgentDetailTabs({
 }) {
   return (
     <Tabs
-      className="min-w-0 gap-0 rounded-[11px] border border-border bg-surface shadow-panel"
+      className="min-w-0 flex-col gap-0 rounded-[11px] border border-border bg-surface shadow-panel"
       value={value}
       onValueChange={(next) => onValueChange(next as AgentDetailTab)}
     >
-      <div className="min-w-0 overflow-x-auto rounded-t-[11px] border-b border-border bg-surface-muted">
+      <div className="mx-4 w-fit max-w-[calc(100%_-_2rem)] overflow-x-auto border-b border-border pt-1">
         <TabsList
           aria-label="AI employee detail"
-          className="min-w-full justify-start gap-1 px-2 group-data-horizontal/tabs:h-auto"
+          className="justify-start gap-1 px-0"
           variant="line"
         >
           {Object.entries(tabs).map(([tab, label]) => (
             <TabsTrigger
-              className="h-9 flex-none rounded-sm px-3 text-meta text-text-secondary motion-reduce:transition-none hover:text-text active:translate-y-px data-active:text-text data-active:after:inset-x-2 data-active:after:-bottom-0.5 motion-reduce:after:transition-none"
+              className="h-9 flex-none rounded-sm px-3 text-ui text-text-secondary transition-colors after:inset-x-2 after:-bottom-0.5 after:h-0.5 after:bg-text hover:text-text active:translate-y-px aria-selected:text-text aria-selected:after:opacity-100 motion-reduce:transition-none motion-reduce:after:transition-none dark:text-text-secondary dark:aria-selected:text-text"
               key={tab}
               value={tab}
             >

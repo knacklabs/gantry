@@ -31,7 +31,7 @@ export function AgentAuditTab({
         <header className="border-b border-border px-4 py-3">
           <h2 className="m-0 text-entity font-medium">Audit record</h2>
           <p className="mt-1 mb-0 text-meta text-text-secondary">
-            Events for this AI employee, newest first.
+            Recorded events for this AI employee, newest first.
           </p>
         </header>
         {events === undefined ? (
@@ -45,7 +45,7 @@ export function AgentAuditTab({
           >
             <Table>
               <TableHeader className="bg-surface-muted font-mono text-meta">
-                <TableRow>
+                <TableRow className="border-border">
                   <TableHead scope="col">Time</TableHead>
                   <TableHead scope="col">Action</TableHead>
                   <TableHead scope="col">Actor</TableHead>
@@ -54,7 +54,7 @@ export function AgentAuditTab({
               </TableHeader>
               <TableBody>
                 {events.map((event) => (
-                  <TableRow key={event.eventId}>
+                  <TableRow className="border-border" key={event.eventId}>
                     <TableCell className="text-text-secondary tabular-nums">
                       <time dateTime={event.createdAt}>
                         {new Date(event.createdAt).toLocaleString()}
@@ -89,9 +89,11 @@ export function AgentAuditTab({
         <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-3">
           <span aria-live="polite" className="text-meta text-text-secondary">
             Page {page}
+            {audit.data ? ` · ${audit.data.pageSize} records per page` : null}
           </span>
           <div className="flex gap-2" role="group" aria-label="Audit pages">
             <Button
+              aria-label="Previous audit page"
               disabled={page === 1}
               size="sm"
               variant="outline"
@@ -100,6 +102,7 @@ export function AgentAuditTab({
               Previous
             </Button>
             <Button
+              aria-label="Next audit page"
               disabled={!audit.data?.hasNext}
               size="sm"
               variant="outline"

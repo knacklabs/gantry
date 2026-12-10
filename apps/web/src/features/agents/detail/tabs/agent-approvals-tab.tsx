@@ -52,12 +52,14 @@ function ApproverList({
       .filter((relationship) => relationship.kind === 'conversation')
       .map((conversation) => [conversation.id, conversation.title]),
   );
-  const approvers = Map.groupBy(
-    map.relationships.filter(
-      (relationship) => relationship.kind === 'approver',
-    ),
-    (approver) => approver.conversationId,
-  );
+  const approvers = new Map<string, string[]>();
+  for (const relationship of map.relationships) {
+    if (relationship.kind !== 'approver') continue;
+    const { conversationId, displayName } = relationship;
+    const names = approvers.get(conversationId);
+    if (names) names.push(displayName);
+    else approvers.set(conversationId, [displayName]);
+  }
   return (
     <ul className="m-0 list-none divide-y divide-border p-0">
       {installs.map((install) => (
@@ -69,10 +71,8 @@ function ApproverList({
             {titles.get(install.id) ?? install.displayName}
           </span>
           <span className="min-w-0 wrap-anywhere text-meta text-text-secondary">
-            {approvers
-              .get(install.conversationId)
-              ?.map((approver) => approver.displayName)
-              .join(', ') ?? 'No approver assigned'}
+            {approvers.get(install.conversationId)?.join(', ') ??
+              'No approver assigned'}
           </span>
         </li>
       ))}

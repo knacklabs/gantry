@@ -17,6 +17,7 @@ import {
   type AgentDirectoryItem,
 } from '../../agents-queries';
 import { AgentSetupManager } from '../../components/agent-setup-manager';
+import { AgentDetailReadState } from '../agent-detail-read-state';
 import { InfoCard } from '../agent-detail-shared';
 
 export function AgentAccessTab({ agent }: { agent: AgentDirectoryItem }) {
@@ -50,14 +51,8 @@ export function AgentAccessTab({ agent }: { agent: AgentDirectoryItem }) {
           Reviewed sources make tools visible. They do not grant authority by
           themselves.
         </p>
-        {sources.isLoading ? (
-          <p className="m-0 text-sm text-text-secondary">
-            Loading connected sources…
-          </p>
-        ) : sources.isError ? (
-          <p className="m-0 text-sm text-destructive">
-            Connected sources could not be loaded.
-          </p>
+        {!sources.data ? (
+          <AgentDetailReadState label="connected sources" query={sources} />
         ) : sourceRows.length ? (
           <ul className="m-0 max-h-52 list-none divide-y divide-border overflow-y-auto p-0">
             {sourceRows.map((source) => (
@@ -106,10 +101,14 @@ export function AgentAccessTab({ agent }: { agent: AgentDirectoryItem }) {
         title="Capabilities"
         description="Tool capabilities this AI employee is allowed to use."
       >
-        <SummaryList
-          empty="No capabilities allowed."
-          items={allowed.map((item) => `${item.id}@${item.version}`)}
-        />
+        {capabilities.data ? (
+          <SummaryList
+            empty="No capabilities allowed."
+            items={allowed.map((item) => `${item.id}@${item.version}`)}
+          />
+        ) : (
+          <AgentDetailReadState label="capabilities" query={capabilities} />
+        )}
         <Button
           className="mt-4"
           disabled={agent.status !== 'active'}

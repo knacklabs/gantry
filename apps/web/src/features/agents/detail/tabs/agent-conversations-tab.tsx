@@ -7,6 +7,7 @@ import {
   channelAccountsQuery,
   channelConversationsQuery,
 } from '../../../channel-accounts/channel-account-queries';
+import { AgentDetailReadState } from '../agent-detail-read-state';
 import { InfoCard, StatusPill } from '../agent-detail-shared';
 
 export function AgentConversationsTab({
@@ -34,11 +35,9 @@ export function AgentConversationsTab({
         title="Conversations"
         description="Each installation assigns this AI employee to one provider conversation with its own memory scope and approvers."
       >
-        {installs.isLoading ? (
-          <p className="m-0 text-sm text-text-secondary">
-            Loading conversation installs…
-          </p>
-        ) : installs.data?.installs.length ? (
+        {!installs.data ? (
+          <AgentDetailReadState label="conversations" query={installs} />
+        ) : installs.data.installs.length ? (
           <ul className="m-0 grid list-none divide-y divide-border p-0">
             {installs.data.installs.map((install) => {
               const account = accountById.get(install.providerAccountId);
@@ -48,7 +47,7 @@ export function AgentConversationsTab({
                   className="flex flex-wrap items-center justify-between gap-4 py-3 first:pt-0 last:pb-0"
                   key={install.id}
                 >
-                  <div className="min-w-0">
+                  <div className="min-w-0 wrap-anywhere">
                     <strong className="block text-sm">
                       {conversation?.title ?? install.displayName}
                     </strong>

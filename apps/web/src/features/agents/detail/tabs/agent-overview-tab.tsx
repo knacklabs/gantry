@@ -12,6 +12,7 @@ import {
   channelConversationsQuery,
   channelProvidersQuery,
 } from '../../../channel-accounts/channel-account-queries';
+import { AgentDetailReadState } from '../agent-detail-read-state';
 import { Fact, InfoCard, Metric, StatusPill } from '../agent-detail-shared';
 
 export function AgentOverviewTab({
@@ -27,6 +28,13 @@ export function AgentOverviewTab({
   const providers = useQuery(channelProvidersQuery());
   const installs = useQuery(agentConversationInstallsQuery(agent.id));
   const conversations = useQuery(channelConversationsQuery());
+  const pendingRead = !accounts.data
+    ? accounts
+    : !installs.data
+      ? installs
+      : null;
+  if (pendingRead)
+    return <AgentDetailReadState label="the overview" query={pendingRead} />;
   const sourceCount = sources.data
     ? sources.data.sources.sources.skills.length +
       sources.data.sources.sources.mcpServers.length
@@ -182,7 +190,7 @@ export function AgentOverviewTab({
                   className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
                   key={install.id}
                 >
-                  <div>
+                  <div className="min-w-0 wrap-anywhere">
                     <strong className="block text-sm">
                       {conversation?.title ?? install.displayName}
                     </strong>

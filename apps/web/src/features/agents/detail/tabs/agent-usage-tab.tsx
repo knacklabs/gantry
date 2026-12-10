@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { agentUsageQuery, type AgentDirectoryItem } from '../../agents-queries';
+import { AgentDetailReadState } from '../agent-detail-read-state';
 import { InfoCard, Metric } from '../agent-detail-shared';
 
 export function AgentUsageTab({ agent }: { agent: AgentDirectoryItem }) {
@@ -16,7 +17,7 @@ export function AgentUsageTab({ agent }: { agent: AgentDirectoryItem }) {
   );
   return (
     <div className="grid gap-4 p-5">
-      <div className="flex items-end justify-between gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h2 className="m-0 text-base font-medium">Usage</h2>
           <p className="mt-1 mb-0 text-sm text-text-secondary">
@@ -37,33 +38,33 @@ export function AgentUsageTab({ agent }: { agent: AgentDirectoryItem }) {
           </select>
         </label>
       </div>
-      <section className="grid overflow-hidden rounded-lg border border-border bg-surface sm:grid-cols-3">
-        <Metric
-          detail="Recorded"
-          label="Input tokens"
-          value={totals.inputTokens.toLocaleString()}
-        />
-        <Metric
-          detail="Recorded"
-          label="Output tokens"
-          value={totals.outputTokens.toLocaleString()}
-        />
-        <Metric
-          detail="Recorded"
-          label="Requests"
-          last
-          value={String(totals.requestCount)}
-        />
-      </section>
+      {usage.data ? (
+        <section className="grid overflow-hidden rounded-lg border border-border bg-surface sm:grid-cols-3">
+          <Metric
+            detail="Recorded"
+            label="Input tokens"
+            value={totals.inputTokens.toLocaleString()}
+          />
+          <Metric
+            detail="Recorded"
+            label="Output tokens"
+            value={totals.outputTokens.toLocaleString()}
+          />
+          <Metric
+            detail="Recorded"
+            label="Requests"
+            last
+            value={String(totals.requestCount)}
+          />
+        </section>
+      ) : null}
       <InfoCard
         title="Daily usage"
         description="Only usage events attributed to this AI employee appear here."
       >
-        {usage.isLoading ? (
-          <p className="m-0 text-sm text-text-secondary">Loading usage…</p>
-        ) : usage.isError ? (
-          <p className="m-0 text-sm text-danger">{usage.error.message}</p>
-        ) : usage.data?.usage.length ? (
+        {!usage.data ? (
+          <AgentDetailReadState label="usage" query={usage} />
+        ) : usage.data.usage.length ? (
           <ul className="m-0 grid list-none divide-y divide-border p-0">
             {usage.data.usage.map((row) => (
               <li
