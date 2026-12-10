@@ -55,18 +55,20 @@ import { jobSetupActionEventPayload } from '../../../../domain/events/job-setup-
 import { terminalToolActivityPayload } from '../../../../domain/events/tool-activity.js';
 
 // Raw DeepAgents authority is fully disabled in v1: the default StateBackend has
-// no `execute` tool, and filesystem permissions deny reads/writes unless the
-// host projected reviewed selected skills into virtual `/skills/**` state. Never
+// no `execute` tool, and filesystem permissions allow only reads of stored
+// tool results or reviewed selected skills in virtual state. Never
 // pass LocalShellBackend/FilesystemBackend or any sandbox backend. All reachable
 // non-skill tools come ONLY from Gantry-owned MCP authority (facade tools plus
 // selected first-party projections such as Browser). The `task` subagent tool
 // and `write_todos` are excluded from the model-visible surface (see
 // builtin-tool-exclusion.ts). External third-party MCP config is rejected in this
 // lane until Gantry owns a DNS-pinned dispatcher/proxy path.
-const DENY_ALL_FILESYSTEM: FilesystemPermission[] = [
+const READONLY_RESULTS_FILESYSTEM: FilesystemPermission[] = [
+  { operations: ['read'], paths: ['/large_tool_results/**'] },
   { operations: ['read', 'write'], paths: ['/**'], mode: 'deny' },
 ];
 const READONLY_SKILLS_FILESYSTEM: FilesystemPermission[] = [
+  { operations: ['read'], paths: ['/large_tool_results/**'] },
   { operations: ['read'], paths: ['/skills', '/skills/**'] },
   { operations: ['read', 'write'], paths: ['/**'], mode: 'deny' },
 ];
@@ -328,11 +330,12 @@ export async function runDeepAgentTurn(input: {
           ...(input.checkpointer ? { checkpointer: input.checkpointer } : {}),
           permissions: hasProjectedSkills
             ? READONLY_SKILLS_FILESYSTEM
-            : DENY_ALL_FILESYSTEM,
+            : READONLY_RESULTS_FILESYSTEM,
           tools: connected.tools as StructuredToolInterface[] as never,
           middleware: [
             createBuiltinToolExclusionMiddleware({
               exposeSkillReadTools: hasProjectedSkills,
+              exposeToolResultReadTool: true,
             }),
           ] as never,
           ...(hasProjectedSkills ? { skills: skillProjection?.sources } : {}),
