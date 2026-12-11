@@ -52,7 +52,10 @@ describe('PostgresMcpServerRepository capability approval locking', () => {
     const onConflictDoUpdate = vi.fn(async () => undefined);
     const tx = {
       select: vi.fn(() => ({
-        from: () => ({ where: () => agentLock }),
+        from: () => ({
+          where: () => agentLock,
+          innerJoin: () => ({ where: async () => [] }),
+        }),
       })),
       insert: vi.fn(() => ({
         values: () => ({ onConflictDoUpdate }),
@@ -96,7 +99,10 @@ describe('PostgresMcpServerRepository capability approval locking', () => {
     }));
     const tx = {
       select: vi.fn(() => ({
-        from: () => ({ where: () => agentLock }),
+        from: () => ({
+          where: () => agentLock,
+          innerJoin: () => ({ where: async () => [] }),
+        }),
       })),
       update,
     };

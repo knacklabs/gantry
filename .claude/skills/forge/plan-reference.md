@@ -77,14 +77,15 @@ exit Plan Mode with that text as the plan. In Codex, ask the owner to type the
 `approve <KEY> <code>` line from `forge next`. Only the owner's own reply counts. If Codex is
 already in Plan Mode, you can ask the question from `forge next` instead.
 
-Forge cannot verify who submitted an approval in Antigravity. Open the same repo in Claude Code
-or Codex and run `forge next` there to approve the plan.
+In Antigravity, give the owner the `forge story approve <KEY>` command from `forge next`.
+The owner runs it in their own terminal to read and confirm the current plan. Owners using Claude
+Code or Codex can also approve from their own terminal.
 
-After the owner types the line, run `forge next`. If the code no longer matches, show the current
-text and give the owner its new line. If the story still waits and Forge gives no reason, ask the
-owner to review and trust the new hook with `/hooks` in Codex. Codex skips a new hook until the
-owner trusts it. Forge trusts hooks only in the threads it starts. Check that the installed Forge
-version matches the version the repo pins.
+After the owner types the Codex approval line, run `forge next`. If the code no longer matches,
+show the current text and give the owner its new line. If the story still waits and Forge gives
+no reason, ask the owner to review and trust the new hook with `/hooks` in Codex. Codex skips a
+new hook until the owner trusts it. Forge trusts hooks only in the threads it starts. Check that
+the installed Forge version matches the version the repo pins.
 
 The approval binds "What changes for you" and
 "Done when", so tightening anything below `## For the builders` needs no new approval, while

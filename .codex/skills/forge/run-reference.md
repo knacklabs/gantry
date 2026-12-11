@@ -428,9 +428,10 @@ Forge retries only infrastructure failures. The trusted PR gate keeps its comman
 
 See [worker models and routing](settings-reference.md#worker-models-and-routing) for builders, models and helpers.
 
-Before `forge work` can start a worker, resolve any unfinished merge in the item's checkout
-and commit the merge, then rerun `forge work <item>`. Work refuses before changing its start
-record or the index, so both conflicted and resolved but uncommitted merges stay intact.
+If a builder leaves a merge open, Forge asks the same builder once to resolve the conflicts,
+run its checks and commit the merge. If the merge is still open, Forge lists the files with
+conflicts. Run `forge work <item>` to send an open merge back to the builder. Land waits for
+the merge commit before it uses the item's checkout.
 
 When `forge work` says Claude ended without running a turn, no worker ran: Claude is often
 waiting on a prompt, such as a review of changed hooks. Run `forge doctor --fix` in the item's

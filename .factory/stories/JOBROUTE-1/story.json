@@ -1,0 +1,42 @@
+{
+  "approval": {
+    "at": "2026-12-11T09:48:28.565940+00:00",
+    "by": "human-via-Claude",
+    "event": "toolu_01QuNdhCkh5J4nzhVUTwyo93",
+    "hash": "38aac880273abf240a622883d725cea3072862025e4efbadff6d0ea4dde96305",
+    "round": 1,
+    "runtime": "claude",
+    "session": "60b48be2-704c-4672-9604-007ea5418c59"
+  },
+  "chat": {
+    "approval": null,
+    "claude": null,
+    "conversation": "01a261a8-36c8-7fd2-ae47-c1ad350d0c77",
+    "head": null,
+    "start": "2355a827684f1b8756259850abbedeb790de4d0a"
+  },
+  "doc": "plans/JOBROUTE-1.md",
+  "human_touches": 2,
+  "status": "approved",
+  "steps": [
+    {
+      "at": "2026-12-10T20:09:01.289607+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-11T09:27:08.709904+00:00",
+      "step": "read"
+    },
+    {
+      "at": "2026-12-11T09:48:28.610357+00:00",
+      "step": "approved"
+    }
+  ],
+  "title": "Approve job notifications sent to another conversation",
+  "touch_ids": [
+    "62f318c32e76595ac841e6da",
+    "c527604b0bd399be870ebd28"
+  ],
+  "touch_tracking": true,
+  "touches": 2
+}

@@ -1,0 +1,63 @@
+{
+  "base": "e0e64a09a074c3e78895bcfeb0dabd02f0f9a00c",
+  "branch": "fix/an-mcp-tool-error-can-end-the-agent-run",
+  "chat": {
+    "approval": null,
+    "claude": null,
+    "conversation": "01a2616d-8856-7103-be9b-bb32f3c9b144",
+    "head": null,
+    "start": "db73d042276eb671af8e2dbb76aa2726ceb03152"
+  },
+  "done_when": "An agent can receive an MCP tool error and continue, and can read a large tool result stored by DeepAgents with or without skills attached.",
+  "fix_kind": "backend",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "known": [],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "09fe976e60108b5ba8f77520c5c97dc84921a914a6b7c4ff3cde8b0c7b6745ce",
+    "changed": "3ebc46c56839560d1d2e98861277002327cf604cd1662df1b093c4d8c62ef3ee",
+    "commit": "ed0ab62ad1b954fa8edbe2003e25d8b8b1fb0b9e",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "5dbe1a0d-a577-4bd6-9fbe-9aac7b0dc84a",
+    "last_finding_number": 0,
+    "status": "clean"
+  },
+  "round": 1,
+  "scope": [
+    "apps/core/src/adapters/llm/deepagents-langchain/runner/deep-agent-runner.ts",
+    "apps/core/src/adapters/llm/deepagents-langchain/runner/mcp-tools.ts",
+    "apps/core/test/integration/deepagents-langchain-boundary.postgres.integration.test.ts",
+    "apps/core/test/unit/adapters/deepagents-mcp-tools.test.ts",
+    "apps/core/test/unit/adapters/deepagents-raw-authority-denial.test.ts"
+  ],
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-10T19:22:12.148723+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-10T19:28:16.565390+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-10T20:11:59.466017+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": null,
+    "head": "4325892b138b45c27cfbb0db16a375c1530948bf",
+    "keys": {},
+    "round": null
+  },
+  "touch_tracking": true,
+  "why": "An MCP tool error can end the agent run, and the runner denies access to its own stored large tool results.",
+  "worker": "codex"
+}

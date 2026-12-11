@@ -147,6 +147,11 @@ Legend: ✅ covered (cite) · 🔨 to build · 🏷 label-gated (live lane) · �
 | Autonomous tool dead-end: ungranted tool surfaces cleanly (regression)                                    | integration                               | 🔨                                        |
 | MCP-readiness race: slow init must NOT hard-fail (regression, fix on main)                                | integration (unit exists) + e2e real-turn | ✅ mcp-server-validation.test.ts · 🔨 e2e |
 | Local live smoke against the real runtime                                                                 | manual/script                             | ✅ scripts/agent-job-smoke.sh             |
+| Approve notification destinations in the originating conversation, then run the job and deliver to the approved destination | e2e Postgres | ✅ `job-notification-route-approval.postgres.e2e.test.ts` · approves notification destinations from the originating conversation |
+| Keep routes unsaved when approval is denied or undeliverable | e2e Postgres | ✅ `job-notification-route-approval.postgres.e2e.test.ts` · leaves notification routes unsaved when approval is denied or undeliverable |
+| Save a notification route in the same conversation without approval | e2e Postgres | ✅ `job-notification-route-approval.postgres.e2e.test.ts` · saves a same-conversation notification route without approval |
+| Keep a job created in another conversation during the approval wait or save | e2e Postgres | ✅ `job-notification-route-approval.postgres.e2e.test.ts` · keeps a job created in another conversation |
+| Return scheduler confirmations when a person takes more than a minute to approve | MCP transport | ✅ `deepagents-mcp-tools.test.ts` · returns scheduler confirmations after the default MCP deadline |
 
 ## 10. Attachments & delivery
 
