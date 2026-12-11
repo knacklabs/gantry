@@ -6,7 +6,7 @@
 
 - When you create or update a job in chat and choose to send its notices to another conversation, Gantry asks for approval in the chat where you made the request. Gantry saves the destination only after approval.
 
-Design: Reuse the existing permission prompt in the originating chat and thread. It shows where the job will send notices and offers **Allow once** or **Cancel**.
+Design: none (reuses the existing chat permission prompt in the originating chat and thread; it shows where the job will send notices and offers Allow once or Cancel)
 
 ## Why
 
