@@ -1,0 +1,12 @@
+{
+  "branch": "task/NOTIFY-1-T1",
+  "human_touches": 0,
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-11T12:37:09.543772+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true
+}
