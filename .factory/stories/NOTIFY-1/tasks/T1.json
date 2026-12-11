@@ -22,8 +22,8 @@
     "last_finding_number": 0,
     "status": "clean"
   },
-  "round": 1,
-  "status": "waiting for checks",
+  "round": 2,
+  "status": "fixing",
   "steps": [
     {
       "at": "2026-12-11T12:37:09.543772+00:00",
@@ -37,13 +37,18 @@
     {
       "at": "2026-12-11T15:04:23.328598+00:00",
       "step": "review"
+    },
+    {
+      "at": "2026-12-11T15:11:55.420332+00:00",
+      "round": 2,
+      "step": "resume"
     }
   ],
   "stuck": {
-    "close": null,
-    "head": "acaa77c747898eb3924c62201953619c8182b39f",
+    "close": "f1b6c305-314d-4166-9ebd-50ef54eccd19",
+    "head": "f13e433c293f7d169ffad0275feee441ad11b78a",
     "keys": {},
-    "round": null
+    "round": 1
   },
   "touch_tracking": true,
   "worker": "codex"
