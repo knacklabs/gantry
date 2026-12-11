@@ -33,7 +33,7 @@ export function resolveExecutionContext(
   );
   const executionAgentId = resolveJobExecutionAgentId(job);
   const resolveGroup = (providerAccountId: string | undefined) =>
-    executionAgentId
+    executionAgentId || providerAccountId
       ? findConversationRouteForQueue(
           groups,
           makeAgentThreadQueueKey(
@@ -52,12 +52,14 @@ export function resolveExecutionContext(
   // Jobs stage and execute at the GROUP/CHANNEL (conversation) level; a thread is
   // a DELIVERY detail only and is NEVER used to resolve execution (omitted from
   // the queue key). The provider account is a separate, thread-independent
-  // discriminator: prefer the first notification-route account (primary order)
-  // that maps to a LIVE conversation route, so a stale/reordered route can't
-  // select a dead account.
-  const namedAccounts = conversationRoutes
-    .map((route) => normalizeOptional(route.providerAccountId))
-    .filter((account): account is string => account !== undefined);
+  // discriminator. For jobs without a recorded origin account, keep selecting
+  // the first live account from the matching notification routes.
+  const originAccountId = job.execution_context?.providerAccountId;
+  const namedAccounts = originAccountId
+    ? [originAccountId]
+    : conversationRoutes
+        .map((route) => normalizeOptional(route.providerAccountId))
+        .filter((account): account is string => account !== undefined);
   let group: ReturnType<typeof resolveGroup> = undefined;
   for (const account of namedAccounts) {
     const candidate = resolveGroup(account);

@@ -24,6 +24,10 @@ export function canAccessSchedulerJob(
     : [];
   if (executionConversationJid) {
     if (executionConversationJid !== originConversationJid) return false;
+    const executionProviderAccountId = job.execution_context?.providerAccountId;
+    if (executionProviderAccountId) {
+      return executionProviderAccountId === originProviderAccountId;
+    }
     if (!originProviderAccountId) return true;
     return notificationRoutes.some(
       (route) =>

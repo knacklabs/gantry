@@ -1690,6 +1690,45 @@ describe('job application use cases', () => {
     expect(canAccessSchedulerJob(withRoute({}), access)).toBe(false);
   });
 
+  it('keeps job access with the saved execution account when notices go to another account', () => {
+    const job = makeJob({
+      workspace_key: 'team',
+      execution_context: {
+        conversationJid: 'tg:team',
+        threadId: 'source-topic',
+        workspaceKey: 'team',
+        providerAccountId: 'telegram_default',
+      },
+      notification_routes: [
+        {
+          conversationJid: 'tg:team',
+          threadId: 'destination-topic',
+          providerAccountId: 'telegram_other',
+          label: 'Updates',
+        },
+      ],
+    });
+    const access = {
+      sourceAgentFolder: 'team',
+      originConversationJid: 'tg:team',
+      conversationBindings: { 'tg:team': { folder: 'team' } },
+      sourceAgentFolderJids: ['tg:team'],
+    };
+    expect(
+      canAccessSchedulerJob(job, {
+        ...access,
+        originProviderAccountId: 'telegram_default',
+      }),
+    ).toBe(true);
+    expect(
+      canAccessSchedulerJob(job, {
+        ...access,
+        originProviderAccountId: 'telegram_other',
+      }),
+    ).toBe(false);
+    expect(canAccessSchedulerJob(job, access)).toBe(false);
+  });
+
   it('validates scheduler thread mutations', () => {
     const access = {
       sourceAgentFolder: 'team',
