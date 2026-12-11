@@ -1,5 +1,12 @@
 {
   "branch": "task/NOTIFY-1-T2",
+  "chat": {
+    "approval": "61976d7e5531cc06a81226c0a27de6af2e5d04c7ab6a0865a367e498702c89d9",
+    "claude": null,
+    "conversation": "01a265b7-f599-74c3-ad86-d5cbe9fc7bf0",
+    "head": null,
+    "start": "a651cbc4e539eaf96d9c2072e4473786bf3e923f"
+  },
   "human_touches": 0,
   "round": 1,
   "status": "working",
