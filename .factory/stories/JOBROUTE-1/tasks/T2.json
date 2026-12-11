@@ -1,12 +1,25 @@
 {
   "branch": "task/JOBROUTE-1-T2",
   "human_touches": 0,
-  "status": "started",
+  "round": 1,
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-11T10:15:08.997491+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-11T10:15:20.304108+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
-  "touch_tracking": true
+  "stuck": {
+    "close": null,
+    "head": "880999bb1813fabc4ae68a1479c171aa09ed9b05",
+    "keys": {},
+    "round": null
+  },
+  "touch_tracking": true,
+  "worker": "codex"
 }
