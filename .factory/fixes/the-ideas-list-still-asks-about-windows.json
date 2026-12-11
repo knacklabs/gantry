@@ -6,13 +6,26 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
-  "status": "started",
+  "round": 1,
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-11T05:11:12.348465+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-11T05:13:12.884609+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
+  "stuck": {
+    "close": null,
+    "head": "2cb8aea6729766fc922fa059be01dcead640b9f2",
+    "keys": {},
+    "round": null
+  },
   "touch_tracking": true,
-  "why": "The ideas list still asks about Windows local development after the owner dropped the item."
+  "why": "The ideas list still asks about Windows local development after the owner dropped the item.",
+  "worker": "codex"
 }
