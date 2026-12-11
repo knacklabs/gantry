@@ -8,11 +8,15 @@
   },
   "doc": "plans/NOTIFY-1.md",
   "human_touches": 0,
-  "status": "planning",
+  "status": "read",
   "steps": [
     {
       "at": "2026-12-10T20:09:40.187474+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-11T09:30:58.852412+00:00",
+      "step": "read"
     }
   ],
   "title": "Let AI employees send notifications",
