@@ -1263,10 +1263,11 @@ describe('coordinatePermissionDecision', () => {
 
   it('exposes the approver label from AgentInput through setupPermissionRunRestriction into the registry', () => {
     const setup = setupPermissionRunRestriction(
-      'main_agent',
+      { folder: 'main_agent' },
       {
         appId: 'app:test',
         agentId: 'agent:test',
+        chatJid: 'sl:C_ORIGIN',
         threadId: 'thread:test',
         memoryUserId: 'person:approver',
         memoryUserLabel: 'Approver',
