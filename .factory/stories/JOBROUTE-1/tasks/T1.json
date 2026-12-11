@@ -1,5 +1,12 @@
 {
   "branch": "task/JOBROUTE-1-T1",
+  "chat": {
+    "approval": "38aac880273abf240a622883d725cea3072862025e4efbadff6d0ea4dde96305",
+    "claude": null,
+    "conversation": "01a26483-7580-7f31-8d88-bf512da7ca43",
+    "head": null,
+    "start": "143697518452d82027d0e9de14be2851a8b0fb33"
+  },
   "human_touches": 0,
   "round": 1,
   "status": "working",
