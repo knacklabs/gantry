@@ -18,6 +18,9 @@ export interface SendNotificationInput {
   text: string;
 }
 
+export const SEND_NOTIFICATION_DESTINATION_MAX = 160;
+export const SEND_NOTIFICATION_TEXT_MAX = 4_000;
+
 export type SendNotificationResult =
   | {
       ok: true;
@@ -53,7 +56,7 @@ const destinationUnavailable = {
     'That destination is unavailable. Use a channel where you are installed.',
 } as const;
 
-const deliveryUnconfirmed = {
+export const notificationDeliveryUnconfirmed = {
   ok: false,
   category: 'transient',
   message:
@@ -182,7 +185,8 @@ export async function sendNotification(input: {
       },
     );
     if (!delivery) return destinationUnavailable;
-    if (!delivery.externalMessageId?.trim()) return deliveryUnconfirmed;
+    if (!delivery.externalMessageId?.trim())
+      return notificationDeliveryUnconfirmed;
     return {
       ok: true,
       channelId: target.channelId,
@@ -191,6 +195,6 @@ export async function sendNotification(input: {
       providerLabel: input.provider.label,
     };
   } catch {
-    return deliveryUnconfirmed;
+    return notificationDeliveryUnconfirmed;
   }
 }

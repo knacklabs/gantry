@@ -1,3 +1,8 @@
+import path from 'node:path';
+
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { eq } from 'drizzle-orm';
 import nock from 'nock';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -25,14 +30,25 @@ import { AgentCapabilityAdministrationService } from '@core/application/agents/a
 import { resolveAgentToolRuntimePolicy } from '@core/application/agents/agent-tool-runtime-rules.js';
 import '@core/channels/register-builtins.js';
 import { getProvider } from '@core/channels/provider-registry.js';
-import { createDefaultRuntimeSettings } from '@core/config/settings/runtime-settings.js';
+import { DATA_DIR } from '@core/config/index.js';
+import {
+  createDefaultRuntimeSettings,
+  ensureConfiguredAgent,
+  saveRuntimeSettings,
+} from '@core/config/settings/runtime-settings.js';
 import type { AgentId } from '@core/domain/agent/agent.js';
 import type { AppId } from '@core/domain/app/app.js';
 import type { ConversationId } from '@core/domain/conversation/conversation.js';
 import type { ProviderAccountId } from '@core/domain/provider/provider.js';
 import type { ConversationRoute } from '@core/domain/types.js';
+import { runJob } from '@core/jobs/execution.js';
 import { stopOutboundDeliveryRecoveryLoop } from '@core/jobs/outbound-delivery-recovery.js';
 import { stopWorkerHeartbeat } from '@core/jobs/worker-identity.js';
+import { stopIpcWatcher } from '@core/runtime/ipc.js';
+import { setupPermissionRunRestriction } from '@core/runtime/agent-spawn-permission-run-restriction.js';
+import { revokeIpcResponseSigningKey } from '@core/runtime/ipc-auth.js';
+import { selectedGantryMcpToolNames } from '@core/shared/gantry-mcp-tool-surface.js';
+import { makeAgentThreadQueueKey } from '@core/shared/thread-queue-key.js';
 import {
   formatMemoryToolResponse,
   formatMemoryWriteResponse,
@@ -57,13 +73,125 @@ const receipt = '1710000001.000002';
 const quiet = { info() {}, debug() {}, warn() {}, error() {}, fatal() {} };
 const notify = { id: 'notifications.send', version: 'v1' };
 
+async function runnerNotification(input: {
+  lane: 'interactive' | 'autonomous';
+  group: Parameters<typeof setupPermissionRunRestriction>[0];
+  agentInput: Parameters<typeof setupPermissionRunRestriction>[1];
+  toolNamesJson: string;
+  forceMount?: boolean;
+}) {
+  const { group, agentInput } = input;
+  const { ipcAuth, unregisterPermissionRunRestriction } =
+    setupPermissionRunRestriction(group, agentInput, false);
+  try {
+    return await callRunnerNotification(input, ipcAuth);
+  } finally {
+    unregisterPermissionRunRestriction();
+    revokeIpcResponseSigningKey(
+      ipcAuth.responseKeyId,
+      group.folder,
+      agentInput.threadId,
+    );
+  }
+}
+
+async function callRunnerNotification(
+  input: Parameters<typeof runnerNotification>[0],
+  ipcAuth: ReturnType<typeof setupPermissionRunRestriction>['ipcAuth'],
+) {
+  vi.stubEnv('GANTRY_IPC_DIR', path.join(DATA_DIR, 'ipc', folder));
+  vi.stubEnv('GANTRY_IPC_AUTH_TOKEN', ipcAuth.authToken);
+  vi.stubEnv('GANTRY_IPC_RESPONSE_KEY_ID', ipcAuth.responseKeyId);
+  vi.stubEnv('GANTRY_IPC_RESPONSE_VERIFY_KEY', ipcAuth.responseVerifyKey);
+  vi.stubEnv('GANTRY_CHAT_JID', 'sl:C_ORIGIN');
+  vi.stubEnv('GANTRY_THREAD_ID', input.agentInput.threadId);
+  vi.stubEnv('GANTRY_WORKSPACE_KEY', folder);
+  vi.stubEnv('GANTRY_PROVIDER_ACCOUNT_ID', 'primary');
+  vi.stubEnv('GANTRY_APP_ID', appId);
+  vi.stubEnv('GANTRY_AGENT_ID', agentId);
+  vi.stubEnv('GANTRY_RUN_ID', input.agentInput.runId);
+  vi.stubEnv('GANTRY_JOB_ID', '');
+  vi.stubEnv('GANTRY_JOB_RUN_ID', '');
+  vi.stubEnv('GANTRY_JOB_RUN_LEASE_TOKEN', '');
+  vi.stubEnv('GANTRY_JOB_RUN_LEASE_FENCING_VERSION', '');
+  vi.stubEnv('GANTRY_PERMISSION_LANE', input.lane);
+  vi.stubEnv('GANTRY_MCP_TOOL_NAMES_JSON', input.toolNamesJson);
+  vi.stubEnv('GANTRY_ADMIN_MCP_TOOLS_JSON', '[]');
+  vi.stubEnv('GANTRY_NO_PERMISSION_TOOLS', '0');
+  vi.stubEnv('GANTRY_AGENT_ACCESS_PRESET', 'full');
+  vi.stubEnv('GANTRY_ASYNC_TASK_TOOLS_ENABLED', '0');
+
+  vi.resetModules();
+  const [{ createGantryMcpServer }, { registerMessagingTools }] =
+    await Promise.all([
+      import('@core/runner/mcp/server.js'),
+      import('@core/runner/mcp/tools/messaging.js'),
+    ]);
+
+  async function connect(server: McpServer) {
+    const [clientTransport, serverTransport] =
+      InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: 'notification-test', version: '1' });
+    await server.connect(serverTransport);
+    await client.connect(clientTransport);
+    return client;
+  }
+
+  let client = await connect(createGantryMcpServer());
+  try {
+    const advertised = (await client.listTools()).tools.some(
+      ({ name }) => name === 'send_notification',
+    );
+    if (input.forceMount) {
+      await client.close();
+      const server = new McpServer({ name: 'notification-test', version: '1' });
+      registerMessagingTools(server);
+      client = await connect(server);
+    }
+    const rawResult = await client.callTool({
+      name: 'send_notification',
+      arguments: {
+        destination: 'C0123456789',
+        text: 'The release is ready.',
+      },
+    });
+    return {
+      advertised,
+      isError: rawResult.isError === true,
+      text: (rawResult.content as Array<{ text: string }>)[0]?.text,
+    };
+  } finally {
+    await client.close();
+  }
+}
+
 describe.skipIf(!hasPostgresIntegrationDatabase)(
-  'inline notifications (Postgres)',
+  'send notifications (Postgres)',
   () => {
     let runtime: PostgresIntegrationRuntime;
     let app: ReturnType<typeof createRuntimeApp>;
     let wiring: ChannelWiring;
-    const posts: Array<{ authorization: unknown; body: unknown }> = [];
+    const posts: Array<{
+      authorization: unknown;
+      body: Record<string, string>;
+    }> = [];
+
+    const readToolPolicy = () =>
+      resolveAgentToolRuntimePolicy({
+        repository: runtime.repositories.tools,
+        appId,
+        agentId,
+        errorSubject: 'Notification test',
+      });
+    async function projectedToolNames(lane: 'interactive' | 'autonomous') {
+      const { rules } = await readToolPolicy();
+      return JSON.stringify(
+        selectedGantryMcpToolNames(rules, {
+          chatJid: 'sl:C_ORIGIN',
+          permissionLane: lane,
+        }),
+      );
+    }
 
     async function install(
       account: string,
@@ -114,6 +242,29 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         capabilities: enabled ? [notify] : [],
       });
 
+    async function createChatRun(
+      conversationJid: string,
+      providerAccountId?: string,
+      threadId?: string,
+    ) {
+      const context = await runtime.ops.getAgentTurnContext({
+        agentFolder: folder,
+        executionProviderId: 'anthropic:claude-agent-sdk',
+        conversationJid,
+        providerAccountId,
+        threadId,
+        hydrateMemory: false,
+      });
+      if (!context) throw new Error('Missing agent session');
+      const runId = await runtime.ops.createSessionAgentRun({
+        agentSessionId: context.agentSessionId,
+        executionProviderId: 'anthropic:claude-agent-sdk',
+        cause: 'message',
+      });
+      if (!runId) throw new Error('Missing agent run');
+      return runId;
+    }
+
     async function turn(
       destination: string,
       text: string,
@@ -132,27 +283,12 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         account,
       );
       if (!group) throw new Error(`Missing route for ${chatJid}`);
-      const policy = await resolveAgentToolRuntimePolicy({
-        repository: runtime.repositories.tools,
-        appId,
-        agentId,
-        errorSubject: 'Notification test',
-      });
-      const context = await runtime.ops.getAgentTurnContext({
-        agentFolder: folder,
-        executionProviderId: 'anthropic:claude-agent-sdk',
-        conversationJid: chatJid,
-        providerAccountId: group.providerAccountId,
-        threadId: thread,
-        hydrateMemory: false,
-      });
-      if (!context) throw new Error('Missing agent session');
-      const runId = await runtime.ops.createSessionAgentRun({
-        agentSessionId: context.agentSessionId,
-        executionProviderId: 'anthropic:claude-agent-sdk',
-        cause: 'message',
-      });
-      if (!runId) throw new Error('Missing agent run');
+      const policy = await readToolPolicy();
+      const runId = await createChatRun(
+        chatJid,
+        group.providerAccountId,
+        thread,
+      );
       let mounted = false;
       const output = await runInlineAgent(
         group,
@@ -234,6 +370,16 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       vi.stubEnv('NOTIFY_TEST_APP_TOKEN', 'xapp-test');
       const settings = createDefaultRuntimeSettings();
       settings.providers.slack = { enabled: true };
+      settings.credentialBroker.mode = 'none';
+      ensureConfiguredAgent(settings, {
+        agentId: folder,
+        agentName: 'Main',
+        agentFolder: folder,
+      });
+      settings.agents[folder]!.defaultModel = 'haiku';
+      const runtimeHome = process.env.GANTRY_HOME;
+      if (!runtimeHome) throw new Error('Missing test runtime home');
+      saveRuntimeSettings(runtimeHome, settings);
       for (const account of ['primary', 'other', 'offline']) {
         const timestamp = nowIso();
         await runtime.repositories.providerAccounts.saveProviderAccount({
@@ -264,6 +410,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       for (const [account, channel, title] of [
         ['primary', 'C_ORIGIN', 'origin'],
         ['primary', 'C_TARGET', 'release'],
+        ['primary', 'C0123456789', 'runner-target'],
         ['primary', 'C_UNCONFIRMED', 'unconfirmed'],
         ['other', 'C_TARGET', 'release'],
         ['offline', 'C_OFFLINE', 'offline'],
@@ -277,8 +424,15 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         .reply(200, { ok: true, user_id: 'U_BOT' })
         .post('/api/chat.postMessage')
         .reply(function (_path, body) {
-          posts.push({ authorization: this.req.headers.authorization, body });
-          const channel = (body as { channel: string }).channel;
+          const message =
+            typeof body === 'string'
+              ? Object.fromEntries(new URLSearchParams(body))
+              : (body as Record<string, string>);
+          posts.push({
+            authorization: this.req.headers.authorization,
+            body: message,
+          });
+          const channel = message.channel;
           return [
             200,
             channel === 'C_UNCONFIRMED'
@@ -302,6 +456,11 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       };
       await app.registerGroup('sl:C_ORIGIN', {
         ...origin,
+        providerAccountId: 'primary',
+      });
+      await app.registerGroup('sl:C0123456789', {
+        ...origin,
+        name: 'runner-target',
         providerAccountId: 'primary',
       });
       await app.registerGroup('app:default:notifications', origin);
@@ -328,7 +487,6 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           getWorkerCoordinationRepository: () =>
             runtime.repositories.workerCoordination,
           getLiveTurnRepository: () => runtime.repositories.liveTurns,
-          startIpcWatcher: () => {},
           writeGroupsSnapshot: async () => {},
           logger: quiet,
         },
@@ -339,6 +497,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       await stopLiveAdmissionLoop(5_000);
       stopLiveTurnRecoveryLoop();
       stopAsyncTaskRecoveryLoop();
+      stopIpcWatcher();
       stopOutboundDeliveryRecoveryLoop();
       shutdownLiveTurnAuthority();
       stopWorkerHeartbeat();
@@ -393,10 +552,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         message: expect.stringMatching(/check the channel before retrying/i),
       });
       expect(
-        posts.filter(
-          ({ body }) =>
-            (body as { channel: string }).channel === 'C_UNCONFIRMED',
-        ),
+        posts.filter(({ body }) => body.channel === 'C_UNCONFIRMED'),
       ).toHaveLength(1);
       expect(await deliveryEvidence(unconfirmed.runId)).toEqual([
         {
@@ -404,6 +560,126 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           thread: null,
           status: 'partially_delivered',
           receipt: null,
+        },
+      ]);
+    });
+
+    it('posts by channel ID through the runner and returns Slack confirmation', async () => {
+      await select(true);
+      const group = { folder, providerAccountId: 'primary' };
+      const runId = await createChatRun('sl:C_ORIGIN', 'primary', threadId);
+      const result = await runnerNotification({
+        group,
+        agentInput: {
+          appId,
+          agentId,
+          chatJid: 'sl:C_ORIGIN',
+          threadId,
+          isScheduledJob: false,
+          runId,
+        },
+        lane: 'interactive',
+        toolNamesJson: await projectedToolNames('interactive'),
+      });
+
+      expect(result.advertised).toBe(true);
+      expect(result.isError, result.text).toBe(false);
+      expect(result.text).toContain('C0123456789');
+      expect(result.text).toContain(receipt);
+      expect(posts).toContainEqual({
+        authorization: 'Bearer xoxb-primary',
+        body: { channel: 'C0123456789', text: 'The release is ready.' },
+      });
+      expect(await deliveryEvidence(runId)).toEqual([
+        {
+          destination: 'conversation:primary:sl:C0123456789',
+          thread: null,
+          status: 'sent',
+          receipt,
+        },
+      ]);
+    });
+
+    it('keeps scheduled completion on its stored route', async () => {
+      const jobId = 'scheduled-notification-route';
+      const storedThreadId = '1710000000.000009';
+      const resultText = 'The scheduled report is ready.';
+      const postCountBefore = posts.length;
+      await select(true);
+      const toolNamesJson = await projectedToolNames('autonomous');
+      let attempted: Awaited<ReturnType<typeof runnerNotification>> | undefined;
+
+      await runtime.ops.upsertJob({
+        id: jobId,
+        name: 'Scheduled report',
+        prompt: 'Prepare the report.',
+        schedule_type: 'interval',
+        schedule_value: '3600000',
+        status: 'active',
+        next_run: nowIso(),
+        workspace_key: folder,
+        created_by: 'human',
+        execution_context: {
+          conversationJid: 'sl:C_ORIGIN',
+          threadId,
+          workspaceKey: folder,
+          providerAccountId: 'primary',
+        },
+        notification_routes: [
+          {
+            conversationJid: 'sl:C0123456789',
+            threadId: storedThreadId,
+            providerAccountId: 'primary',
+            label: 'Release',
+          },
+        ],
+      });
+      const job = await runtime.ops.getJobById(jobId);
+      if (!job) throw new Error('Missing scheduled notification job');
+
+      await runJob(
+        job,
+        {
+          conversationRoutes: () => app.getConversationRoutes(),
+          opsRepository: runtime.ops,
+          queue: app.queue,
+          onProcess: () => {},
+          sendMessage: (jid, text, messageOptions) =>
+            wiring.sendMessage(jid, text, {
+              durability: 'required',
+              throwOnMissing: true,
+              messageOptions,
+            }),
+          runnerSandboxProvider: app.runnerSandboxProvider,
+          runAgent: async (group, input) => {
+            // Bypass the runner's tool visibility to exercise the host check.
+            attempted = await runnerNotification({
+              group,
+              agentInput: input,
+              lane: 'autonomous',
+              toolNamesJson,
+              forceMount: true,
+            });
+            return { status: 'success', result: resultText };
+          },
+        },
+        makeAgentThreadQueueKey('sl:C_ORIGIN', agentId, undefined, 'primary'),
+      );
+
+      expect(attempted?.advertised).toBe(false);
+      expect(attempted?.isError, attempted?.text).toBe(true);
+      expect(attempted?.text).toContain(
+        'only available from an authorized live chat turn',
+      );
+
+      expect(posts.slice(postCountBefore)).toEqual([
+        {
+          authorization: 'Bearer xoxb-primary',
+          body: expect.objectContaining({
+            channel: 'C0123456789',
+            thread_ts: storedThreadId,
+            text: expect.stringContaining(resultText),
+          }),
         },
       ]);
     });

@@ -1,6 +1,7 @@
 import {
   ADMIN_MCP_TOOL_NAMES,
   AUTHORITY_CHANGING_GANTRY_MCP_TOOL_NAMES,
+  SEND_NOTIFICATION_TOOL,
 } from '../shared/admin-mcp-tools.js';
 import { getRuntimeSettingsForConfig } from './index.js';
 
@@ -63,6 +64,7 @@ export const LOCKED_DENIED_IPC_TASK_TYPES: ReadonlySet<string> =
     'task_list',
     'task_cancel',
     'task_message',
+    SEND_NOTIFICATION_TOOL,
     ...ADMIN_MCP_TOOL_NAMES,
   ]);
 

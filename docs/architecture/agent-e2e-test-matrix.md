@@ -152,6 +152,7 @@ Legend: ✅ covered (cite) · 🔨 to build · 🏷 label-gated (live lane) · �
 | Save a notification route in the same conversation without approval | e2e Postgres | ✅ `job-notification-route-approval.postgres.e2e.test.ts` · saves a same-conversation notification route without approval |
 | Keep a job created in another conversation during the approval wait or save | e2e Postgres | ✅ `job-notification-route-approval.postgres.e2e.test.ts` · keeps a job created in another conversation |
 | Return scheduler confirmations when a person takes more than a minute to approve | MCP transport | ✅ `deepagents-mcp-tools.test.ts` · returns scheduler confirmations after the default MCP deadline |
+| A scheduled run cannot send directly and completes on its stored route | e2e Postgres | ✅ `send-notification.postgres.e2e.test.ts` · keeps scheduled completion on its stored route |
 
 ## 10. Attachments & delivery
 
@@ -160,6 +161,7 @@ Legend: ✅ covered (cite) · 🔨 to build · 🏷 label-gated (live lane) · �
 | Turn sends the deterministic attachment → workspace-direct delivery record, hash matches | e2e         | 🔨     |
 | Oversize handling (>25MB refused cleanly)                                                | integration | 🔨     |
 | Webhook fires with expected payload shape (loopback receiver)                            | e2e         | 🔨     |
+| An authorized worker sends a top-level notification by channel ID and receives the Slack receipt | e2e Postgres | ✅ `send-notification.postgres.e2e.test.ts` · posts by channel ID through the runner and returns Slack confirmation |
 
 ## 11. Route integrity (incident regressions)
 
