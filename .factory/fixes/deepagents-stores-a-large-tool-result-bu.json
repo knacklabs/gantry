@@ -6,17 +6,30 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
+  "round": 1,
   "scope": [
     "apps/core/src/adapters/llm/deepagents-langchain/runner/deep-agent-runner.ts",
     "apps/core/test/integration/deepagents-tool-result-recovery.integration.test.ts"
   ],
-  "status": "started",
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-11T03:50:09.315447+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-11T03:55:06.436760+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
+  "stuck": {
+    "close": null,
+    "head": "74977643a8e8bce5a1a1227a71ecc9114b3b53e4",
+    "keys": {},
+    "round": null
+  },
   "touch_tracking": true,
-  "why": "DeepAgents stores a large tool result, but the runner does not return the requested part to the model in the failing scenarios."
+  "why": "DeepAgents stores a large tool result, but the runner does not return the requested part to the model in the failing scenarios.",
+  "worker": "codex"
 }
