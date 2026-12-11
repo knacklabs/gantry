@@ -15,7 +15,7 @@
       "gain": 5,
       "harm": 4,
       "line": 104,
-      "outcome": "open",
+      "outcome": "fixed in round 2",
       "reason": "",
       "round": 1,
       "security": true,
@@ -28,7 +28,7 @@
       "gain": 4,
       "harm": 3,
       "line": 118,
-      "outcome": "open",
+      "outcome": "fixed in round 2",
       "reason": "",
       "round": 1,
       "security": false,
@@ -38,43 +38,19 @@
   ],
   "review": {
     "blocking_level": "P1",
-    "branch_diff": "e86d194aae21a6c10a0bc9fb11348f9749e941a6ad3e9cd78f79b793a54dea58",
-    "changed": "a632d97b586e9ea50af7e097215d5f9e72cc3cd99de7edb2d14e91ca36be7c06",
-    "commit": "74979a1c5a3bc25a3554f00779508245e52b10a0",
+    "branch_diff": "e29222895fcceecda09db870fe2725af07b5d9ad614353c1ed4e7fc2f123d775",
+    "changed": "d987cd9bd3f63347bf5d1f7a2bbd3578ce0df2055986fef33c354f9c58a2005f",
+    "commit": "ef0ca16b5aec3aaedb3275620c053e8de0b16766",
     "dismissals": [],
     "family": "codex",
-    "finding_numbers": {
-      "1": 1,
-      "2": 2
-    },
-    "findings": [
-      {
-        "body": "Gain 5, Work 2, Harm 4\nRaise: Security\nCase: normal use - two conversations create the same explicit job ID while one approval is pending.\nThe check here verifies the originating run, but does not recheck ownership of the job. `job-management-service.ts:145\u2013150` checks ownership before awaiting approval, then unconditionally upserts at line 253. While this request waits, another conversation can create that ID. Approving the first request then overwrites the other conversation's job, including its execution context and destinations: `canonical-job-repository.postgres.ts:234\u2013243` updates the conflicting ID without an ownership condition. Revalidate ownership after approval and prevent the create conflict from overwriting a job owned by another conversation.\nAdds work: ownership validation after the approval wait; F 1 x H 3 = 3; 2 x C = 2",
-        "file": "apps/core/src/jobs/ipc-scheduler-notification-route-approval.ts",
-        "gain": 5,
-        "harm": 4,
-        "line": 104,
-        "priority": "P1",
-        "title": "Recheck job ownership after the approval wait",
-        "work": 2
-      },
-      {
-        "body": "Gain 4, Work 2, Harm 3\nRaise: Functional\nCase: normal use - a DeepAgents user takes more than one minute to approve a destination.\nThis extends the inner IPC wait, but the scheduler tool's outer MCP call still uses the SDK's [60-second default](https://raw.githubusercontent.com/modelcontextprotocol/typescript-sdk/1.32.1/src/shared/protocol.ts). `mcp-tools.ts:140\u2013146` supplies no timeout override, and lines 197\u2013202 extend timeouts only for callable-agent tools. Consequently, both scheduler create and update report a timeout before the approval window ends; a later approval cannot return the promised confirmation through that call. Apply the approval lifetime to the scheduler MCP invocation as well. The new end-to-end tests answer promptly, so they do not expose this failure.",
-        "file": "apps/core/src/runner/mcp/tools/scheduler-tool-helpers.ts",
-        "gain": 4,
-        "harm": 3,
-        "line": 118,
-        "priority": "P1",
-        "title": "Extend the outer MCP timeout for approval-bearing scheduler calls",
-        "work": 2
-      }
-    ],
-    "id": "8fef6173-907d-4bb2-8174-52fc80e871bd",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "8372de15-c9d1-4ed9-bb34-a4c135e99150",
     "last_finding_number": 2,
-    "status": "blocked"
+    "status": "clean"
   },
   "round": 2,
-  "status": "fixing",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-11T10:15:08.997491+00:00",
@@ -93,6 +69,10 @@
       "at": "2026-12-11T10:39:29.152882+00:00",
       "round": 2,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-11T11:00:52.414861+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
