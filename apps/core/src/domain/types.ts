@@ -489,6 +489,7 @@ export interface JobPermissionCardRetiredRow {
 }
 
 export interface MessageSendOptions {
+  requireProviderReceipt?: boolean;
   runId?: string;
   hostNotice?: boolean;
   threadId?: string;

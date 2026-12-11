@@ -173,6 +173,7 @@ function makeChannelWiring(): ChannelWiring {
     supportsStreaming: vi.fn(() => false),
     supportsProgress: vi.fn(() => false),
     sendMessage: vi.fn(async () => {}),
+    sendNotification: vi.fn(),
     sendProviderMessage: vi.fn(async () => ({})),
     createRecoveryDispatchPermit,
     setRetryTailRecoveryEnqueue: vi.fn(),

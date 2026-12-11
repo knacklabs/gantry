@@ -19,6 +19,7 @@ type ConversationOutboundDeliveryStatus = 'sent' | 'failed' | 'partially_sent';
 
 export function createConversationOutboundProjection(input: {
   rawText: string;
+  preserveText?: boolean;
   channelName: string;
   providerId: string;
   providerAccountId?: string;
@@ -42,7 +43,9 @@ export function createConversationOutboundProjection(input: {
       }): Promise<void>;
     }
   | undefined {
-  const formatted = formatOutboundForChannel(input.rawText, input.providerId);
+  const formatted = input.preserveText
+    ? input.rawText
+    : formatOutboundForChannel(input.rawText, input.providerId);
   if (!formatted) return undefined;
 
   const now = nowIso();

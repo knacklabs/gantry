@@ -2,6 +2,7 @@ import {
   createCallableAgentToolSchema,
   type CallableAgentToolInput,
 } from '../../application/core-tools/callable-agent-tools.js';
+import type { SendNotificationInput } from '../../application/core-tools/send-notification.js';
 import type { CoreMessageFile } from '../../application/core-tools/send-message.js';
 
 interface ZodFactory {
@@ -24,6 +25,7 @@ export interface CoreToolInputSchema<Output> {
 }
 
 export type CoreToolInputByName = {
+  send_notification: SendNotificationInput;
   send_message: {
     text: string;
     files?: CoreMessageFile[];
@@ -72,6 +74,12 @@ export type CoreToolSchemas = {
 export function createCoreToolSchemas(z: ZodFactory): CoreToolSchemas {
   const taskIdSchema = z.object({ taskId: z.string().min(1).max(160) });
   return {
+    send_notification: z
+      .object({
+        destination: z.string().trim().min(1).max(160),
+        text: z.string().trim().min(1).max(4_000),
+      })
+      .strict(),
     send_message: z.object({
       text: z.string(),
       files: z

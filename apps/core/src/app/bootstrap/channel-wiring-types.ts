@@ -1,3 +1,8 @@
+import type {
+  SendNotificationInput,
+  SendNotificationResult,
+} from '../../application/core-tools/send-notification.js';
+import type { AgentId } from '../../domain/agent/agent.js';
 import type { StreamingChunkResult } from '../../domain/messages/streaming-chunk-result.js';
 import type {
   MessageDeliveryResult,
@@ -210,6 +215,16 @@ export interface ChannelWiring {
       messageOptions?: MessageSendOptions;
     },
   ) => Promise<void>;
+  sendNotification(
+    notification: SendNotificationInput,
+    origin: {
+      appId: AppId;
+      agentId: AgentId;
+      runId: string;
+      chatJid: string;
+      providerAccountId?: string;
+    },
+  ): Promise<SendNotificationResult>;
   sendProviderMessage: (
     jid: string,
     rawText: string,
