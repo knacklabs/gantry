@@ -1,13 +1,13 @@
 ---
 reader: claude (opus), a subagent of this Claude Code session because the reader is this session's tool
-read_at: 2026-12-10T21:08:15.144903+00:00
+read_at: 2026-12-11T09:31:44.861289+00:00
 seconds:
-read_hash: 4fcc47ebb7d0af032aa49d631a9a586e53779b1b
-round: 1
-passed: no
-doc_seen: 4fcc47ebb7d0af032aa49d631a9a586e53779b1b
+read_hash: 8bd0118a5fcbde2e1a23879c0814e240216c88ba
+round: 2
+passed: yes
+doc_seen: 8bd0118a5fcbde2e1a23879c0814e240216c88ba
 spec_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
-notes_seen: d8a47d61cb34b4b5844410514a7691d21e40ecd1
+notes_seen: 798bf7ab6310131384d319862d8b75f21a802111
 answers_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
 conversation:
 session:
@@ -49,3 +49,7 @@ Only a genuine trade-off goes to the human, as a question with options.
    Gain 4, Work 1, Harm 3
 
 Disposition: keep the recovery rule now treats an edited history entry as an ordinary create with its current text, and the item 1 recovery test includes one edited message.
+
+## Round 2
+
+No findings.
