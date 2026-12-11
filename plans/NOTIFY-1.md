@@ -7,7 +7,7 @@
 - An AI employee with permission to send notifications can post to a Slack channel where it is installed. It can use the exact channel name or ID.
 - The employee receives confirmation when Slack accepts the post, or an error that tells it what it can do next.
 
-Design: none (the employee uses the existing chat flow, and Slack displays a standard channel message).
+Design: none (the employee uses the existing chat flow, and Slack displays a standard channel message)
 
 ## Why
 
