@@ -1,0 +1,48 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/core/test/integration/deepagents-tool-result-recovery.integration.test.ts\tBoth large-result read cases expect string content but the model receives the requested receipt in a text content block, and current main fails the same assertions.",
+      "kind": "bug",
+      "path": "apps/core/test/integration/deepagents-tool-result-recovery.integration.test.ts",
+      "line": 236,
+      "text": "Both large-result read cases expect string content but the model receives the requested receipt in a text content block, and current main fails the same assertions.",
+      "from": "worker",
+      "item": "upgrade-forge-to-v1-2-60",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/core/test/unit/adapters/deep-agent-runner-startup-diagnostic.test.ts\tThe projected skills permission assertion omits the runner's virtual tool result read permission and fails on main.",
+      "kind": "bug",
+      "path": "apps/core/test/unit/adapters/deep-agent-runner-startup-diagnostic.test.ts",
+      "line": 322,
+      "text": "The projected skills permission assertion omits the runner's virtual tool result read permission and fails on main.",
+      "from": "worker",
+      "item": "upgrade-forge-to-v1-2-60",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/core/test/unit/adapters/deepagents-mcp-tools.test.ts\tThe timeout test checks a replaced invoke function as a spy and fails on main.",
+      "kind": "bug",
+      "path": "apps/core/test/unit/adapters/deepagents-mcp-tools.test.ts",
+      "line": 215,
+      "text": "The timeout test checks a replaced invoke function as a spy and fails on main.",
+      "from": "worker",
+      "item": "upgrade-forge-to-v1-2-60",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/core/test/unit/runtime/gantry-tools-in-run.test.ts\tThe mounted tool comparison omits the graph's virtual result read_file tool and fails in all 19 cases on main.",
+      "kind": "bug",
+      "path": "apps/core/test/unit/runtime/gantry-tools-in-run.test.ts",
+      "line": 739,
+      "text": "The mounted tool comparison omits the graph's virtual result read_file tool and fails in all 19 cases on main.",
+      "from": "worker",
+      "item": "upgrade-forge-to-v1-2-60",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

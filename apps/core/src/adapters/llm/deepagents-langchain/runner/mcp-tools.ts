@@ -1,7 +1,12 @@
 import fs from 'node:fs';
 
+import { ToolMessage } from '@langchain/core/messages';
 import { MultiServerMCPClient } from '@langchain/mcp-adapters';
-import { tool, type StructuredToolInterface } from '@langchain/core/tools';
+import {
+  tool,
+  type StructuredToolInterface,
+  type ToolRunnableConfig,
+} from '@langchain/core/tools';
 
 import { buildGantryMcpProjection } from './gantry-mcp-env.js';
 import {
@@ -149,6 +154,40 @@ export async function connectGantryAndThirdPartyMcpTools(
   } catch (err) {
     await client.close().catch(() => {});
     throw err;
+  }
+
+  // The MCP adapter throws ToolException for protocol tool errors. Return an
+  // error message to the graph so the model can choose its next step. Keep
+  // connection/setup failures and cancellation terminal.
+  for (const tools of Object.values(serverTools)) {
+    for (const underlying of tools) {
+      const invoke = underlying.invoke.bind(underlying);
+      underlying.invoke = (async (
+        toolInput: unknown,
+        config?: ToolRunnableConfig,
+      ) => {
+        try {
+          return await invoke(toolInput as never, config);
+        } catch (error) {
+          if (
+            config?.signal?.aborted ||
+            !(error instanceof Error) ||
+            error.name !== 'ToolException'
+          ) {
+            throw error;
+          }
+          return new ToolMessage({
+            content: error.message,
+            name: underlying.name,
+            tool_call_id:
+              runnableToolInvocationId({ toolCall: toolInput }) ??
+              runnableToolInvocationId(config) ??
+              '',
+            status: 'error',
+          });
+        }
+      }) as StructuredToolInterface['invoke'];
+    }
   }
 
   const selectedGantrySet = new Set(projection.selectedToolNames);
@@ -303,7 +342,11 @@ function wrapWithDeclarativeToolRules(
           if (!toolResultIsError(result)) {
             successLedger?.recordSuccess(toolName);
           }
-          return result;
+          // Preserve raw results for the success ledger, then correlate any
+          // converted MCP error with this outer tool call.
+          return ToolMessage.isInstance(result) && invocationId
+            ? new ToolMessage({ ...result, tool_call_id: invocationId })
+            : result;
         },
         {
           name: underlying.name,
