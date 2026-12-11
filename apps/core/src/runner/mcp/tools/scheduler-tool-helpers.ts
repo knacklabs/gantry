@@ -1,4 +1,6 @@
 import { nowIso } from '../../../shared/time/datetime.js';
+import { IPC_INTERACTION_RETENTION_TTL_MS } from '../../../shared/ipc-interaction-lifetime.js';
+import { getPermissionTimeoutMs } from '../../../shared/permission-timeout.js';
 import { chatJid, threadId, TASKS_DIR } from '../context.js';
 import { formatTaskFailureLines } from '../formatting.js';
 import {
@@ -99,9 +101,22 @@ export async function submitSchedulerMutationTask(input: {
     authThreadId: threadId,
     timestamp: nowIso(),
   });
+  const routes = input.payload.notificationRoutes;
+  const mayAsk =
+    Array.isArray(routes) &&
+    routes.some((route) => route.conversationJid !== chatJid);
+  const permissionTimeoutMs = mayAsk
+    ? getPermissionTimeoutMs('interactive')
+    : 0;
   const response = await waitForTaskResponse(
     input.taskId,
-    input.timeoutMs ?? 20_000,
+    input.timeoutMs ??
+      (mayAsk
+        ? Math.min(
+            permissionTimeoutMs || IPC_INTERACTION_RETENTION_TTL_MS,
+            IPC_INTERACTION_RETENTION_TTL_MS,
+          ) + SCHEDULER_WAIT_RESPONSE_GRACE_MS
+        : 20_000),
   );
   if (!response) {
     return {
