@@ -1,6 +1,17 @@
 {
   "items": [
     {
+      "key": "bug\tapps/core/test/integration/deepagents-tool-result-recovery.integration.test.ts\tBoth large-result read cases expect string content but the model receives the requested receipt in a text content block, and current main fails the same assertions.",
+      "kind": "bug",
+      "path": "apps/core/test/integration/deepagents-tool-result-recovery.integration.test.ts",
+      "line": 236,
+      "text": "Both large-result read cases expect string content but the model receives the requested receipt in a text content block, and current main fails the same assertions.",
+      "from": "worker",
+      "item": "upgrade-forge-to-v1-2-60",
+      "status": "open",
+      "closed_by": null
+    },
+    {
       "key": "bug\tapps/core/test/unit/adapters/deep-agent-runner-startup-diagnostic.test.ts\tThe projected skills permission assertion omits the runner's virtual tool result read permission and fails on main.",
       "kind": "bug",
       "path": "apps/core/test/unit/adapters/deep-agent-runner-startup-diagnostic.test.ts",
