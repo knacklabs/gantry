@@ -1,6 +1,13 @@
 {
   "base": "f52096895b837735f9d91504e231b574298f468e",
   "branch": "fix/the-ideas-list-still-asks-about-windows",
+  "chat": {
+    "approval": null,
+    "claude": null,
+    "conversation": "01a26385-0d60-71b0-b487-53ff0c339208",
+    "head": null,
+    "start": "8d0a76ae25974247efbfd69641cf764857f66cec"
+  },
   "done_when": "The Windows question is no longer listed as waiting, and the owner's drop is recorded in plans/ideas.md.",
   "fix_kind": "mechanical",
   "fix_kind_explicit": true,
