@@ -28,6 +28,10 @@ import {
 import { isHostPrivateBrowserMcpServerName } from '../../../../shared/agent-tool-references.js';
 import { completeGantryToolNames } from '../../../../shared/gantry-mcp-tool-surface.js';
 import {
+  schedulerNotificationApprovalLifetimeMs,
+  SCHEDULER_WAIT_RESPONSE_GRACE_MS,
+} from '../../../../shared/permission-timeout.js';
+import {
   canonicalGantryToolRuleName,
   isRunCommandToolRule,
 } from '../../../../shared/gantry-tool-facades.js';
@@ -196,11 +200,40 @@ export async function connectGantryAndThirdPartyMcpTools(
   );
   const gantryTools = (serverTools[GANTRY_SERVER_NAME] ?? [])
     .filter((tool) => selectedGantrySet.has(tool.name))
-    .map((tool) =>
-      callableAgentToolNames.has(tool.name)
-        ? withCallableAgentTimeout(tool)
-        : tool,
-    );
+    .map((tool) => {
+      if (callableAgentToolNames.has(tool.name)) {
+        return withMcpToolTimeout(
+          tool,
+          () => CALLABLE_AGENT_MCP_TOOL_TIMEOUT_MS,
+        );
+      }
+      if (
+        tool.name === 'scheduler_upsert_job' ||
+        tool.name === 'scheduler_update_job'
+      ) {
+        return withMcpToolTimeout(tool, (args) => {
+          if (tool.name === 'scheduler_upsert_job' && args?.confirm !== true)
+            return;
+          const routes = args?.notification_routes;
+          if (
+            Array.isArray(routes) &&
+            routes.some(
+              (route) =>
+                typeof route?.conversation_jid === 'string' &&
+                route.conversation_jid.trim() !==
+                  projection.env.GANTRY_CHAT_JID,
+            )
+          ) {
+            // Leave time for stdio to return the signed IPC result.
+            return (
+              schedulerNotificationApprovalLifetimeMs(projection.env) +
+              2 * SCHEDULER_WAIT_RESPONSE_GRACE_MS
+            );
+          }
+        });
+      }
+      return tool;
+    });
   const delegateTaskTool = gantryTools.find(
     (tool) => tool.name === 'delegate_task',
   );
@@ -289,18 +322,26 @@ export async function connectGantryAndThirdPartyMcpTools(
   };
 }
 
-function withCallableAgentTimeout(
+function withMcpToolTimeout(
   underlying: StructuredToolInterface,
+  timeoutForArgs: (args?: Record<string, unknown>) => number | undefined,
 ): StructuredToolInterface {
   const invoke = underlying.invoke.bind(underlying);
-  underlying.invoke = ((toolInput: unknown, config?: Record<string, unknown>) =>
-    invoke(
+  underlying.invoke = ((toolInput: unknown, config?: ToolRunnableConfig) => {
+    const input =
+      typeof toolInput === 'object' && toolInput !== null
+        ? (toolInput as Record<string, unknown>)
+        : undefined;
+    const args =
+      input?.type === 'tool_call'
+        ? (input.args as Record<string, unknown> | undefined)
+        : input;
+    const timeout = timeoutForArgs(args);
+    return invoke(
       toolInput as never,
-      {
-        ...config,
-        timeout: CALLABLE_AGENT_MCP_TOOL_TIMEOUT_MS,
-      } as never,
-    )) as StructuredToolInterface['invoke'];
+      timeout === undefined ? config : { ...config, timeout },
+    );
+  }) as StructuredToolInterface['invoke'];
   return underlying;
 }
 

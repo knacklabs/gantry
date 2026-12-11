@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 
 import {
   connectGantryAndThirdPartyMcpTools,
@@ -215,6 +218,92 @@ describe('declarative DeepAgents tool-rule wrapper', () => {
     );
     expect(invokeMemorySearch).not.toHaveBeenCalled();
     await connected.close();
+  });
+
+  it('returns scheduler confirmations after the default MCP deadline', async () => {
+    vi.stubEnv('GANTRY_MCP_SERVER_PATH', '/tmp/fake-gantry-mcp.js');
+    vi.stubEnv('GANTRY_CHAT_JID', 'tg:group');
+    vi.stubEnv('GANTRY_PERMISSION_LANE', 'interactive');
+    vi.stubEnv('GANTRY_INTERACTIVE_PERMISSION_TIMEOUT_MS', '90000');
+    const names = ['scheduler_upsert_job', 'scheduler_update_job'];
+    const arrived = names.map(() => Promise.withResolvers<void>());
+    const approved = Promise.withResolvers<void>();
+    const server = new McpServer({ name: 'scheduler', version: '1' });
+    names.forEach((name, index) => {
+      server.registerTool(
+        name,
+        {
+          inputSchema: {
+            confirm: z.boolean().optional(),
+            notification_routes: z.array(
+              z.object({ conversation_jid: z.string() }),
+            ),
+          },
+        },
+        async () => {
+          arrived[index]!.resolve();
+          await approved.promise;
+          return {
+            content: [{ type: 'text', text: 'Job saved after approval' }],
+          };
+        },
+      );
+    });
+    const [clientTransport, serverTransport] =
+      InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: 'deepagents-scheduler', version: '1' });
+    await server.connect(serverTransport);
+    await client.connect(clientTransport);
+    const { loadMcpTools } = await vi.importActual<{
+      loadMcpTools: (name: string, client: Client) => Promise<ToolLike[]>;
+    }>(['@langchain', 'mcp-adapters'].join('/'));
+    mcpState.serverTools = { gantry: await loadMcpTools('gantry', client) };
+    const connected = await connectGantryAndThirdPartyMcpTools({
+      configuredAllowedTools: [],
+      hideAuthorityTools: false,
+      gate: {
+        workspaceFolder: 'group',
+        memoryBlock: '',
+        gateContext: { conversationId: 'tg:group' },
+        permissionEnv: {},
+        capabilityRequestToolsHidden: false,
+      } as never,
+    });
+    try {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const results = Promise.all(
+        names.map((name, index) => {
+          const args = {
+            ...(index === 0 ? { confirm: true } : {}),
+            notification_routes: [{ conversation_jid: 'tg:other-group' }],
+          };
+          return connected.tools
+            .find((tool) => tool.name === name)!
+            .invoke(
+              index === 0
+                ? { type: 'tool_call', id: 'create', name, args }
+                : args,
+            );
+        }),
+      );
+      // Attach a rejection handler before crossing the SDK's regular deadline.
+      void results.catch(() => {});
+      await Promise.all(arrived.map(({ promise }) => promise));
+      await vi.advanceTimersByTimeAsync(61_000);
+      approved.resolve();
+      const [create, update] = await results;
+      expect(create).toMatchObject({
+        content: 'Job saved after approval',
+        tool_call_id: 'create',
+      });
+      expect(update).toBe('Job saved after approval');
+    } finally {
+      approved.resolve();
+      vi.useRealTimers();
+      await connected.close();
+      await client.close();
+      await server.close();
+    }
   });
 
   it('keeps callable-agent metadata through declarative rules', async () => {

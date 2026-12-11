@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { getGantryHome } from './gantry-home.js';
+import { IPC_INTERACTION_RETENTION_TTL_MS } from './ipc-interaction-lifetime.js';
 type PermissionTimeoutContext = 'interactive' | 'autonomous';
 export const NO_PERMISSION_TIMEOUT_MS = 0;
 const INTERACTIVE_MIN_MS = 10_000;
@@ -29,6 +30,18 @@ export function resolvePermissionApprovalTimeoutMs(
   fallbackEnv: Record<string, string | undefined> = {},
 ): number {
   return getPermissionTimeoutMs('interactive', env, fallbackEnv);
+}
+
+export const SCHEDULER_WAIT_RESPONSE_GRACE_MS = 10_000;
+
+export function schedulerNotificationApprovalLifetimeMs(
+  env: Record<string, string | undefined> = process.env,
+): number {
+  return Math.min(
+    getPermissionTimeoutMs('interactive', env) ||
+      IPC_INTERACTION_RETENTION_TTL_MS,
+    IPC_INTERACTION_RETENTION_TTL_MS,
+  );
 }
 function firstValue(
   ...sources: Array<Record<string, string | undefined>>

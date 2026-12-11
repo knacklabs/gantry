@@ -12,6 +12,7 @@ import { invalidateSystemJobRegistrationSignature } from './system-registration-
 import { resolveRequestedJobModelPatch } from '../application/jobs/job-model-selection.js';
 import { schedulerAccessFromContext } from './ipc-scheduler-access.js';
 import { rejectDisallowedSchedulerMutation } from './ipc-scheduler-mutation-authority.js';
+import { jobNotificationRouteApproval } from './ipc-scheduler-notification-route-approval.js';
 import { getSelectedAgentHarness } from '../config/index.js';
 import { getRuntimeEventExchange } from '../adapters/storage/postgres/runtime-store.js';
 import {
@@ -26,6 +27,7 @@ import {
 
 function makeJobService(context: TaskContext): JobManagementService {
   return new JobManagementService({
+    ...jobNotificationRouteApproval(context),
     ops: context.deps.opsRepository,
     control: context.deps.getJobControl?.(),
     scheduler: { requestSchedulerSync: context.deps.onSchedulerChanged },

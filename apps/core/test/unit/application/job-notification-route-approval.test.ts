@@ -108,6 +108,7 @@ describe('job notification route approval', () => {
           },
         ],
       }),
+      expect.any(Function),
     );
   });
 

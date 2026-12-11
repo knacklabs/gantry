@@ -2,6 +2,10 @@
 import type { Job, JobAccessRequirement, JobCapabilityRequirementImplementation, JobEvent, JobRun } from '../../../../domain/repositories/domain-types.js';
 // prettier-ignore
 import type { JobAccessRequirementAppend, JobEventListFilters, JobListFilters, JobRunListFilters, JobUpsertInput, ReleasedStaleJobLease, SetupPausedJobRecoveryClaim, SetupPausedJobRecoveryRefresh } from '../../../../domain/repositories/ops-repo.js';
+import type {
+  RuntimeJobRepository,
+  ValidateCurrentJob,
+} from '../../../../domain/repositories/ops-repo.js';
 import { RUNTIME_EVENT_TYPES } from '../../../../domain/events/runtime-event-types.js';
 import { nowIso as currentIso } from '../../../../shared/time/datetime.js';
 import {
@@ -37,14 +41,19 @@ type CanonicalNotificationRoute = NonNullable<
 export class CanonicalJobOpsService {
   constructor(private readonly repository: PostgresCanonicalJobRepository) {}
 
-  async upsertJob(job: JobUpsertInput): Promise<{ created: boolean }> {
+  async upsertJob(
+    job: JobUpsertInput,
+    validateCurrent?: ValidateCurrentJob,
+  ): ReturnType<RuntimeJobRepository['upsertJob']> {
     const now = currentIso();
-    const existing = await this.getJobById(job.id);
+    const row = await this.repository.findJobById(job.id);
+    const existing = row ? this.rowToJob(row) : undefined;
+    validateCurrent?.(existing);
     const status =
       existing?.status === 'running' || existing?.status === 'dead_lettered'
         ? existing.status
         : job.status || 'active';
-    await this.repository.upsertJob(
+    const saved = await this.repository.upsertJob(
       this.toRecordInput(job.id, agentIdForFolder(job.workspace_key), {
         name: job.name,
         prompt: job.prompt,
@@ -80,7 +89,9 @@ export class CanonicalJobOpsService {
         pauseReason: job.pause_reason ?? null,
         setupState: parseSetupState(job.setup_state, job.id) ?? null,
       },
+      validateCurrent ? (row ?? null) : undefined,
     );
+    if (saved === false) return { created: false, conflict: true };
     return { created: !existing };
   }
 
@@ -101,18 +112,21 @@ export class CanonicalJobOpsService {
   async updateJob(
     id: string,
     updates: Partial<Job>,
-    options?: { incrementConsecutiveFailures?: boolean },
-  ): Promise<void> {
-    const current = await this.getJobById(id);
+    options?: Parameters<RuntimeJobRepository['updateJob']>[2],
+  ): ReturnType<RuntimeJobRepository['updateJob']> {
+    const row = await this.repository.findJobById(id);
+    const current = row ? this.rowToJob(row) : undefined;
+    options?.validateCurrent?.(current);
     if (!current) return;
     const next = { ...current, ...updates };
-    await this.repository.updateJob(
+    return this.repository.updateJob(
       id,
       this.toRecordInput(id, agentIdForFolder(next.workspace_key), {
         ...next,
         updated_at: updates.updated_at ?? currentIso(),
       }),
       coordinationUpdateFromJob(updates, options),
+      options?.validateCurrent ? row : undefined,
     );
   }
 

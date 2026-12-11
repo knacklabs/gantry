@@ -59,6 +59,27 @@ export function assertSchedulerJobAccess(
   }
 }
 
+export function assertSchedulerJobUnchanged(
+  expected: Job | undefined,
+  current: Job | undefined,
+  access: SchedulerJobAccess,
+): void {
+  if (current) assertSchedulerJobAccess(current, access);
+  if (
+    !!current !== !!expected ||
+    current?.created_at !== expected?.created_at
+  ) {
+    throw schedulerJobWriteConflict();
+  }
+}
+
+export function schedulerJobWriteConflict(): ApplicationError {
+  return new ApplicationError(
+    'CONFLICT',
+    'The job changed before it could be saved. Request the change again.',
+  );
+}
+
 export function validateSchedulerUpdate(
   _job: Job,
   updates: Partial<Job>,
