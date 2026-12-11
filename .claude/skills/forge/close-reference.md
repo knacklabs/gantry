@@ -130,8 +130,9 @@ any other file stops close for the worker to resolve. While waiting for checks, 
 if GitHub reports a conflicting pull request: GitHub runs no checks on it. Rerun close to bring
 in the default branch. Land retries close once itself, including a conflict during its merge check
 wait; if the merge needs a person, it stops with close's existing conflict next step.
-If GitHub refuses a pull request body update, close stops after one attempt, including during a
-history retry. Wait for a rate limit to reset, or fix the reported problem, then retry the command.
+If a network interruption hides the result of a pull request write, Forge reads GitHub before it
+retries. If GitHub accepted the write, Forge uses it. If the read fails, Forge shows the missing
+evidence and the command to resume. For other refusals, follow the action in the message.
 Close and CI rerun pytest files once only after a test-body timeout or loss of a test process.
 An assertion, setup, teardown or collection failure stops the run without a retry. After process loss,
 the retry includes unfinished tests. A second failure still stops the run. A failure without
@@ -360,6 +361,16 @@ Any change outside those records runs the suite on the pull request merged into 
 Cancelled runs, runs that failed to start and missing finished results also run the suite. Reuse
 requires each parent to include the current base; a parent pull request run must have tested that
 same base. A changed base or missing proof runs the suite again.
+
+For a new screen review in a CI-test client with the managed screenshot upload and required
+`tests` check, close publishes the review commit and waits for that workflow's tests before review.
+Each passing test group that writes render screenshots uploads `.forge/screens/*.png` as
+`forge-screens-<pr>-<head>-<base>-<attempt>-<group>`. The pull request event supplies the number,
+head and base. The workflow run supplies the attempt. A group that reuses previous test proof
+uploads nothing. Close uses screenshots from the successful test run and attempt for the pull
+request's current head and base. If those screenshots are missing or expired, review goes ahead.
+The final gate still requires all checks and review to pass.
+
 Other workflows can use the same rule. Init and `forge sync` ship `.forge/records-only`.
 After checkout, add this one step: `- {id: forge-records, uses: ./.forge/records-only}`.
 Give the job `contents: read` and `actions: read` permissions, and fetch the full history.
@@ -392,6 +403,10 @@ When `forge land` stops after its one fix round or on a check it cannot fix, jud
 them the same way: dismiss with evidence, or `forge work <item>`, then `forge land <item>` again.
 A failed CI job gets one retry per pushed head only for runner loss, cancellation or timeout.
 An assertion failure needs a repair. Forge's review check follows review recovery, never this retry.
-When GitHub has not started that
-re-run in time, land stops; run `forge land <item>` again, which closes again and runs a fix
-round if the check is still red.
+Close retries the selected reviewer after temporary capacity or connection failures. Unreadable
+review replies still control fallback and `review_backup`. If the selected reviewer's retries
+run out, the review stays pending.
+If GitHub takes time to start the retry, Forge waits for the same attempt on resume. If the last
+attempt also ends in a confirmed interruption, Forge waits for fresh checks on the same revision.
+Run `forge land <item>` or `forge close <item>` as shown. Forge reuses saved review and test results
+for the same revision and starts a fix round only when the evidence calls for a repair.

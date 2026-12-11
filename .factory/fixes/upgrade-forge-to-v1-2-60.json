@@ -1,0 +1,92 @@
+{
+  "base": "ba5bd6045f5c63e08daf7c132c4d1030c3e806c7",
+  "branch": "fix/upgrade-forge-to-v1-2-60",
+  "chat": {
+    "approval": null,
+    "claude": null,
+    "conversation": "01a261b0-7dc2-72e1-8dba-1a14c9c35cec",
+    "head": null,
+    "start": "0561a7f8c759d3bc214479d67f475f04375fb511"
+  },
+  "done_when": "This repo pins and runs Forge v1.2.60.",
+  "kind": "fix",
+  "known": [],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "7c9963d79b4e30054922b4226281b5ef389ccc72e6748850ba5d95e2e9186519",
+    "changed": "e0c02bb4e80c96a37f8c95d5a18253102dd8785b441b0b7b4a93d383e440376d",
+    "commit": "09248a2cdcdd29540239b16d76194d9fa93ed3be",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "8f52c08c-6096-45a4-9737-971569f4de5a",
+    "last_finding_number": 0,
+    "status": "clean"
+  },
+  "round": 5,
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-10T19:40:22.798764+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-10T19:41:08.783965+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-10T20:41:25.116683+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-10T20:43:00.694443+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-10T20:48:50.319132+00:00",
+      "round": 2,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-10T20:53:13.045459+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-11T03:27:27.411297+00:00",
+      "round": 3,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-11T03:30:07.232791+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-11T03:36:07.513443+00:00",
+      "round": 4,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-11T03:39:50.122337+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-11T04:07:55.830601+00:00",
+      "round": 5,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-11T04:10:30.865217+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": "7dd7ed6d-9a85-408e-92bc-8f845a1bef80",
+    "head": "cab5e3d5789b9c62a4204304d6f5cf06bc57b6cc",
+    "keys": {},
+    "round": 4
+  },
+  "why": "Upgrade Forge to v1.2.60.",
+  "worker": "codex"
+}
