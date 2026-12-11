@@ -1,0 +1,22 @@
+{
+  "base": "578ed872ad7c9bba9aac7bd4883711b30d8685d9",
+  "branch": "fix/deepagents-stores-a-large-tool-result-bu",
+  "done_when": "The integration test passes for both selected-skill settings and proves the model receives the requested stored result.",
+  "fix_kind": "backend",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "scope": [
+    "apps/core/src/adapters/llm/deepagents-langchain/runner/deep-agent-runner.ts",
+    "apps/core/test/integration/deepagents-tool-result-recovery.integration.test.ts"
+  ],
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-11T03:50:09.315447+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true,
+  "why": "DeepAgents stores a large tool result, but the runner does not return the requested part to the model in the failing scenarios."
+}
