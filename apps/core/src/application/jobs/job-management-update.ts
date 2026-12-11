@@ -7,6 +7,8 @@ import type {
 } from './job-management-types.js';
 import {
   assertSchedulerJobAccess,
+  assertSchedulerJobUnchanged,
+  schedulerJobWriteConflict,
   validateSchedulerUpdate,
 } from './job-management-access.js';
 import {
@@ -198,7 +200,15 @@ export async function updateManagedJob(
     });
     readinessForSetupEvent = readiness.ready ? undefined : readiness;
   }
-  await deps.ops.updateJob(job.id, updates);
+  const access = input.access;
+  const saved =
+    access && normalizedNotificationRoutes
+      ? await deps.ops.updateJob(job.id, updates, {
+          validateCurrent: (current) =>
+            assertSchedulerJobUnchanged(job, current, access),
+        })
+      : await deps.ops.updateJob(job.id, updates);
+  if (saved === false) throw schedulerJobWriteConflict();
   if (readinessForSetupEvent) {
     await recordJobSetupRequired({
       deps,

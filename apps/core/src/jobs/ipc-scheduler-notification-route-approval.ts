@@ -4,8 +4,7 @@ import { ApplicationError } from '../application/common/application-error.js';
 import { resolveDurablePermissionInteraction } from '../application/interactions/durable-interaction-handler.js';
 import type { JobNotificationRouteApprovalDeps } from '../application/jobs/job-management-helpers.js';
 import type { PermissionApprovalRequest } from '../domain/types.js';
-import { IPC_INTERACTION_RETENTION_TTL_MS } from '../shared/ipc-interaction-lifetime.js';
-import { getPermissionTimeoutMs } from '../shared/permission-timeout.js';
+import { schedulerNotificationApprovalLifetimeMs } from '../shared/permission-timeout.js';
 import { rejectDisallowedSchedulerMutation } from './ipc-scheduler-mutation-authority.js';
 import type { TaskContext } from './ipc-types.js';
 
@@ -17,7 +16,6 @@ export function jobNotificationRouteApproval(
       const origin = input.authenticatedContext;
       const requestId = `job-notification-routes-${randomUUID()}`;
       const title = 'Approve job notification destinations';
-      const timeoutMs = getPermissionTimeoutMs('interactive');
       const request: PermissionApprovalRequest = {
         requestId,
         appId: context.data.appId,
@@ -30,11 +28,7 @@ export function jobNotificationRouteApproval(
         requestFamily: 'review',
         permissionLane: 'interactive',
         expiresAt: new Date(
-          Date.now() +
-            Math.min(
-              timeoutMs || IPC_INTERACTION_RETENTION_TTL_MS,
-              IPC_INTERACTION_RETENTION_TTL_MS,
-            ),
+          Date.now() + schedulerNotificationApprovalLifetimeMs(),
         ).toISOString(),
         decisionPolicy: 'same_channel',
         decisionOptions: ['allow_once', 'cancel'],

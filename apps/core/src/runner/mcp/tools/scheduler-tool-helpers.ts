@@ -1,6 +1,8 @@
 import { nowIso } from '../../../shared/time/datetime.js';
-import { IPC_INTERACTION_RETENTION_TTL_MS } from '../../../shared/ipc-interaction-lifetime.js';
-import { getPermissionTimeoutMs } from '../../../shared/permission-timeout.js';
+import {
+  schedulerNotificationApprovalLifetimeMs,
+  SCHEDULER_WAIT_RESPONSE_GRACE_MS,
+} from '../../../shared/permission-timeout.js';
 import { chatJid, threadId, TASKS_DIR } from '../context.js';
 import { formatTaskFailureLines } from '../formatting.js';
 import {
@@ -17,7 +19,7 @@ import {
 
 const SCHEDULER_WAIT_MIN_TIMEOUT_MS = 1_000;
 const SCHEDULER_WAIT_MAX_TIMEOUT_MS = 300_000;
-export const SCHEDULER_WAIT_RESPONSE_GRACE_MS = 10_000;
+export { SCHEDULER_WAIT_RESPONSE_GRACE_MS };
 
 const ambientWorkspaceKey = process.env.GANTRY_WORKSPACE_KEY?.trim() ?? '';
 // The provider account (installation) the creating turn is bound to. Stamped
@@ -105,17 +107,12 @@ export async function submitSchedulerMutationTask(input: {
   const mayAsk =
     Array.isArray(routes) &&
     routes.some((route) => route.conversationJid !== chatJid);
-  const permissionTimeoutMs = mayAsk
-    ? getPermissionTimeoutMs('interactive')
-    : 0;
   const response = await waitForTaskResponse(
     input.taskId,
     input.timeoutMs ??
       (mayAsk
-        ? Math.min(
-            permissionTimeoutMs || IPC_INTERACTION_RETENTION_TTL_MS,
-            IPC_INTERACTION_RETENTION_TTL_MS,
-          ) + SCHEDULER_WAIT_RESPONSE_GRACE_MS
+        ? schedulerNotificationApprovalLifetimeMs() +
+          SCHEDULER_WAIT_RESPONSE_GRACE_MS
         : 20_000),
   );
   if (!response) {

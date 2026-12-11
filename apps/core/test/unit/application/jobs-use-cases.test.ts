@@ -1951,6 +1951,7 @@ describe('job application use cases', () => {
           },
         ],
       }),
+      expect.any(Function),
     );
   });
 
@@ -2129,6 +2130,7 @@ describe('job application use cases', () => {
       expect.objectContaining({
         execution_context: expect.objectContaining({ threadId: 'thread-1' }),
       }),
+      expect.any(Function),
     );
   });
 

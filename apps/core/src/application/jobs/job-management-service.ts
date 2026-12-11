@@ -6,7 +6,9 @@ import { DEFAULT_JOB_RUNTIME_APP_ID, filterJobsByCanonicalAppSession, resolveJob
 import { isVisibleJob } from './job-list-filters.js';
 import {
   assertSchedulerJobAccess,
+  assertSchedulerJobUnchanged,
   normalizeOptional,
+  schedulerJobWriteConflict,
 } from './job-management-access.js';
 import { createManagedJob } from './job-management-create.js';
 import {
@@ -250,7 +252,10 @@ export class JobManagementService {
       job.next_run = null;
     }
     job.setup_state = readiness.setupState;
-    const result = await this.deps.ops.upsertJob(job);
+    const result = await this.deps.ops.upsertJob(job, (current) =>
+      assertSchedulerJobUnchanged(existingJob, current, access),
+    );
+    if (result.conflict) throw schedulerJobWriteConflict();
     if (!readiness.ready) {
       notifyJobSetupRequiredAtCreation({
         deps: this.deps,

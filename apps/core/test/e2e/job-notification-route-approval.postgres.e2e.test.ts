@@ -3,6 +3,7 @@ import path from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { ensureConfiguredAgent } from '@core/config/settings/runtime-settings.js';
@@ -11,6 +12,7 @@ import type {
   PermissionApprovalDecisionMode,
   PermissionApprovalRequest,
 } from '@core/domain/types.js';
+import type { RuntimeJobRepository } from '@core/domain/repositories/ops-repo.js';
 import type { IpcDeps } from '@core/runtime/ipc-domain-types.js';
 import { makeAgentThreadQueueKey } from '@core/shared/thread-queue-key.js';
 import { createFakeChannelRuntime } from '../harness/fake-channel.js';
@@ -523,6 +525,100 @@ maybeDescribe('scheduler job notification routes (Postgres)', () => {
       { timeout: 10_000 },
     );
   }, 30_000);
+
+  it.each([
+    { timing: 'before approval', holdCommit: false },
+    { timing: 'while the approved save is writing', holdCommit: true },
+  ])(
+    'keeps a job created in another conversation $timing',
+    async ({ holdCommit }) => {
+      const jobId = holdCommit ? 'competing-uncommitted' : 'competing-reminder';
+      const other = destination('tg:other-origin', 'other-topic', 'Other chat');
+      const routes = [destination('sl:CPLANNING', 'planning', 'Planning')];
+      async function createCompetingJob(ops: RuntimeJobRepository) {
+        const { JobManagementService } =
+          await import('@core/application/jobs/job-management-service.js');
+        const { runtimeJobSchedulePlanner } =
+          await import('@core/jobs/job-schedule-planner.js');
+        const jobs = new JobManagementService({
+          ops,
+          scheduler: { requestSchedulerSync: deps.onSchedulerChanged },
+          schedulePlanner: runtimeJobSchedulePlanner,
+        });
+        await expect(
+          jobs.upsertJobFromIpc({
+            access: {
+              sourceAgentFolder: FOLDER,
+              originConversationJid: other.conversation_jid,
+              authThreadId: other.thread_id,
+              sourceAgentFolderJids: [other.conversation_jid],
+              conversationBindings: {
+                [other.conversation_jid]: { folder: FOLDER },
+              },
+            },
+            jobId,
+            name: 'Other reminder',
+            prompt: 'Post the other reminder.',
+            scheduleType: 'interval',
+            scheduleValue: '3600000',
+            notificationRoutes: [savedRoute(other)],
+          }),
+        ).resolves.toMatchObject({ created: true });
+      }
+      let competingWrite: Promise<void> | undefined;
+      const result = await withPrompt(
+        'scheduler_upsert_job',
+        await planCreate(jobId, ...routes),
+        'allow_once',
+        routes,
+        async () => {
+          if (!holdCommit) return createCompetingJob(runtime.ops);
+
+          const { PostgresRuntimeRepositoryBundle } =
+            await import('@core/adapters/storage/postgres/schema/canonical-ops-repo.postgres.js');
+          const { db, pool } = runtime.service;
+          const inserted = Promise.withResolvers<void>();
+          competingWrite = db.transaction(async (tx) => {
+            const {
+              rows: [writer],
+            } = await tx.execute<{ pid: number }>(
+              sql`select pg_backend_pid() as pid`,
+            );
+            await createCompetingJob(
+              new PostgresRuntimeRepositoryBundle(pool, tx, {
+                runtimeEvents: runtime.storageRuntime.runtimeEvents,
+              }),
+            );
+            inserted.resolve();
+            // Keep the competing row invisible until the approved call tries to insert.
+            await vi.waitFor(
+              async () => {
+                const { rows } = await pool.query<{ blocked: boolean }>(
+                  `select exists (select 1 from pg_stat_activity
+                where $1 = any(pg_blocking_pids(pid)) and pid <> $1) as blocked`,
+                  [writer!.pid],
+                );
+                expect(rows[0]?.blocked).toBe(true);
+              },
+              { timeout: 4_000 },
+            );
+          });
+          void competingWrite.catch(inserted.reject);
+          await inserted.promise;
+        },
+      ).finally(async () => {
+        await competingWrite;
+      });
+      expect(result.isError).toBe(true);
+      expect(result.text).toMatch(/does not belong|request the change again/i);
+      expect(await runtime.ops.getJobById(jobId)).toMatchObject({
+        name: 'Other reminder',
+        execution_context: { conversationJid: other.conversation_jid },
+        notification_routes: [savedRoute(other)],
+      });
+    },
+    30_000,
+  );
 
   it('leaves notification routes unsaved when approval is denied or undeliverable', async () => {
     const jobId = 'denied-reminder';

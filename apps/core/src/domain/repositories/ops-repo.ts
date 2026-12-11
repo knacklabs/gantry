@@ -232,8 +232,15 @@ export interface RuntimeMessageRepository {
   ): Promise<string | undefined>;
 }
 
+// Validate the row at write time. A guarded write must fail if that row's
+// ownership changes or an absent row is inserted before the write completes.
+export type ValidateCurrentJob = (job: Job | undefined) => void;
+
 export interface RuntimeJobRepository {
-  upsertJob(job: JobUpsertInput): Promise<{ created: boolean }>;
+  upsertJob(
+    job: JobUpsertInput,
+    validateCurrent?: ValidateCurrentJob,
+  ): Promise<{ created: boolean; conflict?: true }>;
   getJobById(id: string): Promise<Job | undefined>;
   getAllJobs(): Promise<Job[]>;
   listJobs(filters?: JobListFilters): Promise<Job[]>;
@@ -241,8 +248,11 @@ export interface RuntimeJobRepository {
   updateJob(
     id: string,
     updates: Partial<Job>,
-    options?: { incrementConsecutiveFailures?: boolean },
-  ): Promise<void>;
+    options?: {
+      incrementConsecutiveFailures?: boolean;
+      validateCurrent?: ValidateCurrentJob;
+    },
+  ): Promise<void | false>;
   appendJobAccessRequirement(
     input: JobAccessRequirementAppend,
   ): Promise<boolean>;
