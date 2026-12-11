@@ -1,12 +1,25 @@
 {
   "branch": "task/NOTIFY-1-T1",
   "human_touches": 0,
-  "status": "started",
+  "round": 1,
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-11T12:37:09.543772+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-11T12:37:19.730583+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
-  "touch_tracking": true
+  "stuck": {
+    "close": null,
+    "head": "acaa77c747898eb3924c62201953619c8182b39f",
+    "keys": {},
+    "round": null
+  },
+  "touch_tracking": true,
+  "worker": "codex"
 }
