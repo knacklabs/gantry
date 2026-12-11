@@ -6,6 +6,7 @@ import * as pgSchema from '@core/adapters/storage/postgres/schema/index.js';
 import { McpServerService } from '@core/application/mcp/mcp-server-service.js';
 import { McpToolProxy } from '@core/application/mcp/mcp-tool-proxy.js';
 import type { McpServerDefinition } from '@core/domain/mcp/mcp-servers.js';
+import type { PermissionApprovalRequest } from '@core/domain/permission-approval-request.js';
 import { adminTaskHandlers } from '@core/jobs/ipc-admin-handlers.js';
 import { semanticCapabilityFromToolCatalogItem } from '@core/shared/semantic-capabilities.js';
 
@@ -93,10 +94,12 @@ maybeDescribe('MCP capability authoring (Postgres)', () => {
       displayName: 'E2E sum read',
       mode: 'allow_once',
     });
-    const candidate = Object.values(
-      allowOnce.request!.semanticCapabilityDefinitions ?? {},
-    )[0]!;
-    const capabilityRule = `capability:${candidate.capabilityId}`;
+    const capabilityId = allowOnce.request?.toolInput?.capabilityId;
+    if (typeof capabilityId !== 'string')
+      throw new Error(
+        'The approval request did not identify the proposed capability.',
+      );
+    const capabilityRule = `capability:${capabilityId}`;
     const capabilityToolId = `tool:${capabilityRule}`;
 
     const expectNoDurableAuthority = async () => {
@@ -158,7 +161,7 @@ maybeDescribe('MCP capability authoring (Postgres)', () => {
       inputSchema: catalogItem!.inputSchema,
     });
     expect(persistedDefinition).toMatchObject({
-      capabilityId: candidate.capabilityId,
+      capabilityId,
       risk: 'write',
       implementationBindings: [
         {
@@ -228,34 +231,36 @@ maybeDescribe('MCP capability authoring (Postgres)', () => {
     mode: 'allow_once' | 'allow_persistent_rule' | 'cancel';
     expectPrompt?: boolean;
   }) {
-    let request: Record<string, any> | undefined;
+    let request: PermissionApprovalRequest | undefined;
     const sendMessage = vi.fn(async () => undefined);
-    const requestPermissionApproval = vi.fn(async (nextRequest: any) => {
-      request = nextRequest;
-      if (input.mode === 'cancel') {
+    const requestPermissionApproval = vi.fn(
+      async (nextRequest: PermissionApprovalRequest) => {
+        request = nextRequest;
+        if (input.mode === 'cancel') {
+          return {
+            kind: 'decision' as const,
+            decision: {
+              approved: false,
+              mode: 'cancel' as const,
+              reason: 'not approved',
+            },
+          };
+        }
         return {
           kind: 'decision' as const,
           decision: {
-            approved: false,
-            mode: 'cancel' as const,
-            reason: 'not approved',
+            approved: true,
+            mode: input.mode,
+            decidedBy: 'user:approver',
+            decisionClassification:
+              input.mode === 'allow_persistent_rule'
+                ? ('user_permanent' as const)
+                : ('user_temporary' as const),
+            updatedPermissions: nextRequest.suggestions ?? [],
           },
         };
-      }
-      return {
-        kind: 'decision' as const,
-        decision: {
-          approved: true,
-          mode: input.mode,
-          decidedBy: 'user:approver',
-          decisionClassification:
-            input.mode === 'allow_persistent_rule'
-              ? ('user_permanent' as const)
-              : ('user_temporary' as const),
-          updatedPermissions: nextRequest.suggestions ?? [],
-        },
-      };
-    });
+      },
+    );
     await adminTaskHandlers.request_permission({
       data: {
         type: 'request_permission',
