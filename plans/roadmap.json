@@ -2609,6 +2609,11 @@
       "spec": "docs/specs/console-v2-redesign.md",
       "status": "pending",
       "order": 165
+    },
+    {
+      "key": "JOBROUTE-1",
+      "title": "Approve job notifications sent to another conversation",
+      "order": 166
     }
   ],
   "epics": [

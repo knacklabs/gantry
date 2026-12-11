@@ -177,6 +177,7 @@ export class JobManagementService {
                 label: 'primary',
               },
             ]),
+      input.notificationRoutes === undefined ? undefined : authenticatedContext,
     );
     const accessRequirements = normalizeAccessRequirements(
       input.accessRequirements ?? [],
@@ -188,6 +189,9 @@ export class JobManagementService {
     });
     const storedExecutionContext = {
       ...executionContext,
+      ...(authenticatedContext.providerAccountId
+        ? { providerAccountId: authenticatedContext.providerAccountId }
+        : {}),
       ...(canonicalSession?.sessionId && executionContext.sessionId == null
         ? { sessionId: canonicalSession.sessionId }
         : {}),

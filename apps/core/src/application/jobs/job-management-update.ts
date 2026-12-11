@@ -102,7 +102,10 @@ export async function updateManagedJob(
   const normalizedNotificationRoutes =
     patch.notificationRoutes === undefined
       ? undefined
-      : normalizeNotificationRoutes(patch.notificationRoutes);
+      : normalizeNotificationRoutes(
+          patch.notificationRoutes,
+          authenticatedContext,
+        );
   const routeAuthorizationContext =
     authenticatedContext ??
     defaultRuntimeSameConversationRouteContext({
@@ -160,6 +163,21 @@ export async function updateManagedJob(
   );
   if (input.access) validateSchedulerUpdate(job, updates, input.access);
   if (Object.keys(updates).length === 0) return { job };
+
+  const storedAccountId = job.execution_context?.providerAccountId;
+  const originAccountId =
+    storedAccountId ?? authenticatedContext?.providerAccountId;
+  const executionContext = updates.execution_context ?? job.execution_context;
+  if (
+    executionContext &&
+    originAccountId &&
+    (updates.execution_context || !storedAccountId)
+  ) {
+    updates.execution_context = {
+      ...executionContext,
+      providerAccountId: originAccountId,
+    };
+  }
 
   const mergedForReadiness = { ...job, ...updates };
   let readinessForSetupEvent:

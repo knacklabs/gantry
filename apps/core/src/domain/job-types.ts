@@ -15,6 +15,7 @@ export interface JobExecutionContext {
   conversationJid: string;
   threadId: string | null;
   workspaceKey: string;
+  providerAccountId?: string;
   sessionId?: string | null;
   personId?: string | null;
 }
