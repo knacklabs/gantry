@@ -8,11 +8,15 @@
   },
   "doc": "plans/JOBROUTE-1.md",
   "human_touches": 1,
-  "status": "planning",
+  "status": "read",
   "steps": [
     {
       "at": "2026-12-10T20:09:01.289607+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-11T09:27:08.709904+00:00",
+      "step": "read"
     }
   ],
   "title": "Approve job notifications sent to another conversation",
