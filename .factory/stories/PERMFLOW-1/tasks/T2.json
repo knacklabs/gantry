@@ -1,12 +1,25 @@
 {
   "branch": "task/PERMFLOW-1-T2",
   "human_touches": 0,
-  "status": "started",
+  "round": 1,
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-12T20:15:53.843529+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-12T20:17:37.599215+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
-  "touch_tracking": true
+  "stuck": {
+    "close": null,
+    "head": "f68449944e52c49ba8b77d0e6d3ff8bb6e737d5a",
+    "keys": {},
+    "round": null
+  },
+  "touch_tracking": true,
+  "worker": "codex"
 }
