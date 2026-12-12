@@ -478,15 +478,26 @@ describe.runIf(hasPostgresIntegrationDatabase)(
             channelOpts,
             sdkClient,
           );
-          await channel.ingestMessage({
-            conversationId: '19:latency@thread.v2',
-            id: 'teams-message-1',
-            text: 'Measure the paired inbound envelope.',
-            from: { id: 'teams-user', name: 'Teams User' },
-            timestamp: MESSAGE_TIMESTAMP,
-            conversationName: 'Teams Latency',
-            conversationType: 'channel',
+          // Measure the same canonical write after the worker reads the saved activity.
+          const unpacked = await channel.inboundCodec.unpack({
+            kind: 'message',
+            receivedAt: MESSAGE_TIMESTAMP,
+            payload: {
+              conversationId: '19:latency@thread.v2',
+              id: 'teams-message-1',
+              text: 'Measure the paired inbound envelope.',
+              from: { id: 'teams-user', name: 'Teams User' },
+              timestamp: MESSAGE_TIMESTAMP,
+              conversationName: 'Teams Latency',
+              conversationType: 'channel',
+            },
           });
+          if (unpacked.outcome !== 'message')
+            throw new Error('Expected a Teams message');
+          await channelOpts.onMessage(
+            unpacked.value.chatJid,
+            unpacked.value.message,
+          );
         },
       },
     ];

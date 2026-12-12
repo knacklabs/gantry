@@ -242,7 +242,7 @@ export type StagedInboundEventRepository = Pick<
   Partial<Omit<InboundEventRepository, 'save' | 'get'>>;
 export type InboundEventSaver = (
   input: InboundSaveableEvent,
-  interaction?: InboundInteractionSave,
+  policy?: 'propagate' | 'retry' | InboundInteractionSave,
 ) => Promise<InboundSaveResult>;
 export type InboundHeldDeleteGuard = InboundEventRepository['markHeldDeleted'];
 export type InboundStopRecorder = InboundEventRepository['recordStop'];
