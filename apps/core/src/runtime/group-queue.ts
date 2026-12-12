@@ -380,7 +380,9 @@ export class GroupQueue {
         state,
         runnerControlPort: runPort(proc) ?? this.runnerControlPort,
         closeStdin: () => this.closeStdin(groupJid),
-        stopGroup: () => this.stopGroup(groupJid),
+        stopGroup: () => {
+          this.stopGroup(groupJid, proc);
+        },
         requeueInput: () => this.enqueueMessageCheck(groupJid),
       });
       void Promise.resolve(
@@ -468,15 +470,16 @@ export class GroupQueue {
     }
   }
 
-  stopGroup(groupJid: string): boolean {
+  stopGroup(groupJid: string, pinned?: ChildProcess): boolean {
     const targetQueueJids = [groupJid];
-    const aliased = this.stopAliases.get(groupJid);
+    const aliased = !pinned && this.stopAliases.get(groupJid);
     if (aliased) targetQueueJids.push(...aliased);
 
     for (const targetQueueJid of targetQueueJids) {
       const state = this.groups.get(targetQueueJid);
       const proc = state?.process;
-      if (!state || !state.active || !proc || proc.killed) continue;
+      if (!state?.active || !proc || proc.killed || (pinned && pinned !== proc))
+        continue;
 
       return stopActiveGroupRun({
         groupJid,
