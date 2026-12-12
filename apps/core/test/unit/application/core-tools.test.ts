@@ -62,11 +62,14 @@ function registryDeps(
 }
 
 describe('core tool registry', () => {
-  it('registers only the exact Stage 2 core tool names', () => {
+  it('registers the core tools without notifications when no sender is present', () => {
     const registry = createCoreToolRegistry(registryDeps());
 
-    expect(registry.tools.map((tool) => tool.name)).toEqual(CORE_TOOL_NAMES);
-    expect(Object.keys(registry.byName)).toEqual(CORE_TOOL_NAMES);
+    const expected = CORE_TOOL_NAMES.filter(
+      (name) => name !== 'send_notification',
+    );
+    expect(registry.tools.map((tool) => tool.name)).toEqual(expected);
+    expect(Object.keys(registry.byName)).toEqual(expected);
     expect(inlineCoreToolsMountMcpInventory()).toBe(false);
   });
 
