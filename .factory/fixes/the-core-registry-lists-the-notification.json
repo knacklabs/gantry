@@ -1,0 +1,25 @@
+{
+  "base": "5fdf28569efcdbb1d5ebb7f2360a9ca0b7047918",
+  "branch": "fix/the-core-registry-lists-the-notification",
+  "done_when": "All four affected test files pass and verify that notifications are available only in the approved live chat conditions.",
+  "fix_kind": "backend",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "scope": [
+    "apps/core/src/runtime/core-tools/registry.ts",
+    "apps/core/test/unit/application/core-tools.test.ts",
+    "apps/core/test/unit/bootstrap/inline-agent-loop-tools.test.ts",
+    "apps/core/test/unit/runner/ipc-mcp-stdio.test.ts",
+    "apps/core/test/unit/runtime/gantry-tools-in-run.test.ts"
+  ],
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-12T08:28:18.028502+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true,
+  "why": "The core registry lists the notification tool only when its sending dependency is present, while other tool listings now report it as unavailable when it is not selected."
+}
