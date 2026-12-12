@@ -29,7 +29,6 @@ import { LiveTurnAuthority } from '@core/runtime/live-turn-authority.js';
 import type { MessageLoopDeps } from '@core/runtime/message-loop.js';
 import type { ChildProcess } from 'node:child_process';
 import { agentIdForFolder } from '@core/domain/agent/agent-folder-id.js';
-import { AsyncTaskQueue } from '@core/app/bootstrap/async-task-queue.js';
 import { createChannelPersistenceHandlers } from '@core/app/bootstrap/channel-persistence-handlers.js';
 import type { ChannelWiringDeps } from '@core/app/bootstrap/channel-wiring-types.js';
 import {
@@ -1519,8 +1518,6 @@ maybeDescribe(
         await import('@core/app/bootstrap/live-execution.js');
       const { createChannelPersistenceHandlers } =
         await import('@core/app/bootstrap/channel-persistence-handlers.js');
-      const { AsyncTaskQueue } =
-        await import('@core/app/bootstrap/async-task-queue.js');
       const { GroupQueue } = await import('@core/runtime/group-queue.js');
       const { LiveTurnAuthority } =
         await import('@core/runtime/live-turn-authority.js');
@@ -1686,7 +1683,6 @@ maybeDescribe(
           runtimeSecrets: new EnvRuntimeSecretProvider(),
         },
         ops: () => runtime.ops,
-        persistenceQueue: new AsyncTaskQueue(4, 5_000),
         runtimeSettings: () => settings,
       });
       const deliver = async (id: string, sender: string, content: string) =>
@@ -2395,7 +2391,6 @@ maybeDescribe('quiet window before a turn starts (Postgres)', () => {
         getTriggerPattern,
       } as unknown as ChannelWiringDeps,
       ops: () => inboundOps,
-      persistenceQueue: new AsyncTaskQueue(1, 4),
       runtimeSettings: () => ({}) as never,
     });
     let sent = 0;

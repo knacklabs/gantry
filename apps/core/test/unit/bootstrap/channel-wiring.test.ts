@@ -49,7 +49,6 @@ vi.mock('@core/adapters/storage/postgres/runtime-store.js', () => ({
 import { RuntimeSettings } from '@core/config/settings/runtime-settings.js';
 import { ChannelAdapter } from '@core/channels/channel-provider.js';
 import { Provider } from '@core/channels/provider-registry.js';
-import { AsyncTaskQueue } from '@core/app/bootstrap/async-task-queue.js';
 import { createChannelPersistenceHandlers } from '@core/app/bootstrap/channel-persistence-handlers.js';
 import { hydrateChannelConversationContext } from '@core/app/bootstrap/channel-wiring-conversation-context.js';
 import { createChannelWiring } from '@core/app/bootstrap/channel-wiring.js';
@@ -1682,7 +1681,6 @@ describe('createChannelWiring', () => {
             storeChatMetadata: vi.fn(),
             storeMessageWithLiveAdmission,
           }) as any,
-        persistenceQueue: new AsyncTaskQueue(4, 5_000),
       });
 
       const pending = handlers.inboundPersistence.onMessage('sl:C123', {
@@ -1918,7 +1916,6 @@ describe('createChannelWiring', () => {
           storeChatMetadata: vi.fn(),
           storeMessageWithLiveAdmission,
         }) as any,
-      persistenceQueue: new AsyncTaskQueue(4, 5_000),
     });
 
     await handlers.inboundPersistence.onMessage('sl:C123', {
@@ -1977,7 +1974,6 @@ describe('createChannelWiring', () => {
           storeChatMetadata: vi.fn(),
           storeMessageWithLiveAdmission,
         }) as any,
-      persistenceQueue: new AsyncTaskQueue(4, 5_000),
     });
 
     await handlers.inboundPersistence.onMessage('sl:C123', {
@@ -2045,7 +2041,6 @@ describe('createChannelWiring', () => {
           storeChatMetadata: vi.fn(),
           storeMessageWithLiveAdmission,
         }) as any,
-      persistenceQueue: new AsyncTaskQueue(4, 5_000),
     });
 
     await handlers.inboundPersistence.onMessage('sl:C123', {
@@ -4300,7 +4295,6 @@ describe('createChannelPersistenceHandlers conversation-owned direct routes', ()
         },
         ops: () => ({ storeMessage, storeChatMetadata: vi.fn() }) as any,
         findBoundChannel: vi.fn(),
-        persistenceQueue: new AsyncTaskQueue(4, 5_000),
       }),
     };
   }
@@ -4351,7 +4345,6 @@ describe('createChannelPersistenceHandlers conversation-owned direct routes', ()
       },
       ops: () => ({ storeMessage: vi.fn(), storeChatMetadata }) as any,
       findBoundChannel: vi.fn(),
-      persistenceQueue: new AsyncTaskQueue(4, 5_000),
     });
 
     await handlers.onChatMetadata(
