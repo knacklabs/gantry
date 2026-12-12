@@ -27,12 +27,12 @@
     "last_finding_number": 0,
     "status": "clean"
   },
-  "round": 1,
+  "round": 2,
   "scope": [
     "scripts/check_ci_runner_isolation.py",
     "scripts/tests/test_check_ci_runner_isolation.py"
   ],
-  "status": "waiting for checks",
+  "status": "fixing",
   "steps": [
     {
       "at": "2026-12-12T09:30:39.667198+00:00",
@@ -46,13 +46,18 @@
     {
       "at": "2026-12-12T09:43:35.586851+00:00",
       "step": "review"
+    },
+    {
+      "at": "2026-12-12T09:47:19.313675+00:00",
+      "round": 2,
+      "step": "resume"
     }
   ],
   "stuck": {
-    "close": null,
-    "head": "1bfef0d80e74ff4bc1fa639c4164e1d51f60cb18",
+    "close": "03515bb6-5473-41bb-afa7-db617d8fb5d7",
+    "head": "9371ea221824e5323a68284594edf25979c38a4d",
     "keys": {},
-    "round": null
+    "round": 1
   },
   "touch_tracking": true,
   "why": "The generated nightly workflow has explicit job permissions, but the isolation check requires a top-level permissions block.",
