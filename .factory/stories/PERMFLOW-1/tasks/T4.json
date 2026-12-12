@@ -28,7 +28,7 @@
       "gain": 5,
       "harm": 4,
       "line": 370,
-      "outcome": "open",
+      "outcome": "fixed in round 2",
       "reason": "",
       "round": 1,
       "security": true,
@@ -41,7 +41,7 @@
       "gain": 5,
       "harm": 4,
       "line": 408,
-      "outcome": "open",
+      "outcome": "fixed in round 2",
       "reason": "",
       "round": 1,
       "security": true,
@@ -51,54 +51,32 @@
   ],
   "review": {
     "blocking_level": "P1",
-    "branch_diff": "ed58d3fdda7e9f191b010ad4f7d08236f5a0dda9ba7a30a2e66896bdf1707bf3",
-    "changed": "d5be364a09ba5152e68028adce2e0a48b233de3a8d50833f0af69ae98985a9f3",
-    "commit": "600e9bbcbc400a85bfa932d0aace64c37815834e",
+    "branch_diff": "bec0d128975af6ee565077336d24a1c8b0c790e8629aea57f9f2211d26829cdd",
+    "changed": "0a963c4cc7f3949d7bfb686cda86106e95a6ac6ce2bd3a09f274c1b4167edbbb",
+    "commit": "79615026c18e6463b5fcdc70b250e08debfa1565",
     "dismissals": [],
     "family": "codex",
     "finding_numbers": {
-      "1": 1,
-      "2": 2,
-      "3": 3
+      "1": 1
     },
     "findings": [
       {
-        "body": "Gain 5, Work 2, Harm 4\nRaise: Security\nCase: normal use - an interpreter command supplies an option value before inline code.\nThe scan stops at the first argument without a leading dash, even when that argument belongs to an option. For `node -r fs -e 'require(\"fs\").unlinkSync(\"report.csv\")'`, it stops at `fs` and never checks `-e`. Likewise, `python -W ignore -c ...` and `bash -o pipefail -c ...` lose their inline-code hard floor. These calls become classifier-eligible instead of requiring approval. Consume option operands before deciding that the script filename has been reached. Node documents both [module preloading and inline evaluation](https://github.com/nodejs/node/blob/main/doc/api/cli.md).",
+        "body": "Gain 5, Work 2, Harm 4\nRaise: Security\nCase: normal use - an agent invokes Bash with combined strict-mode options before inline code.\nThe repair handles `-o pipefail`, but `takesOperand` recognizes only standalone shell options. For `bash -euo pipefail -c 'rm -rf reports'`, it does not consume `pipefail`; the scan then stops at that operand before reaching `-c`. Inline code consequently remains classifier-eligible instead of requiring approval. This leaves the previous finding partially unfixed. Handle operand-taking options within short-option clusters and extend the regression table with this case. [Bash invocation example](https://linuxize.com/post/bash-strict-mode/) documents this common invocation form.",
         "file": "apps/core/src/domain/permission-deterministic-rails.ts",
         "gain": 5,
         "harm": 4,
-        "line": 493,
+        "line": 545,
         "priority": "P1",
         "title": "Preserve the inline-code hard floor after option operands",
         "work": 2
-      },
-      {
-        "body": "Gain 5, Work 2, Harm 4\nRaise: Security\nCase: normal use - bulk cleanup uses xargs with a replacement argument.\nFor `printf '%s\\n' ./reports | xargs -I ITEM rm -rf ITEM`, this loop skips `-I` but treats `ITEM` as the executable. Consequently, `rm` is never checked and recursive deletion loses its hard floor. The same mistake affects `env -u NAME bash -c ...`. The sibling find branch also stops after the first `-exec`, leaving a later destructive `-exec` unchecked. Traverse option operands and every delegated command before releasing these shapes to the judge. The [xargs contract](https://man7.org/linux/man-pages/man1/xargs.1.html) explicitly defines the separate replacement operand.",
-        "file": "apps/core/src/domain/permission-deterministic-rails.ts",
-        "gain": 5,
-        "harm": 4,
-        "line": 370,
-        "priority": "P1",
-        "title": "Inspect the actual programs invoked by command wrappers",
-        "work": 2
-      },
-      {
-        "body": "Gain 5, Work 2, Harm 4\nRaise: Security\nCase: normal use - an installation pipeline saves the downloaded script while executing it.\n`curl https://example.com/install.sh | tee install.sh | bash` downloads and executes remote code, but this condition recognizes only a downloader piped directly into an interpreter. Curl has no output-file flag here, so `outputs` is empty; the intervening `tee` defeats the regex and no destructive hard floor is returned. Similarly, piping through `env bash` misses the check despite delegation identifying Bash. Follow the pipeline through intermediate programs so these download-and-run commands still require approval.",
-        "file": "apps/core/src/domain/permission-deterministic-rails.ts",
-        "gain": 5,
-        "harm": 4,
-        "line": 408,
-        "priority": "P1",
-        "title": "Detect download-and-run pipelines with intermediate programs",
-        "work": 2
       }
     ],
-    "id": "fda2adab-a5f0-4c55-b866-6ecc197b6c18",
+    "id": "b2e07123-c05f-4eae-9459-a6f0701fccc5",
     "last_finding_number": 3,
     "status": "blocked"
   },
   "round": 2,
-  "status": "fixing",
+  "status": "hotspot",
   "steps": [
     {
       "at": "2026-12-12T20:15:59.835382+00:00",
@@ -117,8 +95,22 @@
       "at": "2026-12-12T20:40:49.450791+00:00",
       "round": 2,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-12T20:46:23.835880+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-12T20:46:23.836575+00:00",
+      "round": 2,
+      "step": "hold"
     }
   ],
+  "stop": {
+    "at": "2026-12-12T20:46:23.836575+00:00",
+    "file": "apps/core/src/domain/permission-deterministic-rails.ts",
+    "wait_id": "672009bf-0c11-4862-86e9-2bf5b96ac072"
+  },
   "stuck": {
     "close": "c131d775-9908-4df3-8f1d-03408a478c59",
     "head": "3af6a7b3d9d833d975ffa2dc6d8ee7daf7ed1694",
