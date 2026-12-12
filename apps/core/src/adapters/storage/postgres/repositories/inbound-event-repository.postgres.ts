@@ -8,6 +8,7 @@ import {
   type InboundEvent,
   type StagedInboundEventRepository,
   type InboundSaveResult,
+  type InboundSweepInput,
   type InboundClaimInput,
   type InboundClaimGuard,
   type InboundClaimedEvent,
@@ -459,6 +460,42 @@ export class PostgresInboundEventRepository implements StagedInboundEventReposit
       .where(this.guard(input, false))
       .returning({ id: events.id });
     return { outcome: rows.length ? 'applied' : 'stale_claim' };
+  }
+
+  async countSetAside({ appId }: { appId: string }) {
+    const rows = await this.db
+      .select({
+        provider: events.providerId,
+        total: sql<number>`count(*)`.mapWith(Number),
+      })
+      .from(events)
+      .where(and(eq(events.appId, appId), eq(events.state, 'set_aside')))
+      .groupBy(events.providerId);
+    return Object.fromEntries(
+      rows.map(({ provider, total }) => [provider, total]),
+    );
+  }
+
+  async sweepCompleted({
+    appId,
+    settledBefore,
+    limit,
+  }: InboundSweepInput): Promise<number> {
+    if (!Number.isSafeInteger(limit) || limit <= 0) return 0;
+    const result = await this.db.execute(sql`
+      WITH expired AS (
+        SELECT id FROM ${events}
+        WHERE app_id = ${appId} AND state = 'completed'
+          AND settled_at < ${settledBefore}::timestamptz
+        ORDER BY settled_at, id
+        LIMIT ${limit}
+        FOR UPDATE
+      )
+      DELETE FROM ${events} AS inbox USING expired
+      WHERE inbox.id = expired.id AND inbox.app_id = ${appId}
+        AND inbox.state = 'completed' AND inbox.settled_at < ${settledBefore}::timestamptz
+    `);
+    return result.rowCount ?? 0;
   }
 
   async markHeldDeleted(scope: InboundHeldDeleteScope): Promise<number> {
