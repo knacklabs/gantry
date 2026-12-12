@@ -8,6 +8,24 @@ import {
   threadIdFor,
 } from './canonical-graph-repository.postgres.js';
 
+export interface CanonicalOpsMessageRow {
+  id: string;
+  conversation_id: string;
+  thread_id: string | null;
+  external_ref_json: string | null;
+  direction: string;
+  sender_user_id: string | null;
+  sender_display_name: string | null;
+  trust: string;
+  created_at: string;
+  received_at: string | null;
+  delivery_status: string | null;
+  delivered_at: string | null;
+  delivery_error: string | null;
+  payload_json: string | null;
+  attachments_json?: string | null;
+}
+
 export function messageIdFor(
   chatJid: string,
   id: string,

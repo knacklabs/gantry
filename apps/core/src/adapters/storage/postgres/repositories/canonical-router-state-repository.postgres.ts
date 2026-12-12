@@ -1,7 +1,11 @@
 import { eq, sql } from 'drizzle-orm';
 
+import type { InboundStopScope } from '../../../../domain/ports/inbound-events.js';
 import * as pgSchema from '../schema/schema.js';
-import type { CanonicalDb } from './canonical-graph-repository.postgres.js';
+import type {
+  CanonicalDb,
+  CanonicalExecutor,
+} from './canonical-graph-repository.postgres.js';
 
 export class PostgresCanonicalRouterStateRepository {
   constructor(private readonly db: CanonicalDb) {}
@@ -24,4 +28,38 @@ export class PostgresCanonicalRouterStateRepository {
         set: { value: sql`excluded.value` },
       });
   }
+}
+
+// Shared by stop recording and admission; receipt expiry never expires a cutoff.
+export function makeInboundStopCutoffKey(scope: InboundStopScope): string {
+  return JSON.stringify([
+    'inbound-stop-cutoff',
+    scope.appId,
+    scope.providerId,
+    scope.connectionId,
+    scope.rawChannelId,
+    scope.rawThreadId,
+    scope.conversationId,
+    scope.threadId,
+    scope.providerAccountId,
+    scope.agentId,
+  ]);
+}
+
+// The caller holds the app admission lock shared with stop recording.
+export async function readInboundStopCutoff(
+  tx: CanonicalExecutor,
+  scope: InboundStopScope,
+): Promise<number | undefined> {
+  const [row] = await tx
+    .select({ value: pgSchema.routerStatePostgres.value })
+    .from(pgSchema.routerStatePostgres)
+    .where(
+      eq(pgSchema.routerStatePostgres.key, makeInboundStopCutoffKey(scope)),
+    );
+  if (!row) return undefined;
+  const cutoff = Number(row.value);
+  if (!Number.isSafeInteger(cutoff) || cutoff < 0)
+    throw new Error('Invalid inbound stop cutoff');
+  return cutoff;
 }

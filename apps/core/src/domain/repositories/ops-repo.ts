@@ -6,6 +6,7 @@ import type {
   NewMessage,
   ConversationRoute,
 } from './domain-types.js';
+import type { InboundOrigin } from '../ports/inbound-events.js';
 import type { RuntimeEventType } from '../events/runtime-event-types.js';
 import type { ExecutionProviderId } from '../sessions/sessions.js';
 import type { RetiredProviderSessionReference } from '../sessions/provider-session-measurement.js';
@@ -176,6 +177,8 @@ export interface RuntimeMessageRepository {
       agentSessionId?: string | null;
       triggerDecision?: Record<string, unknown>;
       sessionCommand?: boolean;
+      /** Undefined result means no new admission (receipt replay, drop or stale claim). */
+      inboundOrigin?: InboundOrigin;
       now?: string;
     },
   ): Promise<LiveAdmissionWorkItemEnqueueResult | undefined>;

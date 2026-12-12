@@ -7,6 +7,8 @@ const ROOT = process.cwd();
 const SCAN_ROOTS = ['apps/core/src/adapters/storage/postgres'];
 
 const ALLOWED_RAW_SQL_FILES = new Set([
+  // Handoff shares the app admission lock with held deletion and stop recording.
+  'apps/core/src/adapters/storage/postgres/repositories/inbound-message-handoff.postgres.ts',
   // Connection-scoped transaction lock orders inbox sequence allocation and commit.
   'apps/core/src/adapters/storage/postgres/repositories/inbound-event-repository.postgres.ts',
   'apps/core/src/adapters/storage/postgres/repositories/file-artifact-repository.postgres.ts',
