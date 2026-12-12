@@ -69,6 +69,18 @@ function toLiveAdmissionWorkItem(
     messageId: row.messageId,
     messageCursor: row.messageCursor,
     receiveOrder: row.receiveOrder,
+    inboundOrigin:
+      row.inboundEventId === null
+        ? null
+        : {
+            appId: row.appId,
+            eventId: row.inboundEventId,
+            seq: row.inboundSeq!,
+            providerId: row.inboundProviderId!,
+            connectionId: row.inboundConnectionId!,
+            rawChannelId: row.inboundRawChannelId!,
+            rawThreadId: row.inboundRawThreadId,
+          },
     consumedAt: row.consumedAt,
     consumedBy: row.consumedBy,
     senderUserId: row.senderUserId,
@@ -108,7 +120,7 @@ export async function enqueueLiveAdmissionWorkItem(
 
 export async function enqueueLiveAdmissionWorkItemWithExecutor(
   db: CanonicalExecutor,
-  input: EnqueueLiveAdmissionWorkItemInput,
+  input: EnqueueLiveAdmissionWorkItemInput & { stopped?: boolean },
   maxLiveAdmissionBacklog: number,
 ): Promise<LiveAdmissionWorkItemEnqueueResult> {
   await db.execute(
@@ -133,11 +145,11 @@ export async function enqueueLiveAdmissionWorkItemWithExecutor(
         inArray(items.state, ['queued', 'claimed', 'deferred']),
       ),
     );
-  if ((active?.count ?? 0) >= maxLiveAdmissionBacklog) {
+  if (!input.stopped && (active?.count ?? 0) >= maxLiveAdmissionBacklog) {
     return { outcome: 'overloaded' };
   }
   const now = input.now ?? currentIso();
-  const windowMs = input.quietWindowMs ?? 0;
+  const windowMs = input.stopped ? 0 : (input.quietWindowMs ?? 0);
   // The conversation's batch: items still in their quiet window. A new
   // message restarts the wait for all of them, capped 6 s after the first.
   const waiting = and(
@@ -165,10 +177,18 @@ export async function enqueueLiveAdmissionWorkItemWithExecutor(
     queueJid: input.queueJid,
     messageId: input.messageId,
     messageCursor: input.messageCursor,
+    inboundEventId: input.inboundOrigin?.eventId ?? null,
+    inboundSeq: input.inboundOrigin?.seq ?? null,
+    inboundProviderId: input.inboundOrigin?.providerId ?? null,
+    inboundConnectionId: input.inboundOrigin?.connectionId ?? null,
+    inboundRawChannelId: input.inboundOrigin?.rawChannelId ?? null,
+    inboundRawThreadId: input.inboundOrigin?.rawThreadId ?? null,
     senderUserId: input.senderUserId ?? null,
     senderDisplayName: input.senderDisplayName ?? null,
     idempotencyKey: input.idempotencyKey,
-    state: windowMs > 0 ? 'deferred' : 'queued',
+    state: input.stopped ? 'canceled' : windowMs > 0 ? 'deferred' : 'queued',
+    consumedAt: input.stopped ? now : null,
+    consumedBy: input.stopped ? 'inbound_stop' : null,
     sourceKind: 'message',
     triggerDecisionJson: input.triggerDecision ?? {},
     claimWorkerInstanceId: null,
@@ -181,7 +201,7 @@ export async function enqueueLiveAdmissionWorkItemWithExecutor(
     deferredReason: windowMs > 0 ? QUIET_WINDOW_REASON : null,
     updatedAt: now,
     claimedAt: null,
-    endedAt: null,
+    endedAt: input.stopped ? now : null,
   };
   const turns = pgSchema.liveTurnsPostgres;
   // The agent is working only once a turn's runner registered; a claimed turn
@@ -643,4 +663,16 @@ async function findLiveAdmissionWorkItemById(
   const rows = await db.select().from(items).where(eq(items.id, id)).limit(1);
   const row = rows[0];
   return row ? toLiveAdmissionWorkItem(row) : null;
+}
+
+// Caller holds the admission lock, before any canonical message replacement.
+export async function findLiveAdmissionReplay(
+  db: CanonicalExecutor,
+  id: string,
+  idempotencyKey: string,
+): Promise<LiveAdmissionWorkItem | null> {
+  return (
+    (await findLiveAdmissionWorkItemByIdempotencyKey(db, idempotencyKey)) ??
+    findLiveAdmissionWorkItemById(db, id)
+  );
 }

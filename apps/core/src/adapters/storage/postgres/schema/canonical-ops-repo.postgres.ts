@@ -165,14 +165,9 @@ export class PostgresRuntimeRepositoryBundle
 
   async storeMessageWithLiveAdmission(
     msg: NewMessage,
-    admission: {
-      appId: string;
-      agentId?: string | null;
-      agentSessionId?: string | null;
-      triggerDecision?: Record<string, unknown>;
-      sessionCommand?: boolean;
-      now?: string;
-    },
+    admission: Parameters<
+      NonNullable<RuntimeMessageRepository['storeMessageWithLiveAdmission']>
+    >[1],
   ) {
     return this.messages.storeMessageWithLiveAdmission(msg, admission);
   }
