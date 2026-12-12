@@ -1151,7 +1151,7 @@ describe.runIf(hasPostgresIntegrationDatabase)(
             caption: 'Look at this',
             photo: [{ file_id: 'photo_565', width: 800 }],
           },
-          me: { username: 'gantry_shared_bot' },
+          me: { id: 900565, username: 'gantry_shared_bot' },
         };
         await bots[0]!.middleware!(
           {
@@ -1165,6 +1165,9 @@ describe.runIf(hasPostgresIntegrationDatabase)(
         );
         expect(next).not.toHaveBeenCalled();
         expect(save).toHaveBeenCalledTimes(1);
+        expect(save).toHaveResolvedWith(
+          expect.objectContaining({ outcome: 'saved' }),
+        );
 
         await vi.waitFor(
           async () => {
