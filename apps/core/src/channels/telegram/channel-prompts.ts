@@ -36,6 +36,7 @@ import {
   TELEGRAM_MESSAGE_MAX_LENGTH,
   telegramPermissionCallbackData,
   splitTelegramTextByCodeUnits,
+  telegramThreadOptionsFromString,
   truncateUtf8ToByteLimit,
 } from './channel-shared.js';
 import { claimAndSettleTelegramPermissionPrompt } from './permission-prompt-settlement.js';
