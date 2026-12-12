@@ -218,36 +218,49 @@
       "security": false,
       "title": "Preserve literal XML tags in the request-derived why line",
       "work": null
+    },
+    {
+      "area": "apps/core/src/shared/sensitive-material.ts",
+      "file": "apps/core/src/shared/sensitive-material.ts",
+      "gain": 5,
+      "harm": 4,
+      "line": 149,
+      "outcome": "open",
+      "reason": "",
+      "round": 6,
+      "security": true,
+      "title": "[P1] Redact dotted credential keys in JSON configuration",
+      "work": 2
     }
   ],
   "review": {
     "blocking_level": "P1",
-    "branch_diff": "3ca6dee61efd7326fc70a6380bd1e190059754a932b5bb30351fbb66b8745add",
-    "changed": "2ea8c6e3a145f558d04216eed4a292592863b1a3c92712ed3205ac76d094aa1f",
-    "commit": "0685ef2498196e82e8652a7a1c99788bad159168",
+    "branch_diff": "016f6670d3922ee14ff81be34b092b57e61e12d4f9e0cf74fb639369b5ead355",
+    "changed": "f2bf6686b564380e5258ce1bc8662b22de8a8c62b2f891bad97dd688d177c7b6",
+    "commit": "00e3035cf72ba745182d59697fb3484f5e4256a9",
     "dismissals": [],
     "family": "codex",
     "finding_numbers": {
-      "1": 2
+      "1": 3
     },
     "findings": [
       {
-        "body": "chunk 1/2:\n\nGain 3, Work 1, Harm 2\nCase: normal use - a user asks about XML containing literal tags. The previous finding remains: `Count <messages> elements in this XML file` matches `formatted`, but contains no `<message>` wrapper, so line 191 returns undefined. Reprocessing an already-extracted request through the durable snapshot therefore removes its Why line from every provider. Recognize the conversation envelope without treating literal tags inside plain request text as that envelope.",
-        "file": "apps/core/src/application/interactions/pending-interaction-permission-envelope.ts",
-        "gain": 3,
-        "harm": 2,
-        "line": 184,
-        "priority": "P2",
-        "title": "Preserve literal XML tags in the request-derived why line",
-        "work": 1
+        "body": "chunk 1/2:\n\nGain 5, Work 2, Harm 4\nRaise: Security\nCase: normal use - an agent writes JSON configuration containing a dotted property such as `\"spring.datasource.password\": \"short-password\"`.\nThe quoted-key pattern accepts only letters, digits, underscores and hyphens, so it misses this credential field. The unquoted pattern also misses it because the closing quote separates `password` from the colon. An ordinary short password does not trigger the opaque-secret fallback, so the new display projection retains it in persisted file contents and permission full views. This is new evidence beyond the settled ordinary quoted-key case: dotted configuration keys remain unhandled. Match credential-bearing quoted property names before displaying or persisting their values.",
+        "file": "apps/core/src/shared/sensitive-material.ts",
+        "gain": 5,
+        "harm": 4,
+        "line": 149,
+        "priority": "P1",
+        "title": "[P1] Redact dotted credential keys in JSON configuration",
+        "work": 2
       }
     ],
-    "id": "d39d8fca-18a4-4b99-85ee-1e2ed6ab8b8f",
-    "last_finding_number": 2,
-    "status": "clean"
+    "id": "8406b92b-7fd1-4031-82e5-e9210cf7493c",
+    "last_finding_number": 3,
+    "status": "blocked"
   },
   "round": 6,
-  "status": "fixing",
+  "status": "hotspot",
   "steps": [
     {
       "at": "2026-10-02T02:39:54+00:00",
@@ -282,13 +295,21 @@
       "at": "2026-12-12T20:24:44.666425+00:00",
       "round": 6,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-12T20:30:22.911715+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-12T20:30:22.912512+00:00",
+      "round": 6,
+      "step": "hold"
     }
   ],
   "stop": {
-    "choice": "narrow",
-    "file": "apps/core/src/shared/permission-display-input.ts",
-    "reason": "Owner: keep it simple, like Claude Code. Narrow to the three open findings: run the one secret rule over the full text before any shortening, mask every credential-named field (key included) with no allowlist exceptions, store only the shown text, and drive the e2e tap through the real Telegram handler",
-    "round": 4
+    "at": "2026-12-12T20:30:22.912512+00:00",
+    "file": "apps/core/src/shared/sensitive-material.ts",
+    "wait_id": "5f6d8b12-2995-4ffa-b54b-e03eda4c9e72"
   },
   "stuck": {
     "close": "b25f1c59-1125-4e42-8198-4ebe138730e8",
