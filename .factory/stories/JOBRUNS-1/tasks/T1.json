@@ -10,26 +10,36 @@
   "flagged": [
     "apps/core/src/app/bootstrap/inline-agent-task-lifecycle.ts"
   ],
+  "known": [
+    {
+      "area": "apps/core/src/app/bootstrap/inline-agent-task-lifecycle.ts",
+      "file": "apps/core/src/app/bootstrap/inline-agent-task-lifecycle.ts",
+      "gain": null,
+      "harm": null,
+      "line": 91,
+      "outcome": "follow-up",
+      "reason": "Not done names no owner-approved Done-when item; builder details are guidance.",
+      "round": 1,
+      "security": false,
+      "title": "Not done: job-started subagents without a run save with the job link only",
+      "work": null
+    }
+  ],
   "review": {
     "blocking_level": "P1",
-    "branch_diff": "58185eafe34acd276d9dfc9d03f952c915e57299c06777b1116fcb2d749b6d93",
-    "changed": "d513f209cb1e58512af177cf284af97088874972b2b315238816e9c407a02816",
-    "commit": "1a1ad40c200b1a62059e0571235097060f42f922",
+    "branch_diff": "39dd998face980aa6c34c20ae0e0cb1317b4833674342e1a52368e7faff1ad1b",
+    "changed": "5e8e6c22a9d62cc3433e9bc0bd1b83884ee95abe3b41e599c60927415c89cff8",
+    "commit": "5ac90d946b67ba4ae80958405322f76ce72ed431",
     "dismissals": [],
-    "findings": [
-      {
-        "body": "When a job has no persisted run ID, the production spawn tracker generates a telemetry-only `credential-run:` ID (`infrastructure/observability/spawn-turn-tracker.ts:57`). The inline lane forwards that ID as `correlationRunId` (`runtime/agent-inline.ts:466`), and this line then stores it in `parent_run_id`, violating the foreign key to `agent_runs` instead of saving the job link alone. IPC delegation has the same gap: `ipc-agent-task-lifecycle-handlers.ts:521` forwards the sandbox correlation ID to `ipc-delegated-agent-execution.ts:54`. Both paths must distinguish a persisted agent-run ID from a synthetic correlation ID and leave the run link null for the latter. The nullable-edge integration case exercises only commands, and the harness sets correlation IDs directly from input run IDs, so it misses this failure in both delegation lanes.",
-        "file": "apps/core/src/app/bootstrap/inline-agent-task-lifecycle.ts",
-        "line": 91,
-        "priority": "P1",
-        "title": "Not done: job-started subagents without a run save with the job link only"
-      }
-    ],
-    "id": "1731fd99-c3e3-4a8b-a195-aeb10f78d435",
-    "status": "blocked"
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "1792e638-953d-4af7-88e1-0e8d3e71f3d4",
+    "last_finding_number": 1,
+    "status": "clean"
   },
   "round": 2,
-  "status": "working",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-10-09T15:59:48+00:00",
@@ -43,6 +53,10 @@
       "at": "2026-12-12T09:51:41.643169+00:00",
       "round": 2,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-12T10:01:43.141375+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
