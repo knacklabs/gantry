@@ -8,8 +8,49 @@
     "start": "7575038a28257017e21e8558cb139429dc2e8422"
   },
   "human_touches": 0,
+  "known": [
+    {
+      "area": "apps/core/test/unit/application/jobperm-edges.test.ts",
+      "file": "apps/core/test/unit/application/jobperm-edges.test.ts",
+      "gain": 3,
+      "harm": 3,
+      "line": 21,
+      "outcome": "open",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Gate: jobperm-edges permission client mock drops an export",
+      "work": 1
+    }
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "517fe5756eb71ce6a1bfbbebaff63c81139cb132ee575e449fc6b35587e2b781",
+    "changed": "24f97e8743e1348451a041215abfb913cc22251829eb786fa83908fa6c81f59b",
+    "commit": "ce89b27d3c025ec806e32be975b51a8e649196de",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {
+      "1": 1
+    },
+    "findings": [
+      {
+        "body": "Gain 3, Work 1, Harm 3\nRaise: Test\nCase: normal use - running the job permission edge tests across runner engines.\nThis mock now targets the same module as the preceding mock, but returns only requestPermissionApproval. Vitest replaces the module with the factory result; it does not merge the factories' exports ([contract](https://vitest.dev/api/vi.html#vi-mock)). Consequently, requestPermissionApprovalViaIpc from the preceding mock is unavailable, and cases using that entry point fail with a missing-export error. Consolidate both functions into one mock factory.",
+        "file": "apps/core/test/unit/application/jobperm-edges.test.ts",
+        "gain": 3,
+        "harm": 3,
+        "line": 21,
+        "priority": "P1",
+        "title": "Gate: jobperm-edges permission client mock drops an export",
+        "work": 1
+      }
+    ],
+    "id": "d2abfa05-135a-477d-875a-d7fd394e4e32",
+    "last_finding_number": 1,
+    "status": "blocked"
+  },
   "round": 1,
-  "status": "working",
+  "status": "fixing",
   "steps": [
     {
       "at": "2026-12-12T20:15:53.843529+00:00",
@@ -19,6 +60,10 @@
       "at": "2026-12-12T20:17:37.599215+00:00",
       "round": 1,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-12T20:35:23.963763+00:00",
+      "step": "review"
     }
   ],
   "stuck": {

@@ -1,0 +1,26 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/core/src/runtime/ipc-parsing.ts\tThe host parser reads the SDK tool-use id but does not yet read the shared invocation id; the host transport part must consume it.",
+      "kind": "bug",
+      "path": "apps/core/src/runtime/ipc-parsing.ts",
+      "line": 363,
+      "text": "The host parser reads the SDK tool-use id but does not yet read the shared invocation id; the host transport part must consume it.",
+      "from": "worker",
+      "item": "PERMFLOW-1/T2",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/core/test/unit/application/jobperm-edges.test.ts\tGate: jobperm-edges permission client mock drops an export\tPERMFLOW-1/T2",
+      "kind": "bug",
+      "path": "apps/core/test/unit/application/jobperm-edges.test.ts",
+      "line": 21,
+      "text": "Gate: jobperm-edges permission client mock drops an export",
+      "from": "blocking",
+      "item": "PERMFLOW-1/T2",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}
