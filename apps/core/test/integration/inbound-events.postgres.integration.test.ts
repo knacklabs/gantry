@@ -1,5 +1,9 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { createDefaultRuntimeSettings } from '@core/config/settings/runtime-settings.js';
+import { renderRuntimeSettingsYaml } from '@core/config/settings/runtime-settings-renderer.js';
 import type {
   InboundEventInput,
   InboundClaimedEvent,
@@ -339,6 +343,170 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           failedOperation: 'sender_lookup',
         }),
       ).toEqual({ outcome: 'stale_claim' });
+    });
+
+    it('counts only set-aside messages across connections in the selected runtime home and app', async () => {
+      const appId = 'default';
+      for (const [owner, providerId, connectionId] of [
+        [appId, 'slack', 'first'],
+        [appId, 'slack', 'second'],
+        [appId, 'discord', 'third'],
+        ['other-app', 'slack', 'first'],
+      ]) {
+        const scope = { appId: owner, providerId, connectionId };
+        await inbox.save(event(scope));
+        const [claim] = await inbox.claimHeads({ scope, limit: 1 });
+        await inbox.setAside({
+          ...guardFor(claim),
+          failedOperation: 'sender_lookup',
+        });
+        await inbox.save(event({ ...scope, eventKey: 'waiting' }));
+      }
+      const home = runtime.artifactRoot;
+      const settings = createDefaultRuntimeSettings();
+      settings.storage.postgres.urlEnv = 'GANTRY_TEST_DATABASE_URL';
+      settings.storage.postgres.schema = runtime.schemaName;
+      fs.writeFileSync(
+        path.join(home, 'settings.yaml'),
+        renderRuntimeSettingsYaml(settings),
+      );
+      vi.stubEnv('GANTRY_HOME', path.join(home, 'other-home'));
+      vi.stubEnv('HOME', home);
+      vi.stubEnv('XDG_CONFIG_HOME', home);
+      try {
+        const { collectRuntimeStatus } = await import('@core/cli/status.js');
+        const status = await collectRuntimeStatus(import.meta.url, home);
+        expect(status.setAsideCounts).toMatchObject({ slack: 2, discord: 1 });
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+
+    it('expires completed and dropped identities in batches after 30 days from settlement', async () => {
+      const appId = 'retention';
+      await runtime.service.db
+        .insert(appsPostgres)
+        .values({ id: appId, slug: appId, name: appId });
+      const scope = { appId, providerId: 'slack', connectionId: 'retention' };
+      const pool = runtime.service.pool;
+      const {
+        rows: [clock],
+      } = await pool.query("SELECT now() - interval '30 days' AS cutoff");
+      const sweep = {
+        appId,
+        settledBefore: clock.cutoff.toISOString(),
+        limit: 2,
+      };
+      for (const eventKey of [
+        'completed',
+        'dropped',
+        'third',
+        'recent',
+        'aside',
+        'claimed',
+        'pending',
+      ]) {
+        await inbox.save(event({ ...scope, eventKey }));
+        if (eventKey === 'pending') continue;
+        const [claim] = await inbox.claimHeads({ scope, limit: 1 });
+        const guard = guardFor(claim);
+        if (eventKey === 'claimed') continue;
+        if (eventKey === 'aside') {
+          await inbox.setAside({ ...guard, failedOperation: 'sender_lookup' });
+          continue;
+        }
+        if (eventKey === 'dropped') {
+          await inbox.cacheUnpacked({
+            ...guard,
+            unpacked: { outcome: 'dropped' },
+          });
+        }
+        expect(await inbox.settle(guard)).toEqual({ outcome: 'applied' });
+      }
+      await pool.query(
+        `UPDATE inbound_events SET received_at = $2::timestamptz - interval '2 days',
+           settled_at = CASE WHEN state = 'completed' THEN $2::timestamptz +
+             CASE WHEN event_key = 'recent' THEN interval '1 second' ELSE interval '-1 second' END END
+         WHERE app_id = $1`,
+        [appId, sweep.settledBefore],
+      );
+      await inbox.save(
+        event({ ...scope, appId: 'other-app', eventKey: 'foreign' }),
+      );
+      await pool.query(
+        `UPDATE inbound_events SET state='completed', payload=NULL,
+        settled_at=$1::timestamptz - interval '1 day' WHERE app_id='other-app' AND event_key='foreign'`,
+        [sweep.settledBefore],
+      );
+      expect(await inbox.sweepCompleted(sweep)).toBe(2);
+      expect(await inbox.sweepCompleted(sweep)).toBe(1);
+      expect(await inbox.sweepCompleted(sweep)).toBe(0);
+      const remaining = await pool.query(
+        'SELECT event_key FROM inbound_events WHERE connection_id = $1 ORDER BY event_key',
+        [scope.connectionId],
+      );
+      expect(remaining.rows.map((row) => row.event_key)).toEqual([
+        'aside',
+        'claimed',
+        'foreign',
+        'pending',
+        'recent',
+      ]);
+    });
+
+    it('rechecks state and settlement time when a locked identity changes during expiry', async () => {
+      const appId = 'recheck';
+      await runtime.service.db
+        .insert(appsPostgres)
+        .values({ id: appId, slug: appId, name: appId });
+      const pool = runtime.service.pool;
+      for (const eventKey of ['changed-state', 'changed-time']) {
+        await inbox.save(event({ appId, eventKey }));
+      }
+      await pool.query(
+        "UPDATE inbound_events SET state='completed', settled_at=now()-interval '31 days' WHERE app_id=$1",
+        [appId],
+      );
+      const gate = await pool.connect();
+      let sweep: Promise<number> | undefined;
+      try {
+        await gate.query('BEGIN');
+        await gate.query(
+          `UPDATE inbound_events SET
+          state=CASE WHEN event_key='changed-state' THEN 'set_aside' ELSE state END,
+          settled_at=CASE WHEN event_key='changed-time' THEN now() ELSE settled_at END
+          WHERE app_id=$1`,
+          [appId],
+        );
+        sweep = inbox.sweepCompleted({
+          appId,
+          settledBefore: new Date(Date.now() - 30 * 86400000).toISOString(),
+          limit: 2,
+        });
+        await expect
+          .poll(
+            async () =>
+              (
+                await gate.query(
+                  'SELECT EXISTS (SELECT FROM pg_locks WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))) AS waiting',
+                )
+              ).rows[0].waiting,
+          )
+          .toBe(true);
+        await gate.query('COMMIT');
+        expect(await sweep).toBe(0);
+      } finally {
+        await gate.query('ROLLBACK');
+        gate.release();
+        await sweep;
+      }
+      expect(
+        (
+          await pool.query('SELECT id FROM inbound_events WHERE app_id=$1', [
+            appId,
+          ])
+        ).rows,
+      ).toHaveLength(2);
     });
 
     it('pins cached destinations and route receipts across restart before settlement', async () => {

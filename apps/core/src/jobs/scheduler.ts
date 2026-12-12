@@ -186,9 +186,20 @@ export async function startSchedulerLoop(
         await repositories.runtimeEvents.deleteExpiredToolActivityEvents(
           toIso(nowMs() - LIVE_TOOL_ACTIVITY_RETENTION_MS),
         );
-        return repositories.liveTurns.deleteExpiredTerminalLiveAdmissionWorkItems(
-          cutoffIso,
-        );
+        const admissions =
+          await repositories.liveTurns.deleteExpiredTerminalLiveAdmissionWorkItems(
+            cutoffIso,
+          );
+        const limit = 5_000;
+        const completed = await repositories.inboundEvents.sweepCompleted!({
+          appId: 'default',
+          settledBefore: cutoffIso,
+          limit,
+        });
+        return {
+          deleted: admissions.deleted + completed,
+          more: admissions.more || completed === limit,
+        };
       }),
   };
   const warn = (context: Record<string, unknown>, message: string): void =>

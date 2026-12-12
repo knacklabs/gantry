@@ -80,6 +80,7 @@ export interface RuntimeStatusSummary {
   settings: ReturnType<typeof ensureRuntimeSettings>;
   readModel?: ControlPlaneReadModel;
   processRole: ProcessRole;
+  setAsideCounts?: Record<string, number>;
   runtimeCapacity?: RuntimeCapacityStatus;
   sandboxWarmTemplate?: RunnerSandboxWarmTemplateStatus;
 }
@@ -97,9 +98,9 @@ export async function collectRuntimeStatus(
     validateModelCredentials: false,
   });
   const memoryHealth = inspectMemoryHealth(runtimeHome, settings, env);
-  const accessNeedsApprovalCount = storageUnavailable(doctor)
-    ? 0
-    : await countPendingAccessApprovals(runtimeHome);
+  const counts = storageUnavailable(doctor)
+    ? { accessNeedsApprovalCount: 0 }
+    : await readStatusCounts(runtimeHome, settings);
   const brokerCheck = doctor.checks.find(
     (check) => check.id === 'claude-broker',
   );
@@ -159,7 +160,7 @@ export async function collectRuntimeStatus(
     doctor,
     service,
     channels,
-    accessNeedsApprovalCount,
+    ...counts,
     modelCredentialReady: brokerCheck?.status === 'pass',
     memoryStatus: toControlPlaneMemoryStatus(
       memoryHealth.memoryEnabled,
@@ -205,18 +206,30 @@ function storageUnavailable(doctor: DoctorReport): boolean {
   );
 }
 
-async function countPendingAccessApprovals(
+async function readStatusCounts(
   runtimeHome: string,
-): Promise<number> {
-  process.env.GANTRY_HOME = runtimeHome;
+  settings: RuntimeStatusSummary['settings'],
+): Promise<
+  Pick<RuntimeStatusSummary, 'accessNeedsApprovalCount' | 'setAsideCounts'>
+> {
+  let setAsideCounts: RuntimeStatusSummary['setAsideCounts'];
   try {
-    const { createStorageRuntime } =
+    const { createStorageRuntime, storageRuntimeOptionsForRuntimeHome } =
       await import('../adapters/storage/postgres/factory.js');
-    const storage = createStorageRuntime();
+    const storage = createStorageRuntime(
+      undefined,
+      storageRuntimeOptionsForRuntimeHome(runtimeHome, settings),
+    );
     try {
-      return await storage.repositories.pendingAccessRequests.countPendingAccessRequests(
-        { appId: 'default' as AppId },
-      );
+      const scope = { appId: 'default' as AppId };
+      setAsideCounts = await storage.repositories.inboundEvents
+        .countSetAside?.(scope)
+        .catch(() => undefined);
+      const accessNeedsApprovalCount =
+        await storage.repositories.pendingAccessRequests.countPendingAccessRequests(
+          scope,
+        );
+      return { accessNeedsApprovalCount, setAsideCounts };
     } finally {
       await storage.runtimeEventNotifier.close().catch(() => undefined);
       await storage.service.close().catch(() => undefined);
@@ -227,7 +240,7 @@ async function countPendingAccessApprovals(
         `Storage degraded: ${err instanceof Error ? err.message : String(err)}. Pending access approvals may be undercounted.`,
       );
     }
-    return 0;
+    return { accessNeedsApprovalCount: 0, setAsideCounts };
   }
 }
 
@@ -514,7 +527,7 @@ export function formatRuntimeStatus(summary: RuntimeStatusSummary): string {
         insertSandboxStatus(output, formatSandboxStatus(summary)),
         formatSandboxWarmTemplateStatus(summary),
       ),
-      formatRoleStatus(summary),
+      summary,
     );
   const output = summary.readModel
     ? formatControlPlaneStatus(summary.readModel, summary.service)
@@ -628,7 +641,14 @@ function formatRoleStatus(summary: RuntimeStatusSummary): string {
   return `${summary.processRole} (${enabled.join(', ')})`;
 }
 
-function insertRoleStatus(output: string, roleStatus: string): string {
+function insertRoleStatus(
+  output: string,
+  summary: RuntimeStatusSummary,
+): string {
+  const counts = summary.setAsideCounts;
+  const setAside = counts
+    ? `Slack ${counts.slack ?? 0}, Telegram ${counts.telegram ?? 0}, Discord ${counts.discord ?? 0}, Teams ${counts.teams ?? 0}`
+    : 'unavailable';
   const lines = output.split('\n');
   const sandboxTemplateIndex = lines.findIndex((line) =>
     line.startsWith('Sandbox warm template:'),
@@ -640,7 +660,12 @@ function insertRoleStatus(output: string, roleStatus: string): string {
       : sandboxIndex !== -1
         ? sandboxIndex + 1
         : 1;
-  lines.splice(insertAt, 0, `Role: ${roleStatus}`);
+  lines.splice(
+    insertAt,
+    0,
+    `Role: ${formatRoleStatus(summary)}`,
+    `Set-aside messages: ${setAside}`,
+  );
   return lines.join('\n');
 }
 
