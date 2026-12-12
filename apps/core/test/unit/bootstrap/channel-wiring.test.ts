@@ -1631,7 +1631,7 @@ describe('createChannelWiring', () => {
   });
 
   it.each(['service sender', 'unreadable sender'] as const)(
-    'drops a %s before message persistence or live admission',
+    'keeps a %s out of live admission and retries failed identity reads',
     async (senderKind) => {
       const app = makeApp({
         'sl:C123': {
@@ -1646,7 +1646,7 @@ describe('createChannelWiring', () => {
       });
       const storeMessage = vi.fn(async () => undefined);
       const storeMessageWithLiveAdmission = vi.fn(async () => undefined);
-      // Both a known service and a failed lookup must stay out of live intake.
+      // Known services drop; failed lookups reject so the adapter can retry.
       const resolvePersonIdentity = vi.fn(async () => {
         if (senderKind === 'unreadable sender') {
           throw new Error('Identity lookup unavailable');
@@ -1685,18 +1685,21 @@ describe('createChannelWiring', () => {
         persistenceQueue: new AsyncTaskQueue(4, 5_000),
       });
 
-      await expect(
-        handlers.onMessage('sl:C123', {
-          id: 'm-service-sender',
-          chat_jid: 'sl:C123',
-          provider: 'slack',
-          providerAccountId: 'slack_support',
-          sender: 'USERVICE',
-          sender_name: 'Support bot',
-          content: 'already handled',
-          timestamp: '2026-01-01T00:00:00.000Z',
-        }),
-      ).resolves.toBe('dropped');
+      const pending = handlers.onMessage('sl:C123', {
+        id: 'm-service-sender',
+        chat_jid: 'sl:C123',
+        provider: 'slack',
+        providerAccountId: 'slack_support',
+        sender: 'USERVICE',
+        sender_name: 'Support bot',
+        content: 'already handled',
+        timestamp: '2026-01-01T00:00:00.000Z',
+      });
+      if (senderKind === 'unreadable sender') {
+        await expect(pending).rejects.toThrow('Identity lookup unavailable');
+      } else {
+        await expect(pending).resolves.toBe('dropped');
+      }
 
       expect(resolvePersonIdentity).toHaveBeenCalledWith({
         appId: 'app-one',
