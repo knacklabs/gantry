@@ -1,5 +1,14 @@
 import type {
+  InboundAttemptContext,
+  InboundQuestionReply,
+} from '../../domain/ports/inbound-events.js';
+import {
+  bindTelegramPrompt,
+  answerTelegramPrompt,
+} from './pending-interaction-question-recovery.js';
+import type {
   PendingInteraction,
+  TelegramQuestionBinding,
   RunLease,
   PendingInteractionKind,
   PendingInteractionRepository,
@@ -28,8 +37,8 @@ import {
   questionSelectionsFromPayload,
   serializeQuestionSelections,
 } from './pending-interaction-question-selections.js';
-import { DurableInteractionPersistenceError } from './pending-interaction-persistence-error.js';
 import {
+  interactionResolutionCommand,
   persistPendingInteractionResolution,
   type PendingInteractionResolutionBackend,
   type PendingInteractionResolutionOutcome,
@@ -245,6 +254,74 @@ async function findPendingQuestionRecord(
   });
 }
 
+export async function saveTelegramQuestionPrompt(
+  input: Omit<TelegramQuestionBinding, 'interactionId' | 'promptMessageId'> & {
+    appId: string;
+    requestId: string;
+    sourceAgentFolder: string;
+  },
+  promptMessageId: string | null,
+) {
+  const active = backend;
+  if (!active) throw new Error('Question storage is unavailable');
+  const pending = await findPendingQuestionRecord(active, input.appId, input);
+  if (!pending) return false;
+  const { requestId, sourceAgentFolder, appId, ...locator } = input;
+  return active.repository.updatePendingInteractionPayload({
+    idempotencyKey: pending.idempotencyKey,
+    interactionId: pending.id,
+    update: (payload) =>
+      bindTelegramPrompt(
+        payload,
+        { ...locator, interactionId: pending.id, promptMessageId },
+        requestId,
+        sourceAgentFolder,
+      ),
+  });
+}
+
+export function applyTelegramQuestionReply(
+  reply: InboundQuestionReply,
+  context: InboundAttemptContext,
+  authorize: (folder: string) => Promise<boolean>,
+) {
+  const active = backend;
+  if (!active) throw new Error('Question storage is unavailable');
+  return active.repository.applyTelegramQuestionReply({
+    reply,
+    context,
+    update: async (row) => {
+      const result = await answerTelegramPrompt(row, reply, authorize);
+      const { effect } = result;
+      if (
+        effect.answers &&
+        row.runId &&
+        row.callbackRoute &&
+        active.liveTurns
+      ) {
+        const turn = await active.liveTurns.findActiveLiveTurnByRunId({
+          runId: row.runId,
+        });
+        if (turn)
+          effect.liveTurnCommand = interactionResolutionCommand(
+            {
+              kind: 'question',
+              appId: row.appId,
+              requestId: effect.requestId,
+              sourceAgentFolder: effect.sourceAgentFolder,
+              idempotencyKey: row.idempotencyKey,
+              status: 'resolved',
+              resolution: { answers: effect.answers },
+              approverRef: reply.actorId,
+            },
+            { turnId: turn.id, callbackRoute: row.callbackRoute },
+          );
+      }
+      return result;
+    },
+  });
+}
+
 export async function resolveDurableQuestionInteractionByRequestId(input: {
   requestId: string;
   sourceAgentFolder?: string;
@@ -365,6 +442,7 @@ function mergeQuestionAnswerProgress(
   );
   return {
     ...envelope,
+    answers: { ...envelope.answers, ...answers },
     completedQuestionIndexes: [
       ...new Set([
         ...envelope.completedQuestionIndexes,

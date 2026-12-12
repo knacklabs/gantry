@@ -116,11 +116,39 @@ export function createInboundUnpackWiring(deps: InboundUnpackWiringDeps) {
             classify: codec.classify.bind(codec),
             readControl: codec.readControl.bind(codec),
             unpack: async (event, context): Promise<InboundUnpackResult> => {
+              // A question can resume a waiting turn even when ordinary routing is unavailable.
+              if (codec.handleInboundQuestionReply) {
+                const answer = await codec.handleInboundQuestionReply(
+                  event,
+                  context,
+                );
+                if (answer.outcome === 'handled') return { outcome: 'dropped' };
+                if (answer.outcome !== 'not_a_question')
+                  throw new Error('Question reply claim expired');
+              }
               const result = await codec.unpack(event, context);
-              if (result.outcome !== 'message') return result;
+              if (result.outcome === 'dropped' || result.outcome === 'stop')
+                return result;
               if (context.signal.aborted || context.remainingMs() <= 0)
                 return result;
-              const { chatJid, message } = result.value;
+              if (result.outcome === 'question_reply') {
+                if (!codec.handleInboundQuestionReply)
+                  throw new Error('Missing question reply handler');
+                const answer = await codec.handleInboundQuestionReply(
+                  result.reply,
+                  context,
+                );
+                if (answer.outcome === 'handled') return { outcome: 'dropped' };
+                if (answer.outcome !== 'not_a_question')
+                  throw new Error('Question reply claim expired');
+              }
+              const { chatJid, message } =
+                result.outcome === 'message'
+                  ? result.value
+                  : {
+                      chatJid: result.fallback.chat_jid,
+                      message: result.fallback,
+                    };
               return {
                 outcome: 'message',
                 value: {
