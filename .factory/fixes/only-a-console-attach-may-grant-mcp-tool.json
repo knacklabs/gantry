@@ -1,0 +1,118 @@
+{
+  "allow_large": "Owner allowed: browser-agents-helpers.ts gains isBrowserAgentsPath, moved from browser-agents.ts to keep that route file short; no route path, request, response, OpenAPI or contract change.",
+  "base": "7443b63679cad4e888212a5e5cd0fa8867d263ba",
+  "branch": "fix/only-a-console-attach-may-grant-mcp-tool",
+  "chat": {
+    "approval": null,
+    "claude": null,
+    "conversation": "01a25fea-ae92-7642-bf09-7c07c98f4b8c",
+    "head": null,
+    "start": "b982e89daec8f76cdb4c1c3d7830de88774bdd19"
+  },
+  "done_when": "Only an administrator attaching an MCP server through the Console's browser routes grants the AI employee its allowed tools. A source approved in chat, settings reconciliation and the control API access document grant nothing until a person approves a capability. Detaching on any path still revokes. The MCP capability authoring Postgres test proves a chat-requested source needs approval with no grant-disabling setup, and the attachment capability Postgres test proves the Console grant and revoke.",
+  "fix_kind": "mechanical",
+  "fix_kind_explicit": false,
+  "human_touches": 2,
+  "kind": "fix",
+  "known": [
+    {
+      "area": "apps/core/src/application/mcp/mcp-attachment-capability.ts",
+      "file": "apps/core/src/application/mcp/mcp-attachment-capability.ts",
+      "gain": 5,
+      "harm": 4,
+      "line": 75,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": true,
+      "title": "P1: Serialize Console grants with attachment revocation",
+      "work": 3
+    }
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "2116d23d3658f9188eab624249e6e26b1ca2a6d46f1f6d46222e20a2ed438bfd",
+    "changed": "41eb2860ec486c1d4e39079d7ef7c06b80df8af1f903e2b9c78db58add182110",
+    "commit": "3ccceff0802710c7fa480c09857b63506e106adf",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "e3edccde-c4e5-47f6-8504-f9c03754001f",
+    "last_finding_number": 1,
+    "status": "clean"
+  },
+  "round": 7,
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-10T12:25:30.544291+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-10T12:25:44.270376+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-10T13:05:34.098261+00:00",
+      "round": 2,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-10T13:13:00.381191+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-10T13:13:55.406558+00:00",
+      "round": 3,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-10T13:16:10.129381+00:00",
+      "round": 4,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-10T13:25:50.148866+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-10T13:30:58.668244+00:00",
+      "round": 5,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-10T13:36:39.577539+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-10T13:42:59.520174+00:00",
+      "round": 6,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-10T13:52:29.761620+00:00",
+      "round": 7,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-10T13:53:15.671306+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": "7c6274a5-37b8-4f3e-91ff-492b738faa16",
+    "head": "62e7238c8d62aa26c9995654bbb7160d69253cf9",
+    "keys": {},
+    "round": 5
+  },
+  "touch_ids": [
+    "9cc25cce88465d22684ff05e",
+    "c35a25b248f7c548f8611afb"
+  ],
+  "touch_tracking": true,
+  "touches": 2,
+  "why": "Only a Console attach may grant MCP tool access (decision 2029), but every attach path grants it today",
+  "worker": "codex"
+}

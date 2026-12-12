@@ -1,3 +1,4 @@
+import { slackReplayProviderId } from '../../../../channels/channel-provider.js';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -7,6 +8,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -108,6 +110,43 @@ export const inboundEventsPostgres = pgTable(
     attemptsCheck: check(
       'inbound_events_attempts_check',
       sql`${table.attempts} BETWEEN 0 AND 6`,
+    ),
+  }),
+);
+
+const cursorTable = `${slackReplayProviderId}_replay_cursors`;
+export const slackReplayCursorsPostgres = pgTable(
+  cursorTable,
+  {
+    appId: text('app_id')
+      .notNull()
+      .references(() => appsPostgres.id, { onDelete: 'cascade' }),
+    connectionId: text('connection_id').notNull(),
+    rawChannelId: text('raw_channel_id').notNull(),
+    // Empty string is the channel timeline. Thread roots are timestamps.
+    rawThreadId: text('raw_thread_id').notNull(),
+    verifiedTs: text('verified_ts').notNull(),
+  },
+  (t) => ({
+    pk: primaryKey({
+      name: `${cursorTable}_pk`,
+      columns: [t.appId, t.connectionId, t.rawChannelId, t.rawThreadId],
+    }),
+    connection: check(
+      `${cursorTable}_connection_length`,
+      sql`char_length(${t.connectionId}) between 1 and 200`,
+    ),
+    channel: check(
+      `${cursorTable}_channel_length`,
+      sql`char_length(${t.rawChannelId}) between 1 and 200`,
+    ),
+    thread: check(
+      `${cursorTable}_thread_format`,
+      sql`${t.rawThreadId} = '' OR ${t.rawThreadId} ~ '^[0-9]{1,20}([.][0-9]{1,20})?$'`,
+    ),
+    verified: check(
+      `${cursorTable}_verified_format`,
+      sql`${t.verifiedTs} ~ '^[0-9]{1,20}([.][0-9]{1,20})?$'`,
     ),
   }),
 );

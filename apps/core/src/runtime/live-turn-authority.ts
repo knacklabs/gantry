@@ -233,7 +233,10 @@ export class LiveTurnAuthority {
               this.active.get(queueJid),
               this.deps.leaseDeps.liveTurns,
             ),
-          stop: () => this.applyLocalHook(queueJid, 'applyStop'),
+          stop: (command) =>
+            this.active.get(queueJid)?.turnId === command.liveTurnId
+              ? this.applyLocalHook(queueJid, 'applyStop')
+              : 'retry',
           close_stdin: () => this.applyLocalHook(queueJid, 'applyCloseStdin'),
           interaction_resolved: (command) =>
             this.applyInteractionResolvedCommand(queueJid, command),

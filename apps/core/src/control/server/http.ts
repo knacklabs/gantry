@@ -206,7 +206,7 @@ export function sendError(
 export function sendApplicationError(
   res: ServerResponse,
   error: unknown,
-  overrides?: Partial<Record<ApplicationError['code'], string>>,
+  overrides?: Partial<Record<string, string>>,
 ): boolean {
   if (!(error instanceof ApplicationError)) return false;
   switch (error.code) {
@@ -224,6 +224,9 @@ export function sendApplicationError(
     case 'FORBIDDEN':
       sendError(res, 403, overrides?.FORBIDDEN ?? 'FORBIDDEN', error.message);
       return true;
+    case 'CONVERSATION_DISCOVERY_EMPTY':
+      sendError(res, 400, overrides?.[error.code] ?? error.code, error.message);
+      return true;
     case 'INVALID_REQUEST':
     case 'INVALID_SCHEDULE':
     case 'INVALID_CONTROL_ALLOWLIST':
@@ -235,7 +238,12 @@ export function sendApplicationError(
       );
       return true;
     case 'CONFLICT':
-      sendError(res, 409, overrides?.CONFLICT ?? 'CONFLICT', error.message);
+    case 'IDEMPOTENCY_CONFLICT':
+    case 'ONBOARDING_SETUP_EXISTS':
+    case 'CHALLENGE_EXPIRED':
+    case 'CHALLENGE_MISMATCH':
+    case 'OUTBOUND_BEFORE_INBOUND':
+      sendError(res, 409, overrides?.[error.code] ?? error.code, error.message);
       return true;
     case 'RATE_LIMITED':
       sendError(
@@ -269,6 +277,9 @@ export function sendApplicationError(
         error.message,
       );
       return true;
+    case 'RUNTIME_PROJECTION_FAILED':
+      sendError(res, 500, overrides?.[error.code] ?? error.code, error.message);
+      return true;
     case 'ENQUEUE_FAILED':
       sendError(
         res,
@@ -284,6 +295,9 @@ export function sendApplicationError(
         overrides?.NOT_IMPLEMENTED ?? 'NOT_IMPLEMENTED',
         error.message,
       );
+      return true;
+    default:
+      sendError(res, 400, overrides?.[error.code] ?? error.code, error.message);
       return true;
   }
 }

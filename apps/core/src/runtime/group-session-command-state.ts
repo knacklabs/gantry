@@ -492,7 +492,9 @@ export function createSenderCommandPolicy(input: {
         loadSenderControlAllowlist(),
         input.group.folder,
       ),
-    canSenderInteract: (msg: NewMessage) => {
+    canSenderInteract: (
+      msg: Pick<NewMessage, 'sender' | 'content' | 'is_from_me'>,
+    ) => {
       const hasTrigger = input.triggerPattern.test(msg.content.trim());
       const reqTrigger = input.group.requiresTrigger !== false;
       return (

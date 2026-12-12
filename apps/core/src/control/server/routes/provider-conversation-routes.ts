@@ -33,7 +33,10 @@ import type {
   ConversationId,
   ConversationThreadId,
 } from '../../../domain/conversation/conversation.js';
-import { getRuntimeStorage } from '../../../adapters/storage/postgres/runtime-store.js';
+import {
+  getRuntimeStorage,
+  resolveRuntimePersonIdentity,
+} from '../../../adapters/storage/postgres/runtime-store.js';
 import { nowIso } from '../app-identity.js';
 import {
   authorizeControlRequest,
@@ -308,13 +311,18 @@ export async function handleProviderConversationRoutes(
         appId: auth.appId as AppId,
         providerAccountId:
           providerAccountRoute.providerAccountId as ProviderAccountId,
+        cursor: parsed.data.cursor,
         query: parsed.data.query,
         limit: parsed.data.limit,
         includeArchived: parsed.data.includeArchived,
         providerMetadata: parsed.data.providerMetadata,
       });
       sendJson(res, 200, {
-        conversations: conversations.map(conversationToResponse),
+        conversations: conversations.items.map((item) => ({
+          ...conversationToResponse(item),
+          joined: item.joined,
+        })),
+        nextCursor: conversations.nextCursor,
       });
     } catch (error) {
       if (!sendApplicationError(res, error)) throw error;
@@ -412,6 +420,7 @@ export async function handleProviderConversationRoutes(
             repository: getRuntimeStorage().repositories.capabilitySecrets,
           }),
         ),
+        resolveRuntimePersonIdentity,
       ).replaceControlAllowlist({
         appId: auth.appId as AppId,
         conversationId: decodeURIComponent(

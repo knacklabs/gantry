@@ -29,7 +29,6 @@ import { LiveTurnAuthority } from '@core/runtime/live-turn-authority.js';
 import type { MessageLoopDeps } from '@core/runtime/message-loop.js';
 import type { ChildProcess } from 'node:child_process';
 import { agentIdForFolder } from '@core/domain/agent/agent-folder-id.js';
-import { AsyncTaskQueue } from '@core/app/bootstrap/async-task-queue.js';
 import { createChannelPersistenceHandlers } from '@core/app/bootstrap/channel-persistence-handlers.js';
 import type { ChannelWiringDeps } from '@core/app/bootstrap/channel-wiring-types.js';
 import {
@@ -53,6 +52,18 @@ vi.mock('@core/platform/sender-allowlist.js', async (importOriginal) => {
     await importOriginal<typeof import('@core/platform/sender-allowlist.js')>();
   return {
     ...actual,
+    loadSenderAllowlist: (
+      settingsPathOverride?: string,
+    ): ReturnType<typeof actual.loadSenderAllowlist> => {
+      if (settingsPathOverride !== undefined)
+        return actual.loadSenderAllowlist(settingsPathOverride);
+      // importOriginal retains the early config graph across resetModules.
+      const runtimeHome = process.env.GANTRY_HOME;
+      if (!runtimeHome) throw new Error('Expected a temporary GANTRY_HOME');
+      return actual.loadSenderAllowlist(
+        path.join(runtimeHome, 'settings.yaml'),
+      );
+    },
     isSenderControlAllowed: (
       ...args: Parameters<typeof actual.isSenderControlAllowed>
     ) => args[1] === 'quiet-admin' || actual.isSenderControlAllowed(...args),
@@ -1259,7 +1270,9 @@ maybeDescribe('live turn real runner (Postgres)', () => {
     expect(childRecord.input).toEqual(
       expect.objectContaining({
         chatJid,
-        compiledSystemPrompt: 'compiled live e2e prompt',
+        compiledSystemPrompt: expect.stringMatching(
+          /^compiled live e2e prompt\n\n## Gantry tools in this run\nAvailable: \S/,
+        ),
         workspaceFolder: folder,
       }),
     );
@@ -1505,8 +1518,6 @@ maybeDescribe(
         await import('@core/app/bootstrap/live-execution.js');
       const { createChannelPersistenceHandlers } =
         await import('@core/app/bootstrap/channel-persistence-handlers.js');
-      const { AsyncTaskQueue } =
-        await import('@core/app/bootstrap/async-task-queue.js');
       const { GroupQueue } = await import('@core/runtime/group-queue.js');
       const { LiveTurnAuthority } =
         await import('@core/runtime/live-turn-authority.js');
@@ -1656,7 +1667,7 @@ maybeDescribe(
       };
       const workers = [await startWorker('runtime-worker-thread-real-a')];
       const owner = workers[0]!;
-      // The inbound entry point a connected channel calls.
+      // The shared persistence entry admits each normalized message.
       const inbound = createChannelPersistenceHandlers({
         app: owner.app,
         resolved: {
@@ -1672,11 +1683,10 @@ maybeDescribe(
           runtimeSecrets: new EnvRuntimeSecretProvider(),
         },
         ops: () => runtime.ops,
-        persistenceQueue: new AsyncTaskQueue(4, 5_000),
         runtimeSettings: () => settings,
       });
       const deliver = async (id: string, sender: string, content: string) =>
-        inbound.onMessage(chatJid, {
+        inbound.inboundPersistence.onMessage(chatJid, {
           id,
           chat_jid: chatJid,
           provider: 'telegram',
@@ -2381,13 +2391,12 @@ maybeDescribe('quiet window before a turn starts (Postgres)', () => {
         getTriggerPattern,
       } as unknown as ChannelWiringDeps,
       ops: () => inboundOps,
-      persistenceQueue: new AsyncTaskQueue(1, 4),
       runtimeSettings: () => ({}) as never,
     });
     let sent = 0;
     const send = async (content: string): Promise<number> => {
       sent += 1;
-      await inbound.onMessage(jid, {
+      await inbound.inboundPersistence.onMessage(jid, {
         id: `quiet-e2e-${sent}`,
         chat_jid: jid,
         provider: 'app',

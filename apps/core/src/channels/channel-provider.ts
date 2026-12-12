@@ -24,6 +24,7 @@ import type { PreparedPermissionCardSink } from '../domain/permission-card.js';
 import type {
   InboundEventCodec,
   InboundEventSaver,
+  SlackReplay,
 } from '../domain/ports/inbound-events.js';
 import type { RuntimeSettings } from '../config/settings/runtime-settings.js';
 import type { RuntimeLeasePort } from '../domain/ports/runtime-lease.js';
@@ -54,19 +55,6 @@ export const CHANNEL_STREAM_UPDATE_INTERVAL_MS = {
   discord: 1200,
 } as const;
 
-export type InboundMessageDeliveryResult = 'stored' | 'dropped';
-
-export class InboundMessageDeliveryError extends Error {
-  readonly name = 'InboundMessageDeliveryError';
-
-  constructor(
-    readonly failures: readonly unknown[],
-    readonly stored: boolean,
-  ) {
-    super('Inbound message persistence failed');
-  }
-}
-
 export type MaterializedProviderAttachment = {
   storageRef: string;
   reclaim: () => Promise<void>;
@@ -80,6 +68,8 @@ export type MaterializeProviderAttachment = (input: {
 }) => Promise<MaterializedProviderAttachment>;
 
 export interface MessageAttachmentsDeleted {
+  /** Invoke inside the attachment deletion retry boundary, before storing markers. */
+  guardHeldMessages?: () => Promise<void>;
   inboundConnectionId?: string;
   rawSource?: { channelId: string; messageIds: readonly string[] };
   providerId: string;
@@ -93,15 +83,17 @@ export interface MessageAttachmentsDeleted {
   deletedAt: string;
 }
 
+export const slackReplayProviderId = 'slack';
+
 export interface ChannelOpts {
+  inboundConnectionId?: string;
   saveInboundEvent?: InboundEventSaver;
+  slackReplay?: SlackReplay;
   appId?: string;
   providerAccountId?: string;
   inboundProviderAccountIds?: string[];
   agentId?: string;
-  onMessage: (
-    ...args: Parameters<OnInboundMessage>
-  ) => Promise<InboundMessageDeliveryResult>;
+  onMessage: OnInboundMessage;
   ensureMessageRoute?: (
     chatJid: string,
     message: NewMessage,

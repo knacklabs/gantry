@@ -21,12 +21,13 @@ import {
   assertExpectedMcpBindingsUnchanged,
   lockAgentMcpBindingSet,
 } from './mcp-binding-authority-fence.postgres.js';
+import { syncMcpAttachmentCapabilities } from './mcp-attachment-capability.postgres.js';
 import { stableId } from './person-identity-mappers.postgres.js';
 
 type AgentWriteDb = Parameters<Parameters<CanonicalDb['transaction']>[0]>[0];
 
 export class PostgresAgentRepository implements AgentRepository {
-  constructor(private readonly db: CanonicalDb) {}
+  constructor(private readonly db: CanonicalExecutor) {}
 
   async getAgent(id: Agent['id']): Promise<Agent | null> {
     const rows = await this.db
@@ -440,6 +441,7 @@ export class PostgresAgentRepository implements AgentRepository {
           },
         });
     }
+    await syncMcpAttachmentCapabilities(tx, input);
   }
 
   private async writeAgentToolSources(

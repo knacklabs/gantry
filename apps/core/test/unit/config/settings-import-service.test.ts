@@ -853,6 +853,7 @@ describe('importFleetSettingsRevision', () => {
 
     expect(leases.tryAcquire).toHaveBeenCalledWith(
       'settings-projector:default',
+      { dedicatedConnection: true },
     );
     expect(releaseLease).toHaveBeenCalledOnce();
     const applyInput = applyRuntimeSettingsDesiredState.mock.calls[0]?.[0];

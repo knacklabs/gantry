@@ -290,11 +290,13 @@ export function parseExecutionContext(input: unknown) {
   const value = input as Record<string, unknown>;
   const conversationJid = normalizeString(value.conversationJid);
   const workspaceKey = normalizeString(value.workspaceKey);
+  const providerAccountId = normalizeString(value.providerAccountId);
   if (!conversationJid || !workspaceKey) return undefined;
   return {
     conversationJid,
     threadId: normalizeNullableString(value.threadId),
     workspaceKey,
+    ...(providerAccountId ? { providerAccountId } : {}),
     sessionId: normalizeNullableString(value.sessionId),
     personId: normalizeNullableString(value.personId),
   };

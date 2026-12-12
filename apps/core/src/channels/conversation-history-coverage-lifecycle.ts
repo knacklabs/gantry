@@ -7,7 +7,6 @@ export function historyCoverageInboundCallbacks(opts: ChannelOpts) {
   return {
     onInboundStateChange: (active: boolean) =>
       opts.setHistoryCoverageInboundActive?.(providerAccountIds(), active),
-    onDispatchFailure: () =>
-      opts.distrustHistoryCoverage?.(providerAccountIds()),
+    onHistoryGap: () => opts.distrustHistoryCoverage?.(providerAccountIds()),
   };
 }

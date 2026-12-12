@@ -7,6 +7,8 @@ import { fileArtifactTaskHandlers } from './ipc-file-artifact-handlers.js';
 import { agentTaskLifecycleHandlers } from './ipc-agent-task-lifecycle-handlers.js';
 import { attachmentOpenTaskHandlers } from './ipc-attachment-open-handler.js';
 import { canvasTaskHandlers } from './ipc-canvas-handlers.js';
+import { sendNotificationTaskHandler } from './ipc-send-notification-handler.js';
+import { SEND_NOTIFICATION_TOOL } from '../shared/admin-mcp-tools.js';
 import {
   capabilityRunTaskHandlers,
   configureCapabilityTemplateMismatchHost,
@@ -134,6 +136,7 @@ const taskHandlers: Record<string, TaskHandler> = {
   ...attachmentOpenTaskHandlers,
   ...canvasTaskHandlers,
   ...capabilityRunTaskHandlers,
+  [SEND_NOTIFICATION_TOOL]: sendNotificationTaskHandler,
 };
 
 export type { TaskIpcData } from './ipc-types.js';

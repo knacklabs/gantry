@@ -4,23 +4,21 @@ import {
   Activity,
   Bot,
   Boxes,
-  Brain,
-  BrainCircuit,
   CalendarClock,
   CircleHelp,
   LayoutDashboard,
   MessagesSquare,
-  MessageCircle,
   PackageCheck,
+  PanelLeftClose,
+  PanelLeftOpen,
   PlugZap,
-  Gauge,
-  ExternalLink,
   Settings2,
   ShieldCheck,
-  Workflow,
 } from 'lucide-react';
+import type { ReactNode } from 'react';
 
-import { GantryLogo } from '../ui/compositions/gantry-logo';
+import { Button } from '../ui/primitives/button';
+import { GantryMark } from '../ui/compositions/gantry-logo';
 import {
   navigationSummaryQuery,
   type NavigationSummary,
@@ -33,136 +31,172 @@ import {
 
 const navigation = [
   {
-    label: 'Operations',
+    label: 'Today',
     items: [
       { to: '/overview', label: 'Overview', icon: LayoutDashboard },
       { to: '/interactions', label: 'Waiting on you', icon: CircleHelp },
       { to: '/conversations', label: 'Conversations', icon: MessagesSquare },
-      { to: '/diagnostics', label: 'Diagnostics', icon: Activity },
     ],
   },
   {
-    label: 'Configure',
+    label: 'Employees',
     items: [
-      { to: '/providers', label: 'Model providers', icon: PlugZap },
-      { to: '/mcp-servers', label: 'MCP servers', icon: Boxes },
+      { to: '/agents', label: 'Roster', icon: Bot },
       { to: '/skills', label: 'Skills', icon: PackageCheck },
-      {
-        to: '/channel-accounts',
-        label: 'Channel accounts',
-        icon: MessagesSquare,
-      },
     ],
   },
   {
-    label: 'Administration',
-    items: [{ to: '/agents', label: 'Directory', icon: Bot }],
-  },
-  {
-    label: 'Conversations',
+    label: 'Workspace',
     items: [
-      { to: '/chat', label: 'Chat', icon: MessageCircle },
-      { to: '/memory', label: 'What I remember', icon: Brain },
+      { to: '/people', label: 'People', icon: Bot },
+      { to: '/providers', label: 'Model providers', icon: PlugZap },
+      { to: '/mcp-servers', label: 'Tools', icon: Boxes },
     ],
   },
   {
     label: 'Runtime',
     items: [
       { to: '/jobs', label: 'Jobs', icon: CalendarClock },
+      { to: '/diagnostics', label: 'Diagnostics', icon: Activity },
       { to: '/runtime/models', label: 'Models', icon: Boxes },
-      { to: '/runtime/memory', label: 'Memory engine', icon: BrainCircuit },
-      { to: '/runtime/capacity', label: 'Capacity', icon: Gauge },
       { to: '/runtime/guardrails', label: 'Guardrails', icon: ShieldCheck },
-      { to: '/activity', label: 'Activity', icon: Activity },
-    ],
-  },
-  {
-    label: 'Workflows',
-    items: [
-      { to: '/workflows', label: 'Definitions', icon: Workflow },
-      {
-        to: '/workflows/external',
-        label: 'External systems',
-        icon: ExternalLink,
-      },
     ],
   },
 ] as const;
 
-const NAV_ITEM_CLASS_NAME =
-  'flex min-h-9 items-center gap-2.5 rounded-md border border-transparent px-2.5 text-[13px] font-medium text-text-secondary no-underline hover:bg-surface-muted hover:text-text';
-const NAV_ITEM_ACTIVE_CLASS_NAME =
-  'border-border-strong bg-surface-strong text-text';
+const account = [
+  { to: '/profile', label: 'Profile', icon: Settings2 },
+  {
+    to: '/settings/authentication-access',
+    label: 'Authentication & Access',
+    icon: ShieldCheck,
+  },
+] as const;
 
-export function AppNavigation({ onNavigate }: { onNavigate?: () => void }) {
+type NavigationItem =
+  | (typeof navigation)[number]['items'][number]
+  | (typeof account)[number];
+
+export function AppNavigation({
+  collapsed = false,
+  onNavigate,
+  onToggleCollapse,
+}: {
+  collapsed?: boolean;
+  onNavigate?: () => void;
+  onToggleCollapse?: () => void;
+}) {
   const summary = useQuery(navigationSummaryQuery);
+  const collapseLabel = collapsed ? 'Expand navigation' : 'Collapse navigation';
   return (
-    <div className="flex h-full flex-col">
-      <Link
-        aria-label="Gantry"
-        className="inline-flex min-h-10 items-center px-2 text-ink no-underline"
-        to="/overview"
-        onClick={onNavigate}
-      >
-        <GantryLogo className="h-6 w-[102px]" />
-      </Link>
+    <div className="console-navigation" data-collapsed={collapsed || undefined}>
+      <div className="console-brand">
+        <Link
+          aria-label="Gantry home"
+          className="console-brand-link"
+          to="/overview"
+          onClick={onNavigate}
+        >
+          <GantryMark className="size-4" />
+          {collapsed ? null : <span>Gantry</span>}
+        </Link>
+        {onToggleCollapse ? (
+          <Button
+            aria-controls="primary-navigation"
+            aria-expanded={!collapsed}
+            aria-label={collapseLabel}
+            aria-keyshortcuts="Control+B Meta+B"
+            className={collapsed ? 'size-[38px]' : 'size-[30px]'}
+            size="icon-sm"
+            title={collapseLabel}
+            variant="ghost"
+            onClick={onToggleCollapse}
+          >
+            {collapsed ? (
+              <PanelLeftOpen className="size-[14px]" aria-hidden="true" />
+            ) : (
+              <PanelLeftClose className="size-[14px]" aria-hidden="true" />
+            )}
+          </Button>
+        ) : null}
+      </div>
 
-      <div className="mt-6 grid gap-5">
+      <div className="console-menu">
         {navigation.map((group) => (
           <nav
             aria-label={group.label}
             className="grid gap-1"
             key={group.label}
           >
-            <p className="mt-0 mb-1 px-2 font-mono text-[10px] font-semibold tracking-[0.08em] text-text-muted uppercase">
+            <p aria-hidden="true" className="console-nav-label">
               {group.label}
             </p>
-            {group.items.map(({ to, label, icon: Icon }) => (
-              <Link
-                activeOptions={{ exact: to === '/overview' }}
-                activeProps={{ className: NAV_ITEM_ACTIVE_CLASS_NAME }}
-                className={NAV_ITEM_CLASS_NAME}
-                key={to}
-                to={to}
-                onClick={onNavigate}
+            {group.items.map((item) => (
+              <NavigationLink
+                key={item.to}
+                item={item}
+                collapsed={collapsed}
+                onNavigate={onNavigate}
               >
-                <Icon size={17} aria-hidden="true" />
-                <span>{label}</span>
-                <NavigationCount
-                  item={to}
-                  summary={summary.data}
-                  pending={summary.isPending}
-                />
-              </Link>
+                {collapsed ? null : (
+                  <NavigationCount
+                    item={item.to}
+                    summary={summary.data}
+                    pending={summary.isPending}
+                  />
+                )}
+              </NavigationLink>
             ))}
           </nav>
         ))}
       </div>
 
-      <nav
-        aria-label="Account"
-        className="mt-auto grid gap-1 border-t border-border pt-3"
-      >
-        <Link
-          activeProps={{ className: NAV_ITEM_ACTIVE_CLASS_NAME }}
-          className={NAV_ITEM_CLASS_NAME}
-          to="/profile"
-          onClick={onNavigate}
-        >
-          <Settings2 size={17} aria-hidden="true" />
-          <span>Profile</span>
-        </Link>
-        <Link
-          activeProps={{ className: NAV_ITEM_ACTIVE_CLASS_NAME }}
-          className={NAV_ITEM_CLASS_NAME}
-          to="/settings/authentication-access"
-          onClick={onNavigate}
-        >
-          <ShieldCheck size={17} aria-hidden="true" />
-          <span>Authentication &amp; Access</span>
-        </Link>
+      <nav aria-label="Account" className="console-account">
+        {account.map((item) => (
+          <NavigationLink
+            key={item.to}
+            item={item}
+            collapsed={collapsed}
+            onNavigate={onNavigate}
+          />
+        ))}
       </nav>
     </div>
+  );
+}
+
+function NavigationLink({
+  item: { to, label, icon: Icon },
+  collapsed,
+  onNavigate,
+  children,
+}: {
+  item: NavigationItem;
+  collapsed: boolean;
+  onNavigate?: () => void;
+  children?: ReactNode;
+}) {
+  const link = (
+    <Link
+      activeOptions={{ exact: to === '/overview' }}
+      aria-label={collapsed ? label : undefined}
+      className="console-nav-link"
+      to={to}
+      onClick={onNavigate}
+    >
+      <Icon size={17} aria-hidden="true" />
+      {collapsed ? null : <span>{label}</span>}
+      {children}
+    </Link>
+  );
+
+  return collapsed ? (
+    <Tooltip>
+      <TooltipTrigger asChild>{link}</TooltipTrigger>
+      <TooltipContent side="right">{label}</TooltipContent>
+    </Tooltip>
+  ) : (
+    link
   );
 }
 

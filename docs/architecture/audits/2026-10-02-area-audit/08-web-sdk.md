@@ -73,7 +73,7 @@ Seven findings, verified in source. No files changed.
 
    **Today:** Developers maintain a second employee table with its own status rendering and pagination. No source imports or calls it.
 
-   **Locations:** [unused component, 195 lines](../../../../apps/web/src/features/agents/components/agent-directory-table.tsx#L15), [live replacement](../../../../apps/web/src/features/agents/routes/agents-route.tsx#L238), [live call](../../../../apps/web/src/features/agents/routes/agents-route.tsx#L173).
+   **Resolved in the Console redesign:** The [Roster](../../../../apps/web/src/features/agents/routes/agents-route.tsx) replaced the combined directory and removed the unused table.
 
    **Survive:** The live combined directory. **Delete:** `agent-directory-table.tsx`.
 

@@ -170,6 +170,12 @@ import { createPermissionApprovalRequester } from '@core/channels/permission-app
 import { buildPermissionCardAffordances } from '@core/application/permissions/permission-card-affordances.js';
 import { coordinatePermissionDecision } from '@core/runtime/permission-decision-coordinator.js';
 import { PermissionLane } from '@core/domain/permission-lane.js';
+import * as telegramSetup from '@core/channels/telegram/bot-setup.js';
+import type {
+  InboundAttemptContext,
+  InboundEvent,
+  InboundEventSaver,
+} from '@core/domain/ports/inbound-events.js';
 import { telegramQuestionCallbackId } from '@core/channels/telegram/channel-shared.js';
 import { requirePermissionDecision } from './permission-approval-result-helpers.js';
 import type {
@@ -511,12 +517,38 @@ async function triggerMyChatMember(
   for (const h of handlers) await h(ctx);
 }
 
-async function triggerMediaMessage(
-  filter: string,
+async function unpackMedia(
+  channel: TelegramChannel,
   ctx: ReturnType<typeof createMediaCtx>,
+  signal = new AbortController().signal,
+  remainingMs = () => 20000,
 ) {
-  const handlers = currentBot().filterHandlers.get(filter) || [];
-  for (const h of handlers) await h(ctx);
+  const classified = channel.inboundCodec.classify(
+    {
+      update_id: 80,
+      me: { ...ctx.me, id: 12345 },
+      message: { ...ctx.message, chat: ctx.chat, from: ctx.from },
+    },
+    { appId: 'app', providerId: 'telegram', connectionId: 'bot' },
+  );
+  if (classified.outcome !== 'supported')
+    throw new Error('Expected saved media');
+  const event: InboundEvent = JSON.parse(JSON.stringify(classified.event));
+  const result = await channel.inboundCodec.unpack(event, {
+    origin: {
+      ...event,
+      eventId: 'event',
+      claimToken: 'claim',
+      seq: 1,
+      deadlineAt: new Date(Date.now() + 20000).toISOString(),
+    },
+    signal,
+    remainingMs,
+  });
+  if (result.outcome === 'dropped') return null;
+  if (result.outcome !== 'message') throw new Error('Expected media message');
+  expect(result.value.chatJid).toBe('tg:' + ctx.chat.id);
+  return result.value.message;
 }
 
 async function triggerCallbackQuery(ctx: {
@@ -1249,15 +1281,6 @@ describe('TelegramChannel', () => {
         { command: 'ping', description: 'Check bot status' },
       ]);
       expect(currentBot().filterHandlers.has('message:text')).toBe(true);
-      expect(currentBot().filterHandlers.has('message:photo')).toBe(true);
-      expect(currentBot().filterHandlers.has('message:video')).toBe(true);
-      expect(currentBot().filterHandlers.has('message:voice')).toBe(true);
-      expect(currentBot().filterHandlers.has('message:audio')).toBe(true);
-      expect(currentBot().filterHandlers.has('message:document')).toBe(true);
-      expect(currentBot().filterHandlers.has('message:sticker')).toBe(true);
-      expect(currentBot().filterHandlers.has('message:location')).toBe(true);
-      expect(currentBot().filterHandlers.has('message:venue')).toBe(true);
-      expect(currentBot().filterHandlers.has('message:contact')).toBe(true);
       expect(currentBot().filterHandlers.has('my_chat_member')).toBe(true);
       expect(currentBot().filterHandlers.has('chat_member')).toBe(false);
     });
@@ -1414,6 +1437,321 @@ describe('TelegramChannel', () => {
   });
 
   // --- Text message handling ---
+
+  describe('saved Telegram updates', () => {
+    const chat = { id: 100200300, type: 'group', title: 'Team' };
+    const from = { id: 42, first_name: 'Alice', is_bot: false };
+    const me = { id: 12345, username: 'andy_ai_bot', is_bot: true };
+    const message = {
+      chat,
+      from,
+      date: 1752800000,
+      message_id: 9,
+      message_thread_id: 77,
+    };
+
+    // Run grammY's real polling loop and middleware chain against a single batch.
+    async function poll(
+      messages: unknown[],
+      saveInboundEvent: InboundEventSaver,
+    ) {
+      const { Bot } = await vi.importActual<typeof import('grammy')>('grammy');
+      const bot = new Bot('12345:test');
+      const offsets: number[] = [];
+      const files: string[] = [];
+      const replies: string[] = [];
+      bot.api.config.use(async (_, method, payload, signal) => {
+        let result: unknown = true;
+        if (method === 'getMe') result = me;
+        if (method === 'getFile' && 'file_id' in payload) {
+          files.push(String(payload.file_id));
+          result = { file_path: 'media/file.jpg' };
+        }
+        if (method === 'sendMessage' && 'text' in payload)
+          replies.push(String(payload.text));
+        if (method === 'getUpdates' && 'offset' in payload) {
+          offsets.push(Number(payload.offset));
+          if (offsets.length === 1) {
+            result = messages.map((message, i) => ({
+              update_id: 80 + i,
+              message,
+            }));
+          } else {
+            if (signal && !signal.aborted)
+              await new Promise<void>((resolve) =>
+                signal.addEventListener('abort', () => resolve(), {
+                  once: true,
+                }),
+              );
+            result = [];
+          }
+        }
+        return { ok: true, result: result as never };
+      });
+      vi.spyOn(telegramSetup, 'createTelegramBotRuntime').mockReturnValueOnce(
+        bot,
+      );
+      const opts = createTestOpts({
+        appId: 'app',
+        inboundConnectionId: 'bot',
+        saveInboundEvent,
+      });
+      const channel = new TelegramChannel('12345:test', opts);
+      const classify = vi.spyOn(channel.inboundCodec, 'classify');
+      const downstream = vi.fn();
+      const startPolling = bot.start.bind(bot);
+      const start = vi.spyOn(bot, 'start').mockImplementation((options) => {
+        bot.on('message', downstream);
+        return startPolling(options);
+      });
+      await channel.connect();
+      return {
+        channel,
+        opts,
+        classify,
+        downstream,
+        offsets,
+        files,
+        replies,
+        async close() {
+          await channel.disconnect();
+          await start.mock.results[0]?.value;
+        },
+      };
+    }
+
+    it('waits for the same text save across a failure before advancing polling', async () => {
+      const gate = Promise.withResolvers<void>();
+      const save = vi
+        .fn<InboundEventSaver>()
+        .mockRejectedValueOnce(new Error('offline'))
+        .mockImplementation(async (event) => {
+          await gate.promise;
+          return { outcome: 'saved', event: event as InboundEvent };
+        });
+      const text = '@andy_ai_bot yes';
+      const reply_to_message = {
+        ...message,
+        message_id: 4,
+        from: me,
+        text: 'Which one?',
+      };
+      const run = await poll(
+        [
+          {
+            ...message,
+            text,
+            reply_to_message,
+            entities: [{ type: 'mention', offset: 0, length: 12 }],
+          },
+        ],
+        save,
+      );
+      try {
+        await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+        expect(run.offsets).toHaveLength(1);
+        expect(run.opts.conversationRoutes).not.toHaveBeenCalled();
+        const event: InboundEvent = JSON.parse(
+          JSON.stringify(save.mock.calls[1][0]),
+        );
+        expect(event).toMatchObject({
+          eventKey: '80',
+          rawChannelId: '100200300',
+          rawThreadId: '77',
+          rawMessageId: '9',
+          control: null,
+        });
+        expect(save.mock.calls[0][0]).toEqual(save.mock.calls[1][0]);
+        gate.resolve();
+        await vi.waitFor(() => expect(run.offsets[1]).toBe(81));
+        expect(run.opts.onMessage).not.toHaveBeenCalled();
+        expect(run.downstream).not.toHaveBeenCalled();
+        const origin = {
+          ...event,
+          eventId: 'event',
+          claimToken: 'claim',
+          deadlineAt: new Date(Date.now() + 20000).toISOString(),
+          seq: 1,
+        };
+        const question = vi
+          .spyOn(run.channel, 'handleInboundQuestionReply')
+          .mockResolvedValue({ outcome: 'not_a_question' });
+        const decoded = await run.channel.inboundCodec.unpack(event, {
+          origin,
+          signal: new AbortController().signal,
+          remainingMs: () => 20000,
+        });
+        expect(question.mock.calls[0]?.[0]).toMatchObject({
+          promptAuthorId: '12345',
+          promptMessageId: '4',
+          actorId: '42',
+          answer: text,
+        });
+        expect(decoded).toMatchObject({
+          outcome: 'message',
+          value: {
+            chatJid: 'tg:100200300',
+            message: {
+              mentionsBot: true,
+              thread_id: '77',
+              content: text,
+              reply_to_message_id: '4',
+              sender: '42',
+            },
+          },
+        });
+      } finally {
+        gate.resolve();
+        await run.close();
+      }
+    });
+
+    it('leaves unsaved text available when polling stops during an outage', async () => {
+      const save = vi
+        .fn<InboundEventSaver>()
+        .mockRejectedValue(new Error('offline'));
+      const run = await poll([{ ...message, text: 'Please help' }], save);
+      try {
+        await vi.waitFor(() => expect(save).toHaveBeenCalled());
+      } finally {
+        await run.close();
+      }
+      expect(run.offsets.at(-1)).toBe(80);
+    });
+
+    // Media used to pass through to direct handlers. Each update now stops at
+    // the save boundary, with file access deferred until the worker unpacks it.
+    it('saves every Telegram media shape before lookup and returns it only on unpack', async () => {
+      const location = { longitude: 1, latitude: 2 };
+      const media = [
+        { photo: [{ file_id: 'p' }] },
+        { video: { file_id: 'v' } },
+        { voice: { file_id: 'memo' } },
+        { audio: { file_id: 'a' } },
+        { document: { file_id: 'd' } },
+        { sticker: { emoji: '😂' } },
+        { location },
+        { location, venue: { title: 'Park', address: 'Main', location } },
+        { contact: { first_name: 'Ada', phone_number: '1234' } },
+      ];
+      const save = vi.fn<InboundEventSaver>(async (event) => ({
+        outcome: 'saved' as const,
+        event: event as InboundEvent,
+      }));
+      const run = await poll(
+        media.map((fields, i) => ({
+          ...message,
+          message_id: i + 1,
+          message_thread_id: undefined,
+          ...fields,
+        })),
+        save,
+      );
+      try {
+        await vi.waitFor(() => expect(run.offsets[1]).toBe(89));
+        expect(save).toHaveBeenCalledTimes(media.length);
+        expect(run.downstream).not.toHaveBeenCalled();
+        expect(run.opts.conversationRoutes).not.toHaveBeenCalled();
+        expect(run.opts.onChatMetadata).not.toHaveBeenCalled();
+        expect(globalThis.fetch).not.toHaveBeenCalled();
+        expect(run.files).toEqual([]);
+        for (const [i, [saved]] of save.mock.calls.entries()) {
+          expect(saved).toMatchObject({
+            eventKey: String(80 + i),
+            rawMessageId: String(i + 1),
+            control: null,
+            payload: { message: media[i] },
+          });
+          const event: InboundEvent = JSON.parse(JSON.stringify(saved));
+          const result = await run.channel.inboundCodec.unpack(event, {
+            origin: {
+              ...event,
+              eventId: 'event',
+              claimToken: 'claim',
+              seq: i + 1,
+              deadlineAt: new Date(Date.now() + 20000).toISOString(),
+            },
+            signal: new AbortController().signal,
+            remainingMs: () => 20000,
+          });
+          expect(result).toMatchObject({
+            outcome: 'message',
+            value: {
+              chatJid: 'tg:100200300',
+              message: {
+                id: String(i + 1),
+                sender: '42',
+                content: expect.stringMatching(/^\[/),
+              },
+            },
+          });
+        }
+        expect(run.files).toEqual(['p', 'v', 'memo', 'a', 'd']);
+        expect(run.opts.onMessage).not.toHaveBeenCalled();
+      } finally {
+        await run.close();
+      }
+    });
+
+    it('passes utilities through once and saves distinct topic stops', async () => {
+      const save = vi.fn<InboundEventSaver>(async (event) => ({
+        outcome: 'saved' as const,
+        event: event as InboundEvent,
+      }));
+      const command = (text: string) => ({
+        ...message,
+        text,
+        entities: [{ type: 'bot_command', offset: 0, length: text.length }],
+      });
+      const run = await poll(
+        [
+          ...[
+            '/chatid',
+            '/ping',
+            '/chatid@andy_ai_bot',
+            '/ping@andy_ai_bot',
+          ].map(command),
+          {
+            ...message,
+            message_thread_id: undefined,
+            location: { longitude: 1, latitude: 2 },
+          },
+          command('/stop'),
+          command('/stop@andy_ai_bot'),
+        ],
+        save,
+      );
+      try {
+        await vi.waitFor(() => expect(run.offsets[1]).toBe(87));
+        expect(run.classify.mock.results.map((r) => r.value.outcome)).toEqual([
+          'unsupported',
+          'unsupported',
+          'unsupported',
+          'unsupported',
+          'supported',
+          'supported',
+          'supported',
+        ]);
+        expect(run.replies).toHaveLength(4);
+        expect(run.opts.onMessage).not.toHaveBeenCalled();
+        expect(save.mock.calls.map(([event]) => event.eventKey)).toEqual([
+          '84',
+          '85',
+          '86',
+        ]);
+        const stop = save.mock.calls[2][0] as InboundEvent;
+        expect(stop.rawThreadId).toBe('77');
+        expect(run.channel.inboundCodec.readControl(stop)).toMatchObject({
+          actorId: '42',
+          text: '/stop@andy_ai_bot',
+          entities: command('/stop@andy_ai_bot').entities,
+        });
+        expect(save.mock.calls[1][0].control?.text).toBe('/stop');
+      } finally {
+        await run.close();
+      }
+    });
+  });
 
   describe('text message handling', () => {
     it('delivers message for registered group', async () => {
@@ -1930,6 +2268,74 @@ describe('TelegramChannel', () => {
   // --- Non-text messages ---
 
   describe('non-text messages', () => {
+    it('reclaims a late photo instead of returning a placeholder after cancellation', async () => {
+      const controller = new AbortController();
+      let completedPath: string | undefined;
+      class LatePhotoChannel extends TelegramChannel {
+        protected override async downloadFile(
+          fileId: string,
+          folder: string,
+          filename: string,
+          context: InboundAttemptContext,
+        ) {
+          const file = await super.downloadFile(
+            fileId,
+            folder,
+            filename,
+            context,
+          );
+          if (!file) throw new Error('Expected a completed Telegram download');
+          completedPath = file.filePath;
+          expect(fs.readFileSync(completedPath)).toEqual(Buffer.from('photo'));
+          controller.abort();
+          return file;
+        }
+      }
+      const channel = new LatePhotoChannel('test-token', createTestOpts());
+      await channel.connect();
+      const download = vi.fn(
+        async (_url: string, _options: { signal: AbortSignal }) =>
+          new Response('photo'),
+      );
+      vi.stubGlobal('fetch', download);
+      const ctx = createMediaCtx({ extra: { photo: [{ file_id: 'late' }] } });
+      await expect(
+        unpackMedia(channel, ctx, controller.signal),
+      ).rejects.toMatchObject({ name: 'AbortError' });
+      expect(completedPath).toBeDefined();
+      expect(fs.existsSync(completedPath!)).toBe(false);
+      const signal = download.mock.calls[0][1].signal;
+      expect(signal.aborted).toBe(true);
+      expect(currentBot().api.getFile).toHaveBeenCalledWith('late', signal);
+      expect(
+        fs.readdirSync(
+          path.join(telegramWorkspace.root, 'test-group', 'attachments'),
+        ),
+      ).toEqual([]);
+    });
+
+    it('does not start a download after the file lookup exhausts the event budget', async () => {
+      const channel = new TelegramChannel('test-token', createTestOpts());
+      await channel.connect();
+      let remaining = 20000;
+      currentBot().api.getFile.mockImplementationOnce(async () => {
+        remaining = 0;
+        return { file_path: 'photos/file.jpg' };
+      });
+      const ctx = createMediaCtx({
+        extra: { photo: [{ file_id: 'expired' }] },
+      });
+      await expect(
+        unpackMedia(
+          channel,
+          ctx,
+          new AbortController().signal,
+          () => remaining,
+        ),
+      ).rejects.toThrow(/deadline/);
+      expect(globalThis.fetch).not.toHaveBeenCalled();
+    });
+
     it('downloads photo and includes attachment storage ref in content', async () => {
       const opts = createTestOpts();
       const channel = new TelegramChannel('test-token', opts);
@@ -1943,21 +2349,21 @@ describe('TelegramChannel', () => {
           ],
         },
       });
-      await triggerMediaMessage('message:photo', ctx);
-      await flushPromises();
-      await vi.waitFor(() => expect(opts.onMessage).toHaveBeenCalled());
+      const decoded = await unpackMedia(channel, ctx);
 
-      expect(currentBot().api.getFile).toHaveBeenCalledWith('large_id');
-      expect(opts.onChatMetadata).toHaveBeenCalledWith(
-        'tg:100200300',
-        expect.any(String),
-        undefined,
-        'telegram',
-        true,
-        { providerAccountId: 'telegram_default' },
+      expect(currentBot().api.getFile).toHaveBeenCalledWith(
+        'large_id',
+        expect.any(AbortSignal),
       );
-      expect(opts.onMessage).toHaveBeenCalledWith(
-        'tg:100200300',
+      // Chat metadata now travels with the message into the guarded handoff.
+      expect(opts.onChatMetadata).not.toHaveBeenCalled();
+      expect(decoded).toMatchObject({
+        name: 'Test Group',
+        isGroup: true,
+        provider: 'telegram',
+      });
+      expect(opts.onMessage).not.toHaveBeenCalled();
+      expect(decoded).toEqual(
         expect.objectContaining({
           content: expect.stringMatching(
             /^\[Photo\] \(attachments\/[a-f0-9]{16}-photo_1\.jpg\)$/,
@@ -1988,17 +2394,14 @@ describe('TelegramChannel', () => {
       const channel = new TelegramChannel('test-token', opts);
       await channel.connect();
 
-      await triggerMediaMessage(
-        'message:photo',
+      const decoded = await unpackMedia(
+        channel,
         createMediaCtx({
           extra: { photo: [{ file_id: 'photo_id', width: 800 }] },
         }),
       );
-      await flushPromises();
-      await vi.waitFor(() => expect(opts.onMessage).toHaveBeenCalled());
 
-      expect(opts.onMessage).toHaveBeenCalledWith(
-        'tg:100200300',
+      expect(decoded).toEqual(
         expect.objectContaining({
           content: expect.stringMatching(
             /^\[Photo\] \(attachments\/[a-f0-9]{16}-photo_1\.jpg\)$/,
@@ -2022,16 +2425,15 @@ describe('TelegramChannel', () => {
       const channel = new TelegramChannel('test-token', opts);
       await channel.connect();
 
-      await triggerMediaMessage(
-        'message:photo',
+      const decoded = await unpackMedia(
+        channel,
         createMediaCtx({
           extra: { photo: [{ file_id: 'photo_id', width: 800 }] },
         }),
       );
-      await flushPromises();
 
       expect(currentBot().api.getFile).not.toHaveBeenCalled();
-      expect(opts.onMessage).not.toHaveBeenCalled();
+      expect(decoded).toBeNull();
     });
 
     it('does not download media when multiple matching group route folders exist', async () => {
@@ -2056,18 +2458,16 @@ describe('TelegramChannel', () => {
       const channel = new TelegramChannel('test-token', opts);
       await channel.connect();
 
-      await triggerMediaMessage(
-        'message:photo',
+      const decoded = await unpackMedia(
+        channel,
         createMediaCtx({
           extra: { photo: [{ file_id: 'photo_id', width: 800 }] },
         }),
       );
-      await flushPromises();
 
       expect(currentBot().api.getFile).not.toHaveBeenCalled();
       expect(globalThis.fetch).not.toHaveBeenCalled();
-      expect(opts.onMessage).toHaveBeenCalledWith(
-        'tg:100200300',
+      expect(decoded).toEqual(
         expect.objectContaining({
           content: '[Photo]',
           attachments: [
@@ -2078,8 +2478,8 @@ describe('TelegramChannel', () => {
           ],
         }),
       );
-      const delivered = vi.mocked(opts.onMessage).mock.calls[0]![1];
-      expect(delivered.attachments[0]).not.toHaveProperty('storageRef');
+
+      expect(decoded?.attachments?.[0]).not.toHaveProperty('storageRef');
     });
 
     it('downloads media for the selected multi-agent route', async () => {
@@ -2104,31 +2504,30 @@ describe('TelegramChannel', () => {
       const channel = new TelegramChannel('test-token', opts);
       await channel.connect();
 
-      await triggerMediaMessage(
-        'message:photo',
+      const decoded = await unpackMedia(
+        channel,
         createMediaCtx({
           caption: '@Andy see file',
           extra: { photo: [{ file_id: 'photo_id', width: 800 }] },
         }),
       );
-      await flushPromises();
-      await vi.waitFor(() => expect(opts.onMessage).toHaveBeenCalled());
 
-      expect(currentBot().api.getFile).toHaveBeenCalledWith('photo_id');
-      const storageRef =
-        opts.onMessage.mock.calls[0][1].attachments?.[0]?.storageRef;
+      expect(currentBot().api.getFile).toHaveBeenCalledWith(
+        'photo_id',
+        expect.any(AbortSignal),
+      );
+      const storageRef = decoded?.attachments?.[0]?.storageRef;
       expect(storageRef).toMatch(/^attachments\/[a-f0-9]{16}-photo_1\.jpg$/);
       await expect(
         fs.promises.readFile(
           path.join(
             telegramWorkspace.root,
             'test-triage',
-            ...storageRef.split('/'),
+            ...storageRef!.split('/'),
           ),
         ),
       ).resolves.toEqual(Buffer.alloc(8));
-      expect(opts.onMessage).toHaveBeenCalledWith(
-        'tg:100200300',
+      expect(decoded).toEqual(
         expect.objectContaining({
           content: `[Photo] (${storageRef}) @Andy see file`,
           attachments: [
@@ -2164,8 +2563,8 @@ describe('TelegramChannel', () => {
       const channel = new TelegramChannel('test-token', opts);
       await channel.connect();
 
-      await triggerMediaMessage(
-        'message:photo',
+      const decoded = await unpackMedia(
+        channel,
         createMediaCtx({
           extra: {
             message_thread_id: 77,
@@ -2173,12 +2572,10 @@ describe('TelegramChannel', () => {
           },
         }),
       );
-      await flushPromises();
 
       expect(currentBot().api.getFile).not.toHaveBeenCalled();
       expect(globalThis.fetch).not.toHaveBeenCalled();
-      expect(opts.onMessage).toHaveBeenCalledWith(
-        'tg:100200300',
+      expect(decoded).toEqual(
         expect.objectContaining({
           content: '[Photo]',
           thread_id: '77',
@@ -2190,8 +2587,8 @@ describe('TelegramChannel', () => {
           ],
         }),
       );
-      const delivered = vi.mocked(opts.onMessage).mock.calls[0]![1];
-      expect(delivered.attachments[0]).not.toHaveProperty('storageRef');
+
+      expect(decoded?.attachments?.[0]).not.toHaveProperty('storageRef');
     });
 
     it('does not download media through a Telegram topic route for whole-group media', async () => {
@@ -2209,15 +2606,14 @@ describe('TelegramChannel', () => {
       const channel = new TelegramChannel('test-token', opts);
       await channel.connect();
 
-      await triggerMediaMessage(
-        'message:photo',
+      const decoded = await unpackMedia(
+        channel,
         createMediaCtx({
           extra: { photo: [{ file_id: 'photo_id', width: 800 }] },
         }),
       );
-      await flushPromises();
 
-      expect(opts.onMessage).not.toHaveBeenCalled();
+      expect(decoded).toBeNull();
       expect(currentBot().api.getFile).not.toHaveBeenCalled();
     });
 
@@ -2236,8 +2632,8 @@ describe('TelegramChannel', () => {
       const channel = new TelegramChannel('test-token', opts);
       await channel.connect();
 
-      await triggerMediaMessage(
-        'message:photo',
+      const decoded = await unpackMedia(
+        channel,
         createMediaCtx({
           extra: {
             message_thread_id: 77,
@@ -2245,12 +2641,12 @@ describe('TelegramChannel', () => {
           },
         }),
       );
-      await flushPromises();
-      await vi.waitFor(() => expect(opts.onMessage).toHaveBeenCalled());
 
-      expect(currentBot().api.getFile).toHaveBeenCalledWith('photo_id');
-      expect(opts.onMessage).toHaveBeenCalledWith(
-        'tg:100200300',
+      expect(currentBot().api.getFile).toHaveBeenCalledWith(
+        'photo_id',
+        expect.any(AbortSignal),
+      );
+      expect(decoded).toEqual(
         expect.objectContaining({
           content: expect.stringMatching(
             /^\[Photo\] \(attachments\/[a-f0-9]{16}-photo_1\.jpg\)$/,
@@ -2269,12 +2665,9 @@ describe('TelegramChannel', () => {
         caption: 'Look at this',
         extra: { photo: [{ file_id: 'photo_id', width: 800 }] },
       });
-      await triggerMediaMessage('message:photo', ctx);
-      await flushPromises();
-      await vi.waitFor(() => expect(opts.onMessage).toHaveBeenCalled());
+      const decoded = await unpackMedia(channel, ctx);
 
-      expect(opts.onMessage).toHaveBeenCalledWith(
-        'tg:100200300',
+      expect(decoded).toEqual(
         expect.objectContaining({
           content: expect.stringMatching(
             /^\[Photo\] \(attachments\/[a-f0-9]{16}-photo_1\.jpg\) Look at this$/,
@@ -2295,15 +2688,12 @@ describe('TelegramChannel', () => {
         caption: 'Uploaded',
         extra: { photo: [{ file_id: 'no_path_id', width: 800 }] },
       });
-      await triggerMediaMessage('message:photo', ctx);
-      await flushPromises();
+      const decoded = await unpackMedia(channel, ctx);
 
-      expect(opts.onMessage).toHaveBeenCalledWith(
-        'tg:100200300',
+      expect(decoded).toEqual(
         expect.objectContaining({ content: '[Photo] Uploaded' }),
       );
       expect(logger.warn).toHaveBeenCalledWith(
-        { fileId: 'no_path_id' },
         'Telegram getFile returned no file_path',
       );
     });
@@ -2325,15 +2715,11 @@ describe('TelegramChannel', () => {
       const ctx = createMediaCtx({
         extra: { photo: [{ file_id: 'fetch_fail_id', width: 800 }] },
       });
-      await triggerMediaMessage('message:photo', ctx);
-      await flushPromises();
+      const decoded = await unpackMedia(channel, ctx);
 
-      expect(opts.onMessage).toHaveBeenCalledWith(
-        'tg:100200300',
-        expect.objectContaining({ content: '[Photo]' }),
-      );
+      expect(decoded).toEqual(expect.objectContaining({ content: '[Photo]' }));
       expect(logger.warn).toHaveBeenCalledWith(
-        { fileId: 'fetch_fail_id', status: 404 },
+        { status: 404 },
         'Telegram file download failed',
       );
     });
@@ -2361,13 +2747,9 @@ describe('TelegramChannel', () => {
       const ctx = createMediaCtx({
         extra: { photo: [{ file_id: 'too_large_id', width: 800 }] },
       });
-      await triggerMediaMessage('message:photo', ctx);
-      await flushPromises();
+      const decoded = await unpackMedia(channel, ctx);
 
-      expect(opts.onMessage).toHaveBeenCalledWith(
-        'tg:100200300',
-        expect.objectContaining({ content: '[Photo]' }),
-      );
+      expect(decoded).toEqual(expect.objectContaining({ content: '[Photo]' }));
       expect(logger.warn).toHaveBeenCalledWith(
         expect.objectContaining({
           declaredLength: 60 * 1024 * 1024,
@@ -2388,11 +2770,9 @@ describe('TelegramChannel', () => {
         caption: 'Check this',
         extra: { photo: [{ file_id: 'bad_id', width: 800 }] },
       });
-      await triggerMediaMessage('message:photo', ctx);
-      await flushPromises();
+      const decoded = await unpackMedia(channel, ctx);
 
-      expect(opts.onMessage).toHaveBeenCalledWith(
-        'tg:100200300',
+      expect(decoded).toEqual(
         expect.objectContaining({ content: '[Photo] Check this' }),
       );
     });
@@ -2409,15 +2789,10 @@ describe('TelegramChannel', () => {
       const ctx = createMediaCtx({
         extra: { photo: [{ file_id: 'unsafe_path', width: 800 }] },
       });
-      await triggerMediaMessage('message:photo', ctx);
-      await flushPromises();
+      const decoded = await unpackMedia(channel, ctx);
 
-      expect(opts.onMessage).toHaveBeenCalledWith(
-        'tg:100200300',
-        expect.objectContaining({ content: '[Photo]' }),
-      );
+      expect(decoded).toEqual(expect.objectContaining({ content: '[Photo]' }));
       expect(logger.warn).toHaveBeenCalledWith(
-        { fileId: 'unsafe_path', filePath: '[unsafe-file-path]' },
         'Rejected unsafe Telegram file path',
       );
     });
@@ -2442,14 +2817,9 @@ describe('TelegramChannel', () => {
       const ctx = createMediaCtx({
         extra: { photo: [{ file_id: 'redact_test', width: 800 }] },
       });
-      await triggerMediaMessage('message:photo', ctx);
-      await flushPromises();
+      await unpackMedia(channel, ctx);
 
       expect(logger.error).toHaveBeenCalledWith(
-        expect.objectContaining({
-          fileId: 'redact_test',
-          error: expect.stringContaining('[REDACTED_BOT_TOKEN]'),
-        }),
         'Failed to download Telegram file',
       );
     });
@@ -2466,20 +2836,20 @@ describe('TelegramChannel', () => {
       const ctx = createMediaCtx({
         extra: { document: { file_name: 'report.pdf', file_id: 'doc_id' } },
       });
-      await triggerMediaMessage('message:document', ctx);
-      await flushPromises();
-      await vi.waitFor(() => expect(opts.onMessage).toHaveBeenCalled());
+      const decoded = await unpackMedia(channel, ctx);
 
-      expect(currentBot().api.getFile).toHaveBeenCalledWith('doc_id');
-      expect(opts.onMessage).toHaveBeenCalledWith(
-        'tg:100200300',
+      expect(currentBot().api.getFile).toHaveBeenCalledWith(
+        'doc_id',
+        expect.any(AbortSignal),
+      );
+      expect(decoded).toEqual(
         expect.objectContaining({
           content: expect.stringMatching(
             /^\[Document: report\.pdf\] \(attachments\/[a-f0-9]{16}-report\.pdf\)$/,
           ),
         }),
       );
-      const attachment = opts.onMessage.mock.calls[0][1].attachments[0];
+      const attachment = decoded!.attachments![0];
       expect(attachment).toEqual({
         id: 'telegram-attachment:tg:100200300:1',
         kind: 'file',
@@ -2504,13 +2874,13 @@ describe('TelegramChannel', () => {
       const ctx = createMediaCtx({
         extra: { video: { file_id: 'vid_id' } },
       });
-      await triggerMediaMessage('message:video', ctx);
-      await flushPromises();
-      await vi.waitFor(() => expect(opts.onMessage).toHaveBeenCalled());
+      const decoded = await unpackMedia(channel, ctx);
 
-      expect(currentBot().api.getFile).toHaveBeenCalledWith('vid_id');
-      expect(opts.onMessage).toHaveBeenCalledWith(
-        'tg:100200300',
+      expect(currentBot().api.getFile).toHaveBeenCalledWith(
+        'vid_id',
+        expect.any(AbortSignal),
+      );
+      expect(decoded).toEqual(
         expect.objectContaining({
           content: expect.stringMatching(
             /^\[Video\] \(attachments\/[a-f0-9]{16}-video_1\.mp4\)$/,
@@ -2531,13 +2901,13 @@ describe('TelegramChannel', () => {
       const ctx = createMediaCtx({
         extra: { voice: { file_id: 'voice_id' } },
       });
-      await triggerMediaMessage('message:voice', ctx);
-      await flushPromises();
-      await vi.waitFor(() => expect(opts.onMessage).toHaveBeenCalled());
+      const decoded = await unpackMedia(channel, ctx);
 
-      expect(currentBot().api.getFile).toHaveBeenCalledWith('voice_id');
-      expect(opts.onMessage).toHaveBeenCalledWith(
-        'tg:100200300',
+      expect(currentBot().api.getFile).toHaveBeenCalledWith(
+        'voice_id',
+        expect.any(AbortSignal),
+      );
+      expect(decoded).toEqual(
         expect.objectContaining({
           content: expect.stringMatching(
             /^\[Voice message\] \(attachments\/[a-f0-9]{16}-voice_1\.oga\)$/,
@@ -2558,12 +2928,9 @@ describe('TelegramChannel', () => {
       const ctx = createMediaCtx({
         extra: { audio: { file_id: 'audio_id', file_name: 'song.mp3' } },
       });
-      await triggerMediaMessage('message:audio', ctx);
-      await flushPromises();
-      await vi.waitFor(() => expect(opts.onMessage).toHaveBeenCalled());
+      const decoded = await unpackMedia(channel, ctx);
 
-      expect(opts.onMessage).toHaveBeenCalledWith(
-        'tg:100200300',
+      expect(decoded).toEqual(
         expect.objectContaining({
           content: expect.stringMatching(
             /^\[Audio\] \(attachments\/[a-f0-9]{16}-song\.mp3\)$/,
@@ -2580,11 +2947,10 @@ describe('TelegramChannel', () => {
       const ctx = createMediaCtx({
         extra: { sticker: { emoji: '😂' } },
       });
-      await triggerMediaMessage('message:sticker', ctx);
+      const decoded = await unpackMedia(channel, ctx);
 
       expect(currentBot().api.getFile).not.toHaveBeenCalled();
-      expect(opts.onMessage).toHaveBeenCalledWith(
-        'tg:100200300',
+      expect(decoded).toEqual(
         expect.objectContaining({ content: '[Sticker 😂]' }),
       );
     });
@@ -2597,15 +2963,15 @@ describe('TelegramChannel', () => {
       const ctx = createMediaCtx({
         extra: { location: { latitude: 12.9716, longitude: 77.5946 } },
       });
-      await triggerMediaMessage('message:location', ctx);
+      const decoded = await unpackMedia(channel, ctx);
 
-      expect(opts.onMessage).toHaveBeenCalledWith(
-        'tg:100200300',
+      expect(decoded).toEqual(
         expect.objectContaining({ content: '[Location: 12.9716, 77.5946]' }),
       );
 
       const venueCtx = createMediaCtx({
         extra: {
+          location: { latitude: 12.97, longitude: 77.59 },
           venue: {
             title: 'Town Hall',
             address: '1 Main Street',
@@ -2613,9 +2979,8 @@ describe('TelegramChannel', () => {
           },
         },
       });
-      await triggerMediaMessage('message:venue', venueCtx);
-      expect(opts.onMessage).toHaveBeenCalledWith(
-        'tg:100200300',
+      const venue = await unpackMedia(channel, venueCtx);
+      expect(venue).toEqual(
         expect.objectContaining({
           content: '[Venue: Town Hall; 1 Main Street; 12.97, 77.59]',
         }),
@@ -2636,10 +3001,9 @@ describe('TelegramChannel', () => {
           },
         },
       });
-      await triggerMediaMessage('message:contact', ctx);
+      const decoded = await unpackMedia(channel, ctx);
 
-      expect(opts.onMessage).toHaveBeenCalledWith(
-        'tg:100200300',
+      expect(decoded).toEqual(
         expect.objectContaining({
           content: '[Contact: Ada Lovelace; +44 1234]',
         }),
@@ -2651,15 +3015,25 @@ describe('TelegramChannel', () => {
       const channel = new TelegramChannel('test-token', opts);
       await channel.connect();
 
-      const ctx = createMediaCtx({ chatId: 999999 });
-      await triggerMediaMessage('message:photo', ctx);
-      await flushPromises();
+      const ctx = createMediaCtx({
+        chatId: 999999,
+        extra: { photo: [{ file_id: 'photo' }] },
+      });
+      const decoded = await unpackMedia(channel, ctx);
 
-      expect(opts.onMessage).not.toHaveBeenCalled();
+      expect(opts.onChatMetadata).toHaveBeenCalledWith(
+        'tg:999999',
+        expect.any(String),
+        undefined,
+        'telegram',
+        true,
+        { providerAccountId: 'telegram_default' },
+      );
+      expect(decoded).toBeNull();
     });
 
     it('registers first private-DM media routes before delivery', async () => {
-      const ensureMessageRoute = vi.fn(async () => undefined);
+      const ensureMessageRoute = vi.fn(async () => true);
       const opts = createTestOpts({
         ensureMessageRoute,
         conversationRoutes: vi.fn(() => ({})),
@@ -2672,8 +3046,7 @@ describe('TelegramChannel', () => {
         chatType: 'private',
         extra: { photo: [{ file_id: 'photo_id', width: 800 }] },
       });
-      await triggerMediaMessage('message:photo', ctx);
-      await flushPromises();
+      const decoded = await unpackMedia(channel, ctx);
 
       expect(ensureMessageRoute).toHaveBeenCalledWith(
         'tg:999999',
@@ -2685,8 +3058,7 @@ describe('TelegramChannel', () => {
           content: '[Photo]',
         }),
       );
-      expect(opts.onMessage).toHaveBeenCalledWith(
-        'tg:999999',
+      expect(decoded).toEqual(
         expect.objectContaining({
           chat_jid: 'tg:999999',
           provider: 'telegram',
@@ -2708,12 +3080,9 @@ describe('TelegramChannel', () => {
       const ctx = createMediaCtx({
         extra: { document: { file_id: 'doc_id' } },
       });
-      await triggerMediaMessage('message:document', ctx);
-      await flushPromises();
-      await vi.waitFor(() => expect(opts.onMessage).toHaveBeenCalled());
+      const decoded = await unpackMedia(channel, ctx);
 
-      expect(opts.onMessage).toHaveBeenCalledWith(
-        'tg:100200300',
+      expect(decoded).toEqual(
         expect.objectContaining({
           content: expect.stringMatching(
             /^\[Document: file\] \(attachments\/[a-f0-9]{16}-file\.bin\)$/,

@@ -25,7 +25,7 @@ means do not add it yet:
 1. What observable behavior, invariant, or independent contract does it
    protect?
 2. What credible regression makes it fail?
-3. Why does existing coverage not already catch that failure? Each contract has
+3. Name the closest existing test; the brief lists the tests that name your Scope. Choose reuse when it already proves the outcome, extend when a new case or assertion in it can prove it, or new. A new test names the outcome that no existing test proves; write "closest none" when no test is near it. Record the choice on the test's Proof list line. Why does existing coverage not already catch that failure? Each contract has
    one primary test owner at the strongest boundary; another layer needs its
    own distinct risk, such as a transport or lifecycle failure the owner cannot
    reach. Prefer extending a table-driven case or shared fixture over a
@@ -44,6 +44,13 @@ Bug regression tests must fail on the pre-fix code for the intended reason and
 pass after the owner-boundary repair. A regression test that never demonstrably
 failed proves the mock, not the fix. One regression at the owner boundary
 covers the bug; do not replay the same scenario at every layer it crosses.
+Close checks this for a fix's pytest tests: it runs them on the code before the fix.
+
+Limit duplicate scenarios to cases that protect a distinct contract or risk.
+Do not use a test-to-code line ratio.
+Assertions must prove that the behaviour occurs. For example, prove that the
+message was sent before you check its order. Do not assert exact counts of
+incidental text. Assert the content the contract requires.
 
 ## Junk patterns
 
@@ -142,16 +149,20 @@ to increase deletion counts.
 
 Never edit source or tests while a test suite is running in the checkout.
 
-1. Run the smallest owner and sibling tests the task names in its Tests
+Follow `forge.toml`'s `test_place`. In local mode, use `forge test` for validation.
+In CI mode, wider related tests, lint and type checks stay in pull request CI.
+
+1. Identify the smallest owner and sibling tests the task names in its Tests
    column; include the relevant `tests/` files when changing Forge itself.
-2. For source greps or plan assertions, run the executable contract owner;
+2. For source greps or plan assertions, name the executable contract owner;
    source inspection alone is not test evidence.
-3. Before you stop, commit your work first, then run the change's related tests
-   through `forge test` in the foreground and wait for it to finish. Run tests only
-   through `forge test`: it runs forge.toml's `fast_test`, or `test` when none is set,
-   in the machine's one test lane, with `{base}` as the merge base with
-   `origin/<default branch>`. It always runs, including uncommitted changes.
-   Then commit any fixes. CI runs the full suite.
+3. In local mode, before you stop, commit your work first, then run the change's related
+   tests through `forge test` in the foreground and wait for it to finish. Run tests
+   only through `forge test`: it runs forge.toml's `fast_test`, or `test` when none
+   is set, in the machine's one test lane, with `{base}` as the merge base with
+   `origin/<default branch>`. It always runs, including uncommitted changes. In CI
+   mode, wider related tests, lint and type checks stay in pull request CI.
+   Then commit any fixes from the local run. CI runs the full suite.
 4. `forge close <item>` owns the review and the checks. Do not reconstruct its
    review or check wait with ad hoc commands.
 5. After an audit batch, inspect the diff and report production/tooling changes

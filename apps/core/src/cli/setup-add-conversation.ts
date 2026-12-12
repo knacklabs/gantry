@@ -227,41 +227,65 @@ async function chooseConversation(input: {
   providerAccount: ProviderAccount;
   discovery: RuntimeSecretConversationDiscovery;
 }): Promise<ConversationChoice | null> {
-  const spinner = p.spinner();
-  spinner.start(
-    'Looking for conversations this provider account can access...',
-  );
+  let cursor: string | undefined;
   let discovered: Awaited<
     ReturnType<RuntimeSecretConversationDiscovery['discover']>
-  > = [];
-  try {
-    discovered = await input.discovery.discover({
-      providerAccount: input.providerAccount,
-      limit: 100,
+  >;
+  let selected: string | symbol;
+  do {
+    const spinner = p.spinner();
+    spinner.start(
+      'Looking for conversations this provider account can access...',
+    );
+    discovered = { items: [], nextCursor: null };
+    try {
+      discovered = await input.discovery.discover({
+        providerAccount: input.providerAccount,
+        limit: 100,
+        cursor,
+      });
+      spinner.stop(`Found ${discovered.items.length} conversation(s).`);
+    } catch (error) {
+      spinner.stop('Conversation discovery was unavailable.');
+      p.log.warn(error instanceof Error ? error.message : String(error));
+    }
+    selected = await p.select({
+      message: 'Choose a conversation to install',
+      options: [
+        ...discovered.items.map((conversation) => ({
+          value: conversation.externalId,
+          label: `${conversation.title || conversation.externalId} (${conversation.externalId})`,
+          hint: conversation.joined ? conversation.kind : 'Join public channel',
+        })),
+        ...(discovered.nextCursor
+          ? [{ value: '__next', label: 'Next page' }]
+          : []),
+        { value: '__manual', label: 'Enter conversation ID manually' },
+        { value: '__cancel', label: 'Cancel' },
+      ],
     });
-    spinner.stop(`Found ${discovered.length} conversation(s).`);
-  } catch (error) {
-    spinner.stop('Conversation discovery was unavailable.');
-    p.log.warn(error instanceof Error ? error.message : String(error));
-  }
-
-  const selected = await p.select({
-    message: 'Choose a conversation to install',
-    options: [
-      ...discovered.slice(0, 100).map((conversation) => ({
-        value: conversation.externalId,
-        label: `${conversation.title || conversation.externalId} (${conversation.externalId})`,
-        hint: conversation.kind,
-      })),
-      { value: '__manual', label: 'Enter conversation ID manually' },
-      { value: '__cancel', label: 'Cancel' },
-    ],
-  });
+    cursor = discovered.nextCursor ?? undefined;
+  } while (selected === '__next' && cursor);
   if (p.isCancel(selected) || selected === '__cancel') return null;
   if (selected !== '__manual') {
-    const match = discovered.find(
+    const match = discovered.items.find(
       (conversation) => conversation.externalId === selected,
     )!;
+    if (!match.joined) {
+      try {
+        await input.discovery.join({
+          providerAccount: input.providerAccount,
+          conversationId: match.externalId,
+        });
+      } catch (error) {
+        p.log.error(
+          error instanceof Error
+            ? error.message
+            : 'Could not join the channel. Invite the bot and retry.',
+        );
+        return null;
+      }
+    }
     return {
       externalId: match.externalId,
       title: match.title || match.externalId,

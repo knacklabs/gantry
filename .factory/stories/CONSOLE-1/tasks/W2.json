@@ -1,0 +1,73 @@
+{
+  "branch": "task/CONSOLE-1-W2",
+  "chat": {
+    "approval": "08bae52612305288c5104c36364a901759bd463300af14353cbb4f4a64f0bd61",
+    "claude": null,
+    "conversation": "01a25fb7-0bc1-79f2-ab61-c37a8d44bf9a",
+    "head": null,
+    "start": "d2f51aa435f4cf3593448e6f5403498ddf6606f3"
+  },
+  "human_touches": 0,
+  "known": [
+    {
+      "area": "apps/web/src/features/agents/routes/agents-route.tsx",
+      "file": "apps/web/src/features/agents/routes/agents-route.tsx",
+      "gain": 3,
+      "harm": 3,
+      "line": 202,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Not done: The Roster lists every AI employee with where it works and its status, and opens that employee's page.",
+      "work": 2
+    }
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "a3f49b25804f164781a00769e144029a974363cb7d50a05d0d2be7b64eac2a83",
+    "changed": "b48dc50584b00c25311720afb83f1712e02ace82b5d014652cc5075bab0c7f15",
+    "commit": "2a9d6122245f0814cef5a4725044a34b2468bf9e",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "1914fd08-3e43-4160-b018-c271c2e51e6a",
+    "last_finding_number": 1,
+    "status": "clean"
+  },
+  "round": 2,
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-10T11:28:43.605001+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-10T11:29:19.844778+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-10T11:53:43.532486+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-10T11:54:30.185239+00:00",
+      "round": 2,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-10T13:06:11.974599+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": "a0e07de4-c6f2-4ad8-86e3-fb23b3f30e11",
+    "head": "71df365cb63e946c7a9077158796a477c44232c2",
+    "keys": {},
+    "round": 1
+  },
+  "touch_tracking": true,
+  "worker": "codex"
+}
