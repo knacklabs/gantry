@@ -10,9 +10,14 @@ import {
 
 // Telegram's Bot API is the only fake: each bot records its update handlers
 // so a test can deliver an update the way polling would.
+type TelegramMiddleware = (
+  ctx: unknown,
+  next: () => Promise<void>,
+) => Promise<void>;
 const telegramBots = vi.hoisted(
   () =>
     [] as Array<{
+      middleware?: TelegramMiddleware;
       handlers: Map<string, Array<(ctx: unknown) => Promise<void>>>;
     }>,
 );
@@ -33,6 +38,10 @@ vi.mock('grammy', () => ({
         ...(this.handlers.get(filter) ?? []),
         handler,
       ]);
+    }
+    middleware?: TelegramMiddleware;
+    use(middleware: TelegramMiddleware) {
+      this.middleware = middleware;
     }
     command() {}
     catch() {}
@@ -64,7 +73,11 @@ import type { ChannelWiringDeps } from '@core/app/bootstrap/channel-wiring-types
 import type { RuntimeApp } from '@core/app/bootstrap/runtime-app.js';
 import type { ChannelOpts } from '@core/channels/channel-provider.js';
 import { connectProviderAccountChannels } from '@core/channels/provider-account-channel-connect.js';
-import { getProvider } from '@core/channels/provider-registry.js';
+import { createChannelInboundWiring } from '@core/app/bootstrap/inbound-unpack-wiring.js';
+import {
+  getProvider,
+  providerForJid,
+} from '@core/channels/provider-registry.js';
 import '@core/channels/register-builtins.js';
 import { ingestSlackMessage } from '@core/channels/slack/channel-message-ingest.js';
 import { TeamsChannel } from '@core/channels/teams/index.js';
@@ -1041,10 +1054,11 @@ describe.runIf(hasPostgresIntegrationDatabase)(
         requiresTrigger: false,
         conversationKind: 'channel',
       };
-      const { persistenceQueue, channelOpts } = createPersistenceHarness({
-        providerAccountId: 'telegram_first',
-        conversationRoutes: { [conversationJid]: route },
-      });
+      const { persistenceQueue, channelOpts, handlers } =
+        createPersistenceHarness({
+          providerAccountId: 'telegram_first',
+          conversationRoutes: { [conversationJid]: route },
+        });
       const sharedBot = { bot_token: 'env:TELEGRAM_BOT_TOKEN' };
       const runtimeSettings = {
         providerAccounts: {
@@ -1090,7 +1104,22 @@ describe.runIf(hasPostgresIntegrationDatabase)(
       const connectedChannels: Parameters<
         typeof connectProviderAccountChannels
       >[0]['connectedChannels'] = [];
+      const inbox = new PostgresInboundEventRepository(runtime.service.db);
+      const save = vi.spyOn(inbox, 'save');
+      const inbound = createChannelInboundWiring({
+        appId: DEFAULT_APP_ID,
+        accounts: () => runtimeSettings.providerAccounts,
+        providerForJid,
+        repository: () => inbox,
+        processMessage: handlers.onMessage,
+        persistence: handlers.inboundPersistence,
+        persistenceQueue,
+        warn: (_context, message) => {
+          throw new Error(message);
+        },
+      });
       await connectProviderAccountChannels({
+        bindInboundConnection: inbound.bind,
         provider: getProvider('telegram')!,
         appId: DEFAULT_APP_ID,
         runtimeSettings,
@@ -1113,7 +1142,7 @@ describe.runIf(hasPostgresIntegrationDatabase)(
           (bot) => bot.handlers.get('message:photo') ?? [],
         );
         expect(photoHandlers).toHaveLength(1);
-        await photoHandlers[0]!({
+        const ctx = {
           chat: { id: -100400565, type: 'supergroup', title: route.name },
           from: { id: 400565, first_name: 'Photo User' },
           message: {
@@ -1123,7 +1152,21 @@ describe.runIf(hasPostgresIntegrationDatabase)(
             photo: [{ file_id: 'photo_565', width: 800 }],
           },
           me: { username: 'gantry_shared_bot' },
-        });
+        };
+        const bot = telegramBots.find((bot) =>
+          bot.handlers.has('message:photo'),
+        )!;
+        await bot.middleware!(
+          {
+            ...ctx,
+            update: {
+              update_id: 565,
+              message: { ...ctx.message, chat: ctx.chat, from: ctx.from },
+            },
+          },
+          () => photoHandlers[0]!(ctx),
+        );
+        expect(save).not.toHaveBeenCalled();
 
         await vi.waitFor(
           async () => {
