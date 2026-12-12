@@ -1,0 +1,26 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/core/src/channels/discord/gateway-dispatch.ts\tGate: functional check\tMSG-1/T15",
+      "kind": "bug",
+      "path": "apps/core/src/channels/discord/gateway-dispatch.ts",
+      "line": 57,
+      "text": "Gate: functional check",
+      "from": "blocking",
+      "item": "MSG-1/T15",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tpackage-lock.json\tnpm ci reported that the lockfile lacks zod 4.4.3.",
+      "kind": "bug",
+      "path": "package-lock.json",
+      "line": 105,
+      "text": "npm ci reported that the lockfile lacks zod 4.4.3.",
+      "from": "worker",
+      "item": "MSG-1/T15",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

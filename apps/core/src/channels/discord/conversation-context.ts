@@ -301,8 +301,6 @@ async function fetchDiscordThreadRootMessage(input: {
   }
 }
 
-const DISCORD_PARENT_LOOKUP_ATTEMPTS = 3;
-
 export async function resolveDiscordConversationContext(input: {
   channelId: string;
   botToken: string;
@@ -310,46 +308,52 @@ export async function resolveDiscordConversationContext(input: {
   headers(token: string): Record<string, string>;
   requestJson: DiscordContextRequestJson;
   failClosed?: boolean;
+  signal?: AbortSignal;
 }): Promise<{ conversationJid: string; threadId?: string }> {
   const cached = input.cache.get(input.channelId);
   if (cached) return cached;
   const fallback = {
     conversationJid: `${DISCORD_JID_PREFIX}${input.channelId}`,
   };
-  // ponytail: quick back-to-back attempts ride out a blip; a longer outage
-  // fails the inbound event, which distrusts history coverage so the next
-  // turn re-reads provider history.
-  const attempts = input.failClosed ? DISCORD_PARENT_LOOKUP_ATTEMPTS : 1;
-  for (let attempt = 1; ; attempt += 1) {
-    try {
-      const info = await input.requestJson<DiscordChannelInfo>(
-        `/channels/${encodeURIComponent(input.channelId)}`,
-        { method: 'GET', headers: input.headers(input.botToken) },
-        'Discord channel lookup failed',
+  try {
+    const info = await input.requestJson<DiscordChannelInfo>(
+      `/channels/${encodeURIComponent(input.channelId)}`,
+      {
+        method: 'GET',
+        headers: input.headers(input.botToken),
+        signal: input.signal,
+      },
+      'Discord channel lookup failed',
+    );
+    if (
+      typeof info.type !== 'number' ||
+      (info.id && info.id !== input.channelId) ||
+      (DISCORD_PUBLIC_THREAD_TYPES.has(info.type) && !info.parent_id?.trim())
+    ) {
+      throw new Error(
+        'Discord channel lookup returned incomplete routing information',
       );
-      const context =
-        info.parent_id && DISCORD_PUBLIC_THREAD_TYPES.has(info.type ?? -1)
-          ? {
-              conversationJid: `${DISCORD_JID_PREFIX}${info.parent_id}`,
-              threadId: input.channelId,
-            }
-          : fallback;
-      input.cache.set(input.channelId, context);
-      return context;
-    } catch (err) {
-      if (attempt < attempts) continue;
-      logger[input.failClosed ? 'warn' : 'debug'](
-        {
-          providerId: 'discord',
-          channelId: input.channelId,
-          attempts,
-          errorName: err instanceof Error ? err.name : typeof err,
-        },
-        'Discord thread parent lookup failed',
-      );
-      if (input.failClosed) throw err;
-      return fallback;
     }
+    const context =
+      info.parent_id && DISCORD_PUBLIC_THREAD_TYPES.has(info.type ?? -1)
+        ? {
+            conversationJid: `${DISCORD_JID_PREFIX}${info.parent_id}`,
+            threadId: input.channelId,
+          }
+        : fallback;
+    input.cache.set(input.channelId, context);
+    return context;
+  } catch (err) {
+    logger[input.failClosed ? 'warn' : 'debug'](
+      {
+        providerId: 'discord',
+        channelId: input.channelId,
+        errorName: err instanceof Error ? err.name : typeof err,
+      },
+      'Discord thread parent lookup failed',
+    );
+    if (input.failClosed) throw err;
+    return fallback;
   }
 }
 
@@ -509,14 +513,6 @@ export function isDiscordEphemeralMessage(
   message: DiscordMessageCreate,
 ): boolean {
   return ((message.flags ?? 0) & 64) !== 0;
-}
-
-export function isDiscordDurableIngressMessage(
-  message: DiscordMessageCreate,
-): message is DiscordMessageCreate & { id: string; channel_id: string } {
-  return Boolean(
-    message.id && message.channel_id && !isDiscordEphemeralMessage(message),
-  );
 }
 
 function userName(user: DiscordUser | undefined, fallback = 'unknown'): string {

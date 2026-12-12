@@ -1,11 +1,13 @@
-import type { MessageAttachmentsDeleted } from '../channel-provider.js';
-import type { ConversationRoute } from '../../domain/types.js';
+import type {
+  ChannelOpts,
+  MessageAttachmentsDeleted,
+} from '../channel-provider.js';
+import type { InboundEventCodec } from '../../domain/ports/inbound-events.js';
 import type { DiscordConversationContextCache } from './conversation-context.js';
 import { routeDiscordDeletion } from './message-deletion.js';
 import type {
   DiscordGatewayPayload,
   DiscordInteraction,
-  DiscordMessageCreate,
   DiscordUser,
 } from './types.js';
 
@@ -13,14 +15,14 @@ export async function routeDiscordGatewayDispatch(
   payload: Pick<DiscordGatewayPayload, 't' | 'd'>,
   input: {
     cache: DiscordConversationContextCache;
-    conversationRoutes: Record<string, ConversationRoute>;
+    opts: ChannelOpts;
     providerAccountIds: readonly string[];
     onReady: (ready: {
       user?: DiscordUser;
       session_id?: string;
       guilds?: Array<{ id?: string }>;
     }) => void;
-    onMessageCreate: (message: DiscordMessageCreate) => Promise<void>;
+    codec: InboundEventCodec;
     onInteraction: (interaction: DiscordInteraction) => Promise<void>;
     onMessageAttachmentsDeleted?: (
       event: MessageAttachmentsDeleted,
@@ -43,7 +45,18 @@ export async function routeDiscordGatewayDispatch(
     return;
   }
   if (payload.t === 'MESSAGE_CREATE') {
-    await input.onMessageCreate(payload.d as DiscordMessageCreate);
+    const { appId, inboundConnectionId, saveInboundEvent } = input.opts;
+    if (!appId || !inboundConnectionId || !saveInboundEvent)
+      throw new Error('Discord requires a bound inbox connection');
+    const classified = input.codec.classify(payload.d, {
+      appId,
+      connectionId: inboundConnectionId,
+      providerId: 'discord',
+    });
+    if (classified.outcome === 'unsupported') return;
+    const result = await saveInboundEvent(classified.event, 'retry');
+    if (result.outcome !== 'saved' && result.outcome !== 'duplicate')
+      throw new Error('Discord inbox rejected the message');
     return;
   }
   if (payload.t === 'GUILD_CREATE') {
@@ -63,7 +76,7 @@ export async function routeDiscordGatewayDispatch(
   await routeDiscordDeletion(
     payload,
     input.cache,
-    input.conversationRoutes,
+    input.opts.conversationRoutes?.() ?? {},
     input.providerAccountIds,
     input.onMessageAttachmentsDeleted,
   );
