@@ -385,7 +385,13 @@ export async function connectProviderAccountChannels(input: {
       }
       if (providerInbound && channel.inboundCodec) {
         if (!inbound) throw new Error('Saved inbound worker is not configured');
-        inbound.start(channel.inboundCodec);
+        const codec = channel.inboundCodec;
+        inbound.start({
+          boundAccountIds: inboundProviderAccountIds,
+          classify: codec.classify.bind(codec),
+          unpack: codec.unpack.bind(codec),
+          readControl: codec.readControl.bind(codec),
+        });
       }
       await channel.connect({
         inbound: providerInbound,

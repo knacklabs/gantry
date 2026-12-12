@@ -243,6 +243,16 @@ function normalizeBodyForComparison(value: string): string {
     .trim();
 }
 
+export const sessionCommandDenied = 'Session commands require admin access.';
+
+export async function executeSessionStop(
+  recordStop: () => Promise<boolean>,
+  reply: (text: string) => Promise<unknown>,
+) {
+  const stopped = await recordStop();
+  await reply(stopped ? 'Stopping current run.' : 'No active run to stop.');
+}
+
 /**
  * Handle session command interception in processGroupMessages.
  * Scans messages for a session command, handles auth + execution.
@@ -278,7 +288,7 @@ export async function handleSessionCommand(opts: {
 
   if (!allowed) {
     if (deps.canSenderInteract(cmdMsg)) {
-      await deps.sendMessage('Session commands require admin access.');
+      await deps.sendMessage(sessionCommandDenied);
     }
     // Earlier messages still get a normal, trigger-checked turn.
     if (preCommandMsgs.length > 0) return { handled: false };
@@ -288,11 +298,10 @@ export async function handleSessionCommand(opts: {
   logger.info({ group: groupName, command: command.raw }, 'Session command');
 
   if (command.kind === 'stop') {
-    await deps.cancelWaitingInput?.();
-    const stopped = deps.stopCurrentRun ? deps.stopCurrentRun() : false;
-    await deps.sendMessage(
-      stopped ? 'Stopping current run.' : 'No active run to stop.',
-    );
+    await executeSessionStop(async () => {
+      await deps.cancelWaitingInput?.();
+      return deps.stopCurrentRun?.() ?? false;
+    }, deps.sendMessage);
     return { handled: true, success: true };
   }
 
