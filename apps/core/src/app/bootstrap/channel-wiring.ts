@@ -249,9 +249,8 @@ export function createChannelWiring(
   });
   const channelOpts = {
     ...persistenceHandlers,
-    onMessage: async (...args: Parameters<typeof durableInbound.onMessage>) => {
-      await durableInbound.onMessage(...args);
-    },
+    onMessage: (...args: Parameters<typeof durableInbound.onMessage>) =>
+      durableInbound.onMessage(...args).then(() => undefined),
     conversationRoutes: () => app.getConversationRoutes(),
     runtimeSettings: () => currentRuntimeSettings,
     runtimeLease: { tryAcquire: tryAcquireRuntimeAdvisoryLease },
@@ -379,7 +378,8 @@ export function createChannelWiring(
       publishEvent: publishConversationOutboundEvent,
     } = projection;
     let durableAttempt:
-      Awaited<ReturnType<DurableOutboundAttemptFactory>> | undefined;
+      | Awaited<ReturnType<DurableOutboundAttemptFactory>>
+      | undefined;
     if (options.durability === 'required') {
       if (!durableOutboundAttemptFactory) {
         throw new Error(
