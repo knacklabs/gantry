@@ -97,7 +97,7 @@
     "last_finding_number": 3,
     "status": "blocked"
   },
-  "round": 1,
+  "round": 2,
   "status": "fixing",
   "steps": [
     {
@@ -112,13 +112,22 @@
     {
       "at": "2026-12-12T20:40:21.032526+00:00",
       "step": "review"
+    },
+    {
+      "at": "2026-12-12T20:40:49.450791+00:00",
+      "round": 2,
+      "step": "resume"
     }
   ],
   "stuck": {
-    "close": null,
-    "head": "128cade497cccaac6d93e68268b7e72c610fa087",
-    "keys": {},
-    "round": null
+    "close": "c131d775-9908-4df3-8f1d-03408a478c59",
+    "head": "3af6a7b3d9d833d975ffa2dc6d8ee7daf7ed1694",
+    "keys": {
+      "the open P0 detect download-and-run pipelines with intermediate programs in apps/core/src/domain/permission-deterministic-rails.ts": 1,
+      "the open P0 inspect the actual programs invoked by command wrappers in apps/core/src/domain/permission-deterministic-rails.ts": 1,
+      "the open P0 preserve the inline-code hard floor after option operands in apps/core/src/domain/permission-deterministic-rails.ts": 1
+    },
+    "round": 1
   },
   "touch_tracking": true,
   "worker": "codex"
