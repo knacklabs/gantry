@@ -42,9 +42,6 @@ export {
 
 export type TelegramChannelOpts = ChannelOpts;
 
-export const TELEGRAM_MEDIA_DOWNLOAD_CONCURRENCY = 2;
-export const TELEGRAM_MEDIA_DOWNLOAD_QUEUE_MAX = 512;
-export const TELEGRAM_MEDIA_DRAIN_TIMEOUT_MS = 5000;
 export const TELEGRAM_GROUP_EDIT_INTERVAL_MS =
   CHANNEL_STREAM_UPDATE_INTERVAL_MS.telegram;
 export const TELEGRAM_INLINE_BUTTON_TEXT_MAX_BYTES = 56;

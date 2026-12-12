@@ -727,7 +727,6 @@ export abstract class TelegramChannelDelivery extends TelegramChannelReactions {
       bot: this.bot,
       activeGroupStreams: this.activeGroupStreams,
       activeProgressMessages: this.activeProgressMessages,
-      mediaIngestionQueue: this.mediaIngestionQueue,
       pendingPermissionPrompts: this.pendingPermissionPrompts,
       settlePermissionPrompt: (providerAlias) =>
         this.claimAndResolvePermissionPrompt(
