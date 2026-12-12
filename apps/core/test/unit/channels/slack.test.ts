@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'fs';
+import { EventEmitter } from 'node:events';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -50,21 +51,13 @@ const socketReceiverRef = vi.hoisted(() => ({ current: null as any }));
 
 vi.mock('@slack/bolt', () => ({
   SocketModeReceiver: class MockSocketModeReceiver {
-    private listeners = new Map<string, Array<() => void>>();
-    client = {
-      on: (event: string, listener: () => void) => {
-        const listeners = this.listeners.get(event) ?? [];
-        listeners.push(listener);
-        this.listeners.set(event, listeners);
-      },
-    };
-
+    client = new EventEmitter();
     constructor(_options: unknown) {
+      this.client.on('slack_event', vi.fn());
       socketReceiverRef.current = this;
     }
-
     emit(event: string) {
-      for (const listener of this.listeners.get(event) ?? []) listener();
+      this.client.emit(event);
     }
   },
   App: class MockSlackApp {
@@ -225,6 +218,9 @@ function createOpts(
 ) {
   currentControlAllowlist.current = controlAllowlist;
   return {
+    appId: 'default',
+    inboundConnectionId: 'shared',
+    saveInboundEvent: vi.fn(async (event) => ({ outcome: 'saved', event })),
     onMessage: vi.fn(),
     onChatMetadata: vi.fn(),
     providerAccountId: 'slack_default',
@@ -285,6 +281,45 @@ function createOpts(
       },
     },
   };
+}
+
+// Supported events now return a message to the inbox worker. Observe that
+// result separately from the direct callbacks Bolt still owns.
+function savedSlackInput(
+  channel: SlackChannel,
+  opts: ReturnType<typeof createOpts>,
+) {
+  const decoded = vi.fn();
+  const receive = async ({
+    command,
+    event,
+    ack = vi.fn(),
+  }: {
+    command?: object;
+    event?: object;
+    ack?: () => void;
+  }) => {
+    const body = command
+      ? { command: '/gantry', ...command }
+      : { event: { type: 'app_mention', ...event } };
+    const [listener] =
+      socketReceiverRef.current.client.listeners('slack_event');
+    opts.saveInboundEvent.mockClear();
+    await listener({ body, ack, envelope_id: 'envelope' });
+    const saved = opts.saveInboundEvent.mock.calls.at(-1)![0];
+    const result = await channel.inboundCodec.unpack(
+      { ...saved, receivedAt: new Date().toISOString() },
+      {
+        signal: new AbortController().signal,
+        remainingMs: () => 20000,
+        origin: {} as any,
+      },
+    );
+    if (result.outcome === 'message')
+      decoded(result.value.chatJid, result.value.message);
+    expect(opts.onMessage).not.toHaveBeenCalled();
+  };
+  return { receive, decoded };
 }
 
 function createOptsWithApproverHook(
@@ -766,6 +801,111 @@ describe('Slack channel', () => {
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
     fs.rmSync(slackWorkspace.root, { recursive: true, force: true });
+  });
+
+  it('retries saved Slack lookups and respects the attempt budget for threaded files', async () => {
+    const opts = createOpts();
+    opts.conversationRoutes.mockReturnValue({
+      [makeAgentThreadQueueKey('sl:C123', null, null, 'slack_default')]: {
+        folder: 'slack_ops',
+        name: 'Ops',
+      },
+    });
+    const download = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValue(new Response('file'));
+    vi.stubGlobal('fetch', download);
+    const channel = new SlackChannel('xoxb-token', 'xapp-token', opts as any);
+    await channel.connect();
+    const scope = { appId: 'app', providerId: 'slack', connectionId: 'shared' };
+    const event = {
+      type: 'message',
+      subtype: 'file_share',
+      channel: 'C123',
+      ts: '123.45',
+      thread_ts: '120.1',
+      user: 'U123',
+      files: [
+        {
+          id: 'F1',
+          name: 'file.txt',
+          url_private: 'https://files.slack.test/file',
+        },
+      ],
+    };
+    const unpack = (
+      body: unknown,
+      signal = new AbortController().signal,
+      remainingMs = 5000,
+    ) => {
+      const classified = channel.inboundCodec.classify(
+        { body, envelope_id: 'e' },
+        scope,
+      );
+      if (classified.outcome !== 'supported')
+        throw new Error('Expected supported Slack event');
+      return channel.inboundCodec.unpack(
+        { ...classified.event, receivedAt: '2026-01-01T00:00:00.000Z' } as any,
+        { signal, remainingMs: () => remainingMs, origin: {} as any },
+      );
+    };
+    const client = appRef.current.client;
+    await expect(unpack({ event }, AbortSignal.abort())).rejects.toThrow();
+    await expect(unpack({ event }, undefined, 0)).rejects.toThrow();
+    expect(client.conversations.info).not.toHaveBeenCalled();
+    client.conversations.info.mockRejectedValueOnce(
+      new Error('channel offline'),
+    );
+    await expect(unpack({ event })).rejects.toThrow('channel offline');
+    expect(download).not.toHaveBeenCalled();
+    await expect(unpack({ event })).rejects.toThrow();
+    expect(download).toHaveBeenCalledWith(
+      event.files[0].url_private,
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+    await expect(unpack({ event })).resolves.toMatchObject({
+      outcome: 'message',
+      value: {
+        chatJid: 'sl:C123',
+        message: {
+          thread_id: '120.1',
+          reply_to_message_id: '120.1',
+          attachments: [{ storageRef: expect.any(String) }],
+        },
+      },
+    });
+    await expect(
+      unpack({ event: { ...event, channel: 'C404' } }),
+    ).resolves.toEqual({ outcome: 'dropped' });
+    expect(opts.onChatMetadata).toHaveBeenCalledWith(
+      'sl:C404',
+      expect.any(String),
+      'ops',
+      'slack',
+      true,
+      { providerAccountId: 'slack_default' },
+    );
+    const command = {
+      command: '/gantry',
+      channel_id: 'C123',
+      trigger_id: 'run',
+      user_id: 'U2',
+      text: 'status',
+    };
+    client.users.info.mockRejectedValueOnce(new Error('user offline'));
+    await expect(unpack(command)).rejects.toThrow('user offline');
+    await expect(unpack(command)).resolves.toMatchObject({
+      outcome: 'message',
+      value: {
+        message: {
+          id: 'run',
+          content: '/gantry status',
+          timestamp: '2026-01-01T00:00:00.000Z',
+        },
+      },
+    });
+    expect(opts.onMessage).not.toHaveBeenCalled();
   });
 
   it('createSlackChannel returns null when tokens are missing', async () => {
@@ -1274,8 +1414,8 @@ describe('Slack channel', () => {
     const channel = new SlackChannel('xoxb-token', 'xapp-token', opts as any);
     await channel.connect();
 
-    const handlers = appRef.current.eventHandlers.get('app_mention') || [];
-    await handlers[0]({
+    const { receive, decoded } = savedSlackInput(channel, opts);
+    await receive({
       event: {
         channel: 'C123',
         ts: '1710000000.000100',
@@ -1284,7 +1424,7 @@ describe('Slack channel', () => {
       },
     });
 
-    expect(opts.onMessage).toHaveBeenCalledWith(
+    expect(decoded).toHaveBeenCalledWith(
       'sl:C123',
       expect.objectContaining({
         chat_jid: 'sl:C123',
@@ -1313,8 +1453,8 @@ describe('Slack channel', () => {
     const channel = new SlackChannel('xoxb-token', 'xapp-token', opts as any);
     await channel.connect();
 
-    const handlers = appRef.current.eventHandlers.get('app_mention') || [];
-    await handlers[0]({
+    const { receive, decoded } = savedSlackInput(channel, opts);
+    await receive({
       event: {
         channel: 'C123',
         ts: '1710000000.000100',
@@ -1323,7 +1463,7 @@ describe('Slack channel', () => {
       },
     });
 
-    expect(opts.onMessage).toHaveBeenCalledWith(
+    expect(decoded).toHaveBeenCalledWith(
       'sl:C123',
       expect.objectContaining({ content: '@Ops list projects' }),
     );
@@ -1350,8 +1490,8 @@ describe('Slack channel', () => {
     const channel = new SlackChannel('xoxb-token', 'xapp-token', opts as any);
     await channel.connect();
 
-    const handlers = appRef.current.eventHandlers.get('app_mention') || [];
-    await handlers[0]({
+    const { receive, decoded } = savedSlackInput(channel, opts);
+    await receive({
       event: {
         channel: 'C123',
         ts: '1710000000.000100',
@@ -1360,7 +1500,7 @@ describe('Slack channel', () => {
       },
     });
 
-    expect(opts.onMessage).toHaveBeenCalledWith(
+    expect(decoded).toHaveBeenCalledWith(
       'sl:C123',
       expect.objectContaining({
         content: '@Ops list projects',
@@ -1387,8 +1527,8 @@ describe('Slack channel', () => {
     const channel = new SlackChannel('xoxb-token', 'xapp-token', opts as any);
     await channel.connect();
 
-    const handlers = appRef.current.eventHandlers.get('app_mention') || [];
-    await handlers[0]({
+    const { receive, decoded } = savedSlackInput(channel, opts);
+    await receive({
       event: {
         channel: 'C123',
         ts: '1710000000.000100',
@@ -1397,7 +1537,7 @@ describe('Slack channel', () => {
       },
     });
 
-    expect(opts.onMessage).toHaveBeenCalledWith(
+    expect(decoded).toHaveBeenCalledWith(
       'sl:C123',
       expect.objectContaining({
         content: '@Sales list projects',
@@ -1496,8 +1636,8 @@ describe('Slack channel', () => {
     const channel = new SlackChannel('xoxb-token', 'xapp-token', opts as any);
     await channel.connect();
 
-    const handlers = appRef.current.eventHandlers.get('app_mention') || [];
-    await handlers[0]({
+    const { receive, decoded } = savedSlackInput(channel, opts);
+    await receive({
       event: {
         channel: 'C123',
         ts: '1710000000.000100',
@@ -1506,7 +1646,7 @@ describe('Slack channel', () => {
       },
     });
 
-    expect(opts.onMessage).toHaveBeenCalledWith(
+    expect(decoded).toHaveBeenCalledWith(
       'sl:C123',
       expect.not.objectContaining({ providerAccountId: expect.any(String) }),
     );
@@ -1529,8 +1669,8 @@ describe('Slack channel', () => {
     const channel = new SlackChannel('xoxb-token', 'xapp-token', opts as any);
     await channel.connect();
 
-    const handlers = appRef.current.eventHandlers.get('app_mention') || [];
-    await handlers[0]({
+    const { receive, decoded } = savedSlackInput(channel, opts);
+    await receive({
       event: {
         channel: 'C123',
         ts: '1710000000.000100',
@@ -1539,7 +1679,7 @@ describe('Slack channel', () => {
       },
     });
 
-    expect(opts.onMessage).not.toHaveBeenCalled();
+    expect(decoded).not.toHaveBeenCalled();
   });
 
   it('delivers Slack thread messages for exact agent-qualified thread routes', async () => {
@@ -1727,8 +1867,8 @@ describe('Slack channel', () => {
     const channel = new SlackChannel('xoxb-token', 'xapp-token', opts as any);
     await channel.connect();
 
-    const handlers = appRef.current.eventHandlers.get('app_mention') || [];
-    await handlers[0]({
+    const { receive, decoded } = savedSlackInput(channel, opts);
+    await receive({
       event: {
         channel: 'C123',
         ts: '1710000000.000100',
@@ -1737,7 +1877,7 @@ describe('Slack channel', () => {
       },
     });
 
-    expect(opts.onMessage).toHaveBeenCalledWith(
+    expect(decoded).toHaveBeenCalledWith(
       'sl:C123',
       expect.objectContaining({
         chat_jid: 'sl:C123',
@@ -1758,10 +1898,9 @@ describe('Slack channel', () => {
     const channel = new SlackChannel('xoxb-token', 'xapp-token', opts as any);
     await channel.connect();
 
-    const handler = appRef.current.commandHandlers.get('/gantry');
-    expect(handler).toBeDefined();
+    const { receive, decoded } = savedSlackInput(channel, opts);
     const ack = vi.fn();
-    await handler({
+    await receive({
       ack,
       command: {
         channel_id: 'C123',
@@ -1773,7 +1912,7 @@ describe('Slack channel', () => {
     });
 
     expect(ack).toHaveBeenCalled();
-    expect(opts.onMessage).toHaveBeenCalledWith(
+    expect(decoded).toHaveBeenCalledWith(
       'sl:C123',
       expect.objectContaining({
         chat_jid: 'sl:C123',
@@ -1790,9 +1929,8 @@ describe('Slack channel', () => {
     const channel = new SlackChannel('xoxb-token', 'xapp-token', opts as any);
     await channel.connect();
 
-    const handler = appRef.current.commandHandlers.get('/gantry');
-    expect(handler).toBeDefined();
-    await handler!({
+    const { receive, decoded } = savedSlackInput(channel, opts);
+    await receive({
       ack: vi.fn(),
       command: {
         channel_id: 'C_UNROUTED',
@@ -1811,7 +1949,7 @@ describe('Slack channel', () => {
       true,
       { providerAccountId: 'slack_default' },
     );
-    expect(opts.onMessage).not.toHaveBeenCalled();
+    expect(decoded).not.toHaveBeenCalled();
   });
 
   it('delivers /gantry slash commands for a single agent-qualified route', async () => {
@@ -1826,8 +1964,8 @@ describe('Slack channel', () => {
     const channel = new SlackChannel('xoxb-token', 'xapp-token', opts as any);
     await channel.connect();
 
-    const handler = appRef.current.commandHandlers.get('/gantry');
-    await handler!({
+    const { receive, decoded } = savedSlackInput(channel, opts);
+    await receive({
       ack: vi.fn(),
       command: {
         channel_id: 'C123',
@@ -1838,7 +1976,7 @@ describe('Slack channel', () => {
       },
     });
 
-    expect(opts.onMessage).toHaveBeenCalledWith(
+    expect(decoded).toHaveBeenCalledWith(
       'sl:C123',
       expect.objectContaining({ content: '/gantry status' }),
     );
@@ -1861,8 +1999,8 @@ describe('Slack channel', () => {
     const channel = new SlackChannel('xoxb-token', 'xapp-token', opts as any);
     await channel.connect();
 
-    const handler = appRef.current.commandHandlers.get('/gantry');
-    await handler!({
+    const { receive, decoded } = savedSlackInput(channel, opts);
+    await receive({
       ack: vi.fn(),
       command: {
         channel_id: 'C123',
@@ -1873,7 +2011,7 @@ describe('Slack channel', () => {
       },
     });
 
-    expect(opts.onMessage).toHaveBeenCalledWith(
+    expect(decoded).toHaveBeenCalledWith(
       'sl:C123',
       expect.objectContaining({ content: '/gantry status' }),
     );
@@ -1900,8 +2038,8 @@ describe('Slack channel', () => {
     const channel = new SlackChannel('xoxb-token', 'xapp-token', opts as any);
     await channel.connect();
 
-    const handler = appRef.current.commandHandlers.get('/gantry');
-    await handler!({
+    const { receive, decoded } = savedSlackInput(channel, opts);
+    await receive({
       ack: vi.fn(),
       command: {
         channel_id: 'C123',
@@ -1912,7 +2050,7 @@ describe('Slack channel', () => {
       },
     });
 
-    expect(opts.onMessage).not.toHaveBeenCalled();
+    expect(decoded).not.toHaveBeenCalled();
   });
 
   it('delivers /gantry slash commands with an agent selector in multi-agent conversations', async () => {
@@ -1936,8 +2074,8 @@ describe('Slack channel', () => {
     const channel = new SlackChannel('xoxb-token', 'xapp-token', opts as any);
     await channel.connect();
 
-    const handler = appRef.current.commandHandlers.get('/gantry');
-    await handler!({
+    const { receive, decoded } = savedSlackInput(channel, opts);
+    await receive({
       ack: vi.fn(),
       command: {
         channel_id: 'C123',
@@ -1948,7 +2086,7 @@ describe('Slack channel', () => {
       },
     });
 
-    expect(opts.onMessage).toHaveBeenCalledWith(
+    expect(decoded).toHaveBeenCalledWith(
       'sl:C123',
       expect.objectContaining({ content: '@Ops /gantry status' }),
     );
@@ -1970,8 +2108,8 @@ describe('Slack channel', () => {
     const channel = new SlackChannel('xoxb-token', 'xapp-token', opts as any);
     await channel.connect();
 
-    const handler = appRef.current.commandHandlers.get('/gantry');
-    await handler!({
+    const { receive, decoded } = savedSlackInput(channel, opts);
+    await receive({
       ack: vi.fn(),
       command: {
         channel_id: 'C123',
@@ -1982,7 +2120,7 @@ describe('Slack channel', () => {
       },
     });
 
-    expect(opts.onMessage).not.toHaveBeenCalled();
+    expect(decoded).not.toHaveBeenCalled();
   });
 
   it('keeps top-level Slack channel messages in channel scope', async () => {
@@ -1996,8 +2134,8 @@ describe('Slack channel', () => {
     const channel = new SlackChannel('xoxb-token', 'xapp-token', opts as any);
     await channel.connect();
 
-    const handlers = appRef.current.eventHandlers.get('app_mention') || [];
-    await handlers[0]({
+    const { receive, decoded } = savedSlackInput(channel, opts);
+    await receive({
       event: {
         channel: 'C123',
         ts: '1710000000.000100',
@@ -2006,7 +2144,7 @@ describe('Slack channel', () => {
       },
     });
 
-    expect(opts.onMessage).toHaveBeenCalledWith(
+    expect(decoded).toHaveBeenCalledWith(
       'sl:C123',
       expect.objectContaining({
         external_message_id: '1710000000.000100',
@@ -2029,8 +2167,8 @@ describe('Slack channel', () => {
     const channel = new SlackChannel('xoxb-token', 'xapp-token', opts as any);
     await channel.connect();
 
-    const handlers = appRef.current.eventHandlers.get('app_mention') || [];
-    await handlers[0]({
+    const { receive, decoded } = savedSlackInput(channel, opts);
+    await receive({
       event: {
         channel: 'C123',
         ts: '1710000000.000100',
@@ -2038,7 +2176,7 @@ describe('Slack channel', () => {
         text: '<@U_BOT> !new',
       },
     });
-    await handlers[0]({
+    await receive({
       event: {
         channel: 'C123',
         ts: '1710000000.000200',
@@ -2047,12 +2185,12 @@ describe('Slack channel', () => {
       },
     });
 
-    expect(opts.onMessage).toHaveBeenNthCalledWith(
+    expect(decoded).toHaveBeenNthCalledWith(
       1,
       'sl:C123',
       expect.objectContaining({ content: '@Gantry !new' }),
     );
-    expect(opts.onMessage).toHaveBeenNthCalledWith(
+    expect(decoded).toHaveBeenNthCalledWith(
       2,
       'sl:C123',
       expect.objectContaining({ content: '<@U_OTHER> !new' }),
@@ -2071,8 +2209,8 @@ describe('Slack channel', () => {
     const channel = new SlackChannel('xoxb-token', 'xapp-token', opts as any);
     await channel.connect();
 
-    const handlers = appRef.current.eventHandlers.get('app_mention') || [];
-    await handlers[0]({
+    const { receive, decoded } = savedSlackInput(channel, opts);
+    await receive({
       event: {
         channel: 'C123',
         ts: '1710000000.000300',
@@ -2081,7 +2219,7 @@ describe('Slack channel', () => {
         text: 'yes <@U_BOT> you can request permission',
       },
     });
-    await handlers[0]({
+    await receive({
       event: {
         channel: 'C123',
         ts: '1710000000.000400',
@@ -2090,7 +2228,7 @@ describe('Slack channel', () => {
       },
     });
 
-    expect(opts.onMessage).toHaveBeenNthCalledWith(
+    expect(decoded).toHaveBeenNthCalledWith(
       1,
       'sl:C123',
       expect.objectContaining({
@@ -2098,7 +2236,7 @@ describe('Slack channel', () => {
         thread_id: '1710000000.000100',
       }),
     );
-    expect(opts.onMessage).toHaveBeenNthCalledWith(
+    expect(decoded).toHaveBeenNthCalledWith(
       2,
       'sl:C123',
       expect.objectContaining({ content: '@Gantry deploy  now' }),

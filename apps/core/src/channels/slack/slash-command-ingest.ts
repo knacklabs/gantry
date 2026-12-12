@@ -1,4 +1,4 @@
-import { nowIso } from '../../shared/time/datetime.js';
+import type { NewMessage } from '../../domain/types.js';
 import { findConversationRoutesForChat } from '../../shared/thread-queue-key.js';
 import {
   buildTriggerPattern,
@@ -8,34 +8,38 @@ import type { ChannelOpts } from '../channel-provider.js';
 
 type SlackSlashCommandOpts = Pick<
   ChannelOpts,
-  | 'onMessage'
   | 'onChatMetadata'
   | 'conversationRoutes'
   | 'providerAccountId'
   | 'inboundProviderAccountIds'
 >;
 
-export async function ingestSlackSlashCommand(input: {
-  command: {
-    channel_id?: string;
-    user_id?: string;
-    user_name?: string;
-    text?: string;
-    trigger_id?: string;
-    command_id?: string;
-  };
+export interface SlackSlashCommand {
+  channel_id?: string;
+  user_id?: string;
+  user_name?: string;
+  text?: string;
+  trigger_id?: string;
+  command_id?: string;
+}
+export async function decodeSlackSlashCommand(input: {
+  command: SlackSlashCommand;
+  receivedAt: string;
+  signal?: AbortSignal;
   opts: SlackSlashCommandOpts;
   resolveChannelName(channelId: string): Promise<string | undefined>;
   resolveUserName(userId?: string): Promise<string>;
   isLikelyGroupConversation(channelId: string): boolean;
-}): Promise<void> {
+}): Promise<NewMessage | undefined> {
   const channelId = input.command.channel_id;
+  const id = input.command.trigger_id || input.command.command_id;
+  if (!id) return;
   if (!channelId) return;
   const jid = `sl:${channelId}`;
   const chatName = await input.resolveChannelName(channelId);
   await input.opts.onChatMetadata(
     jid,
-    nowIso(),
+    input.receivedAt,
     chatName,
     'slack',
     input.isLikelyGroupConversation(channelId),
@@ -75,11 +79,8 @@ export async function ingestSlackSlashCommand(input: {
     selectedProviderAccountIds.size === 1
       ? [...selectedProviderAccountIds][0]
       : input.opts.providerAccountId;
-  const id =
-    input.command.command_id ||
-    input.command.trigger_id ||
-    `gantry:${channelId}:${Date.now()}`;
-  await input.opts.onMessage(jid, {
+  input.signal?.throwIfAborted();
+  return {
     id,
     chat_jid: jid,
     provider: 'slack',
@@ -95,8 +96,8 @@ export async function ingestSlackSlashCommand(input: {
       input.command.user_id ||
       'unknown',
     content,
-    timestamp: nowIso(),
+    timestamp: input.receivedAt,
     is_from_me: false,
     external_message_id: id,
-  });
+  };
 }

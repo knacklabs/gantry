@@ -49,7 +49,6 @@ import {
 import { renderSlackRichInteraction } from './rich-interaction.js';
 import { addSlackReaction, removeSlackReaction } from './reactions.js';
 import { requestSlackUserAnswer } from './user-question-delivery.js';
-import { historyCoverageInboundCallbacks } from '../conversation-history-coverage-lifecycle.js';
 import { singleMessageDeliveryResult } from '../job-permission-card-settlement.js';
 import { slackMessageActionBlocks } from './message-action-affordances.js';
 import * as delivery from './extracted-helpers.js';
@@ -73,16 +72,12 @@ export abstract class SlackChannelDelivery extends SlackChannelInteractions {
       options.interactionCallbacks ?? inboundEnabled;
     this.interactionCallbacksEnabled = interactionCallbacksEnabled;
     const connected = await connectSlackApp({
+      opts: this.opts,
+      codec: this.inboundCodec,
       botToken: this.botToken,
       appToken: this.appToken,
       inboundEnabled,
       interactionCallbacksEnabled,
-      onReconnect: () =>
-        this.opts.distrustHistoryCoverage?.(
-          this.opts.inboundProviderAccountIds ??
-            (this.opts.providerAccountId ? [this.opts.providerAccountId] : []),
-        ),
-      ...historyCoverageInboundCallbacks(this.opts),
       registerBoltHandlers: (app) => {
         this.app = app;
         this.registerBoltHandlers({ inbound: inboundEnabled });
