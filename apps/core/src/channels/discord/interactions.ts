@@ -43,7 +43,8 @@ import {
   ackDiscordInteraction,
   DISCORD_API_ROOT,
   discordChannelIdFromJid,
-  discordGantrySlashText,
+  saveDiscordSlash,
+  deferDiscordInteraction,
   discordHeaders,
   discordUserName,
   updateDiscordInteractionResponse,
@@ -279,14 +280,26 @@ export class DiscordInteractionHandler {
     timeoutMs: PERMISSION_APPROVAL_TIMEOUT_MS,
   });
   async handleInteraction(interaction: DiscordInteraction): Promise<void> {
+    if (interaction.type === 2 && interaction.data?.name === 'gantry')
+      return saveDiscordSlash(
+        this.input.opts,
+        this.input.botToken,
+        interaction,
+      );
     if (!interaction.id || !interaction.token || !interaction.channel_id)
       return;
+    const customId = interaction.data?.custom_id || '';
+    if (
+      interaction.type === 3 &&
+      customId.startsWith(DISCORD_RICH_FORM_OPEN_PREFIX)
+    )
+      return this.openRichFormInteraction(interaction, customId);
+    if (interaction.type === 3 || interaction.type === 5)
+      await deferDiscordInteraction(this.input.botToken, interaction);
     if (interaction.type === 3) {
-      const customId = interaction.data?.custom_id || '';
       const userId = interaction.member?.user?.id || interaction.user?.id;
       const directAction = parseDiscordDirectMessageAction(customId);
       if (directAction) {
-        await this.ackInteraction(interaction, 'Processing.');
         const context = await this.input.resolveInteractionConversationContext(
           interaction.channel_id,
         );
@@ -297,12 +310,10 @@ export class DiscordInteractionHandler {
           ...(context.threadId ? { threadId: context.threadId } : {}),
           userId,
         });
-        if (directAction.kind === 'memory_forget')
-          await updateDiscordInteractionResponse(
-            this.input.applicationId,
-            interaction,
-            outcome?.receipt ?? 'Not available yet.',
-          );
+        await this.ackInteraction(
+          interaction,
+          outcome?.receipt ?? 'Not available yet.',
+        );
         return;
       }
       if (customId.startsWith('jp:')) {
@@ -341,7 +352,6 @@ export class DiscordInteractionHandler {
           customId,
           appId: this.input.opts.appId || 'default',
           applicationId: this.input.applicationId,
-          botToken: this.input.botToken,
           timeoutMs: PERMISSION_APPROVAL_TIMEOUT_MS,
           pendingPermissions: this.pendingPermissions,
           resolveConversationContext: (channelId) =>
@@ -370,45 +380,26 @@ export class DiscordInteractionHandler {
         await this.handleQuestionInteraction(interaction, customId);
         return;
       }
-      if (customId.startsWith(DISCORD_RICH_FORM_OPEN_PREFIX)) {
-        await this.openRichFormInteraction(interaction, customId);
-      }
+    }
+    if (
+      interaction.type === 5 &&
+      customId.startsWith(DISCORD_RICH_FORM_SUBMIT_PREFIX)
+    ) {
+      this.richForms.delete(
+        customId.slice(DISCORD_RICH_FORM_SUBMIT_PREFIX.length),
+      );
+      const user = interaction.member?.user || interaction.user;
+      await this.ackInteraction(
+        interaction,
+        `${RICH_INTERACTION_SUBMITTED_BY_COPY} ${discordUserName(user)}.`,
+      );
       return;
     }
-    if (interaction.type === 5) {
-      const customId = interaction.data?.custom_id || '';
-      if (customId.startsWith(DISCORD_RICH_FORM_SUBMIT_PREFIX)) {
-        this.richForms.delete(
-          customId.slice(DISCORD_RICH_FORM_SUBMIT_PREFIX.length),
-        );
-        const user = interaction.member?.user || interaction.user;
-        await this.ackInteraction(
-          interaction,
-          `${RICH_INTERACTION_SUBMITTED_BY_COPY} ${discordUserName(user)}.`,
-        );
-      }
-      return;
-    }
-    if (interaction.type !== 2 || interaction.data?.name !== 'gantry') return;
-    const commandText = discordGantrySlashText(interaction);
-    await this.ackInteraction(interaction, `Gantry received ${commandText}.`);
-    const user = interaction.member?.user || interaction.user;
-    const context = await this.input.resolveInteractionConversationContext(
-      interaction.channel_id,
-    );
-    await this.input.opts.onMessage(context.conversationJid, {
-      id: interaction.id,
-      chat_jid: context.conversationJid,
-      provider: 'discord',
-      sender: user?.id || 'unknown',
-      sender_name: interaction.member?.nick || discordUserName(user),
-      content: commandText,
-      timestamp: new Date().toISOString(),
-      is_from_me: false,
-      is_bot_message: false,
-      thread_id: context.threadId,
-      external_message_id: interaction.id,
-    });
+    if (interaction.type === 3 || interaction.type === 5)
+      await this.ackInteraction(
+        interaction,
+        'This action is no longer active.',
+      );
   }
 
   async clearPendingInteractions(): Promise<void> {
@@ -683,13 +674,18 @@ export class DiscordInteractionHandler {
       interaction,
       customId,
       richForms: this.richForms,
-      ackInteraction: (message) => this.ackInteraction(interaction, message),
+      ackInteraction: (message) =>
+        ackDiscordInteraction(this.input.botToken, interaction, message),
     });
   }
   private async ackInteraction(
     interaction: DiscordInteraction,
     content: string,
   ): Promise<void> {
-    await ackDiscordInteraction(this.input.botToken, interaction, content);
+    await updateDiscordInteractionResponse(
+      this.input.applicationId,
+      interaction,
+      content,
+    );
   }
 }

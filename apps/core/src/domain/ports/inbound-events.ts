@@ -197,8 +197,17 @@ export interface InboundSweepInput {
   limit: number;
 }
 
+// Cancellation is definite until storage hands the transaction to COMMIT.
+export interface InboundInteractionSave {
+  signal: AbortSignal;
+  onCommit(): void;
+}
+
 export interface InboundEventRepository {
-  save(input: unknown): Promise<InboundSaveResult>;
+  save(
+    input: unknown,
+    interaction?: InboundInteractionSave,
+  ): Promise<InboundSaveResult>;
   get(id: string, appId: string): Promise<InboundEvent | null>;
   // Ordinary claims select at most four distinct raw thread heads; controls use a separate lane.
   claimHeads(input: InboundClaimInput): Promise<InboundClaimedEvent[]>;
@@ -240,7 +249,7 @@ export type StagedInboundEventRepository = Pick<
   Partial<Omit<InboundEventRepository, 'save' | 'get'>>;
 export type InboundEventSaver = (
   input: InboundSaveableEvent,
-  onFailure?: 'propagate' | 'retry',
+  policy?: 'propagate' | 'retry' | InboundInteractionSave,
 ) => Promise<InboundSaveResult>;
 export type InboundHeldDeleteGuard = InboundEventRepository['markHeldDeleted'];
 export type InboundStopRecorder = InboundEventRepository['recordStop'];
