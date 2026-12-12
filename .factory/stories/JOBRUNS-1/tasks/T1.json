@@ -1,5 +1,12 @@
 {
   "branch": "task/JOBRUNS-1-T1",
+  "chat": {
+    "approval": "0fc48194d1f28301d2be4e57acfbc8559da5ce094128d6e9c641013d94fd76b0",
+    "claude": null,
+    "conversation": "01a269aa-5d7b-76d2-b8e6-6c889513fd6c",
+    "head": null,
+    "start": "804c8a5aef82a26fa296f65d4ac1ccd4a1be0bc6"
+  },
   "flagged": [
     "apps/core/src/app/bootstrap/inline-agent-task-lifecycle.ts"
   ],
