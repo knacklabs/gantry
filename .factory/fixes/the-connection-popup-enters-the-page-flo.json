@@ -1,6 +1,13 @@
 {
   "base": "9eb4f9eb78209277651f8bc7d5ca42163fa5e347",
   "branch": "fix/the-connection-popup-enters-the-page-flo",
+  "chat": {
+    "approval": null,
+    "claude": null,
+    "conversation": "01a26996-288e-7453-a020-1bf5253f81f6",
+    "head": null,
+    "start": "543c750d3d07961c97ba6471123132b74c18630d"
+  },
   "done_when": "On desktop and phone widths, the open popup stays fixed at the bottom-right, fully inside the viewport, without changing the page\u2019s scroll height.",
   "fix_kind": "ui",
   "fix_kind_explicit": true,
