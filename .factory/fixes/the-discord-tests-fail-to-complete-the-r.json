@@ -1,0 +1,21 @@
+{
+  "base": "3fb83df31bdfb2af014e954239aefcdaa94141db",
+  "branch": "fix/the-discord-tests-fail-to-complete-the-r",
+  "done_when": "The scheduled full test run passes, including both reconnect cases, with no unhandled interaction rejection.",
+  "fix_kind": "mechanical",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "scope": [
+    "apps/core/test/unit/channels/discord/discord.test.ts"
+  ],
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-12T21:08:59.702216+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true,
+  "why": "The Discord tests fail to complete the reconnect check and leave an interaction response rejection unhandled."
+}
