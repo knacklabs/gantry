@@ -1,6 +1,13 @@
 {
   "base": "3fb83df31bdfb2af014e954239aefcdaa94141db",
   "branch": "fix/the-discord-tests-fail-to-complete-the-r",
+  "chat": {
+    "approval": null,
+    "claude": null,
+    "conversation": "01a26c1c-7f85-7200-bebf-68b74444a03c",
+    "head": null,
+    "start": "e2efe3b39b78f099d0d85afae6e0ea5a36813bde"
+  },
   "done_when": "The scheduled full test run passes, including both reconnect cases, with no unhandled interaction rejection.",
   "fix_kind": "mechanical",
   "fix_kind_explicit": true,
