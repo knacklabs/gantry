@@ -8,7 +8,12 @@
     "start": "323e8d6c0027fc5c7c6e926113c7441a8c3c8c8f"
   },
   "human_touches": 0,
-  "round": 1,
+  "land": {
+    "conflict": "a17be0bcc80042194ccb1f442e025f7540bbad1a",
+    "rounds": 0,
+    "stop": null
+  },
+  "round": 2,
   "status": "working",
   "steps": [
     {
@@ -18,6 +23,11 @@
     {
       "at": "2026-12-12T12:29:09.724667+00:00",
       "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-12T12:42:31.676233+00:00",
+      "round": 2,
       "step": "resume"
     }
   ],
