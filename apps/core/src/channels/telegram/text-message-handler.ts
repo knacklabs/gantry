@@ -1,4 +1,9 @@
 import type { Filter } from 'grammy';
+import type { Update } from 'grammy/types';
+
+import { extractSessionCommand } from '../../application/sessions/session-command-parse.js';
+import type { InboundEventCodec } from '../../domain/ports/inbound-events.js';
+import { stableSha256Json } from '../../shared/stable-hash.js';
 
 import { logger } from '../../infrastructure/logging/logger.js';
 import { findConversationRoutesForChat } from '../../shared/thread-queue-key.js';
@@ -95,6 +100,97 @@ export function telegramInboundEnvelope(ctx: {
   };
 }
 
+type TelegramTextUpdate = Update & { me?: { id: number; username: string } };
+
+function isUtility(text: string) {
+  return (
+    text.startsWith('/') &&
+    TELEGRAM_BOT_COMMANDS.has(text.slice(1).split(/[\s@]/)[0].toLowerCase())
+  );
+}
+
+export const classifyTelegramText: InboundEventCodec['classify'] = (
+  payload,
+  scope,
+) => {
+  const update = payload as TelegramTextUpdate | null;
+  const message = update?.message;
+  if (!update || typeof message?.text !== 'string' || isUtility(message.text))
+    return { outcome: 'unsupported' };
+
+  const base = {
+    ...scope,
+    payload,
+    rawChannelId: String(message.chat?.id ?? ''),
+    rawThreadId: message.message_thread_id?.toString() ?? null,
+    rawMessageId: message.message_id?.toString() ?? null,
+  };
+  if (
+    !Number.isSafeInteger(update.update_id) ||
+    !base.rawChannelId ||
+    !base.rawMessageId
+  ) {
+    const reason = 'missing_identity';
+    return {
+      outcome: 'malformed',
+      reason,
+      event: {
+        ...base,
+        kind: 'malformed',
+        reason,
+        eventKey: stableSha256Json(payload),
+        control: null,
+      },
+    };
+  }
+
+  const text = message.text;
+  const entities = message.entities ?? [];
+  const actorId = message.from?.id.toString();
+  const selector = /^(@\S+)\s+/.exec(text.trim())?.[1];
+  const addressedStop = /^\/stop@(\w+)$/.exec(text.trim());
+  const command = addressedStop
+    ? addressedStop[1].toLowerCase() === update.me?.username.toLowerCase() &&
+      entities.some(
+        (e) =>
+          e.type === 'bot_command' &&
+          e.offset === 0 &&
+          e.length === text.trim().length,
+      )
+    : extractSessionCommand(text, selector ? /^@\S+\s+/ : /^$/);
+  return {
+    outcome: 'supported',
+    event: {
+      ...base,
+      eventKey: String(update.update_id),
+      kind: 'message',
+      control:
+        actorId && command
+          ? { actorId, text, entities, routeSelector: selector ?? null }
+          : null,
+    },
+  };
+};
+
+export function decodeTelegramText(payload: unknown) {
+  const { message, me } = payload as TelegramTextUpdate;
+  if (message?.text === undefined) throw new Error('Telegram text is missing');
+  const envelope = telegramInboundEnvelope({ message, from: message.from, me });
+  const chatJid = `tg:${message.chat.id}`;
+  return {
+    ...envelope,
+    chat_jid: chatJid,
+    name:
+      message.chat.type === 'private'
+        ? envelope.sender_name
+        : message.chat.title || chatJid,
+    isGroup:
+      message.chat.type === 'group' || message.chat.type === 'supergroup',
+    provider: 'telegram' as const,
+    content: message.text,
+  };
+}
+
 export async function handleTelegramTextMessage(input: {
   ctx: Filter<TelegramContext, 'message:text'>;
   opts: ChannelOpts;
@@ -107,10 +203,7 @@ export async function handleTelegramTextMessage(input: {
   }) => Promise<boolean>;
 }): Promise<void> {
   const { ctx } = input;
-  if (ctx.message.text.startsWith('/')) {
-    const cmd = ctx.message.text.slice(1).split(/[\s@]/)[0].toLowerCase();
-    if (TELEGRAM_BOT_COMMANDS.has(cmd)) return;
-  }
+  if (isUtility(ctx.message.text)) return;
 
   const chatJid = `tg:${ctx.chat.id}`;
   const envelope = telegramInboundEnvelope(ctx);
