@@ -27,6 +27,8 @@ A fix gets one full code review and a story part gets up to two.
 Ordinary open findings become named follow-ups at the round limit. After two reviews (two blocked
 reviews for a fix), an open P0 or unmet approved requirement needs the owner's choice unless close
 applies the policy above. Forge asks the owner to choose one more round, split or accept.
+An open P1 finding with a title that starts with `Test:` waits for the same choice at the
+review limit. This is one full review for a fix and the configured limit for a story part.
 Accept makes the open findings follow-ups in Known issues with the owner's reason.
 A coordinator cannot dismiss a P0 or required finding.
 
@@ -50,6 +52,11 @@ For a story task, `Not done` blocks only against a covered numbered owner-approv
 item. Builder details, Notes and implementation guidance never block a story task as `Not done`.
 Close applies the same boundary in every repo.
 
+When you commit, the Git hook refuses new test skips without a reason. This includes `skip`,
+`skipIf`, `xfail`, `test.skip` and skips that depend on an environment variable. Put the reason
+in the skip call or use a nearby `# reason: ...` or `// reason: ...` comment.
+New repos get these rules at setup. Existing repos get them on upgrade.
+
 The owner can set added_work_min_gain to 3, 4 or 5 and always_block to a list of kinds in
 forge.toml. Record the owner's settings in a fix whose `--done` names `forge.toml`. They apply after it merges, from the default
 branch. `Adds work: <what>` marks a finding that asks for another check, retry, guard or flag.
@@ -67,8 +74,8 @@ count, so an upgrade fix needs no allowance. You may run `forge fix allow-large 
 yourself, without asking the human, when the fix corrects one kind of problem in every place it
 appears and changes no interface. Name that problem in the reason and record the allowance
 before editing beyond the limit. Anything else needs the human's allowance or a story.
-Run it when no round of that fix is running: Forge refuses it inside a worker's round, and a
-worker that meets the five-file refusal stops and reports it to you.
+If the commit hook refuses a sixth code file, record the allowance in the fix folder during the open round.
+The worker can then retry the commit with the same staged files.
 
 Use `forge start` or `forge fix start` to start an independent fix from any work folder.
 Either command starts the fix from the freshly fetched remote default branch.
@@ -182,8 +189,11 @@ The repo's workflow must support `workflow_dispatch`. Start its full run with `g
 That workflow must post `forge-full-suite` on the default branch commit after its run, with `state` set to `success` or `failure`:
 `gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f context=forge-full-suite -f "state=$state"`.
 Give the status job `permissions: {statuses: write}` and set `GH_TOKEN: ${{ github.token }}` in the posting step's `env`.
-In CI mode without this setting, `forge.yml` also runs `forge test --full` once a day on the default branch and supports
-`workflow_dispatch`. After the last product merge for a release or sign-off, start the full run
+In CI mode without this setting, `forge.yml` runs `forge test --full` at 03:00 UTC on the default branch and supports
+`workflow_dispatch`. At 03:30 UTC, Forge checks for that night's run and starts it if it is missing.
+The board shows the overdue run, the confirmed run link, or the step to take in GitHub Actions.
+New and adopted repos get this at setup. Existing repos get it on upgrade and sync.
+After the last product merge for a release or sign-off, start the full run
 at once with `gh workflow run forge.yml --ref <default>` when full-run proof is required.
 Prepare the release or sign-off notes while it runs, then follow that same run with
 `gh run watch <run-id> --exit-status`; do not wait for the nightly run or the tag push.
@@ -203,8 +213,9 @@ Earlier clients need no migration, and accepted sign-off records stay valid. Eve
 not wait for a full run.
 In Forge's own repository, follow the "Releasing Forge" section of `docs/guide.md` for the daily cut, Linux full run and release notes check.
 A failed scheduled or manual full run appears in `forge next` with its failed test names.
-A repair in your own words names the failed run as `GitHub run <number>` or its link in Why or
-Done when. Merging the repair requests one new full run on the default branch.
+Any Forge fix that merges while the latest full test result is a failure starts a
+new full run on the default branch. New repos get this at setup. Existing repos
+get it on upgrade and sync.
 The required `forge-pr-check` fails a pull request from a branch Forge did not start.
 GitHub starts using the trusted review workflow after it reaches the default branch. It runs after the pull request
 workflow finishes, including after a maintainer approves a fork run. It reads the exact pull
@@ -324,6 +335,10 @@ stops a hand-run close and says to run close again. An UNKNOWN answer keeps it w
 When close merges the latest default branch, an earlier clean review covers a clean merge;
 only conflict repairs and later worker edits need review. The usual tests run on the merged code.
 An unchanged branch diff keeps the last review and its dismissals, including `--dismiss` given in that close command.
+After a CI failure, close can reuse a clean review if the repair changes only test files,
+GitHub workflow files, or the root README, CONTRIBUTING or CHANGELOG Markdown files.
+Close reports the reuse in its output and in **How it went** in the pull request.
+The repaired commit still needs green checks. Changes to product code need a new review.
 Before reusing serious findings, close also checks the reviewed files and contract against the
 current head. A repair brought in from the default branch needs a new review, even if the branch
 diff stayed the same. Land uses the same check through close.

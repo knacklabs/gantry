@@ -206,8 +206,10 @@ forge task feature jobs --one job --field 'name:text' --field 'description?:long
 - Aim for parallel work: split tasks so each owns its files. A line several tasks would edit (a
   command-table row, a guide list or a registry) goes to one task, or to a small last wiring
   task. Use After only when a task needs another task's code.
-- After names this story's tasks by ID; name another story's task as KEY/TASK (for example
-  TURN-1/T4). `forge next` and `forge task start` hold the task until that task's pull request merges.
+- In After, use a local task ID, KEY/TASK for one task in another story (for example TURN-1/T4),
+  or a bare story key (for example TURN-1) to wait for all tasks in that story. A local task ID
+  takes precedence if it matches a story key. You can name a story on the roadmap before its
+  plan is ready. `forge next` and `forge task start` hold the task until the named work merges.
 - End the Tasks section with its one `New moving parts:` line (see Build simple).
 - Risks names every one-way step: deleting data, a destructive migration, a new vendor.
 - Use the stack already in the repo. Ask the human only when options differ in cost, lock-in or
@@ -260,7 +262,10 @@ The comparison includes the old and new paths of a renamed file. It skips branch
 the default branch contains, and fixes whose records are already on the default branch.
 `forge next` prints all overlap advice on separate lines after its next state. Its next command and step stay the same.
 `forge next` lists a part only when `forge task start` would accept it, and names the reason when it would not.
-No command retires a started part: to replace one, close its pull request and delete its branch locally and on origin, then start the replacement.
+Add any missing After entries to the plan before you run `forge task withdraw <KEY>/<TASK>`.
+Forge saves the part's commits and local changes on this computer, closes open pull requests,
+and removes the part's branch and worktree. The command prints how to recover the saved work.
+The part can start again after all its After entries merge.
 ## Cold read findings
 
 Close and the pull request show each finding's reviewer-assigned severity and say if it blocks the merge.
