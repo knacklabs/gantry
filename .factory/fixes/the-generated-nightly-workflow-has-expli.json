@@ -13,12 +13,26 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
+  "known": [],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "356992f7e696dc6a65ebb3ff93746bffe0544c27292851f4872ee946b07d0c56",
+    "changed": "958a859ef2373138d93f26821f62ce21ab61c4a53dfa9fdcb72abee98acad4a1",
+    "commit": "72897b827857448d96c758b89059db5600a949a7",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "4b2afc28-4f7d-4471-83ba-1bbac1dd094e",
+    "last_finding_number": 0,
+    "status": "clean"
+  },
   "round": 1,
   "scope": [
     "scripts/check_ci_runner_isolation.py",
     "scripts/tests/test_check_ci_runner_isolation.py"
   ],
-  "status": "working",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-12T09:30:39.667198+00:00",
@@ -28,6 +42,10 @@
       "at": "2026-12-12T09:37:36.791868+00:00",
       "round": 1,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-12T09:43:35.586851+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
