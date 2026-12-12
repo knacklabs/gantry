@@ -163,7 +163,22 @@ export interface InboundEvent extends Omit<InboundEventInput, 'kind'> {
 }
 export type InboundSaveResult =
   | { outcome: 'saved' | 'duplicate'; event: InboundEvent }
-  | { outcome: 'unsupported' | 'invalid' };
+  | { outcome: 'unsupported' | 'invalid' | 'covered' | 'inactive' };
+
+export type SlackTimeline = Pick<
+  InboundRawThreadScope,
+  'rawChannelId' | 'rawThreadId'
+>;
+export interface SlackReplay {
+  reconcile(timelines: readonly SlackTimeline[], seed: string): Promise<void>;
+  read(timeline: SlackTimeline): Promise<string | null>;
+  advance(
+    timeline: SlackTimeline,
+    expected: string,
+    next: string,
+  ): Promise<boolean>;
+  save(timeline: SlackTimeline, message: unknown): Promise<InboundSaveResult>;
+}
 
 export interface InboundClaimedEvent extends InboundEvent {
   state: 'claimed';
@@ -207,7 +222,23 @@ export interface InboundEventRepository {
   save(
     input: unknown,
     interaction?: InboundInteractionSave,
+    history?: SlackTimeline,
   ): Promise<InboundSaveResult>;
+  reconcileSlackReplay(
+    scope: InboundConnectionScope,
+    timelines: readonly SlackTimeline[],
+    seed: string,
+  ): Promise<void>;
+  readSlackReplay(
+    scope: InboundConnectionScope,
+    timeline: SlackTimeline,
+  ): Promise<string | null>;
+  advanceSlackReplay(
+    scope: InboundConnectionScope,
+    timeline: SlackTimeline,
+    expected: string,
+    next: string,
+  ): Promise<boolean>;
   get(id: string, appId: string): Promise<InboundEvent | null>;
   // Ordinary claims select at most four distinct raw thread heads; controls use a separate lane.
   claimHeads(input: InboundClaimInput): Promise<InboundClaimedEvent[]>;

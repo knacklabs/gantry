@@ -6,6 +6,8 @@ import { z } from 'zod';
 import { normalizeProviderId } from '../../../../channels/provider-registry.js';
 import {
   type InboundEvent,
+  type InboundConnectionScope,
+  type SlackTimeline,
   type StagedInboundEventRepository,
   type InboundSaveResult,
   type InboundInteractionSave,
@@ -32,6 +34,14 @@ import type {
   CanonicalTx,
 } from './canonical-graph-repository.postgres.js';
 
+import {
+  lockConnection,
+  reconcileSlackReplay,
+  readSlackReplay,
+  advanceSlackReplay,
+  checkHistorySave,
+  expirable,
+} from './inbound-replay.postgres.js';
 import { advanceInboundStopCutoff } from './canonical-router-state-repository.postgres.js';
 import { cancelWaitingInboundPredecessors } from './live-admission-work-item-repository.postgres.js';
 import { findInboundStopTarget } from './live-turn-repository.postgres.js';
@@ -111,9 +121,31 @@ function fromRow(row: typeof events.$inferSelect): InboundEvent {
 export class PostgresInboundEventRepository implements StagedInboundEventRepository {
   constructor(private readonly db: CanonicalDb) {}
 
+  reconcileSlackReplay(
+    scope: InboundConnectionScope,
+    timelines: readonly SlackTimeline[],
+    seed: string,
+  ) {
+    return reconcileSlackReplay(this.db, scope, timelines, seed);
+  }
+
+  readSlackReplay(scope: InboundConnectionScope, timeline: SlackTimeline) {
+    return readSlackReplay(this.db, scope, timeline);
+  }
+
+  advanceSlackReplay(
+    scope: InboundConnectionScope,
+    timeline: SlackTimeline,
+    expected: string,
+    next: string,
+  ) {
+    return advanceSlackReplay(this.db, scope, timeline, expected, next);
+  }
+
   async save(
     input: unknown,
     interaction?: InboundInteractionSave,
+    history?: SlackTimeline,
   ): Promise<InboundSaveResult> {
     const signal = interaction?.signal;
     if (
@@ -130,10 +162,12 @@ export class PostgresInboundEventRepository implements StagedInboundEventReposit
       signal?.throwIfAborted();
       // The bound connection FIFO preserves call order; this lock prevents a
       // later worker's save from allocating/committing past an uncommitted save.
-      await tx.execute(
-        sql`select pg_advisory_xact_lock(hashtextextended(${JSON.stringify(['inbound-save', event.appId, event.providerId, event.connectionId])}, 0))`,
-      );
+      await lockConnection(tx, event);
       signal?.throwIfAborted();
+      if (history) {
+        const outcome = await checkHistorySave(tx, event, history);
+        if (outcome) return { outcome };
+      }
       const identity = and(
         eq(events.appId, event.appId),
         eq(events.providerId, event.providerId),
@@ -591,20 +625,21 @@ export class PostgresInboundEventRepository implements StagedInboundEventReposit
     limit,
   }: InboundSweepInput): Promise<number> {
     if (!Number.isSafeInteger(limit) || limit <= 0) return 0;
-    const result = await this.db.execute(sql`
-      WITH expired AS (
-        SELECT id FROM ${events}
-        WHERE app_id = ${appId} AND state = 'completed'
-          AND settled_at < ${settledBefore}::timestamptz
-        ORDER BY settled_at, id
-        LIMIT ${limit}
-        FOR UPDATE
-      )
-      DELETE FROM ${events} AS inbox USING expired
-      WHERE inbox.id = expired.id AND inbox.app_id = ${appId}
-        AND inbox.state = 'completed' AND inbox.settled_at < ${settledBefore}::timestamptz
-    `);
-    return result.rowCount ?? 0;
+    const eligible = sql`inbox.app_id = ${appId} AND inbox.state = 'completed'
+      AND inbox.settled_at < ${settledBefore}::timestamptz AND ${expirable}`;
+    return this.db.transaction(async (tx) => {
+      const { rows } = await tx.execute<{ id: string }>(sql`
+        SELECT id FROM ${events} AS inbox WHERE ${eligible}
+        ORDER BY settled_at, id LIMIT ${limit} FOR UPDATE
+      `);
+      if (!rows.length) return 0;
+      // A separate statement sees cursors committed while we waited for locks.
+      const result = await tx.execute(sql`
+        DELETE FROM ${events} AS inbox
+        WHERE inbox.id = ANY(${sql.param(rows.map((row) => row.id))}::text[]) AND ${eligible}
+      `);
+      return result.rowCount ?? 0;
+    });
   }
 
   async markHeldDeleted(scope: InboundHeldDeleteScope): Promise<number> {

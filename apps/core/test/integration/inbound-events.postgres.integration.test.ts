@@ -6,6 +6,7 @@ import { createDefaultRuntimeSettings } from '@core/config/settings/runtime-sett
 import { renderRuntimeSettingsYaml } from '@core/config/settings/runtime-settings-renderer.js';
 import type {
   InboundEventInput,
+  SlackTimeline,
   InboundClaimedEvent,
   InboundRouteReceipt,
   InboundClassification,
@@ -382,6 +383,101 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       }
     });
 
+    it('retains a compact Slack receipt until its replay cursor passes it', async () => {
+      const scope = {
+        appId: 'replay',
+        providerId: 'slack',
+        connectionId: 'bot',
+      };
+      await runtime.service.db
+        .insert(appsPostgres)
+        .values({ id: scope.appId, slug: scope.appId, name: scope.appId });
+      const top = { rawChannelId: 'C1', rawThreadId: null };
+      const root = '1797070815.10000001';
+      const thread = { ...top, rawThreadId: root };
+      const seed = '1797070815.10000000';
+      const reply = '1797070815.10000002';
+      const message = (ts: string, timeline: SlackTimeline = top) =>
+        event({
+          ...scope,
+          ...timeline,
+          rawMessageId: ts,
+          eventKey: JSON.stringify([timeline.rawChannelId, ts]),
+        });
+      await inbox.reconcileSlackReplay(scope, [top, thread, top], seed);
+      await inbox.reconcileSlackReplay(scope, [top, thread], reply);
+      expect(await inbox.readSlackReplay(scope, top)).toBe(seed);
+      expect(
+        await inbox.readSlackReplay({ ...scope, appId: 'other-app' }, top),
+      ).toBeNull();
+      expect(await inbox.save(message(reply, thread), undefined, top)).toEqual({
+        outcome: 'invalid',
+      });
+      const complete = async (input: InboundEventInput) => {
+        expect((await inbox.save(input)).outcome).toBe('saved');
+        const [claim] = await inbox.claimHeads({ scope: input, limit: 1 });
+        expect(await inbox.settle(guardFor(claim))).toEqual({
+          outcome: 'applied',
+        });
+        return claim.id;
+      };
+      const rootId = await complete(message(root, thread));
+      const replyId = await complete(message(reply, thread));
+      for (const change of [
+        { connectionId: 'other' },
+        { providerId: 'teams' },
+        { kind: 'slash' as const },
+      ])
+        await complete({ ...message(reply), ...change });
+      await complete(message(reply, { ...top, rawChannelId: 'C2' }));
+      await complete(
+        message('1797070815.10000003', {
+          ...top,
+          rawThreadId: '1797070814.000000',
+        }),
+      );
+      const sweep = {
+        appId: scope.appId,
+        settledBefore: new Date().toISOString(),
+        limit: 10,
+      };
+      await runtime.service.pool.query(
+        "UPDATE inbound_events SET settled_at = now() - interval '31 days' WHERE app_id=$1",
+        [scope.appId],
+      );
+      expect(await inbox.sweepCompleted(sweep)).toBe(5);
+      expect(await inbox.get(rootId, scope.appId)).toMatchObject({
+        state: 'completed',
+        payload: null,
+        control: null,
+        unpacked: null,
+      });
+      expect(
+        (await inbox.save(message(reply, thread), undefined, thread)).outcome,
+      ).toBe('duplicate');
+      expect(await inbox.advanceSlackReplay(scope, top, seed, root)).toBe(true);
+      expect(await inbox.advanceSlackReplay(scope, top, seed, reply)).toBe(
+        false,
+      );
+      expect(await inbox.advanceSlackReplay(scope, top, root, seed)).toBe(
+        false,
+      );
+      expect(await inbox.sweepCompleted(sweep)).toBe(1);
+      expect(await inbox.get(rootId, scope.appId)).toBeNull();
+      expect((await inbox.save(message(root), undefined, top)).outcome).toBe(
+        'covered',
+      );
+      expect(await inbox.get(replyId, scope.appId)).toMatchObject({
+        state: 'completed',
+      });
+      await inbox.reconcileSlackReplay(scope, [top], reply);
+      expect(await inbox.readSlackReplay(scope, thread)).toBeNull();
+      expect(await inbox.sweepCompleted(sweep)).toBe(1);
+      expect(
+        (await inbox.save(message(reply, thread), undefined, thread)).outcome,
+      ).toBe('inactive');
+    });
+
     it('expires completed and dropped identities in batches after 30 days from settlement', async () => {
       const appId = 'retention';
       await runtime.service.db
@@ -463,6 +559,8 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       for (const eventKey of ['changed-state', 'changed-time']) {
         await inbox.save(event({ appId, eventKey }));
       }
+      const newlyRouted = event({ appId, connectionId: 'newly-routed' });
+      await inbox.save(newlyRouted);
       await pool.query(
         "UPDATE inbound_events SET state='completed', settled_at=now()-interval '31 days' WHERE app_id=$1",
         [appId],
@@ -481,7 +579,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         sweep = inbox.sweepCompleted({
           appId,
           settledBefore: new Date(Date.now() - 30 * 86400000).toISOString(),
-          limit: 2,
+          limit: 3,
         });
         await expect
           .poll(
@@ -493,6 +591,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
               ).rows[0].waiting,
           )
           .toBe(true);
+        await inbox.reconcileSlackReplay(newlyRouted, [newlyRouted], '100.0');
         await gate.query('COMMIT');
         expect(await sweep).toBe(0);
       } finally {
@@ -506,7 +605,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
             appId,
           ])
         ).rows,
-      ).toHaveLength(2);
+      ).toHaveLength(3);
     });
 
     it('pins cached destinations and route receipts across restart before settlement', async () => {

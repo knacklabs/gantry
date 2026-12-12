@@ -24,6 +24,7 @@ import type { PreparedPermissionCardSink } from '../domain/permission-card.js';
 import type {
   InboundEventCodec,
   InboundEventSaver,
+  SlackReplay,
 } from '../domain/ports/inbound-events.js';
 import type { RuntimeSettings } from '../config/settings/runtime-settings.js';
 import type { RuntimeLeasePort } from '../domain/ports/runtime-lease.js';
@@ -82,9 +83,12 @@ export interface MessageAttachmentsDeleted {
   deletedAt: string;
 }
 
+export const slackReplayProviderId = 'slack';
+
 export interface ChannelOpts {
   inboundConnectionId?: string;
   saveInboundEvent?: InboundEventSaver;
+  slackReplay?: SlackReplay;
   appId?: string;
   providerAccountId?: string;
   inboundProviderAccountIds?: string[];

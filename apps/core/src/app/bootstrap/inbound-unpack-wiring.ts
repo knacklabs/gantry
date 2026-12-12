@@ -6,6 +6,9 @@ import type {
   InboundEventCodec,
   InboundEventRepository,
   InboundEventSaver,
+  SlackReplay,
+  SlackTimeline,
+  InboundSaveResult,
   InboundHeldDeleteScope,
   InboundDestination,
   InboundUnpackResult,
@@ -31,6 +34,7 @@ export interface InboundUnpackWiringDeps {
 interface Connection {
   connectionId: string;
   save: InboundEventSaver;
+  slackReplay?: SlackReplay;
   markHeldDeleted(
     raw: Pick<InboundHeldDeleteScope, 'rawChannelId' | 'rawMessageIds'>,
   ): Promise<number>;
@@ -64,7 +68,11 @@ export function createInboundUnpackWiring(deps: InboundUnpackWiringDeps) {
       );
       return work;
     };
-    const save: InboundEventSaver = (event, policy) =>
+    const save = (
+      event: Parameters<InboundEventSaver>[0],
+      policy?: Parameters<InboundEventSaver>[1],
+      history?: SlackTimeline,
+    ): Promise<InboundSaveResult> =>
       ordered(async () => {
         const interaction = typeof policy === 'object' ? policy : undefined;
         // Retain the FIFO position across a temporary storage failure. Transport
@@ -74,9 +82,11 @@ export function createInboundUnpackWiring(deps: InboundUnpackWiringDeps) {
             if (interaction?.signal.aborted) return { outcome: 'invalid' };
             const repository = deps.repository();
             const scoped = { ...event, ...scope };
-            const result = await (interaction
-              ? repository.save(scoped, interaction)
-              : repository.save(scoped));
+            const result = await (history
+              ? repository.save(scoped, undefined, history)
+              : interaction
+                ? repository.save(scoped, interaction)
+                : repository.save(scoped));
             if (result.outcome !== 'saved' && result.outcome !== 'duplicate')
               return result;
             void loop?.wake();
@@ -98,7 +108,33 @@ export function createInboundUnpackWiring(deps: InboundUnpackWiringDeps) {
         }
         throw new Error('Inbound connection is closed');
       });
+    let classify: InboundEventCodec['classify'] | undefined;
+    const slackReplay: SlackReplay = {
+      reconcile: (timelines, seed) =>
+        ordered(() =>
+          deps.repository().reconcileSlackReplay(scope, timelines, seed),
+        ),
+      read: (timeline) =>
+        ordered(() => deps.repository().readSlackReplay(scope, timeline)),
+      advance: (timeline, expected, next) =>
+        ordered(() =>
+          deps.repository().advanceSlackReplay(scope, timeline, expected, next),
+        ),
+      async save(timeline, message) {
+        if (!classify) throw new Error('Inbound codec is not ready');
+        if (!message || typeof message !== 'object')
+          return { outcome: 'invalid' };
+        // Conversation history omits the channel. Preserve any supplied channel so
+        // the transaction can reject a mismatch with the requested timeline.
+        const event = { channel: timeline.rawChannelId, ...message };
+        const result = classify({ body: { event } }, scope);
+        if (result.outcome === 'unsupported') return { outcome: 'unsupported' };
+        if (result.outcome === 'malformed') return { outcome: 'invalid' };
+        return save(result.event, 'propagate', timeline);
+      },
+    };
     const binding = {
+      slackReplay,
       connectionId: scope.connectionId,
       save,
       markHeldDeleted: (
@@ -114,6 +150,7 @@ export function createInboundUnpackWiring(deps: InboundUnpackWiringDeps) {
       start(codec: InboundEventCodec) {
         if (stopped) throw new Error('Inbound connection is closed');
         if (loop) return;
+        classify = codec.classify.bind(codec);
         loop = createInboundUnpackLoop({
           ...deps.worker(scope, codec),
           scope,
