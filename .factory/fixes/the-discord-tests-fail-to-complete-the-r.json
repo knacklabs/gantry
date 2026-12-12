@@ -6,16 +6,29 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
+  "round": 1,
   "scope": [
     "apps/core/test/unit/channels/discord/discord.test.ts"
   ],
-  "status": "started",
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-12T21:08:59.702216+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-12T21:15:35.478075+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
+  "stuck": {
+    "close": null,
+    "head": "e7b3cb59b44dd204512a47b660f3c35f894372ad",
+    "keys": {},
+    "round": null
+  },
   "touch_tracking": true,
-  "why": "The Discord tests fail to complete the reconnect check and leave an interaction response rejection unhandled."
+  "why": "The Discord tests fail to complete the reconnect check and leave an interaction response rejection unhandled.",
+  "worker": "codex"
 }
