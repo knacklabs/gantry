@@ -173,6 +173,7 @@ import { coordinatePermissionDecision } from '@core/runtime/permission-decision-
 import { PermissionLane } from '@core/domain/permission-lane.js';
 import * as telegramSetup from '@core/channels/telegram/bot-setup.js';
 import type {
+  InboundAttemptContext,
   InboundEvent,
   InboundEventSaver,
 } from '@core/domain/ports/inbound-events.js';
@@ -2269,23 +2270,41 @@ describe('TelegramChannel', () => {
 
   describe('non-text messages', () => {
     it('reclaims a late photo instead of returning a placeholder after cancellation', async () => {
-      const channel = new TelegramChannel('test-token', createTestOpts());
-      await channel.connect();
       const controller = new AbortController();
+      let completedPath: string | undefined;
+      class LatePhotoChannel extends TelegramChannel {
+        protected override async downloadFile(
+          fileId: string,
+          folder: string,
+          filename: string,
+          context: InboundAttemptContext,
+        ) {
+          const file = await super.downloadFile(
+            fileId,
+            folder,
+            filename,
+            context,
+          );
+          if (!file) throw new Error('Expected a completed Telegram download');
+          completedPath = file.filePath;
+          expect(fs.readFileSync(completedPath)).toEqual(Buffer.from('photo'));
+          controller.abort();
+          return file;
+        }
+      }
+      const channel = new LatePhotoChannel('test-token', createTestOpts());
+      await channel.connect();
       const download = vi.fn(
-        async (_url: string, _options: { signal: AbortSignal }) => ({
-          ok: true,
-          arrayBuffer: async () => {
-            controller.abort();
-            return new ArrayBuffer(8);
-          },
-        }),
+        async (_url: string, _options: { signal: AbortSignal }) =>
+          new Response('photo'),
       );
       vi.stubGlobal('fetch', download);
       const ctx = createMediaCtx({ extra: { photo: [{ file_id: 'late' }] } });
       await expect(
         unpackMedia(channel, ctx, controller.signal),
       ).rejects.toMatchObject({ name: 'AbortError' });
+      expect(completedPath).toBeDefined();
+      expect(fs.existsSync(completedPath!)).toBe(false);
       const signal = download.mock.calls[0][1].signal;
       expect(signal.aborted).toBe(true);
       expect(currentBot().api.getFile).toHaveBeenCalledWith('late', signal);
