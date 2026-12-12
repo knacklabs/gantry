@@ -16,6 +16,9 @@ import {
   type InboundEventRepository,
   type InboundDestination,
   type InboundRouteReceipt,
+  type InboundStopReceipt,
+  type InboundStopInput,
+  type InboundReceiptResult,
   type InboundHeldDeleteScope,
   INBOUND_EVENT_RETRY_GAPS_MS,
   INBOUND_EVENT_BUDGET_MS,
@@ -27,6 +30,11 @@ import type {
   CanonicalDb,
   CanonicalTx,
 } from './canonical-graph-repository.postgres.js';
+
+import { advanceInboundStopCutoff } from './canonical-router-state-repository.postgres.js';
+import { cancelWaitingInboundPredecessors } from './live-admission-work-item-repository.postgres.js';
+import { findInboundStopTarget } from './live-turn-repository.postgres.js';
+import { appendLiveTurnCommandInTransaction } from './live-turn-command-row.postgres.js';
 
 const identifier = z
   .string()
@@ -381,6 +389,95 @@ export class PostgresInboundEventRepository implements StagedInboundEventReposit
           : { outcome: 'stale_claim' };
       },
     );
+  }
+
+  async recordStop({
+    origin,
+    scope,
+  }: InboundStopInput): Promise<InboundReceiptResult<InboundStopReceipt>> {
+    const destination = receiptSchema.parse({
+      providerAccountId: scope.providerAccountId,
+      agentId: scope.agentId,
+      conversationId: scope.conversationId,
+      threadId: scope.threadId,
+      outcome: 'control',
+      targetTurnId: null,
+      commandId: null,
+    });
+    const expired = new Error('Inbound stop claim expired');
+    try {
+      return await this.withClaim(origin, async (tx, row) => {
+        if (
+          scope.appId !== row.appId ||
+          scope.providerId !== row.providerId ||
+          scope.connectionId !== row.connectionId ||
+          scope.rawChannelId !== row.rawChannelId ||
+          scope.rawThreadId !== row.rawThreadId ||
+          origin.seq !== row.seq ||
+          origin.providerId !== row.providerId ||
+          origin.connectionId !== row.connectionId ||
+          origin.rawChannelId !== row.rawChannelId ||
+          origin.rawThreadId !== row.rawThreadId
+        )
+          throw new Error('Inbound stop scope does not match the saved event');
+        const existing = row.routeReceipts.find((receipt) =>
+          sameDestination(receipt, destination),
+        );
+        if (existing) {
+          if (existing.outcome !== 'control' && existing.outcome !== 'refused')
+            throw new Error(
+              'Inbound stop destination already has a different receipt',
+            );
+          return {
+            outcome: 'duplicate' as const,
+            receipt: existing as InboundStopReceipt,
+          };
+        }
+        if (!row.control)
+          throw new Error('Inbound stop requires a raw control');
+        const receipt: InboundStopReceipt = {
+          ...destination,
+          outcome: row.deleted ? 'refused' : 'control',
+        };
+        if (!row.deleted) {
+          await advanceInboundStopCutoff(tx, scope, row.seq);
+          await cancelWaitingInboundPredecessors(tx, scope, row.seq);
+          const turn = await findInboundStopTarget(tx, scope);
+          receipt.targetTurnId = turn?.id ?? null;
+          if (turn) {
+            const appended = await appendLiveTurnCommandInTransaction(tx, {
+              id: randomUUID(),
+              liveTurnId: turn.id,
+              commandType: 'stop',
+              idempotencyKey: JSON.stringify([
+                'inbound-stop',
+                row.id,
+                destination.providerAccountId,
+                destination.agentId,
+                destination.conversationId,
+                destination.threadId,
+              ]),
+            });
+            if (!appended.command)
+              throw new Error(
+                'Locked inbound stop target rejected its command',
+              );
+            receipt.commandId = appended.command.id;
+          }
+        }
+        const written = await tx
+          .update(events)
+          .set({ routeReceipts: [...row.routeReceipts, receipt] })
+          .where(this.guard(origin))
+          .returning({ id: events.id });
+        // Expiry after a lock wait rolls back the cutoff and command too.
+        if (!written.length) throw expired;
+        return { outcome: 'recorded' as const, receipt };
+      });
+    } catch (error) {
+      if (error === expired) return { outcome: 'stale_claim' };
+      throw error;
+    }
   }
 
   settle(input: InboundClaimGuard) {
