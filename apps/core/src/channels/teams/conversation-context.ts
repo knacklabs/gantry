@@ -1,3 +1,9 @@
+import type {
+  InboundEvent,
+  InboundEventCodec,
+  InboundUnpackResult,
+} from '../../domain/ports/inbound-events.js';
+import { stableSha256Json } from '../../shared/stable-hash.js';
 import type { NewMessage } from '../../domain/types.js';
 import { logger } from '../../infrastructure/logging/logger.js';
 import type {
@@ -7,6 +13,8 @@ import type {
 } from '../channel-provider.js';
 import { nowIso } from '../../shared/time/datetime.js';
 import {
+  normalizeTeamsJid,
+  type TeamsInboundMessage,
   teamsConversationIdFromJid,
   type TeamsContextMessage,
   type TeamsSdkClient,
@@ -331,4 +339,94 @@ export function teamsMessageAttachments(
         : undefined,
     externalId: attachment.id,
   }));
+}
+
+export function createTeamsInboundCodec(sdk: TeamsSdkClient) {
+  return {
+    classify(payload, scope) {
+      if (!payload || typeof payload !== 'object')
+        return { outcome: 'unsupported' };
+      const activity = payload as TeamsInboundMessage;
+      if (
+        activity.value != null ||
+        (!activity.text?.trim() && !activity.attachments?.length)
+      )
+        return { outcome: 'unsupported' };
+      const jid = normalizeTeamsJid(activity.conversationId ?? '');
+      const rawChannelId = jid ? teamsConversationIdFromJid(jid)! : '';
+      const rawMessageId = activity.id?.trim() || null;
+      const raw = {
+        ...scope,
+        rawChannelId,
+        rawMessageId,
+        rawThreadId: activity.threadId?.trim() || null,
+        // SDK objects can have undefined optional fields. Store the JSON wire shape.
+        payload: JSON.parse(JSON.stringify(activity)) as unknown,
+      };
+      if (!rawMessageId || !rawChannelId) {
+        const reason = !rawMessageId ? 'missing_identity' : 'invalid_scope';
+        return {
+          outcome: 'malformed',
+          reason,
+          event: {
+            ...raw,
+            kind: 'malformed',
+            reason,
+            eventKey: stableSha256Json(raw.payload),
+            control: null,
+          },
+        };
+      }
+      return {
+        outcome: 'supported',
+        event: {
+          ...raw,
+          kind: 'message',
+          eventKey: rawChannelId + ':' + rawMessageId,
+          control: null,
+        },
+      };
+    },
+    readControl: (event) => event.control,
+    async unpack(
+      event: Pick<InboundEvent, 'kind' | 'payload' | 'receivedAt'>,
+    ): Promise<InboundUnpackResult> {
+      const activity = event.payload as TeamsInboundMessage;
+      const id = activity.id?.trim();
+      const chatJid = normalizeTeamsJid(activity.conversationId ?? '');
+      if (event.kind !== 'message' || !chatJid || !id)
+        throw new Error(
+          'The Teams message has no conversation or activity ID.',
+        );
+      if (activity.route) {
+        if (!sdk.rememberRoute)
+          throw new Error('Teams route storage is unavailable.');
+        await sdk.rememberRoute(activity.route);
+      }
+      const sender = activity.senderId || activity.from?.id || 'unknown';
+      const attachments = teamsMessageAttachments(activity);
+      const message: NewMessage = {
+        id,
+        chat_jid: chatJid,
+        provider: 'teams',
+        name: activity.conversationName,
+        isGroup: activity.conversationType !== 'personal',
+        sender,
+        sender_name: activity.senderName || activity.from?.name || sender,
+        content: activity.text?.trim() || '',
+        timestamp: activity.timestamp || event.receivedAt,
+        is_from_me: false,
+        is_bot_message: false,
+        thread_id: activity.threadId?.trim() || undefined,
+        reply_to_message_id: activity.replyToId,
+        external_message_id: id,
+        mentionsBot: activity.mentionsBot,
+        ...(attachments.length ? { attachments } : {}),
+      };
+      return {
+        outcome: 'message',
+        value: { chatJid, message, destinations: [] },
+      };
+    },
+  } satisfies InboundEventCodec;
 }
