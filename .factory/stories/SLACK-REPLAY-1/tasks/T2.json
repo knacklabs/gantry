@@ -1,5 +1,12 @@
 {
   "branch": "task/SLACK-REPLAY-1-T2",
+  "chat": {
+    "approval": "f413e6d9adf32adaddfb43d447b3754abc24fcb15524fd634e1e9d9eaf0aec0b",
+    "claude": null,
+    "conversation": "01a26afc-8098-7243-b4d6-b6ccc6fa8b16",
+    "head": null,
+    "start": "222e38f05f8787492c731f7ca97c92c1e41037de"
+  },
   "human_touches": 0,
   "round": 1,
   "status": "working",
