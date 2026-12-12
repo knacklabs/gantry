@@ -83,7 +83,7 @@ import * as routeProviderAccount from './channel-wiring-route-provider-account.j
 import { syncChannelGroups } from './channel-wiring-group-sync.js';
 import { fetchHistoricalAttachmentFromChannel } from './channel-wiring-historical-attachments.js';
 import { createChannelAttachmentDeletionHandler } from './channel-wiring-attachment-deletion.js';
-import { createDurableChannelInbound } from './durable-inbound-messages.js';
+import { createChannelInboundWiring } from './inbound-unpack-wiring.js';
 const PROVIDER_INBOUND_LEASE_PREFIX = 'runtime:provider-inbound';
 type BoundChannel = BoundProviderAccountChannel['channel'];
 export function createChannelWiring(
@@ -236,13 +236,16 @@ export function createChannelWiring(
     persistenceQueue,
     runtimeSettings: () => currentRuntimeSettings,
   });
-  const durableInbound = createDurableChannelInbound({
+  const durableInbound = createChannelInboundWiring({
     appId: resolved.appId,
     accounts: () => currentRuntimeSettings.providerAccounts,
     providerForJid,
     repository: () => getRuntimeStorage().repositories.inboundEvents,
     processMessage: persistenceHandlers.onMessage,
     warn: (context, message) => resolved.logger.warn(context, message),
+    unpack: resolved.inboundUnpack,
+    persistenceQueue,
+    persistence: persistenceHandlers.inboundPersistence,
   });
   const channelOpts = {
     ...persistenceHandlers,
@@ -280,6 +283,7 @@ export function createChannelWiring(
       inboundLeasePrefix: PROVIDER_INBOUND_LEASE_PREFIX,
       logger: resolved.logger,
       onDurableInboundConnected: durableInbound.track,
+      bindInboundConnection: durableInbound.bind,
     });
   }
   const hasConnectedChannels = (): boolean => connectedChannels.length > 0;
@@ -663,12 +667,7 @@ export function createChannelWiring(
     return sink.sendStreamingChunk(jid, text, options);
   }
   async function disconnectChannels(): Promise<void> {
-    const drained = await persistenceQueue.waitForIdle(5_000);
-    if (!drained) {
-      resolved.logger.warn(
-        'Timed out waiting for channel persistence queue to drain',
-      );
-    }
+    await durableInbound.drain();
     for (const bound of connectedChannels) {
       await bound.channel.disconnect();
     }

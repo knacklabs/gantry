@@ -1,4 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
+import { createInboundUnpackWiring } from '@core/app/bootstrap/inbound-unpack-wiring.js';
+import type {
+  InboundClaimedEvent,
+  InboundEventCodec,
+  InboundEventRepository,
+} from '@core/domain/ports/inbound-events.js';
+import { createFakeInboundProvider } from '../../harness/fake-inbound-provider.js';
 
 import { connectProviderAccountChannels } from '@core/channels/provider-account-channel-connect.js';
 import { InboundMessageDeliveryError } from '@core/channels/channel-provider.js';
@@ -547,6 +554,249 @@ describe('connectProviderAccountChannels', () => {
     });
   });
 
+  it('saves shared-connection arrivals in order before transport acknowledgement', async () => {
+    let finishFirst!: () => void;
+    const committed = new Promise<void>((resolve) => {
+      finishFirst = resolve;
+    });
+    const save = vi
+      .fn<InboundEventRepository['save']>()
+      .mockImplementation(async (input) => {
+        if (input.eventKey === 'first') await committed;
+        return {
+          outcome: 'saved',
+          event: { ...input, id: input.eventKey } as InboundClaimedEvent,
+        };
+      });
+    const markHeldDeleted = vi.fn(async () => 1);
+    const repository = {
+      save,
+      markHeldDeleted,
+      claimHeads: vi.fn(async () => []),
+      claimControls: vi.fn(async () => []),
+    } as unknown as InboundEventRepository;
+    const codec: InboundEventCodec = {
+      classify: (payload, scope) => ({
+        outcome: 'supported',
+        event: {
+          ...scope,
+          appId: 'untrusted',
+          connectionId: 'untrusted',
+          providerId: 'untrusted',
+          kind: 'message',
+          eventKey: String(payload),
+          rawChannelId: 'channel',
+          rawThreadId: null,
+          rawMessageId: String(payload),
+          payload,
+          control: null,
+        },
+      }),
+      unpack: async () => ({ outcome: 'dropped' }),
+      readControl: () => null,
+    };
+    const transport = createFakeInboundProvider(codec);
+    const wiring = createInboundUnpackWiring({
+      repository: () => repository,
+      destinations: () => [],
+      worker: () => ({
+        controlRepository: repository,
+        handoff: async () => ({ outcome: 'applied' }),
+        control: async () => ({ outcome: 'applied' }),
+        reclaim: async () => {},
+        warn: vi.fn(),
+      }),
+    });
+    const bind = vi.fn(wiring.bind);
+    try {
+      await connectProviderAccountChannels({
+        provider: transport.provider,
+        appId: 'app-one',
+        runtimeSettings: {
+          providerAccounts: {
+            slack_one: {
+              provider: 'slack',
+              agentId: 'agent:one',
+              runtimeSecretRefs: { token: 'same' },
+            },
+            slack_two: {
+              provider: 'slack',
+              agentId: 'agent:two',
+              runtimeSecretRefs: { token: 'same' },
+            },
+          },
+          runtime: {},
+        },
+        channelOpts: channelOpts(),
+        inboundEnabled: true,
+        connectedChannels: [],
+        connectedChannelLeases: [],
+        inboundLeasePrefix: 'runtime:provider-inbound',
+        logger: { info: vi.fn(), warn: vi.fn() },
+        bindInboundConnection: bind,
+      });
+      expect(bind).toHaveBeenCalledOnce();
+      expect(bind.mock.calls[0][1]).toEqual(['slack_one', 'slack_two']);
+      const inbound = transport.connections[0];
+      const first = inbound.receive('first');
+      const deletion = bind.mock.results[0].value.markHeldDeleted({
+        rawChannelId: 'channel',
+        rawMessageIds: ['second', 'first', 'second'],
+      });
+      const second = inbound.receive('second');
+      await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+      expect(inbound.acknowledgements).toEqual([]);
+      expect(markHeldDeleted).not.toHaveBeenCalled();
+      finishFirst();
+      await Promise.all([first, deletion, second]);
+      expect(markHeldDeleted).toHaveBeenCalledWith({
+        ...bind.mock.calls[0][0],
+        rawChannelId: 'channel',
+        rawMessageIds: ['first', 'second'],
+      });
+      expect(save.mock.calls.map(([event]) => event.eventKey)).toEqual([
+        'first',
+        'second',
+      ]);
+      expect(
+        save.mock.calls.map(([event]) => [
+          event.appId,
+          event.providerId,
+          event.connectionId,
+        ]),
+      ).toEqual([
+        ['app-one', 'slack', bind.mock.calls[0][0].connectionId],
+        ['app-one', 'slack', bind.mock.calls[0][0].connectionId],
+      ]);
+      expect(inbound.acknowledgements).toEqual(['first', 'second']);
+    } finally {
+      finishFirst();
+      await wiring.shutdown();
+      await Promise.all(
+        transport.connections.map(({ channel }) => channel.disconnect()),
+      );
+    }
+  });
+
+  it('aborts a claimed decode and releases it when its connected channel shuts down', async () => {
+    const event: InboundClaimedEvent = {
+      appId: 'app-one',
+      providerId: 'slack',
+      connectionId: 'connection',
+      id: 'saved',
+      eventKey: 'saved',
+      kind: 'message',
+      seq: 1,
+      rawChannelId: 'channel',
+      rawThreadId: null,
+      rawMessageId: 'message',
+      payload: {},
+      control: null,
+      state: 'claimed',
+      deleted: false,
+      attempts: 1,
+      claimToken: 'claim',
+      claimExpiresAt: new Date(Date.now() + 30_000).toISOString(),
+      deadlineAt: new Date(Date.now() + 120_000).toISOString(),
+      nextAttemptAt: null,
+      unpacked: null,
+      routeReceipts: [],
+      failedOperation: null,
+      receivedAt: new Date().toISOString(),
+      settledAt: null,
+    };
+    let signal: AbortSignal | undefined;
+    const codec: InboundEventCodec = {
+      classify: () => ({ outcome: 'unsupported' }),
+      readControl: () => null,
+      unpack: async (_event, context) => {
+        signal = context.signal;
+        return new Promise((resolve) =>
+          context.signal.addEventListener(
+            'abort',
+            () => resolve({ outcome: 'dropped' }),
+            { once: true },
+          ),
+        );
+      },
+    };
+    const release = vi.fn(async () => ({ outcome: 'applied' as const }));
+    const repository = {
+      claimHeads: vi.fn().mockResolvedValueOnce([event]).mockResolvedValue([]),
+      claimControls: vi.fn(async () => []),
+      release,
+    } as unknown as InboundEventRepository;
+    const wiring = createInboundUnpackWiring({
+      repository: () => repository,
+      destinations: () => [],
+      worker: () => ({
+        controlRepository: repository,
+        handoff: async () => ({ outcome: 'applied' }),
+        control: async () => ({ outcome: 'applied' }),
+        reclaim: async () => {},
+        warn: vi.fn(),
+      }),
+    });
+    const transport = createFakeInboundProvider(codec);
+    try {
+      await connectProviderAccountChannels({
+        provider: transport.provider,
+        appId: 'app-one',
+        runtimeSettings: {
+          providerAccounts: {
+            slack_one: { provider: 'slack', agentId: 'agent:one' },
+          },
+          runtime: {},
+        },
+        channelOpts: channelOpts(),
+        inboundEnabled: true,
+        connectedChannels: [],
+        connectedChannelLeases: [],
+        inboundLeasePrefix: 'runtime:provider-inbound',
+        logger: { info: vi.fn(), warn: vi.fn() },
+        bindInboundConnection: wiring.bind,
+      });
+      await vi.waitFor(() => expect(signal).toBeDefined());
+      await transport.connections[0].channel.disconnect();
+      expect(signal?.aborted).toBe(true);
+      expect(release).toHaveBeenCalledWith(
+        expect.objectContaining({ eventId: 'saved', claimToken: 'claim' }),
+      );
+    } finally {
+      await wiring.shutdown();
+      await Promise.all(
+        transport.connections.map(({ channel }) => channel.disconnect()),
+      );
+    }
+  });
+
+  it('refuses a raw transport without a saved-message worker', async () => {
+    const transport = createFakeInboundProvider({
+      classify: () => ({ outcome: 'unsupported' }),
+      unpack: async () => ({ outcome: 'dropped' }),
+      readControl: () => null,
+    });
+    await expect(
+      connectProviderAccountChannels({
+        provider: transport.provider,
+        appId: 'app-one',
+        runtimeSettings: {
+          providerAccounts: {
+            slack_one: { provider: 'slack', agentId: 'agent:one' },
+          },
+          runtime: {},
+        },
+        channelOpts: channelOpts(),
+        inboundEnabled: true,
+        connectedChannels: [],
+        connectedChannelLeases: [],
+        inboundLeasePrefix: 'runtime:provider-inbound',
+        logger: { info: vi.fn(), warn: vi.fn() },
+      }),
+    ).rejects.toThrow('Saved inbound worker is not configured');
+    expect(transport.connections[0].channel.isConnected()).toBe(false);
+  });
+
   it('fans out shared inbound messages to every matching provider account', async () => {
     let firstOnMessage: ChannelOpts['onMessage'] | undefined;
     const onMessage = vi.fn(async () => 'stored' as const);
@@ -609,7 +859,12 @@ describe('connectProviderAccountChannels', () => {
 
   it('routes shared-credential deletion scope through one callback', async () => {
     let firstDeletionCallback: ChannelOpts['onMessageAttachmentsDeleted'];
-    const onMessageAttachmentsDeleted = vi.fn(async () => undefined);
+    const markHeldDeleted = vi.fn(async () => 1);
+    const onMessageAttachmentsDeleted = vi.fn<
+      NonNullable<ChannelOpts['onMessageAttachmentsDeleted']>
+    >(async (event) => {
+      await event.guardHeldMessages?.();
+    });
     const create = vi.fn<Provider['create']>(async (opts) => {
       firstDeletionCallback ??= opts.onMessageAttachmentsDeleted;
       return channel();
@@ -642,10 +897,21 @@ describe('connectProviderAccountChannels', () => {
       connectedChannelLeases: [],
       inboundLeasePrefix: 'runtime:provider-inbound',
       logger: { info: vi.fn(), warn: vi.fn() },
+      bindInboundConnection: (scope) => ({
+        connectionId: scope.connectionId,
+        save: async () => ({ outcome: 'invalid' }),
+        start: () => {},
+        shutdown: async () => {},
+        markHeldDeleted,
+      }),
     });
 
     await firstDeletionCallback?.({
-      providerId: 'slack',
+      providerId: 'untrusted',
+      rawSource: {
+        channelId: 'raw-channel',
+        messageIds: ['second', 'first', 'second'],
+      },
       channelId: 'C123',
       fallbackConversationJid: 'sl:C123',
       requireStoredMessageMatch: true,
@@ -658,12 +924,22 @@ describe('connectProviderAccountChannels', () => {
     expect(onMessageAttachmentsDeleted).toHaveBeenCalledWith({
       providerId: 'slack',
       providerAccountIds: ['slack_one', 'slack_two'],
+      inboundConnectionId: expect.any(String),
+      rawSource: {
+        channelId: 'raw-channel',
+        messageIds: ['second', 'first', 'second'],
+      },
+      guardHeldMessages: expect.any(Function),
       channelId: 'C123',
       fallbackConversationJid: 'sl:C123',
       requireStoredMessageMatch: true,
       fallbackMatchesThreadedRows: true,
       externalMessageIds: ['message-1'],
       deletedAt: '2026-08-01T00:00:00.000Z',
+    });
+    expect(markHeldDeleted).toHaveBeenCalledWith({
+      rawChannelId: 'raw-channel',
+      rawMessageIds: ['first', 'second'],
     });
   });
 
