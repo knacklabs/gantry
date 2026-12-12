@@ -1,3 +1,4 @@
+import type { TeamsConversationRoute } from './conversation-route-store.js';
 import type { ChannelOpts } from '../channel-provider.js';
 import type { RuntimeSecretProvider } from '../../domain/ports/runtime-secret-provider.js';
 import { getProviderRuntimeSecret } from '../provider-runtime-secrets.js';
@@ -23,6 +24,7 @@ export interface TeamsChannelCredentials {
 // application, and tests do not depend on Microsoft SDK types.
 export interface TeamsInboundMessage {
   conversationId: string;
+  route?: TeamsConversationRoute;
   id?: string;
   text?: string;
   name?: string;
@@ -99,6 +101,7 @@ export interface TeamsSdkAdaptiveCardUpdate {
 export interface TeamsSdkClient {
   start(input: TeamsSdkStartInput): Promise<void>;
   stop(): Promise<void>;
+  rememberRoute?(route: TeamsConversationRoute): Promise<void>;
   sendMessage(input: TeamsSdkOutboundMessage): Promise<TeamsSdkSendResult>;
   listChannelMessages?(
     input: TeamsSdkMessageListInput,
@@ -128,6 +131,9 @@ export interface TeamsChannelDependencies {
 
 export type TeamsChannelOpts = Pick<
   ChannelOpts,
+  | 'appId'
+  | 'inboundConnectionId'
+  | 'saveInboundEvent'
   | 'onMessage'
   | 'onChatMetadata'
   | 'isControlApproverAllowed'

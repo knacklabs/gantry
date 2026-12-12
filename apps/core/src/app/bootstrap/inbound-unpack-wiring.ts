@@ -64,7 +64,7 @@ export function createInboundUnpackWiring(deps: InboundUnpackWiringDeps) {
       );
       return work;
     };
-    const save: InboundEventSaver = (event) =>
+    const save: InboundEventSaver = (event, onFailure) =>
       ordered(async () => {
         // Retain the FIFO position across a temporary storage failure. Transport
         // acknowledgement waits for this promise; shutdown leaves redelivery to it.
@@ -77,7 +77,7 @@ export function createInboundUnpackWiring(deps: InboundUnpackWiringDeps) {
             void loop?.wakeControls();
             return result;
           } catch (error) {
-            if (stopped) throw error;
+            if (stopped || onFailure === 'propagate') throw error;
             await new Promise<void>((resolve) => {
               const finish = () => {
                 clearTimeout(timer);
@@ -171,10 +171,9 @@ export function createInboundUnpackWiring(deps: InboundUnpackWiringDeps) {
 
 /** Select routes once, before caching, so restart keeps the same fan-out. */
 export function createChannelInboundUnpackWiring(
-  deps: Omit<InboundUnpackWiringDeps, 'destinations'> | undefined,
+  deps: Omit<InboundUnpackWiringDeps, 'destinations'>,
   persistence: ReturnType<typeof createInboundPersistence>,
 ) {
-  if (!deps) return undefined;
   return createInboundUnpackWiring({
     ...deps,
     worker: (scope, codec) => {
@@ -210,27 +209,47 @@ export function createChannelInboundUnpackWiring(
 
 /** Keep compatibility recovery separate from raw-codec connection scopes. */
 export function createChannelInboundWiring(
-  input: Parameters<typeof createDurableChannelInbound>[0] & {
+  input: Omit<
+    Parameters<typeof createDurableChannelInbound>[0],
+    'repository'
+  > & {
+    repository: () => InboundEventRepository;
     unpack?: Omit<InboundUnpackWiringDeps, 'destinations'>;
     persistence: ReturnType<typeof createInboundPersistence>;
     persistenceQueue: { waitForIdle(timeoutMs: number): Promise<boolean> };
   },
 ) {
   const durable = createDurableChannelInbound(input);
+  // Ordinary message codecs need only persistence. Connections that handle
+  // controls, question replies or local files supply those handlers above.
   const unpack = createChannelInboundUnpackWiring(
-    input.unpack,
+    input.unpack ?? {
+      repository: input.repository,
+      worker() {
+        const unexpected = async (): Promise<never> => {
+          throw new Error('Expected an ordinary inbound message.');
+        };
+        return {
+          controlRepository: input.repository(),
+          handoff: unexpected,
+          control: unexpected,
+          reclaim: async () => {},
+          warn: (message) => input.warn({}, message),
+        };
+      },
+    },
     input.persistence,
   );
   return {
     onMessage: durable.onMessage,
     track: durable.track,
     clear: durable.clear,
-    bind: unpack?.bind,
+    bind: unpack.bind,
     recover: async () => {
-      await Promise.all([durable.recover(), unpack?.recover()]);
+      await Promise.all([durable.recover(), unpack.recover()]);
     },
     async drain() {
-      await unpack?.shutdown();
+      await unpack.shutdown();
       if (!(await input.persistenceQueue.waitForIdle(5_000)))
         input.warn(
           {},
