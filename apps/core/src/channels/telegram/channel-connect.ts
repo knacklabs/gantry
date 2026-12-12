@@ -1,6 +1,8 @@
+import type { InboundEventCodec } from '../../domain/ports/inbound-events.js';
 import { ASSISTANT_NAME } from '../../config/index.js';
 import { logger } from '../../infrastructure/logging/logger.js';
 
+import { readTelegramQuestionReply } from './channel-shared.js';
 import { TelegramChannelPrompts } from './channel-prompts.js';
 import {
   createTelegramCallbackContext,
@@ -10,13 +12,43 @@ import {
 import {
   createTelegramBotRuntime,
   registerTelegramBotCommands,
+  registerTelegramInbox,
 } from './bot-setup.js';
 import { registerTelegramMediaHandlers } from './media-ingestion.js';
 import { clearRestoredTelegramProgressActions } from './extracted-helpers.js';
-import { handleTelegramTextMessage } from './text-message-handler.js';
+import {
+  classifyTelegramText,
+  decodeTelegramText,
+  handleTelegramTextMessage,
+} from './text-message-handler.js';
 import { handleTelegramGroupMembershipUpdate } from './group-join-onboarding.js';
 
 export abstract class TelegramChannelConnect extends TelegramChannelPrompts {
+  readonly inboundCodec: InboundEventCodec = {
+    classify: classifyTelegramText,
+    readControl: (event) => event.control,
+    unpack: async (event, context) => {
+      context.signal.throwIfAborted();
+      if (context.remainingMs() <= 0)
+        throw new Error('Telegram unpack deadline expired');
+      const reply = readTelegramQuestionReply(
+        event,
+        this.opts.providerAccountId,
+      );
+      if (reply) {
+        const answer = await this.handleInboundQuestionReply(reply, context);
+        if (answer.outcome === 'handled') return { outcome: 'dropped' };
+        if (answer.outcome !== 'not_a_question')
+          throw new Error('Question reply claim expired');
+      }
+      const message = decodeTelegramText(event.payload);
+      return {
+        outcome: 'message',
+        value: { chatJid: message.chat_jid, message, destinations: [] },
+      };
+    },
+  };
+
   private async clearRestoredProgressActions(): Promise<void> {
     this.loadPersistedProgressMessages();
     await clearRestoredTelegramProgressActions({
@@ -34,6 +66,19 @@ export abstract class TelegramChannelConnect extends TelegramChannelPrompts {
       options.interactionCallbacks ?? options.inbound !== false;
     this.clearPollingRetryTimer();
     this.bot = createTelegramBotRuntime(this.botToken);
+    const { saveInboundEvent, appId, inboundConnectionId } = this.opts;
+    if (
+      options.inbound !== false &&
+      (inboundConnectionId || saveInboundEvent)
+    ) {
+      if (!saveInboundEvent || !appId || !inboundConnectionId)
+        throw new Error('Telegram requires a bound inbox connection');
+      registerTelegramInbox(this.bot, this.inboundCodec, saveInboundEvent, {
+        appId,
+        providerId: 'telegram',
+        connectionId: inboundConnectionId,
+      });
+    }
     registerTelegramBotCommands(this.bot, ASSISTANT_NAME);
 
     const callbackChannel: TelegramCallbackChannel = {
@@ -78,14 +123,15 @@ export abstract class TelegramChannelConnect extends TelegramChannelPrompts {
       }),
     );
 
-    this.bot.on('message:text', (ctx) =>
-      handleTelegramTextMessage({
-        ctx,
-        opts: this.opts,
-        tryResolveOther: (input) =>
-          this.tryResolveUserQuestionOtherReply(input),
-      }),
-    );
+    if (!saveInboundEvent)
+      this.bot.on('message:text', (ctx) =>
+        handleTelegramTextMessage({
+          ctx,
+          opts: this.opts,
+          tryResolveOther: (input) =>
+            this.tryResolveUserQuestionOtherReply(input),
+        }),
+      );
 
     registerTelegramMediaHandlers({
       bot: this.bot,

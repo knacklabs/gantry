@@ -171,6 +171,11 @@ import { createPermissionApprovalRequester } from '@core/channels/permission-app
 import { buildPermissionRememberPromptModel } from '@core/runtime/permission-remember-settlement.js';
 import { coordinatePermissionDecision } from '@core/runtime/permission-decision-coordinator.js';
 import { PermissionLane } from '@core/domain/permission-lane.js';
+import * as telegramSetup from '@core/channels/telegram/bot-setup.js';
+import type {
+  InboundEvent,
+  InboundEventSaver,
+} from '@core/domain/ports/inbound-events.js';
 import { telegramQuestionCallbackId } from '@core/channels/telegram/channel-shared.js';
 import { requirePermissionDecision } from './permission-approval-result-helpers.js';
 import type {
@@ -1415,6 +1420,248 @@ describe('TelegramChannel', () => {
   });
 
   // --- Text message handling ---
+
+  describe('saved Telegram text', () => {
+    const chat = { id: 100200300, type: 'group', title: 'Team' };
+    const from = { id: 42, first_name: 'Alice', is_bot: false };
+    const me = { id: 12345, username: 'andy_ai_bot', is_bot: true };
+    const message = {
+      chat,
+      from,
+      date: 1752800000,
+      message_id: 9,
+      message_thread_id: 77,
+    };
+
+    // Run grammY's real polling loop and middleware chain against a single batch.
+    async function poll(
+      messages: unknown[],
+      saveInboundEvent: InboundEventSaver,
+    ) {
+      const { Bot } = await vi.importActual<typeof import('grammy')>('grammy');
+      const bot = new Bot('12345:test');
+      const offsets: number[] = [];
+      const replies: string[] = [];
+      bot.api.config.use(async (_, method, payload, signal) => {
+        let result: unknown = true;
+        if (method === 'getMe') result = me;
+        if (method === 'sendMessage' && 'text' in payload)
+          replies.push(String(payload.text));
+        if (method === 'getUpdates' && 'offset' in payload) {
+          offsets.push(Number(payload.offset));
+          if (offsets.length === 1) {
+            result = messages.map((message, i) => ({
+              update_id: 80 + i,
+              message,
+            }));
+          } else {
+            if (signal && !signal.aborted)
+              await new Promise<void>((resolve) =>
+                signal.addEventListener('abort', () => resolve(), {
+                  once: true,
+                }),
+              );
+            result = [];
+          }
+        }
+        return { ok: true, result: result as never };
+      });
+      vi.spyOn(telegramSetup, 'createTelegramBotRuntime').mockReturnValueOnce(
+        bot,
+      );
+      const opts = createTestOpts({
+        appId: 'app',
+        inboundConnectionId: 'bot',
+        saveInboundEvent,
+      });
+      const channel = new TelegramChannel('12345:test', opts);
+      const classify = vi.spyOn(channel.inboundCodec, 'classify');
+      const downstream = vi.fn();
+      const startPolling = bot.start.bind(bot);
+      const start = vi.spyOn(bot, 'start').mockImplementation((options) => {
+        bot.on('message:text', downstream);
+        return startPolling(options);
+      });
+      await channel.connect();
+      return {
+        channel,
+        opts,
+        classify,
+        downstream,
+        offsets,
+        replies,
+        async close() {
+          await channel.disconnect();
+          await start.mock.results[0]?.value;
+        },
+      };
+    }
+
+    it('waits for the same text save across a failure before advancing polling', async () => {
+      const gate = Promise.withResolvers<void>();
+      const save = vi
+        .fn<InboundEventSaver>()
+        .mockRejectedValueOnce(new Error('offline'))
+        .mockImplementation(async (event) => {
+          await gate.promise;
+          return { outcome: 'saved', event: event as InboundEvent };
+        });
+      const text = '@andy_ai_bot yes';
+      const reply_to_message = {
+        ...message,
+        message_id: 4,
+        from: me,
+        text: 'Which one?',
+      };
+      const run = await poll(
+        [
+          {
+            ...message,
+            text,
+            reply_to_message,
+            entities: [{ type: 'mention', offset: 0, length: 12 }],
+          },
+        ],
+        save,
+      );
+      try {
+        await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+        expect(run.offsets).toHaveLength(1);
+        expect(run.opts.conversationRoutes).not.toHaveBeenCalled();
+        const event: InboundEvent = JSON.parse(
+          JSON.stringify(save.mock.calls[1][0]),
+        );
+        expect(event).toMatchObject({
+          eventKey: '80',
+          rawChannelId: '100200300',
+          rawThreadId: '77',
+          rawMessageId: '9',
+          control: null,
+        });
+        expect(save.mock.calls[0][0]).toEqual(save.mock.calls[1][0]);
+        gate.resolve();
+        await vi.waitFor(() => expect(run.offsets[1]).toBe(81));
+        expect(run.opts.onMessage).not.toHaveBeenCalled();
+        expect(run.downstream).not.toHaveBeenCalled();
+        const origin = {
+          ...event,
+          eventId: 'event',
+          claimToken: 'claim',
+          deadlineAt: new Date(Date.now() + 20000).toISOString(),
+          seq: 1,
+        };
+        const question = vi
+          .spyOn(run.channel, 'handleInboundQuestionReply')
+          .mockResolvedValue({ outcome: 'not_a_question' });
+        const decoded = await run.channel.inboundCodec.unpack(event, {
+          origin,
+          signal: new AbortController().signal,
+          remainingMs: () => 20000,
+        });
+        expect(question.mock.calls[0]?.[0]).toMatchObject({
+          promptAuthorId: '12345',
+          promptMessageId: '4',
+          actorId: '42',
+          answer: text,
+        });
+        expect(decoded).toMatchObject({
+          outcome: 'message',
+          value: {
+            chatJid: 'tg:100200300',
+            message: {
+              mentionsBot: true,
+              thread_id: '77',
+              content: text,
+              reply_to_message_id: '4',
+              sender: '42',
+            },
+          },
+        });
+      } finally {
+        gate.resolve();
+        await run.close();
+      }
+    });
+
+    it('leaves unsaved text available when polling stops during an outage', async () => {
+      const save = vi
+        .fn<InboundEventSaver>()
+        .mockRejectedValue(new Error('offline'));
+      const run = await poll([{ ...message, text: 'Please help' }], save);
+      try {
+        await vi.waitFor(() => expect(save).toHaveBeenCalled());
+      } finally {
+        await run.close();
+      }
+      expect(run.offsets.at(-1)).toBe(80);
+    });
+
+    it('passes utilities and media through once and saves distinct topic stops', async () => {
+      const save = vi.fn<InboundEventSaver>(async (event) => ({
+        outcome: 'saved' as const,
+        event: event as InboundEvent,
+      }));
+      const command = (text: string) => ({
+        ...message,
+        text,
+        entities: [{ type: 'bot_command', offset: 0, length: text.length }],
+      });
+      const run = await poll(
+        [
+          ...[
+            '/chatid',
+            '/ping',
+            '/chatid@andy_ai_bot',
+            '/ping@andy_ai_bot',
+          ].map(command),
+          {
+            ...message,
+            message_thread_id: undefined,
+            location: { longitude: 1, latitude: 2 },
+          },
+          command('/stop'),
+          command('/stop@andy_ai_bot'),
+        ],
+        save,
+      );
+      try {
+        await vi.waitFor(() => expect(run.offsets[1]).toBe(87));
+        expect(run.classify.mock.results.map((r) => r.value.outcome)).toEqual([
+          'unsupported',
+          'unsupported',
+          'unsupported',
+          'unsupported',
+          'unsupported',
+          'supported',
+          'supported',
+        ]);
+        expect(run.replies).toHaveLength(4);
+        await vi.waitFor(() =>
+          expect(run.opts.onMessage).toHaveBeenCalledTimes(1),
+        );
+        expect(run.opts.onMessage).toHaveBeenCalledWith(
+          'tg:100200300',
+          expect.objectContaining({
+            content: expect.stringContaining('Location'),
+          }),
+        );
+        expect(save.mock.calls.map(([event]) => event.eventKey)).toEqual([
+          '85',
+          '86',
+        ]);
+        const stop = save.mock.calls[1][0] as InboundEvent;
+        expect(stop.rawThreadId).toBe('77');
+        expect(run.channel.inboundCodec.readControl(stop)).toMatchObject({
+          actorId: '42',
+          text: '/stop@andy_ai_bot',
+          entities: command('/stop@andy_ai_bot').entities,
+        });
+        expect(save.mock.calls[0][0].control?.text).toBe('/stop');
+      } finally {
+        await run.close();
+      }
+    });
+  });
 
   describe('text message handling', () => {
     it('delivers message for registered group', async () => {
