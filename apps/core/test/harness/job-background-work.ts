@@ -224,6 +224,7 @@ export async function createJobBackgroundHarness(
     input: AgentInput,
     type: 'async_run_command' | 'async_mcp_call' | 'delegate_task',
     payload: Record<string, unknown>,
+    correlationRunId = input.runId,
   ) {
     const id = `background-request-${++request}`;
     const auth = createIpcAuthEnvelope(BACKGROUND_FOLDER);
@@ -235,7 +236,7 @@ export async function createJobBackgroundHarness(
         agentId: BACKGROUND_AGENT,
         conversationId: BACKGROUND_JID,
         runId: input.runId,
-        correlationRunId: input.runId,
+        correlationRunId,
         jobId: input.jobId,
         protectedReadPaths: [],
         protectedWritePaths: [],

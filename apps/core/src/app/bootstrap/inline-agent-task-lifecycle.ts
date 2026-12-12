@@ -88,7 +88,7 @@ export function createInlineAgentTaskLifecycle(input: {
     authorityToolName: input.authorityToolName,
     enableDelegatedAsyncFollowUp: !run.jobId,
     parentTaskId: run.parentTaskId,
-    parentRunId: input.laneInput.correlationRunId ?? run.runId,
+    parentRunId: run.runId ?? null,
     parentJobId: run.jobId ?? null,
     workspaceFolder: input.laneInput.group.folder,
     ...(run.parentTaskId

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { AgentInput } from '@core/runtime/agent-spawn-types.js';
 import type { PostgresIntegrationRuntime } from '../harness/postgres-integration-runtime.js';
 import type { createJobBackgroundHarness } from '../harness/job-background-work.js';
 
@@ -123,57 +124,71 @@ maybeDescribe('scheduled job background work (Postgres)', () => {
     ]);
   });
 
-  it('completes scheduled subagents through IPC and inline lanes with the starting run and job', async () => {
-    const run = await harness.dispatch(
-      'job:background:delegation',
-      async (input) => {
-        const ipcId = await harness.invoke(input, 'delegate_task', {
-          objective: 'Finish IPC work',
-        });
-        await harness.waitForTask(ipcId!);
-        const { createInlineAgentTaskLifecycle } =
-          await import('@core/app/bootstrap/inline-agent-task-lifecycle.js');
-        const { InMemoryInlineRunnerControlPort } =
-          await import('@core/runtime/agent-inline.js');
-        const lifecycle = createInlineAgentTaskLifecycle({
-          laneInput: {
-            group: harness.group,
-            input: {
-              ...input,
-              compiledSystemPrompt: '',
-              permissionMode: 'auto',
-            },
-            correlationRunId: input.runId,
-            signal: new AbortController().signal,
-            controlPort: new InMemoryInlineRunnerControlPort(),
-            resolvedModel: {} as never,
-            modelCredentialEnv: {},
-            mcpServers: [],
-            runtimeDataDir: home,
-            jobActivity: {
-              beginPermissionRequest() {},
-              finishPermissionRequest() {},
-            },
-            emitOutput: async () => {},
-          },
-          repository: runtime.repositories.asyncTasks,
-          getConversationRoutes: () => harness.routes,
-          resolveExecutionProviderId: async () => 'anthropic:claude-agent-sdk',
-          resolveRunAccess: async () => ({}),
-          buildRunOptions: async () => ({
-            runnerSandboxProvider: harness.sandbox,
-          }),
-        });
-        const result = await lifecycle!.delegate_task({
-          objective: 'Finish inline work',
-        });
-        expect(result).toMatchObject({ ok: true });
-        const id = (result as { data: { id: string } }).data.id;
-        await harness.waitForTask(id);
-        return 'Both subagents finished.';
-      },
+  async function delegateBoth(input: AgentInput) {
+    const { createSpawnTurnTracker } =
+      await import('@core/infrastructure/observability/spawn-turn-tracker.js');
+    const tracker = createSpawnTurnTracker(
+      harness.group.name,
+      input,
+      undefined,
     );
-    const rows = await harness.tasksForJob(run.job_id);
+    try {
+      const ipcId = await harness.invoke(
+        input,
+        'delegate_task',
+        {
+          objective: 'Finish IPC work',
+        },
+        tracker.correlationId,
+      );
+      await harness.waitForTask(ipcId!);
+      const { createInlineAgentTaskLifecycle } =
+        await import('@core/app/bootstrap/inline-agent-task-lifecycle.js');
+      const { InMemoryInlineRunnerControlPort } =
+        await import('@core/runtime/agent-inline.js');
+      const lifecycle = createInlineAgentTaskLifecycle({
+        laneInput: {
+          group: harness.group,
+          input: {
+            ...input,
+            compiledSystemPrompt: '',
+            permissionMode: 'auto',
+          },
+          correlationRunId: tracker.correlationId,
+          signal: new AbortController().signal,
+          controlPort: new InMemoryInlineRunnerControlPort(),
+          resolvedModel: {} as never,
+          modelCredentialEnv: {},
+          mcpServers: [],
+          runtimeDataDir: home,
+          jobActivity: {
+            beginPermissionRequest() {},
+            finishPermissionRequest() {},
+          },
+          emitOutput: async () => {},
+        },
+        repository: runtime.repositories.asyncTasks,
+        getConversationRoutes: () => harness.routes,
+        resolveExecutionProviderId: async () => 'anthropic:claude-agent-sdk',
+        resolveRunAccess: async () => ({}),
+        buildRunOptions: async () => ({
+          runnerSandboxProvider: harness.sandbox,
+        }),
+      });
+      const result = await lifecycle!.delegate_task({
+        objective: 'Finish inline work',
+      });
+      expect(result).toMatchObject({ ok: true });
+      const id = (result as { data: { id: string } }).data.id;
+      await harness.waitForTask(id);
+      return 'Both subagents finished.';
+    } finally {
+      tracker.finish(undefined);
+    }
+  }
+
+  async function checkDelegation(jobId: string, runId: string | null) {
+    const rows = await harness.tasksForJob(jobId);
     expect(rows).toHaveLength(2);
     expect(rows.map((row) => row.output_summary).sort()).toEqual([
       'Inline subagent finished.',
@@ -183,9 +198,17 @@ maybeDescribe('scheduled job background work (Postgres)', () => {
       expect(row).toMatchObject({
         kind: 'delegated_agent',
         status: 'completed',
-        parent_run_id: run.run_id,
-        parent_job_id: run.job_id,
+        parent_run_id: runId,
+        parent_job_id: jobId,
       });
+  }
+
+  it('completes scheduled subagents through IPC and inline lanes with the starting run and job', async () => {
+    const run = await harness.dispatch(
+      'job:background:delegation',
+      delegateBoth,
+    );
+    await checkDelegation(run.job_id, run.run_id);
   });
 
   it('keeps chat work without a job and job work without a run', async () => {
@@ -224,15 +247,21 @@ maybeDescribe('scheduled job background work (Postgres)', () => {
       status: 'completed',
       resultSummary: 'chat-finished',
     });
-    await harness.saveJob('job:background:without-run');
-    const jobId = await harness.invoke(
-      { ...input, jobId: 'job:background:without-run' },
-      'async_run_command',
-      { command: 'printf job-only-finished' },
-    );
-    expect(await harness.waitForTask(jobId!)).toMatchObject({
+    const job = { ...input, jobId: 'job:background:without-run' };
+    await harness.saveJob(job.jobId);
+    const commandId = await harness.invoke(job, 'async_run_command', {
+      command: 'printf job-only-finished',
+    });
+    expect(await harness.waitForTask(commandId!)).toMatchObject({
       parentRunId: null,
       parentJobId: 'job:background:without-run',
     });
+    const delegationJob = {
+      ...input,
+      jobId: 'job:background:delegation-without-run',
+    };
+    await harness.saveJob(delegationJob.jobId);
+    await delegateBoth(delegationJob);
+    await checkDelegation(delegationJob.jobId, null);
   }, 30_000);
 });

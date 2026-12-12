@@ -41,7 +41,7 @@ maybeDescribe('background task link migration', () => {
       ),
     ) as { entries: Array<{ idx: number; tag: string }> };
     // Build the last shipped schema, then let the production migrator upgrade it.
-    journal.entries = journal.entries.filter(({ idx }) => idx <= 156);
+    journal.entries = journal.entries.filter(({ idx }) => idx <= 158);
     fs.mkdirSync(path.join(migrationFolder, 'meta'));
     fs.writeFileSync(
       path.join(migrationFolder, 'meta/_journal.json'),
