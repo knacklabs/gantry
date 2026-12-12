@@ -1,3 +1,4 @@
+import type { InboundQuestionReplyHandler } from '../../domain/ports/inbound-events.js';
 import type { StreamingChunkResult } from '../../domain/messages/streaming-chunk-result.js';
 import { PERMISSION_APPROVAL_TIMEOUT_MS } from '../../config/index.js';
 import { logger } from '../../infrastructure/logging/logger.js';
@@ -35,6 +36,7 @@ import { renderTelegramRichInteraction } from './rich-interaction.js';
 import { disconnectTelegramDelivery } from './disconnect.js';
 import { requestTelegramPermissionApproval } from './permission-approval-delivery.js';
 import {
+  applyTelegramQuestionReply,
   DurableInteractionPersistenceError,
   recordDurableQuestionAnswerProgress,
 } from '../../application/interactions/pending-interaction-durability.js';
@@ -48,6 +50,75 @@ import { createTelegramPermissionCardPreparer } from './prepared-permission-card
 import { sendTelegramDeliveryChunks } from './extracted-helpers.js';
 
 export abstract class TelegramChannelDelivery extends TelegramChannelReactions {
+  readonly handleInboundQuestionReply: InboundQuestionReplyHandler = async (
+    reply,
+    context,
+  ) => {
+    const { origin } = context;
+    if (context.signal.aborted || context.remainingMs() <= 0)
+      return { outcome: 'stale_claim' };
+    if (
+      reply.providerId !== 'telegram' ||
+      origin.providerId !== reply.providerId ||
+      reply.appId !== origin.appId ||
+      reply.appId !== (this.opts.appId ?? 'default') ||
+      reply.connectionId !== origin.connectionId ||
+      reply.connectionId !== this.opts.inboundConnectionId ||
+      reply.rawChannelId !== origin.rawChannelId ||
+      reply.rawThreadId !== origin.rawThreadId ||
+      reply.providerAccountId !== this.opts.providerAccountId
+    )
+      return { outcome: 'not_a_question' };
+    const trusted =
+      reply.promptAuthorIsBot &&
+      /^\d+$/.test(reply.promptAuthorId) &&
+      this.botToken.startsWith(reply.promptAuthorId + ':');
+    const result = await applyTelegramQuestionReply(
+      trusted
+        ? reply
+        : { ...reply, referenceAlias: null, promptAuthorIsBot: false },
+      context,
+      (folder) =>
+        this.isTelegramApproverAuthorized(
+          reply.rawChannelId,
+          reply.actorId,
+          folder,
+          undefined,
+          reply.rawThreadId ?? undefined,
+        ),
+    );
+    const effect = result.effect;
+    if (!effect) return result;
+    if (effect.refusal) {
+      await this.sendUserQuestionOtherReplyNotice(
+        reply.rawChannelId,
+        effect.refusal === 'empty'
+          ? 'Answer cannot be empty.'
+          : 'Only a conversation control approver can answer.',
+        reply.rawThreadId ?? undefined,
+      );
+    } else if (effect.selected !== undefined) {
+      const pending = this.pendingUserQuestions.get(
+        this.pendingUserQuestionKey(
+          reply.appId,
+          effect.sourceAgentFolder,
+          effect.requestId,
+          effect.binding.questionIndex,
+        ),
+      );
+      if (pending?.callbackId === effect.binding.alias) {
+        await this.finalizeUserQuestionPrompt(
+          pending,
+          effect.selected,
+          reply.actorId,
+          'answered via Telegram',
+          true,
+        );
+      }
+    }
+    return { outcome: 'handled' };
+  };
+
   private readonly jobPermissionCardDeliveries =
     new JobPermissionCardDeliverySettlement();
   preparePermissionCardSend(
@@ -591,6 +662,7 @@ export abstract class TelegramChannelDelivery extends TelegramChannelReactions {
 
         if (selection.answeredBy) answeredBy = selection.answeredBy;
         answers[question.question] = selection.selected;
+        if (selection.progressRecorded) continue;
         const progressRecorded = await recordDurableQuestionAnswerProgress({
           requestId: request.requestId,
           appId: request.appId,

@@ -129,6 +129,7 @@ export type PendingUserQuestionState = {
   timer?: ReturnType<typeof setTimeout>;
   resolve: (selection: {
     selected: string | string[];
+    progressRecorded?: boolean;
     answeredBy?: string;
   }) => void;
 };
@@ -160,7 +161,11 @@ export function createPendingTelegramUserQuestion(input: {
     answeredBy: string,
     outcome: string,
   ) => Promise<void>;
-}): Promise<{ selected: string | string[]; answeredBy?: string }> {
+}): Promise<{
+  selected: string | string[];
+  answeredBy?: string;
+  progressRecorded?: boolean;
+}> {
   return new Promise((resolve) => {
     const { expiresAt, permissionLane } =
       input.request as UserQuestionRequest & {

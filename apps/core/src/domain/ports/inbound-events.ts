@@ -127,6 +127,7 @@ export type InboundUnpackResult =
     }
   | { outcome: 'dropped' };
 export interface InboundEventCodec {
+  handleInboundQuestionReply?: InboundQuestionReplyHandler;
   classify(
     payload: unknown,
     scope: InboundConnectionScope,
