@@ -8,8 +8,73 @@
     "start": "01a2761a2a65aae43ce3745608d5e9411e34493a"
   },
   "human_touches": 0,
+  "known": [
+    {
+      "area": "apps/core/test/unit/channels/telegram.test.ts",
+      "file": "apps/core/test/unit/channels/telegram.test.ts",
+      "gain": 3,
+      "harm": 3,
+      "line": 2279,
+      "outcome": "open",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Gate: late-file reclamation test",
+      "work": 2
+    },
+    {
+      "area": "apps/core/src/channels/telegram/channel-connect.ts",
+      "file": "apps/core/src/channels/telegram/channel-connect.ts",
+      "gain": 3,
+      "harm": 3,
+      "line": 30,
+      "outcome": "open",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Gate: functional check",
+      "work": 2
+    }
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "30c994dd6f0651aa5027608496e76dadd992ec2ee42f89d52e20d8b50e53eeeb",
+    "changed": "9382ce78276ccdbfaf851929adcb90ae591bc71582538b25450a8ee0eb1fc4fb",
+    "commit": "34aa286f60fedd21f39dc232aef6ff0f67b3dd0a",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {
+      "1": 1,
+      "2": 2
+    },
+    "findings": [
+      {
+        "body": "Gain 3, Work 2, Harm 3\nRaise: Test\nCase: normal use - an in-flight media download completes after cancellation.\nThe test aborts inside arrayBuffer(), before the attachment writer reads the bytes. downloadFile then throws from its budget check, so decodeTelegramMedia never receives a completed file. These assertions still pass if the decoder's post-download unlink is removed. Exercise cancellation after a file has materialized and verify that it is removed and no message is returned.",
+        "file": "apps/core/test/unit/channels/telegram.test.ts",
+        "gain": 3,
+        "harm": 3,
+        "line": 2279,
+        "priority": "P1",
+        "title": "Gate: late-file reclamation test",
+        "work": 2
+      },
+      {
+        "body": "Gain 3, Work 2, Harm 3\nRaise: Gate\nCase: normal use - Telegram polling receives supported media.\nThe recorded functional check classifies and unpacks local updates, but never exercises the newly activated save boundary. It therefore skips the task's covered behavior of saving media before polling advances or downloads begin. Exercise that middleware/polling boundary locally, including a failed save followed by recovery, and record the observed result; live Telegram access is unnecessary.",
+        "file": "apps/core/src/channels/telegram/channel-connect.ts",
+        "gain": 3,
+        "harm": 3,
+        "line": 30,
+        "priority": "P1",
+        "title": "Gate: functional check",
+        "work": 2
+      }
+    ],
+    "id": "70a6b32d-a3de-4e8b-aca2-b86d23264b11",
+    "last_finding_number": 2,
+    "status": "blocked"
+  },
   "round": 1,
-  "status": "working",
+  "status": "fixing",
   "steps": [
     {
       "at": "2026-12-12T13:39:30.723082+00:00",
@@ -19,6 +84,10 @@
       "at": "2026-12-12T13:46:19.353000+00:00",
       "round": 1,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-12T13:58:00.923767+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
