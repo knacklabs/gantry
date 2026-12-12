@@ -35,6 +35,7 @@ export async function routeSlackDeletion(
   }
   await onMessageAttachmentsDeleted({
     providerId: 'slack',
+    rawSource: { channelId, messageIds: [externalMessageId] },
     channelId: channelKey,
     fallbackConversationJid: conversationJid,
     fallbackMatchesThreadedRows: true,
