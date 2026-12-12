@@ -16,8 +16,8 @@
   },
   "review": {
     "blocking_level": "P1",
-    "branch_diff": "c376a0747409bb13abadabe724f9cb3ef36165dfb17c7f9eca28943945037ba5",
-    "changed": "6003551601ed853620be0cee516368fead54fada00549d99358798a727fd1524",
+    "branch_diff": "43bbfc878d5ad3a2b044bfdc5332163c47d37858e2652909086309690a1b5797",
+    "changed": "04bded2726b69a2c1584c5392c42b558ac415673b7800f05e4e76d7fc7cb2c5e",
     "commit": "ea5da1c5fe2eaa75e3c4b797f56cdcea22bb3d8b",
     "dismissals": [],
     "family": "codex",
