@@ -10,33 +10,244 @@
   "flagged": [
     "apps/core/src/shared/permission-display-input.ts"
   ],
+  "known": [
+    {
+      "area": "apps/core/src/application/interactions/pending-interaction-permission-envelope.ts",
+      "file": "apps/core/src/application/interactions/pending-interaction-permission-envelope.ts",
+      "gain": null,
+      "harm": null,
+      "line": 112,
+      "outcome": "follow-up",
+      "reason": "Not done names no owner-approved Done-when item; builder details are guidance.",
+      "round": 1,
+      "security": false,
+      "title": "Not done: secrets hidden in the why line",
+      "work": null
+    },
+    {
+      "area": "apps/core/src/channels/permission-interaction.ts",
+      "file": "apps/core/src/channels/permission-interaction.ts",
+      "gain": null,
+      "harm": null,
+      "line": 96,
+      "outcome": "follow-up",
+      "reason": "Not done names no owner-approved Done-when item; builder details are guidance.",
+      "round": 1,
+      "security": false,
+      "title": "Not done: capability prompts show program names and the redacted command",
+      "work": null
+    },
+    {
+      "area": "apps/core/src/channels/permission-interaction.ts",
+      "file": "apps/core/src/channels/permission-interaction.ts",
+      "gain": null,
+      "harm": null,
+      "line": 326,
+      "outcome": "follow-up",
+      "reason": "Not done names no owner-approved Done-when item; builder details are guidance.",
+      "round": 1,
+      "security": false,
+      "title": "Not done: every permission prompt includes why",
+      "work": null
+    },
+    {
+      "area": "apps/core/src/application/interactions/pending-interaction-permission-envelope.ts",
+      "file": "apps/core/src/application/interactions/pending-interaction-permission-envelope.ts",
+      "gain": null,
+      "harm": null,
+      "line": 12,
+      "outcome": "follow-up",
+      "reason": "Not done names no owner-approved Done-when item; builder details are guidance.",
+      "round": 1,
+      "security": false,
+      "title": "Not done: prompt details kept across restart",
+      "work": null
+    },
+    {
+      "area": "apps/core/src/shared/permission-display-input.ts",
+      "file": "apps/core/src/shared/permission-display-input.ts",
+      "gain": null,
+      "harm": null,
+      "line": 81,
+      "outcome": "follow-up",
+      "reason": "Not done names no owner-approved Done-when item; builder details are guidance.",
+      "round": 2,
+      "security": false,
+      "title": "Not done: passphrase inputs have secrets hidden",
+      "work": null
+    },
+    {
+      "area": "apps/core/src/shared/sensitive-material.ts",
+      "file": "apps/core/src/shared/sensitive-material.ts",
+      "gain": null,
+      "harm": null,
+      "line": 147,
+      "outcome": "follow-up",
+      "reason": "Not done names no owner-approved Done-when item; builder details are guidance.",
+      "round": 2,
+      "security": false,
+      "title": "Not done: quoted credential fields have secrets hidden",
+      "work": null
+    },
+    {
+      "area": "apps/core/src/application/interactions/pending-interaction-permission-envelope.ts",
+      "file": "apps/core/src/application/interactions/pending-interaction-permission-envelope.ts",
+      "gain": null,
+      "harm": null,
+      "line": 165,
+      "outcome": "follow-up",
+      "reason": "Not done names no owner-approved Done-when item; builder details are guidance.",
+      "round": 2,
+      "security": false,
+      "title": "Not done: every permission prompt includes why",
+      "work": null
+    },
+    {
+      "area": "apps/core/src/channels/permission-tool-input-format.ts",
+      "file": "apps/core/src/channels/permission-tool-input-format.ts",
+      "gain": null,
+      "harm": null,
+      "line": 106,
+      "outcome": "follow-up",
+      "reason": "Not done names no owner-approved Done-when item; builder details are guidance.",
+      "round": 2,
+      "security": false,
+      "title": "Not done: described commands show program names",
+      "work": null
+    },
+    {
+      "area": "apps/core/src/runtime/ipc-tool-input-sanitization.ts",
+      "file": "apps/core/src/runtime/ipc-tool-input-sanitization.ts",
+      "gain": null,
+      "harm": null,
+      "line": 15,
+      "outcome": "open",
+      "reason": "",
+      "round": 2,
+      "security": false,
+      "title": "Standard: each commit leaves the build working",
+      "work": null
+    },
+    {
+      "area": "apps/core/test/e2e/permission-prompt-shape.postgres.e2e.test.ts",
+      "file": "apps/core/test/e2e/permission-prompt-shape.postgres.e2e.test.ts",
+      "gain": null,
+      "harm": null,
+      "line": 385,
+      "outcome": "follow-up",
+      "reason": "Not done names no owner-approved Done-when item; builder details are guidance.",
+      "round": 2,
+      "security": false,
+      "title": "Not done: functional check",
+      "work": null
+    },
+    {
+      "area": "apps/core/src/channels/permission-decision-options.ts",
+      "file": "apps/core/src/channels/permission-decision-options.ts",
+      "gain": null,
+      "harm": null,
+      "line": 40,
+      "outcome": "lived with",
+      "reason": "",
+      "round": 2,
+      "security": false,
+      "title": "Later: finish the setup-pause prompt shape in PERMFLOW-4",
+      "work": null
+    },
+    {
+      "area": "apps/core/src/shared/permission-display-input.ts",
+      "file": "apps/core/src/shared/permission-display-input.ts",
+      "gain": null,
+      "harm": null,
+      "line": 120,
+      "outcome": "follow-up",
+      "reason": "Not done names no owner-approved Done-when item; builder details are guidance.",
+      "round": 3,
+      "security": false,
+      "title": "Not done: sensitive key values are hidden in durable snapshots",
+      "work": null
+    },
+    {
+      "area": "apps/core/src/shared/permission-display-input.ts",
+      "file": "apps/core/src/shared/permission-display-input.ts",
+      "gain": null,
+      "harm": null,
+      "line": 177,
+      "outcome": "follow-up",
+      "reason": "Not done names no owner-approved Done-when item; builder details are guidance.",
+      "round": 3,
+      "security": false,
+      "title": "Not done: redact secrets before shortening prompt details",
+      "work": null
+    },
+    {
+      "area": "apps/core/test/e2e/permission-prompt-shape.postgres.e2e.test.ts",
+      "file": "apps/core/test/e2e/permission-prompt-shape.postgres.e2e.test.ts",
+      "gain": null,
+      "harm": null,
+      "line": 150,
+      "outcome": "follow-up",
+      "reason": "Not done names no owner-approved Done-when item; builder details are guidance.",
+      "round": 3,
+      "security": false,
+      "title": "Not done: permission-prompt-shape exercises real channel callbacks",
+      "work": null
+    },
+    {
+      "area": "apps/core/src/shared/permission-display-input.ts",
+      "file": "apps/core/src/shared/permission-display-input.ts",
+      "gain": null,
+      "harm": null,
+      "line": 193,
+      "outcome": "follow-up",
+      "reason": "Not done names no owner-approved Done-when item; builder details are guidance.",
+      "round": 4,
+      "security": false,
+      "title": "Not done: command credentials are hidden in durable snapshots",
+      "work": null
+    },
+    {
+      "area": "apps/core/src/application/interactions/pending-interaction-permission-envelope.ts",
+      "file": "apps/core/src/application/interactions/pending-interaction-permission-envelope.ts",
+      "gain": null,
+      "harm": null,
+      "line": 184,
+      "outcome": "lived with",
+      "reason": "",
+      "round": 4,
+      "security": false,
+      "title": "Preserve literal XML tags in the request-derived why line",
+      "work": null
+    }
+  ],
   "review": {
     "blocking_level": "P1",
-    "branch_diff": "ea179a8660d2be236d8649b582a3838542ac7687c5cda8cd84ad52b72da2eeac",
-    "changed": "78577e4066f1bbb9afd3ba108c78bdea0a9e387373d148114bf7826a171df3ed",
-    "commit": "1fe20ab4c15b29d5b9cab6a8b6a2b699d1e2c6e4",
+    "branch_diff": "3ca6dee61efd7326fc70a6380bd1e190059754a932b5bb30351fbb66b8745add",
+    "changed": "2ea8c6e3a145f558d04216eed4a292592863b1a3c92712ed3205ac76d094aa1f",
+    "commit": "0685ef2498196e82e8652a7a1c99788bad159168",
     "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {
+      "1": 2
+    },
     "findings": [
       {
-        "body": "chunk 1/2:\n\nCommand strings return before `detectPotentialUnredactedSecret` runs. A command containing an opaque credential in an `X-Auth` header therefore retains it in the durable snapshot, even though the same token is hidden by the full-view sanitizer. The raw-input path is verified at `inline-agent-loop-tools.ts:351`, and `durable-interaction-handler.ts:181` persists this projection. There is also a partial-redaction case: `KEY_VALUE_PATTERN` in `sensitive-material.ts:151` treats an escaped double quote as the end of a password value, so a valid assignment such as `PGPASSWORD=\"prefix\\\"suffix\"` leaves the credential suffix stored and visible in full views. These command cases are new evidence beyond the repaired field-name and shortening cases. Mask complete credential spans and apply the opaque-secret fallback before storing commands; cover both cases in the existing secret regression table.",
-        "file": "apps/core/src/shared/permission-display-input.ts",
-        "line": 193,
-        "priority": "P1",
-        "title": "Not done: command credentials are hidden in durable snapshots"
-      },
-      {
-        "body": "chunk 1/2:\n\nThe formatter recognizes conversation markup anywhere in the text, including an already-extracted user request. For example, a request saying `Count <messages> elements in this XML file` is extracted and unescaped successfully, but the snapshot calls `permissionRequestWhyText` again. This check then classifies that plain request as a formatted conversation, finds no `<message>` wrapper, and returns undefined at line 191. Consequently, every provider loses its Why line. Recognize the actual conversation envelope once and preserve literal tags in extracted request text.",
+        "body": "chunk 1/2:\n\nGain 3, Work 1, Harm 2\nCase: normal use - a user asks about XML containing literal tags. The previous finding remains: `Count <messages> elements in this XML file` matches `formatted`, but contains no `<message>` wrapper, so line 191 returns undefined. Reprocessing an already-extracted request through the durable snapshot therefore removes its Why line from every provider. Recognize the conversation envelope without treating literal tags inside plain request text as that envelope.",
         "file": "apps/core/src/application/interactions/pending-interaction-permission-envelope.ts",
+        "gain": 3,
+        "harm": 2,
         "line": 184,
         "priority": "P2",
-        "title": "Preserve literal XML tags in the request-derived why line"
+        "title": "Preserve literal XML tags in the request-derived why line",
+        "work": 1
       }
     ],
-    "id": "1bde4828-0892-436b-a673-8d8599e548a7",
-    "status": "blocked"
+    "id": "d39d8fca-18a4-4b99-85ee-1e2ed6ab8b8f",
+    "last_finding_number": 2,
+    "status": "clean"
   },
   "round": 5,
-  "status": "fixing",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-10-02T02:39:54+00:00",
@@ -62,6 +273,10 @@
       "at": "2026-12-12T20:15:31.590402+00:00",
       "round": 5,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-12T20:21:46.492909+00:00",
+      "step": "review"
     }
   ],
   "stop": {
