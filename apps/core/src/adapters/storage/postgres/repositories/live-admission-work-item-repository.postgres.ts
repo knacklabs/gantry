@@ -13,6 +13,7 @@ import {
   sql,
 } from 'drizzle-orm';
 
+import type { InboundStopScope } from '../../../../domain/ports/inbound-events.js';
 import type {
   LiveAdmissionWorkItem,
   LiveAdmissionWorkItemEnqueueResult,
@@ -26,8 +27,7 @@ import type {
   CanonicalExecutor,
 } from './canonical-graph-repository.postgres.js';
 
-type LiveAdmissionWorkItemRow =
-  typeof pgSchema.liveAdmissionWorkItemsPostgres.$inferSelect;
+import { toLiveAdmissionWorkItem } from './live-turn-row.postgres.js';
 type EnqueueLiveAdmissionWorkItemInput = Parameters<
   LiveAdmissionWorkItemRepository['enqueueLiveAdmissionWorkItem']
 >[0];
@@ -53,56 +53,6 @@ const LIVE_ADMISSION_RETENTION_DELETE_BATCH_SIZE = 5_000;
 const LIVE_ADMISSION_RETENTION_MAX_BATCHES_PER_SWEEP = 4;
 const LIVE_ADMISSION_RETENTION_LOCK_KEY =
   'live_admission_terminal_retention_sweep';
-
-function toLiveAdmissionWorkItem(
-  row: LiveAdmissionWorkItemRow,
-): LiveAdmissionWorkItem {
-  return {
-    id: row.id,
-    appId: row.appId,
-    agentId: row.agentId,
-    agentSessionId: row.agentSessionId,
-    conversationId: row.conversationId,
-    threadId: row.threadId,
-    providerAccountId: row.providerAccountId,
-    queueJid: row.queueJid,
-    messageId: row.messageId,
-    messageCursor: row.messageCursor,
-    receiveOrder: row.receiveOrder,
-    inboundOrigin:
-      row.inboundEventId === null
-        ? null
-        : {
-            appId: row.appId,
-            eventId: row.inboundEventId,
-            seq: row.inboundSeq!,
-            providerId: row.inboundProviderId!,
-            connectionId: row.inboundConnectionId!,
-            rawChannelId: row.inboundRawChannelId!,
-            rawThreadId: row.inboundRawThreadId,
-          },
-    consumedAt: row.consumedAt,
-    consumedBy: row.consumedBy,
-    senderUserId: row.senderUserId,
-    senderDisplayName: row.senderDisplayName,
-    idempotencyKey: row.idempotencyKey,
-    state: row.state as LiveAdmissionWorkItem['state'],
-    sourceKind: 'message',
-    triggerDecision: (row.triggerDecisionJson ?? {}) as Record<string, unknown>,
-    claimWorkerInstanceId: row.claimWorkerInstanceId,
-    claimToken: row.claimToken,
-    claimExpiresAt: row.claimExpiresAt,
-    fencingVersion: row.fencingVersion,
-    retryCount: row.retryCount,
-    failureCount: row.failureCount,
-    deferUntil: row.deferUntil,
-    deferredReason: row.deferredReason,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
-    claimedAt: row.claimedAt,
-    endedAt: row.endedAt,
-  };
-}
 
 export async function enqueueLiveAdmissionWorkItem(
   db: CanonicalDb,
@@ -252,6 +202,9 @@ export async function takeInput(
 ): Promise<LiveAdmissionWorkItem[]> {
   const items = pgSchema.liveAdmissionWorkItemsPostgres;
   return db.transaction(async (tx) => {
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtext(${`live_admission_active_backlog:${input.scope.appId}`}))`,
+    );
     const candidates = await tx
       .select({ id: items.id })
       .from(items)
@@ -355,6 +308,45 @@ export async function consumeInputItem(
     )
     .returning({ id: items.id });
   return rows.length === 1;
+}
+
+// The caller holds the app admission lock. Only unconsumed predecessors in
+// this exact source and destination are canceled; intake order is unchanged.
+export async function cancelWaitingInboundPredecessors(
+  tx: CanonicalExecutor,
+  scope: InboundStopScope,
+  seq: number,
+): Promise<void> {
+  const items = pgSchema.liveAdmissionWorkItemsPostgres;
+  await tx
+    .update(items)
+    .set({
+      consumedAt: sql`clock_timestamp()`,
+      consumedBy: 'inbound_stop',
+      state: 'canceled',
+      endedAt: sql`clock_timestamp()`,
+      updatedAt: sql`clock_timestamp()`,
+      claimToken: null,
+      claimWorkerInstanceId: null,
+      claimExpiresAt: null,
+      deferUntil: null,
+      deferredReason: null,
+    })
+    .where(
+      and(
+        eq(items.appId, scope.appId),
+        eq(items.conversationId, scope.conversationId),
+        sql`${items.threadId} IS NOT DISTINCT FROM ${scope.threadId}`,
+        sql`${items.agentId} IS NOT DISTINCT FROM ${scope.agentId}`,
+        sql`${items.providerAccountId} IS NOT DISTINCT FROM ${scope.providerAccountId}`,
+        eq(items.inboundProviderId, scope.providerId),
+        eq(items.inboundConnectionId, scope.connectionId),
+        eq(items.inboundRawChannelId, scope.rawChannelId),
+        sql`${items.inboundRawThreadId} IS NOT DISTINCT FROM ${scope.rawThreadId}`,
+        lt(items.inboundSeq, seq),
+        isNull(items.consumedAt),
+      ),
+    );
 }
 
 export async function consumeAll(

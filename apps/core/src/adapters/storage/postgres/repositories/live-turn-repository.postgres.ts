@@ -32,7 +32,12 @@ import {
 } from '../../../../domain/ports/live-turns.js';
 import { nowIso as currentIso } from '../../../../shared/time/datetime.js';
 import * as pgSchema from '../schema/schema.js';
-import type { CanonicalDb } from './canonical-graph-repository.postgres.js';
+import type { InboundStopScope } from '../../../../domain/ports/inbound-events.js';
+import { conversationIdForJid } from './canonical-graph-repository.postgres.js';
+import type {
+  CanonicalDb,
+  CanonicalExecutor,
+} from './canonical-graph-repository.postgres.js';
 import { activeRunLeaseFence } from './run-lease-fence.postgres.js';
 import {
   claimLiveAdmissionWorkItems,
@@ -58,44 +63,9 @@ import {
   settleRunLeaseTx,
 } from './worker-coordination-lease.postgres.js';
 
-type LiveTurnRow = typeof pgSchema.liveTurnsPostgres.$inferSelect;
-type EnqueueLiveAdmissionWorkItemInput = Parameters<
-  LiveTurnCoordinationRepository['enqueueLiveAdmissionWorkItem']
->[0];
-type RenewLiveAdmissionWorkItemClaimInput = Parameters<
-  LiveTurnCoordinationRepository['renewLiveAdmissionWorkItemClaim']
->[0];
+import { toLiveTurn, type LiveTurnRow } from './live-turn-row.postgres.js';
 
 const TERMINAL_STATES = [...LIVE_TURN_TERMINAL_STATES];
-
-function toLiveTurn(row: LiveTurnRow): LiveTurn {
-  return {
-    id: row.id,
-    scopeKey: row.scopeKey,
-    appId: row.appId,
-    agentSessionId: row.agentSessionId,
-    conversationId: row.conversationId,
-    threadId: row.threadId,
-    runId: row.runId,
-    state: row.state as LiveTurnState,
-    pendingMessage: (row.pendingMessageJson ?? null) as Record<
-      string,
-      unknown
-    > | null,
-    stopAliasJids: Array.isArray(row.stopAliasJidsJson)
-      ? (row.stopAliasJidsJson as string[])
-      : [],
-    requiredContinuationUserId: row.requiredContinuationUserId,
-    retryCount: row.retryCount,
-    nextCommandSeq: row.nextCommandSeq,
-    workerInstanceId: row.workerInstanceId,
-    leaseToken: row.leaseToken,
-    fencingVersion: row.fencingVersion,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
-    endedAt: row.endedAt,
-  };
-}
 
 export class PostgresLiveTurnRepository implements LiveTurnCoordinationRepository {
   constructor(
@@ -166,7 +136,9 @@ export class PostgresLiveTurnRepository implements LiveTurnCoordinationRepositor
   }
 
   async enqueueLiveAdmissionWorkItem(
-    input: EnqueueLiveAdmissionWorkItemInput,
+    input: Parameters<
+      LiveTurnCoordinationRepository['enqueueLiveAdmissionWorkItem']
+    >[0],
   ): Promise<LiveAdmissionWorkItemEnqueueResult> {
     return enqueueLiveAdmissionWorkItem(
       this.db,
@@ -188,7 +160,7 @@ export class PostgresLiveTurnRepository implements LiveTurnCoordinationRepositor
   }
 
   async renewLiveAdmissionWorkItemClaim(
-    input: RenewLiveAdmissionWorkItemClaimInput,
+    input: Parameters<typeof renewLiveAdmissionWorkItemClaim>[1],
   ): Promise<boolean> {
     return renewLiveAdmissionWorkItemClaim(this.db, input);
   }
@@ -796,4 +768,35 @@ export class PostgresLiveTurnRepository implements LiveTurnCoordinationRepositor
       .returning({ id: commands.id });
     return rows.length > 0;
   }
+}
+
+// A destination is already authorised by the raw control lane. Resolve only
+// its account/agent/session and exact thread, never a process-wide stop alias.
+export async function findInboundStopTarget(
+  tx: CanonicalExecutor,
+  scope: InboundStopScope,
+): Promise<{ id: string } | null> {
+  const turns = pgSchema.liveTurnsPostgres;
+  const sessions = pgSchema.agentSessionsPostgres;
+  const [turn] = await tx
+    .select({ id: turns.id })
+    .from(turns)
+    .innerJoin(sessions, eq(sessions.id, turns.agentSessionId))
+    .where(
+      and(
+        eq(turns.appId, scope.appId),
+        eq(sessions.appId, scope.appId),
+        eq(turns.conversationId, scope.conversationId),
+        sql`${turns.threadId} IS NOT DISTINCT FROM ${scope.threadId}`,
+        sql`${sessions.agentId} IS NOT DISTINCT FROM ${scope.agentId}`,
+        eq(
+          sessions.conversationId,
+          conversationIdForJid(scope.conversationId, scope.providerAccountId),
+        ),
+        notInArray(turns.state, TERMINAL_STATES),
+      ),
+    )
+    .limit(1)
+    .for('update', { of: turns });
+  return turn ?? null;
 }

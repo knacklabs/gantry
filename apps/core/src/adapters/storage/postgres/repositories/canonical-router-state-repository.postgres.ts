@@ -63,3 +63,20 @@ export async function readInboundStopCutoff(
     throw new Error('Invalid inbound stop cutoff');
   return cutoff;
 }
+
+// The caller holds the same admission lock as handoff and waiting cancellation.
+export async function advanceInboundStopCutoff(
+  tx: CanonicalExecutor,
+  scope: InboundStopScope,
+  seq: number,
+): Promise<void> {
+  await tx
+    .insert(pgSchema.routerStatePostgres)
+    .values({ key: makeInboundStopCutoffKey(scope), value: String(seq) })
+    .onConflictDoUpdate({
+      target: pgSchema.routerStatePostgres.key,
+      set: {
+        value: sql`greatest(${pgSchema.routerStatePostgres.value}::bigint, excluded.value::bigint)::text`,
+      },
+    });
+}
