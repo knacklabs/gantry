@@ -597,6 +597,9 @@ If the story has no plan, the command refuses and says to plan it first.
 After `git fetch origin`, `forge next` reads assignments from the remote story branch.
 For that developer, it offers assigned ready parts first, then unassigned parts.
 A part's Developer cell overrides the story's Owner.
+The assigned developer's runner starts assigned parts. Only the story approver's runner starts
+unassigned parts. If the approval has no GitHub login, Forge uses the approval commit's Git email.
+If the approver changed that email, use `forge assign` to assign the part.
 Someone else can start an assigned part. Task start names its assigned developer in a warning.
 The board JSON carries `owner` for each story and part, including parts not started yet.
 The lead can change assignments below For the builders without another approval.
