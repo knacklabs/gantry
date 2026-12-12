@@ -8,8 +8,73 @@
     "start": "77d4cf14dd14f1ee257dcd7d581ae6334c0782b3"
   },
   "human_touches": 0,
+  "known": [
+    {
+      "area": "apps/core/test/e2e/inbound-question-reply.postgres.e2e.test.ts",
+      "file": "apps/core/test/e2e/inbound-question-reply.postgres.e2e.test.ts",
+      "gain": 4,
+      "harm": 3,
+      "line": 78,
+      "outcome": "open",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Gate: answers a Telegram question once across restart and settlement replay",
+      "work": 2
+    },
+    {
+      "area": "apps/core/src/channels/telegram/callback-handlers.ts",
+      "file": "apps/core/src/channels/telegram/callback-handlers.ts",
+      "gain": 3,
+      "harm": 3,
+      "line": 390,
+      "outcome": "open",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Gate: functional check",
+      "work": 1
+    }
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "26e41bd1722698531e9b9f5991897f598dfef2a6dc0f85c6120f7c2ba9241e1a",
+    "changed": "e7d814baea678e1690e41c0b7ba23ef079e5b35984fc6fcab04d276f55949009",
+    "commit": "7cc3c71a6508e377532519e16dabcecfe8e4132c",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {
+      "1": 1,
+      "2": 2
+    },
+    "findings": [
+      {
+        "body": "Gain 4, Work 2, Harm 3\nRaise: Test\nCase: normal use - an answer arrives after restart without a memory waiter.\nThe owner test manually saves a constructed InboundQuestionReply and calls handleInboundQuestionReply directly. It configures no live-turn backend and asserts database resolution and receipts, but never observes delivery to the waiting agent. It therefore passes if reply extraction or unpack wiring is broken, or if the committed answer never resumes the agent. Exercise the inbound route with a durable waiting turn and assert one delivered answer after restart and settlement replay.",
+        "file": "apps/core/test/e2e/inbound-question-reply.postgres.e2e.test.ts",
+        "gain": 4,
+        "harm": 3,
+        "line": 78,
+        "priority": "P1",
+        "title": "Gate: answers a Telegram question once across restart and settlement replay",
+        "work": 2
+      },
+      {
+        "body": "Gain 3, Work 1, Harm 3\nRaise: Gate\nCase: normal use - an approver selects Other and replies to its prompt.\nThe recorded functional check describes tracing code and reading this failure message; it reports no exercised interaction or observed recovery. That does not satisfy the required user-flow check. Exercise the Other/reply flow, including the failure instruction and restart recovery, and record the observed result. Live Telegram is unnecessary under the repository's rules; the platform can be faked at its edge.",
+        "file": "apps/core/src/channels/telegram/callback-handlers.ts",
+        "gain": 3,
+        "harm": 3,
+        "line": 390,
+        "priority": "P1",
+        "title": "Gate: functional check",
+        "work": 1
+      }
+    ],
+    "id": "93b0fdc9-c713-4817-bdcc-11b032a1fc54",
+    "last_finding_number": 2,
+    "status": "blocked"
+  },
   "round": 1,
-  "status": "working",
+  "status": "fixing",
   "steps": [
     {
       "at": "2026-12-12T12:03:29.678422+00:00",
@@ -19,6 +84,10 @@
       "at": "2026-12-12T12:10:44.657220+00:00",
       "round": 1,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-12T12:30:01.630401+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
