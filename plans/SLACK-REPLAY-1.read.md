@@ -10,7 +10,7 @@ spec_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
 notes_seen: 798bf7ab6310131384d319862d8b75f21a802111
 answers_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
 conversation:
-session:
+session: ee11352a-f349-4ea3-83f8-d0bf8dad11ed
 loop_choice:
 loop_reason:
 read_bar: narrow
