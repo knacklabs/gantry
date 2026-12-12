@@ -1,3 +1,4 @@
+import type { InboundQuestionReplyHandler } from '../../domain/ports/inbound-events.js';
 import path from 'path';
 import { InputFile } from 'grammy';
 import { resolveWorkspaceFolderPath } from '../../platform/workspace-folder.js';
@@ -42,6 +43,8 @@ export interface TelegramDownloadedFile {
   storageRef: string;
 }
 export abstract class TelegramChannelPrompts extends TelegramChannelPolling {
+  abstract readonly handleInboundQuestionReply: InboundQuestionReplyHandler;
+
   protected pendingUserQuestionKey(
     appId: string,
     sourceAgentFolder: string,
@@ -472,6 +475,7 @@ export abstract class TelegramChannelPrompts extends TelegramChannelPolling {
     selection: string | string[],
     answeredBy?: string,
     reason?: string,
+    progressRecorded = false,
   ): Promise<void> {
     this.pendingUserQuestions.delete(
       this.pendingUserQuestionKey(
@@ -482,8 +486,17 @@ export abstract class TelegramChannelPrompts extends TelegramChannelPolling {
       ),
     );
     this.pendingUserQuestionCallbackIds.delete(pending.callbackId);
+    for (const [key, target] of this.pendingUserQuestionOtherPrompts) {
+      if (
+        target.appId === pending.appId &&
+        target.sourceAgentFolder === pending.sourceAgentFolder &&
+        target.requestId === pending.requestId &&
+        target.questionIndex === pending.questionIndex
+      )
+        this.pendingUserQuestionOtherPrompts.delete(key);
+    }
     clearTimeout(pending.timer);
-    pending.resolve({ selected: selection, answeredBy });
+    pending.resolve({ selected: selection, answeredBy, progressRecorded });
 
     if (!this.bot) return;
     const selectionText = Array.isArray(selection)
@@ -580,13 +593,20 @@ export abstract class TelegramChannelPrompts extends TelegramChannelPolling {
     return true;
   }
 
-  private async sendUserQuestionOtherReplyNotice(
+  protected async sendUserQuestionOtherReplyNotice(
     chatId: string,
     text: string,
+    threadId?: string,
   ): Promise<void> {
     if (!this.bot) return;
     try {
-      await this.bot.api.sendMessage(chatId, text);
+      if (threadId)
+        await this.bot.api.sendMessage(
+          chatId,
+          text,
+          telegramThreadOptionsFromString(threadId),
+        );
+      else await this.bot.api.sendMessage(chatId, text);
     } catch (err) {
       logger.debug(
         { chatId, err: this.sanitizeErrorMessage(err) },

@@ -285,6 +285,7 @@ export interface QuestionRecoveryEnvelope {
   request: UserQuestionRequest;
   selections: Array<{ questionIndex: number; optionIndexes: number[] }>;
   completedQuestionIndexes: number[];
+  answers?: Record<string, string | string[]>;
 }
 
 export interface UserQuestionResponse {
