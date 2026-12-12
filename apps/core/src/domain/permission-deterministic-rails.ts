@@ -257,7 +257,7 @@ export function inspectShellAction(
         argv.length === 1 &&
         /^(env|printenv)$/.test(bashExecutableName(argv[0] ?? '')),
     );
-  const download = downloadsAndRuns(leaves, command);
+  const download = downloadsAndRuns(leaves);
   const destructive = leaves.filter(isDestructiveLeaf);
   if (
     download ||
@@ -329,7 +329,15 @@ export function inspectShellAction(
 }
 
 function unmodeledLeaves(command: string): BashCommandLeaf[] {
-  return command.split(/[;&|\n()\x60{}]+/).flatMap((commandText) => {
+  let pipedFromPrevious = false;
+  const parts = command.split(
+    /((?<!\\);|&&?|\|\|?|\n|[()\x60]|\{(?!\})|(?<!\{)\})/,
+  );
+  return parts.flatMap((commandText, index) => {
+    if (index % 2) {
+      if (commandText !== '\n') pipedFromPrevious = commandText === '|';
+      return [];
+    }
     const argv = (commandText.match(/"[^"]*"|'[^']*'|[^\s<>]+/g) ?? []).map(
       (arg) => arg.replace(/["'\\]/g, ''),
     );
@@ -341,8 +349,43 @@ function unmodeledLeaves(command: string): BashCommandLeaf[] {
         destructive: target !== '/dev/null',
       }),
     );
-    return argv.length ? [{ argv, commandText, redirects }] : [];
+    if (!argv.length) return [];
+    const leaf = { argv, commandText, redirects, pipedFromPrevious };
+    pipedFromPrevious = false;
+    return [leaf];
   });
+}
+
+function takesOperand(program: string, flag: string): boolean {
+  if (/^python[\d.]*$/.test(program))
+    return /^(?:-W|-X|--check-hash-based-pycs)$/.test(flag);
+  if (/^(?:bash|dash|sh|zsh|ksh)$/.test(program))
+    return /^(?:[-+][oO]|--rcfile|--init-file)$/.test(flag);
+  if (/^(?:node|nodejs|bun)$/.test(program))
+    return /^(?:-r|-C|--require|--import|--(?:experimental-)?loader|--conditions|--env-file|--inspect-port|--input-type)$/.test(
+      flag,
+    );
+  switch (program) {
+    case 'ruby':
+    case 'perl':
+      return /^-(?:I|r)$/.test(flag);
+    case 'xargs':
+      return /^(?:-[aBdEIJLnPRsS]|--arg-file|--delimiter|--max-(?:args|lines|procs|chars)|--process-slot-var)$/.test(
+        flag,
+      );
+    case 'env':
+      return /^(?:-[uC]|--unset|--chdir|--argv0)$/.test(flag);
+    case 'nice':
+      return flag === '-n' || flag === '--adjustment';
+    case 'timeout':
+      return /^(?:-[ks]|--kill-after|--signal)$/.test(flag);
+    case 'time':
+      return /^(?:-[fo]|--format|--output)$/.test(flag);
+    case 'exec':
+      return flag === '-a';
+    default:
+      return false;
+  }
 }
 
 function withDelegatedCommands(leaf: BashCommandLeaf): BashCommandLeaf[] {
@@ -352,12 +395,17 @@ function withDelegatedCommands(leaf: BashCommandLeaf): BashCommandLeaf[] {
   while (index < argv.length) {
     const program = bashExecutableName(argv[index]!);
     if (program === 'find') {
-      let exec = index + 1;
-      while (exec < argv.length && !/^-(exec|ok)(dir)?$/.test(argv[exec]!))
-        exec++;
-      if (exec === argv.length) break;
-      if (index > 0) result.push({ ...leaf, argv: argv.slice(index, exec) });
-      index = exec + 1;
+      if (index > 0) result.push({ ...leaf, argv: argv.slice(index) });
+      for (let i = index + 1; i < argv.length; i++) {
+        if (!/^-(exec|ok)(dir)?$/.test(argv[i]!)) continue;
+        const start = ++i;
+        while (i < argv.length && argv[i] !== ';' && argv[i] !== '+') i++;
+        if (i > start)
+          result.push(
+            ...withDelegatedCommands({ ...leaf, argv: argv.slice(start, i) }),
+          );
+      }
+      return result;
     } else if (
       /^(env|xargs|command|exec|nohup|nice|timeout|time|builtin|if|then|do|while|!)$/.test(
         program,
@@ -365,11 +413,14 @@ function withDelegatedCommands(leaf: BashCommandLeaf): BashCommandLeaf[] {
       /^\w+=/.test(program)
     ) {
       index++;
-      while (
-        index < argv.length &&
-        (/^(-|\w+=)/.test(argv[index]!) || /^\d+[smh]?$/.test(argv[index]!))
-      )
-        index++;
+      while (index < argv.length && argv[index]!.startsWith('-')) {
+        const flag = argv[index++]!;
+        if (flag === '--') break;
+        if (takesOperand(program, flag)) index++;
+      }
+      if (program === 'timeout') index++;
+      if (program === 'env')
+        while (index < argv.length && /^\w+=/.test(argv[index]!)) index++;
     } else break;
   }
   if (index > 0 && index < argv.length)
@@ -377,10 +428,11 @@ function withDelegatedCommands(leaf: BashCommandLeaf): BashCommandLeaf[] {
   return result;
 }
 
-function downloadsAndRuns(leaves: BashCommandLeaf[], command: string): boolean {
+function downloadsAndRuns(leaves: BashCommandLeaf[]): boolean {
   const outputs = new Set<string>();
   let downloaded = false;
-  for (const { argv } of leaves) {
+  for (const { argv, pipedFromPrevious } of leaves) {
+    if (!pipedFromPrevious) downloaded = false;
     const name = bashExecutableName(argv[0]!);
     if (name === 'curl' || name === 'wget') {
       downloaded = true;
@@ -402,13 +454,12 @@ function downloadsAndRuns(leaves: BashCommandLeaf[], command: string): boolean {
           if (/^https?:/.test(arg)) outputs.add(bashExecutableName(arg));
       }
     } else if (
-      downloaded &&
-      (outputs.has(name) ||
-        (/^(?:[bdkz]?ash|sh|zsh|python[\d.]*|node|perl|ruby)$/.test(name) &&
-          (/\b(?:curl|wget)\b[^;&\n]*\|(?!\|)\s*(?:\S+\/)?(?:bash|dash|sh|zsh|python[\d.]*|node|perl|ruby)\b/.test(
-            command,
-          ) ||
-            argv.some((arg) => outputs.has(bashExecutableName(arg))))))
+      outputs.has(name) ||
+      (/^(?:bash|dash|ksh|sh|zsh|python[\d.]*|node|nodejs|perl|ruby|lua|bun|deno)$/.test(
+        name,
+      ) &&
+        (downloaded ||
+          argv.some((arg) => outputs.has(bashExecutableName(arg)))))
     )
       return true;
   }
@@ -489,7 +540,12 @@ function isInterpreterString(leaf: BashCommandLeaf): boolean {
   );
   if (!shell && !/^(node|nodejs|perl|ruby|bun|deno|lua)$/.test(executable))
     return false;
-  for (const arg of leaf.argv.slice(1)) {
+  for (let i = 1; i < leaf.argv.length; i++) {
+    const arg = leaf.argv[i]!;
+    if (takesOperand(executable, arg)) {
+      i++;
+      continue;
+    }
     if (!arg.startsWith('-') || arg === '--') break;
     if (
       shell

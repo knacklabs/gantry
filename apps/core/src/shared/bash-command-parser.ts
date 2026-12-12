@@ -12,6 +12,7 @@ export interface BashCommandRedirect {
 }
 
 export interface BashCommandLeaf {
+  pipedFromPrevious?: boolean;
   argv: string[];
   commandText: string;
   redirects: BashCommandRedirect[];
@@ -291,6 +292,7 @@ function parseSegment(
   let quote: "'" | '"' | null = null;
   let escaped = false;
   let piped = false;
+  let pipedFromPrevious = false;
   let pendingHeredocs: HeredocRedirect[] = [];
 
   const flushToken = () => {
@@ -304,6 +306,8 @@ function parseSegment(
     if (tokens.length === 0 && redirects.length === 0) return null;
     const leaf = buildLeaf(tokens, redirects, options);
     if (!leaf.ok) return leaf;
+    if (pipedFromPrevious) leaf.leaf.pipedFromPrevious = true;
+    pipedFromPrevious = false;
     leaves.push(leaf.leaf);
     tokens = [];
     redirects = [];
@@ -358,6 +362,12 @@ function parseSegment(
       };
     }
 
+    // Keep find and xargs placeholders in the non-authorizing analysis.
+    if (options.allowUnsafeMetaExecutors && ch === '{' && next === '}') {
+      token += '{}';
+      i++;
+      continue;
+    }
     if (ch === '{' || ch === '}') {
       return {
         ok: false,
@@ -379,6 +389,9 @@ function parseSegment(
       }
       const nested = parseSegment(command.slice(i + 1, end), options);
       if (!nested.ok) return nested;
+      if (pipedFromPrevious && nested.leaves[0])
+        nested.leaves[0].pipedFromPrevious = true;
+      pipedFromPrevious = false;
       leaves.push(...nested.leaves);
       if (nested.piped) piped = true;
       i = end;
@@ -412,7 +425,10 @@ function parseSegment(
         i = heredocs.nextIndex - 1;
       }
       if (ch === '|' && next === '|') i += 1;
-      else if (ch === '|') piped = true;
+      else if (ch === '|') {
+        piped = true;
+        pipedFromPrevious = true;
+      }
       continue;
     }
 
