@@ -2,13 +2,18 @@ import type {
   InboundConnectionScope,
   InboundEventCodec,
   InboundEventSaver,
+  SlackReplay,
   InboundHeldDeleteScope,
 } from '../domain/ports/inbound-events.js';
 import { stableSha256Json } from '../shared/stable-hash.js';
 import type { RuntimeLease } from '../domain/ports/runtime-lease.js';
 import { agentIdForFolder } from '../domain/agent/agent-folder-id.js';
 import type { logger } from '../infrastructure/logging/logger.js';
-import type { ChannelAdapter, ChannelOpts } from './channel-provider.js';
+import {
+  slackReplayProviderId,
+  type ChannelAdapter,
+  type ChannelOpts,
+} from './channel-provider.js';
 import {
   internalControlProviderAccountId,
   type Provider,
@@ -17,6 +22,7 @@ import {
 export interface BoundInboundConnection {
   connectionId: string;
   save: InboundEventSaver;
+  slackReplay?: SlackReplay;
   markHeldDeleted(
     raw: Pick<InboundHeldDeleteScope, 'rawChannelId' | 'rawMessageIds'>,
   ): Promise<number>;
@@ -191,6 +197,10 @@ export async function connectProviderAccountChannels(input: {
       providerAccountId,
       inboundProviderAccountIds,
       inboundConnectionId,
+      slackReplay:
+        input.provider.id === slackReplayProviderId
+          ? inbound?.slackReplay
+          : undefined,
       saveInboundEvent: inbound?.save ?? input.channelOpts.saveInboundEvent,
       agentId,
       liveUxBindingGeneration: providerInboundLease
