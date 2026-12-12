@@ -1,0 +1,12 @@
+{
+  "branch": "task/PERMFLOW-1-T4",
+  "human_touches": 0,
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-12T20:15:59.835382+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true
+}
