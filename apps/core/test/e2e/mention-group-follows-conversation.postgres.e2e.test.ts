@@ -3,7 +3,6 @@ import type { ChildProcess } from 'node:child_process';
 
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { AsyncTaskQueue } from '@core/app/bootstrap/async-task-queue.js';
 import { createChannelPersistenceHandlers } from '@core/app/bootstrap/channel-persistence-handlers.js';
 import type { ChannelWiringDeps } from '@core/app/bootstrap/channel-wiring-types.js';
 import { buildLiveAdmissionProcessor } from '@core/app/bootstrap/live-execution.js';
@@ -59,7 +58,6 @@ function telegramIngress(
   app: RuntimeApp,
   appId: string,
 ) {
-  const persistenceQueue = new AsyncTaskQueue(1, 16);
   const handlers = createChannelPersistenceHandlers({
     app,
     resolved: {
@@ -68,7 +66,6 @@ function telegramIngress(
       logger: { info() {}, warn() {}, debug() {}, error() {} },
     } as unknown as ChannelWiringDeps,
     ops: () => runtime.ops,
-    persistenceQueue,
     runtimeSettings: () => ({}) as never,
   });
   const opts: ChannelOpts = {
@@ -116,7 +113,6 @@ function telegramIngress(
     };
   };
   const settledPersistence = async () => {
-    expect(await persistenceQueue.waitForIdle(5_000)).toBe(true);
     await endQuietWindows(runtime);
   };
   return {

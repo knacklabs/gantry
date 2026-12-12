@@ -3,7 +3,6 @@ import type { ChildProcess } from 'node:child_process';
 import { vi } from 'vitest';
 
 import type { ChannelOpts } from '@core/channels/channel-provider.js';
-import { AsyncTaskQueue } from '@core/app/bootstrap/async-task-queue.js';
 import { createChannelPersistenceHandlers } from '@core/app/bootstrap/channel-persistence-handlers.js';
 import type { ChannelWiringDeps } from '@core/app/bootstrap/channel-wiring-types.js';
 import { buildLiveAdmissionProcessor } from '@core/app/bootstrap/live-execution.js';
@@ -92,7 +91,6 @@ export async function createVerificationRuntimeProof(
     authority.registerLocalRunner(jid, hooks, routing),
   );
   queue.setProcessMessagesFn((jid, context) => processor(jid, context));
-  const persistenceQueue = new AsyncTaskQueue(1, 16);
   const handlers = createChannelPersistenceHandlers({
     app,
     resolved: {
@@ -101,7 +99,6 @@ export async function createVerificationRuntimeProof(
       logger: { info() {}, warn() {}, debug() {}, error() {} },
     } as unknown as ChannelWiringDeps,
     ops: () => runtime.ops,
-    persistenceQueue,
     runtimeSettings: () => ({}) as never,
   });
   let sequence = 0;

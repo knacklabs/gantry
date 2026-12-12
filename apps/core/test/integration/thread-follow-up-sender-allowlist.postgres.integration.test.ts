@@ -6,7 +6,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { EnvRuntimeSecretProvider } from '@core/adapters/credentials/env-runtime-secret-provider.js';
 import { liveAdmissionWorkItemsPostgres } from '@core/adapters/storage/postgres/schema/index.js';
-import { AsyncTaskQueue } from '@core/app/bootstrap/async-task-queue.js';
 import { createChannelPersistenceHandlers } from '@core/app/bootstrap/channel-persistence-handlers.js';
 import { createChannelInboundUnpackWiring } from '@core/app/bootstrap/inbound-unpack-wiring.js';
 import {
@@ -375,7 +374,6 @@ maybeDescribe('thread follow-up sender allowlist (Postgres)', () => {
         runtimeSecrets: new EnvRuntimeSecretProvider(),
       },
       ops: () => runtime.ops,
-      persistenceQueue: new AsyncTaskQueue(4, 5_000),
       runtimeSettings: () => settings,
     });
     const inbox = runtime.createInboundControlRepository();

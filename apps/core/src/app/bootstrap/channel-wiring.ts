@@ -48,7 +48,6 @@ import type {
   RecoveryDispatchPermit,
   RetryTailRecoveryEnqueue,
 } from './channel-wiring-types.js';
-import { AsyncTaskQueue } from './async-task-queue.js';
 import { createChannelPersistenceHandlers } from './channel-persistence-handlers.js';
 import {
   createAgentTodoRenderer,
@@ -109,7 +108,6 @@ export function createChannelWiring(
   let enqueueRetryTailRecovery: RetryTailRecoveryEnqueue | undefined;
   let durableOutboundAttemptFactory: DurableOutboundAttemptFactory | undefined;
   const messageActionRouter = createChannelMessageActionRouter();
-  const persistenceQueue = new AsyncTaskQueue(4, 5_000);
   const ops = () => resolved.opsRepository ?? getRuntimeRepositories();
   // prettier-ignore
   const historyDistrust = new ConversationHistoryCoverageDistrust(() => resolved.historyCoverage ?? getRuntimeStorage().repositories.conversationHistoryCoverage, resolved.logger);
@@ -233,7 +231,6 @@ export function createChannelWiring(
     app,
     resolved,
     ops,
-    persistenceQueue,
     runtimeSettings: () => currentRuntimeSettings,
   });
   const durableInbound = createChannelInboundWiring({
@@ -244,7 +241,6 @@ export function createChannelWiring(
     processMessage: persistenceHandlers.inboundPersistence.onMessage,
     warn: (context, message) => resolved.logger.warn(context, message),
     unpack: resolved.inboundUnpack,
-    persistenceQueue,
     persistence: persistenceHandlers.inboundPersistence,
   });
   const channelOpts = {

@@ -287,7 +287,6 @@ export function createChannelInboundWiring(
     repository: () => InboundEventRepository;
     unpack?: Omit<InboundUnpackWiringDeps, 'destinations'>;
     persistence: ReturnType<typeof createInboundPersistence>;
-    persistenceQueue: { waitForIdle(timeoutMs: number): Promise<boolean> };
   },
 ) {
   const durable = createDurableChannelInbound(input);
@@ -321,11 +320,6 @@ export function createChannelInboundWiring(
     },
     async drain() {
       await unpack.shutdown();
-      if (!(await input.persistenceQueue.waitForIdle(5_000)))
-        input.warn(
-          {},
-          'Timed out waiting for channel persistence queue to drain',
-        );
     },
   };
 }
