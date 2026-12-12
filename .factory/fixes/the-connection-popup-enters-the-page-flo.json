@@ -1,0 +1,22 @@
+{
+  "base": "9eb4f9eb78209277651f8bc7d5ca42163fa5e347",
+  "branch": "fix/the-connection-popup-enters-the-page-flo",
+  "done_when": "On desktop and phone widths, the open popup stays fixed at the bottom-right, fully inside the viewport, without changing the page\u2019s scroll height.",
+  "fix_kind": "ui",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "scope": [
+    "apps/web/src/ui/compositions/connection-gate.browser.test.tsx",
+    "apps/web/src/ui/primitives/alert.tsx"
+  ],
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-12T09:27:48.040805+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true,
+  "why": "The connection popup enters the page flow and shifts the layout when it has a Close button."
+}
