@@ -11,6 +11,13 @@ import {
   type InboundOrigin,
 } from '@core/domain/ports/inbound-events.js';
 import type { NewMessage } from '@core/domain/types.js';
+import { DEFAULT_AGENT_ID } from '@core/adapters/storage/postgres/seeds.js';
+import type { AgentId } from '@core/domain/agent/agent.js';
+import type { AppId } from '@core/domain/app/app.js';
+import type {
+  ProviderAccountId,
+  ProviderId,
+} from '@core/domain/provider/provider.js';
 import {
   createPostgresIntegrationRuntime,
   hasPostgresIntegrationDatabase,
@@ -33,6 +40,25 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         schemaPrefix: 'handoff',
       });
       inbox = new PostgresInboundEventRepository(runtime.service.db);
+      // Fan-out uses distinct configured identities, as real bound accounts do.
+      // The implicit conversation seed deliberately cannot create two accounts
+      // with the same active provider identity.
+      for (const id of ['handoff-a', 'handoff-b']) {
+        const now = new Date().toISOString();
+        await runtime.repositories.providerAccounts.saveProviderAccount({
+          id: id as ProviderAccountId,
+          appId: 'default' as AppId,
+          agentId: DEFAULT_AGENT_ID as AgentId,
+          providerId: 'slack' as ProviderId,
+          externalIdentityRef: { kind: 'provider_account', value: id },
+          label: id,
+          status: 'active',
+          config: {},
+          runtimeSecretRefs: {},
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
       await runtime.service.db
         .insert(appsPostgres)
         .values({ id: 'other-app', slug: 'other-app', name: 'Other app' });
@@ -156,7 +182,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         .query(`CREATE FUNCTION reject_handoff_receipt() RETURNS trigger LANGUAGE plpgsql AS $$
       BEGIN RAISE EXCEPTION 'receipt write failed'; END $$`);
       await runtime.service.pool
-        .query(`CREATE TRIGGER reject_handoff_receipt BEFORE UPDATE OF route_receipts ON inbound_events
+        .query(`CREATE TRIGGER reject_handoff_receipt BEFORE UPDATE OF route_receipts_json ON inbound_events
       FOR EACH ROW EXECUTE FUNCTION reject_handoff_receipt()`);
       try {
         await expect(handoff(prepared)).rejects.toThrow();
