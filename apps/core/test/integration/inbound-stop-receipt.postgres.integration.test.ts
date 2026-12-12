@@ -59,7 +59,11 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       if (!('event' in saved)) throw new Error('Event was not saved');
       return { raw, event: saved.event };
     }
-    async function prepare(name: string, key = 'stop') {
+    async function prepare(
+      name: string,
+      key = 'stop',
+      providerAccountId?: string,
+    ) {
       const { raw } = await save(name, key, true);
       const [event] = await inbox.claimControls({ scope: raw, limit: 1 });
       const origin: InboundOrigin = {
@@ -73,6 +77,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         agentFolder: 'main_agent',
         executionProviderId: 'anthropic:claude-agent-sdk',
         conversationJid: `tg:${name}`,
+        providerAccountId,
         hydrateMemory: false,
       });
       if (!context) throw new Error('Session was not created');
@@ -272,27 +277,37 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       },
     );
 
-    it('qualifies the target by destination account, agent and thread even when an alias matches', async () => {
-      const p = await prepare('qualified-stop');
-      const turn = await start(p, 'turn-qualified');
-      for (const different of [
-        { providerAccountId: 'another-account' },
-        { agentId: 'agent:another' },
-        { threadId: 'another-thread' },
-        { conversationId: 'tg:another' },
-      ]) {
-        expect(
-          await inbox.recordStop({ ...p, scope: { ...p.scope, ...different } }),
-        ).toMatchObject({
-          outcome: 'recorded',
-          receipt: { targetTurnId: null, commandId: null },
+    // Both session routes are valid: the account lives on the conversation row,
+    // whether or not its id contains the account. Reconstructing the id misses
+    // the default-account turn; dropping account qualification hits other scopes.
+    it.each([undefined, 'qualified-account'])(
+      'qualifies the target by destination account, agent and thread even when an alias matches (account=%s)',
+      async (providerAccountId) => {
+        const name = `qualified-stop-${providerAccountId ?? 'default'}`;
+        const p = await prepare(name, 'stop', providerAccountId);
+        const turn = await start(p, `turn-${name}`);
+        for (const different of [
+          { providerAccountId: 'another-account' },
+          { agentId: 'agent:another' },
+          { threadId: 'another-thread' },
+          { conversationId: 'tg:another' },
+        ]) {
+          expect(
+            await inbox.recordStop({
+              ...p,
+              scope: { ...p.scope, ...different },
+            }),
+          ).toMatchObject({
+            outcome: 'recorded',
+            receipt: { targetTurnId: null, commandId: null },
+          });
+        }
+        expect(await commands(turn)).toEqual([]);
+        expect(await inbox.recordStop(p)).toMatchObject({
+          receipt: { targetTurnId: turn },
         });
-      }
-      expect(await commands(turn)).toEqual([]);
-      expect(await inbox.recordStop(p)).toMatchObject({
-        receipt: { targetTurnId: turn },
-      });
-    });
+      },
+    );
 
     it('refuses a deleted control and rejects mismatched source scope without a cutoff or command', async () => {
       const p = await prepare('refused-stop');

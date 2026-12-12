@@ -33,7 +33,6 @@ import {
 import { nowIso as currentIso } from '../../../../shared/time/datetime.js';
 import * as pgSchema from '../schema/schema.js';
 import type { InboundStopScope } from '../../../../domain/ports/inbound-events.js';
-import { conversationIdForJid } from './canonical-graph-repository.postgres.js';
 import type {
   CanonicalDb,
   CanonicalExecutor,
@@ -778,21 +777,21 @@ export async function findInboundStopTarget(
 ): Promise<{ id: string } | null> {
   const turns = pgSchema.liveTurnsPostgres;
   const sessions = pgSchema.agentSessionsPostgres;
+  const conversations = pgSchema.conversationsPostgres;
   const [turn] = await tx
     .select({ id: turns.id })
     .from(turns)
     .innerJoin(sessions, eq(sessions.id, turns.agentSessionId))
+    .innerJoin(conversations, eq(conversations.id, sessions.conversationId))
     .where(
       and(
         eq(turns.appId, scope.appId),
         eq(sessions.appId, scope.appId),
+        eq(conversations.appId, scope.appId),
         eq(turns.conversationId, scope.conversationId),
         sql`${turns.threadId} IS NOT DISTINCT FROM ${scope.threadId}`,
         sql`${sessions.agentId} IS NOT DISTINCT FROM ${scope.agentId}`,
-        eq(
-          sessions.conversationId,
-          conversationIdForJid(scope.conversationId, scope.providerAccountId),
-        ),
+        sql`${conversations.providerAccountId} IS NOT DISTINCT FROM ${scope.providerAccountId}`,
         notInArray(turns.state, TERMINAL_STATES),
       ),
     )
