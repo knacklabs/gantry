@@ -74,7 +74,9 @@ function telegramIngress(
   const opts: ChannelOpts = {
     providerAccountId,
     onChatMetadata: handlers.onChatMetadata,
-    onMessage: handlers.onMessage,
+    onMessage: async (...args: Parameters<ChannelOpts['onMessage']>) => {
+      await handlers.inboundPersistence.onMessage(...args);
+    },
     conversationRoutes: () => app.getConversationRoutes(),
   };
   let messageId = 700;
@@ -146,7 +148,7 @@ function telegramIngress(
         }),
       });
       if (!message) throw new Error('Expected a routed Telegram photo');
-      await handlers.onMessage(message.chat_jid, message);
+      await handlers.inboundPersistence.onMessage(message.chat_jid, message);
       await settledPersistence();
     },
   };

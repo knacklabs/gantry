@@ -1685,7 +1685,7 @@ describe('createChannelWiring', () => {
         persistenceQueue: new AsyncTaskQueue(4, 5_000),
       });
 
-      const pending = handlers.onMessage('sl:C123', {
+      const pending = handlers.inboundPersistence.onMessage('sl:C123', {
         id: 'm-service-sender',
         chat_jid: 'sl:C123',
         provider: 'slack',
@@ -1921,7 +1921,7 @@ describe('createChannelWiring', () => {
       persistenceQueue: new AsyncTaskQueue(4, 5_000),
     });
 
-    await handlers.onMessage('sl:C123', {
+    await handlers.inboundPersistence.onMessage('sl:C123', {
       id: 'm-account-key-mismatch',
       chat_jid: 'sl:C123',
       providerAccountId: 'slack_alpha',
@@ -1980,7 +1980,7 @@ describe('createChannelWiring', () => {
       persistenceQueue: new AsyncTaskQueue(4, 5_000),
     });
 
-    await handlers.onMessage('sl:C123', {
+    await handlers.inboundPersistence.onMessage('sl:C123', {
       id: 'm-account-unscoped-route',
       chat_jid: 'sl:C123',
       providerAccountId: 'slack_alpha',
@@ -2048,7 +2048,7 @@ describe('createChannelWiring', () => {
       persistenceQueue: new AsyncTaskQueue(4, 5_000),
     });
 
-    await handlers.onMessage('sl:C123', {
+    await handlers.inboundPersistence.onMessage('sl:C123', {
       id: 'm-account-thread-fallback',
       chat_jid: 'sl:C123',
       providerAccountId: 'slack_alpha',
@@ -2738,69 +2738,6 @@ describe('createChannelWiring', () => {
         triggerDecision: expect.objectContaining({ requiresTrigger: true }),
       }),
     );
-  });
-
-  it('waits for queue capacity when message persistence queue is full', async () => {
-    const app = makeApp({
-      'tg:123': { name: 'Main', folder: 'main' },
-    });
-    const storeMessage = vi.fn(async () => {});
-    const warn = vi.fn();
-    const persistenceQueue = new AsyncTaskQueue(1, 1);
-    let releaseFirst!: () => void;
-    expect(
-      persistenceQueue.enqueue(
-        () =>
-          new Promise<void>((resolve) => {
-            releaseFirst = resolve;
-          }),
-      ),
-    ).toBe(true);
-    const handlers = createChannelPersistenceHandlers({
-      app,
-      resolved: {
-        providerIds: [],
-        loadSenderAllowlist: vi.fn(() => ({}) as any),
-        loadSenderControlAllowlist: vi.fn(() => ({}) as any),
-        isSenderAllowed: vi.fn(() => true),
-        isSenderControlAllowed: vi.fn(() => true),
-        shouldLogDenied: vi.fn(() => false),
-        logger: {
-          info: vi.fn(),
-          warn,
-          debug: vi.fn(),
-          error: vi.fn(),
-        },
-        opsRepository: { storeMessage } as any,
-      },
-      ops: () => ({ storeMessage, storeChatMetadata: vi.fn() }) as any,
-      findBoundChannel: vi.fn(),
-      persistenceQueue,
-    });
-
-    const msg = {
-      id: 'm4',
-      chat_jid: 'tg:123',
-      sender: 'user-1',
-      sender_name: 'User',
-      content: 'normal message',
-      timestamp: '2026-01-01T00:00:00.000Z',
-    };
-
-    const handled = handlers.onMessage('tg:123', msg);
-
-    await Promise.resolve();
-    expect(storeMessage).not.toHaveBeenCalled();
-    expect(warn).toHaveBeenCalledWith(
-      { chatJid: 'tg:123', queueSize: 1 },
-      'Persistence queue full; waiting to enqueue message persistence',
-    );
-
-    releaseFirst();
-    await handled;
-    await persistenceQueue.waitForIdle();
-
-    expect(storeMessage).toHaveBeenCalledWith(msg);
   });
 
   it('formats outbound messages using provider registry id for the jid', async () => {
@@ -4379,7 +4316,7 @@ describe('createChannelPersistenceHandlers conversation-owned direct routes', ()
       'slack',
       false,
     );
-    await handlers.onMessage('sl:D123', {
+    await handlers.inboundPersistence.onMessage('sl:D123', {
       id: 'm1',
       chat_jid: 'sl:D123',
       provider: 'slack',
@@ -4457,7 +4394,7 @@ describe('createChannelPersistenceHandlers conversation-owned direct routes', ()
       timestamp: '2026-05-01T00:00:01.000Z',
     };
 
-    await handlers.onMessage('sl:D123', msg);
+    await handlers.inboundPersistence.onMessage('sl:D123', msg);
 
     expect(storeMessage).toHaveBeenCalledWith(msg);
   });

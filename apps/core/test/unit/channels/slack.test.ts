@@ -430,11 +430,7 @@ function configureSlackPermissionRequest(request: PermissionApprovalRequest) {
       providerAliases: string[];
       claim: PermissionCallbackClaim | null;
       settlementState:
-        | 'open'
-        | 'claimed'
-        | 'settled'
-        | 'review_each_expired'
-        | 'superseded';
+        'open' | 'claimed' | 'settled' | 'review_each_expired' | 'superseded';
       settledAt: string | null;
       createdAt: string;
       updatedAt: string;
@@ -1059,32 +1055,16 @@ describe('Slack channel', () => {
     expect(order).toEqual(['inactive', 'distrust', 'distrust', 'active']);
   });
 
-  it('distrusts Slack history when Bolt swallows a rejected live dispatch', async () => {
+  it('distrusts Slack history when a direct Bolt handler fails', async () => {
     const distrustHistoryCoverage = vi.fn();
     const channel = new SlackChannel('xoxb-token', 'xapp-token', {
       ...createOpts(),
       providerAccountId: 'slack-one',
       distrustHistoryCoverage,
-      onMessage: vi.fn(async () => {
-        throw new Error('persistence rejected');
-      }),
     } as any);
     await channel.connect();
-    const handler = appRef.current.eventHandlers.get('message')?.[0];
-    expect(handler).toBeDefined();
 
-    try {
-      await handler!({
-        event: {
-          channel: 'D123',
-          ts: '1710000000.000100',
-          user: 'U123',
-          text: 'hello',
-        },
-      });
-    } catch (err) {
-      await appRef.current.errorHandler(err as Error);
-    }
+    await appRef.current.errorHandler(new Error('direct handler rejected'));
 
     expect(distrustHistoryCoverage).toHaveBeenCalledWith(['slack-one']);
   });

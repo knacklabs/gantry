@@ -8,11 +8,7 @@ import { stableSha256Json } from '../shared/stable-hash.js';
 import type { RuntimeLease } from '../domain/ports/runtime-lease.js';
 import { agentIdForFolder } from '../domain/agent/agent-folder-id.js';
 import type { logger } from '../infrastructure/logging/logger.js';
-import {
-  InboundMessageDeliveryError,
-  type ChannelAdapter,
-  type ChannelOpts,
-} from './channel-provider.js';
+import type { ChannelAdapter, ChannelOpts } from './channel-provider.js';
 import {
   internalControlProviderAccountId,
   type Provider,
@@ -236,33 +232,6 @@ export async function connectProviderAccountChannels(input: {
                 ),
               ),
             ).then(() => undefined),
-      onMessage: (chatJid, msg) =>
-        msg.providerAccountId
-          ? input.channelOpts.onMessage(chatJid, msg)
-          : Promise.allSettled(
-              inboundProviderAccountIds.map((targetProviderAccountId) =>
-                input.channelOpts.onMessage(chatJid, {
-                  ...msg,
-                  providerAccountId: targetProviderAccountId,
-                  agentId: agentIdForFolder(
-                    accounts.find(([id]) => id === targetProviderAccountId)?.[1]
-                      .agentId ?? agentId,
-                  ),
-                }),
-              ),
-            ).then((results) => {
-              const failures = results.flatMap((result) =>
-                result.status === 'rejected' ? [result.reason] : [],
-              );
-              const stored = results.some(
-                (result) =>
-                  result.status === 'fulfilled' && result.value === 'stored',
-              );
-              if (failures.length > 0) {
-                throw new InboundMessageDeliveryError(failures, stored);
-              }
-              return stored ? 'stored' : 'dropped';
-            }),
       onMessageAttachmentsDeleted: input.channelOpts.onMessageAttachmentsDeleted
         ? (event) => {
             const rawSource = event.rawSource && {

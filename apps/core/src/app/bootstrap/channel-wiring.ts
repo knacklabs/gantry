@@ -241,7 +241,7 @@ export function createChannelWiring(
     accounts: () => currentRuntimeSettings.providerAccounts,
     providerForJid,
     repository: () => getRuntimeStorage().repositories.inboundEvents,
-    processMessage: persistenceHandlers.onMessage,
+    processMessage: persistenceHandlers.inboundPersistence.onMessage,
     warn: (context, message) => resolved.logger.warn(context, message),
     unpack: resolved.inboundUnpack,
     persistenceQueue,
@@ -249,7 +249,9 @@ export function createChannelWiring(
   });
   const channelOpts = {
     ...persistenceHandlers,
-    onMessage: durableInbound.onMessage,
+    onMessage: async (...args: Parameters<typeof durableInbound.onMessage>) => {
+      await durableInbound.onMessage(...args);
+    },
     conversationRoutes: () => app.getConversationRoutes(),
     runtimeSettings: () => currentRuntimeSettings,
     runtimeLease: { tryAcquire: tryAcquireRuntimeAdvisoryLease },
@@ -377,8 +379,7 @@ export function createChannelWiring(
       publishEvent: publishConversationOutboundEvent,
     } = projection;
     let durableAttempt:
-      | Awaited<ReturnType<DurableOutboundAttemptFactory>>
-      | undefined;
+      Awaited<ReturnType<DurableOutboundAttemptFactory>> | undefined;
     if (options.durability === 'required') {
       if (!durableOutboundAttemptFactory) {
         throw new Error(

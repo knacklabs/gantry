@@ -32,6 +32,7 @@ it('saves before Slack acknowledgement and keeps one identity across paired even
     return { outcome: 'saved', event: event as InboundEvent };
   });
   const onMessageAttachmentsDeleted = vi.fn();
+  const distrustHistoryCoverage = vi.fn();
   const routes = vi.fn(() => ({}));
   const channel = new SlackChannel('xoxb-local', 'xapp-local', {
     appId: 'app',
@@ -42,6 +43,7 @@ it('saves before Slack acknowledgement and keeps one identity across paired even
     onChatMetadata: vi.fn(),
     conversationRoutes: routes,
     onMessageAttachmentsDeleted,
+    distrustHistoryCoverage,
   });
   try {
     await channel.connect();
@@ -127,6 +129,7 @@ it('saves before Slack acknowledgement and keeps one identity across paired even
     await deliver({ type: 'event_callback', event }, ack, 'five');
     await deliver(slash, ack, 'six');
     expect(save).toHaveBeenCalledTimes(6);
+    expect(distrustHistoryCoverage).not.toHaveBeenCalled();
     expect(warning).toHaveBeenCalledWith(
       'Slack receipt failed. Slack can retry this event.',
     );
