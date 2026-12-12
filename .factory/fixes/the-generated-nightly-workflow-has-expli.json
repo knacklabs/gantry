@@ -1,0 +1,69 @@
+{
+  "base": "9eb4f9eb78209277651f8bc7d5ca42163fa5e347",
+  "branch": "fix/the-generated-nightly-workflow-has-expli",
+  "chat": {
+    "approval": null,
+    "claude": null,
+    "conversation": "01a2699d-799c-70f2-b76a-8e4c9d5fc8a3",
+    "head": null,
+    "start": "58e7af8fdb4a492d70f5472f7775b4b4719eeb60"
+  },
+  "done_when": "The isolation check passes on main and rejects workflows where any job can use default token permissions or has broader permissions than needed.",
+  "fix_kind": "mechanical",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "known": [],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "6f1811ce4f9a3f76ab41af1ed95523a1e5d4437b1a1ef85a373c91fecad97ed4",
+    "changed": "958a859ef2373138d93f26821f62ce21ab61c4a53dfa9fdcb72abee98acad4a1",
+    "commit": "c4599cce61ed0d8bb73aa8797fcaf072321a57a7",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "6514241c-9a94-42d6-9d4f-ef3e17adb94a",
+    "last_finding_number": 0,
+    "status": "clean"
+  },
+  "round": 2,
+  "scope": [
+    "scripts/check_ci_runner_isolation.py",
+    "scripts/tests/test_check_ci_runner_isolation.py"
+  ],
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-12T09:30:39.667198+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-12T09:37:36.791868+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-12T09:43:35.586851+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-12T09:47:19.313675+00:00",
+      "round": 2,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-12T09:50:52.726157+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": "03515bb6-5473-41bb-afa7-db617d8fb5d7",
+    "head": "9371ea221824e5323a68284594edf25979c38a4d",
+    "keys": {},
+    "round": 1
+  },
+  "touch_tracking": true,
+  "why": "The generated nightly workflow has explicit job permissions, but the isolation check requires a top-level permissions block.",
+  "worker": "codex"
+}
