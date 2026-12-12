@@ -146,7 +146,6 @@ describe.runIf(hasPostgresIntegrationDatabase)('held deletion recovery', () => {
             {
               id: `attachment-${key}-${id}`,
               kind: 'file',
-              storageRef,
               provider_fetch: {
                 provider: providerId,
                 kind: providerId === 'slack' ? 'file_id' : 'attachment_id',
@@ -155,6 +154,24 @@ describe.runIf(hasPostgresIntegrationDatabase)('held deletion recovery', () => {
             },
           ],
         });
+        // Canonical writers cannot mint provider refs. Use the resolver's real
+        // identity-bound storage claim to attach already materialized bytes.
+        const attachment = await attachments.getResolvableAttachment(
+          `attachment-${key}-${id}`,
+        );
+        if (!attachment?.providerFetch)
+          throw new Error('Missing attachment fetch identity');
+        expect(
+          await attachments.setStorageRefIfAbsent({
+            attachmentId: attachment.id,
+            expectedMessageId: attachment.messageId,
+            expectedAppId: DEFAULT_APP_ID,
+            expectedConversationId: attachment.conversationId,
+            expectedProviderAccountId: accountId,
+            expectedProviderFetch: attachment.providerFetch,
+            storageRef,
+          }),
+        ).toMatchObject({ status: 'materialized' });
       }
       const inbox = new PostgresInboundEventRepository(runtime.service.db);
       const guardSpy = vi.spyOn(inbox, 'markHeldDeleted');
