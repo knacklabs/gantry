@@ -34,6 +34,7 @@ This story saves each message first, then reads saved messages through one share
 - **Decisions amended:** 0085 moves the fused inbound transaction from the memory queue to the inbox worker; 0087 removes history distrust for failed saved-message handling while keeping existing direct-path, reconnect, lease-loss and disconnect behavior.
 
 ## For the builders
+Owner: kl-ashirwad
 
 ### Done-when details
 
