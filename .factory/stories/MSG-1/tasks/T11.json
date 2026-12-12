@@ -1,12 +1,25 @@
 {
   "branch": "task/MSG-1-T11",
   "human_touches": 0,
-  "status": "started",
+  "round": 1,
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-12T12:03:29.678422+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-12T12:10:44.657220+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
-  "touch_tracking": true
+  "stuck": {
+    "close": null,
+    "head": "f425f7f651cc45386d054ba9324b1f8b700a9c9a",
+    "keys": {},
+    "round": null
+  },
+  "touch_tracking": true,
+  "worker": "codex"
 }
