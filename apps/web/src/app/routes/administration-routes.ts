@@ -1,19 +1,22 @@
-import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
+import {
+  createRoute,
+  lazyRouteComponent,
+  stripSearchParams,
+} from '@tanstack/react-router';
 
 import {
   agentDetailSearchSchema,
   agentListSearchSchema,
 } from '../../features/agents/agents-search';
 import {
+  defaultPeopleSearch,
   peopleSearchSchema,
-  personDetailSearchSchema,
 } from '../../features/people/people-search';
 import { rootRoute } from '../root-route';
 
 const agentsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: 'agents',
-  validateSearch: agentListSearchSchema,
   component: lazyRouteComponent(
     () => import('../../features/agents/routes/agents-route'),
     'AgentsRoute',
@@ -53,6 +56,7 @@ const peopleRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: 'people',
   validateSearch: peopleSearchSchema,
+  search: { middlewares: [stripSearchParams(defaultPeopleSearch)] },
   component: lazyRouteComponent(
     () => import('../../features/people/routes/people-route'),
     'PeopleRoute',
@@ -62,7 +66,6 @@ const peopleRoute = createRoute({
 const personDetailRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: 'people/$personId',
-  validateSearch: personDetailSearchSchema,
   component: lazyRouteComponent(
     () => import('../../features/people/routes/person-detail-route'),
     'PersonDetailRoute',

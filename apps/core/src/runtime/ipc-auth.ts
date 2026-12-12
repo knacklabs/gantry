@@ -62,6 +62,8 @@ function normalizedThreadId(threadId?: string | null): string {
   return threadId?.trim() || '';
 }
 
+type IpcResponseOrigin = { chatJid: string; providerAccountId?: string };
+
 const responseSigningKeys = new Map<
   string,
   {
@@ -69,6 +71,7 @@ const responseSigningKeys = new Map<
     threadId: string;
     publicKeyPem: string;
     privateKeyPem: string;
+    origin?: IpcResponseOrigin;
   }
 >();
 const browserIpcAuthorizations = new Map<string, number>();
@@ -270,6 +273,7 @@ export function createIpcAuthEnvelope(
   scope?: {
     appId?: string | null;
     agentId?: string | null;
+    origin?: IpcResponseOrigin;
   },
 ): {
   authToken: string;
@@ -281,6 +285,7 @@ export function createIpcAuthEnvelope(
   responseSigningKeys.set(responseKeyId, {
     workspaceKey,
     threadId: normalizedThreadId(threadId),
+    origin: scope?.origin,
     ...keys,
   });
   return {
@@ -295,13 +300,30 @@ export function getIpcResponseSigningPrivateKey(
   threadId?: string | null,
   responseKeyId?: string | null,
 ): string | undefined {
+  return boundIpcResponseKeys(workspaceKey, threadId, responseKeyId)
+    ?.privateKeyPem;
+}
+
+export function getIpcResponseOrigin(
+  workspaceKey: string,
+  threadId: string | undefined,
+  responseKeyId: string,
+): IpcResponseOrigin | undefined {
+  return boundIpcResponseKeys(workspaceKey, threadId, responseKeyId)?.origin;
+}
+
+function boundIpcResponseKeys(
+  workspaceKey: string,
+  threadId?: string | null,
+  responseKeyId?: string | null,
+) {
   const keyId = responseKeyId?.trim();
   if (!keyId) return undefined;
   const keys = responseSigningKeys.get(keyId);
   if (!keys) return undefined;
   if (keys.workspaceKey !== workspaceKey) return undefined;
   if (keys.threadId !== normalizedThreadId(threadId)) return undefined;
-  return keys.privateKeyPem;
+  return keys;
 }
 
 export function sealIpcResponseSigningPrivateKey(

@@ -21,6 +21,7 @@ export type ProviderAccountPatch = {
 };
 
 export type ConversationDiscoveryInput = {
+  cursor?: string;
   query?: string;
   limit?: number;
   includeArchived?: boolean;

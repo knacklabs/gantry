@@ -1,6 +1,6 @@
 import * as config from '../config/index.js';
 import { logger } from '../infrastructure/logging/logger.js';
-import type { NewMessage } from '../domain/types.js';
+import type { NewMessage, ProgressUpdateOptions } from '../domain/types.js';
 import { persistBotMessage } from '../application/messages/bot-message-persistence.js';
 import * as agentOutputCallbacks from './agent-output-callbacks.js';
 import * as progress from './progress-updates.js';
@@ -342,8 +342,9 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
         const sendTrackedDoneProgress = async (
           state: progress.FinalProgressState,
           generation = progressGeneration,
+          extraOptions?: Pick<ProgressUpdateOptions, 'replaceOnly'>,
         ) => {
-          await sendDoneProgress(state, generation);
+          await sendDoneProgress(state, generation, extraOptions);
           if (supportsProgress) {
             sentAnyTurnDoneProgress = true;
             sentTurnDoneProgressGeneration = generation;
@@ -521,6 +522,7 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
               is_bot_message: true,
               thread_id: activeThreadId,
               providerAccountId: group.providerAccountId,
+              runId: options.existingRunId,
               delivery_status: deliveryStatus,
               // Only claim a delivery time when something was actually delivered.
               delivered_at: deliveryStatus === 'failed' ? undefined : timestamp,
@@ -567,7 +569,9 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
                 : JSON.stringify(result.result);
             sawRawOutput = true;
             pendingIdleBoundary = true;
-            await outputBuffer.appendRawOutput(raw);
+            await outputBuffer.appendRawOutput(raw, {
+              newTextSegment: result.newTextSegment === true,
+            });
             resetIdleTimer();
           }
           if (result.interactionBoundary) {
@@ -715,10 +719,10 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
             const noticeOptions = buildMessageOptions();
             const noticeSettlement = await settleDeliveryAttempt(
               () =>
-                sendMessageToChannel(
-                  finalRetryNotice(failoverExhausted),
-                  noticeOptions,
-                ),
+                sendMessageToChannel(finalRetryNotice(failoverExhausted), {
+                  ...noticeOptions,
+                  hostNotice: true,
+                }),
               { scope: 'runtime-final-retry-failed', target: chatJid },
             ).catch((err) => {
               logger.error(
@@ -749,6 +753,7 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
                   ...message,
                   id: `streamed-outbound:${options.existingRunId ?? randomUUID()}:${randomUUID()}`,
                   providerAccountId: group.providerAccountId,
+                  runId: options.existingRunId,
                 },
                 outputBuffer.receiptsSnapshot(),
               ),

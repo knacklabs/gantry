@@ -7,6 +7,8 @@ import type {
 } from './job-management-types.js';
 import {
   assertSchedulerJobAccess,
+  assertSchedulerJobUnchanged,
+  schedulerJobWriteConflict,
   validateSchedulerUpdate,
 } from './job-management-access.js';
 import {
@@ -102,7 +104,10 @@ export async function updateManagedJob(
   const normalizedNotificationRoutes =
     patch.notificationRoutes === undefined
       ? undefined
-      : normalizeNotificationRoutes(patch.notificationRoutes);
+      : normalizeNotificationRoutes(
+          patch.notificationRoutes,
+          authenticatedContext,
+        );
   const routeAuthorizationContext =
     authenticatedContext ??
     defaultRuntimeSameConversationRouteContext({
@@ -161,6 +166,21 @@ export async function updateManagedJob(
   if (input.access) validateSchedulerUpdate(job, updates, input.access);
   if (Object.keys(updates).length === 0) return { job };
 
+  const storedAccountId = job.execution_context?.providerAccountId;
+  const originAccountId =
+    storedAccountId ?? authenticatedContext?.providerAccountId;
+  const executionContext = updates.execution_context ?? job.execution_context;
+  if (
+    executionContext &&
+    originAccountId &&
+    (updates.execution_context || !storedAccountId)
+  ) {
+    updates.execution_context = {
+      ...executionContext,
+      providerAccountId: originAccountId,
+    };
+  }
+
   const mergedForReadiness = { ...job, ...updates };
   let readinessForSetupEvent:
     | Awaited<ReturnType<typeof evaluateManagedJobReadiness>>
@@ -180,7 +200,15 @@ export async function updateManagedJob(
     });
     readinessForSetupEvent = readiness.ready ? undefined : readiness;
   }
-  await deps.ops.updateJob(job.id, updates);
+  const access = input.access;
+  const saved =
+    access && normalizedNotificationRoutes
+      ? await deps.ops.updateJob(job.id, updates, {
+          validateCurrent: (current) =>
+            assertSchedulerJobUnchanged(job, current, access),
+        })
+      : await deps.ops.updateJob(job.id, updates);
+  if (saved === false) throw schedulerJobWriteConflict();
   if (readinessForSetupEvent) {
     await recordJobSetupRequired({
       deps,

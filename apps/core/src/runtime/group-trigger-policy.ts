@@ -5,7 +5,7 @@ import {
   loadSenderAllowlist,
 } from '../platform/sender-allowlist.js';
 
-/** Decision 0090: in a group that needs a mention, may this sender reach the agent? */
+/** Decision 0090: reply lists gate every conversation, independently of mentions. */
 export function senderMayTrigger(
   group: Pick<ConversationRoute, 'folder' | 'requiresTrigger'>,
   chatJid: string,
@@ -13,7 +13,6 @@ export function senderMayTrigger(
   allowlistCfg = loadSenderAllowlist(),
 ): boolean {
   return (
-    group.requiresTrigger === false ||
     message.is_from_me ||
     isTriggerAllowed(chatJid, message.sender, allowlistCfg, group.folder)
   );
@@ -23,9 +22,8 @@ export function senderMayTrigger(
 const MEDIA_PLACEHOLDER = /^\[[^\]]*\](?: \([^)]*\))?\s*/;
 
 /**
- * The one rule for whether a taken batch is for the agent. In a group that
- * needs a mention, a batch starts a turn when a message from a sender who may
- * trigger the agent (decision 0090):
+ * A batch needs a sender allowed to trigger the agent (decision 0090). When
+ * mentions are optional, that alone starts a turn. Otherwise an allowed message:
  * - mentions the bot natively, or starts with this route's own trigger;
  * - is in a thread or topic where the bot already replied;
  * - arrived while this agent's turn was running;
@@ -45,7 +43,6 @@ export async function decideBatch(input: {
   receivedDuringTurn: ReadonlySet<NewMessage>;
   messageRepository: Pick<RuntimeMessageRepository, 'hasSentBotMessage'>;
 }): Promise<boolean> {
-  if (input.group.requiresTrigger === false) return true;
   const allowlistCfg = loadSenderAllowlist();
   // Only allowed senders count, so a continuation needs one in this batch;
   // who started a thread says nothing about who is asking now.
@@ -53,6 +50,7 @@ export async function decideBatch(input: {
     senderMayTrigger(input.group, input.chatJid, message, allowlistCfg),
   );
   if (allowed.length === 0) return false;
+  if (input.group.requiresTrigger === false) return true;
   const addressesThisRoute = (message: NewMessage) => {
     const text = message.content.trim();
     // Remove the exact filename inside the prefix, preserving caption brackets.

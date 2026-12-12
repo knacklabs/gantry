@@ -338,7 +338,9 @@ export async function handleSessionCommand(opts: {
       if (result.status === 'error') hadPreError = true;
       const text = resultToText(result.result);
       if (text) {
-        await deps.sendMessage(text);
+        await deps.sendMessage(text, {
+          hostNotice: result.status !== 'success',
+        });
         preOutputSent = true;
       }
       // Close stdin on session-update marker — emitted after query completes,

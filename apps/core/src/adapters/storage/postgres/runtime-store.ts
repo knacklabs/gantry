@@ -1,3 +1,4 @@
+import { Client } from 'pg';
 import {
   createStorageRuntime,
   createRuntimeBrowserProfileArtifactStore,
@@ -357,16 +358,28 @@ export async function tryAcquireRuntimeAdvisoryLease(
   key: string,
   options: RuntimeLeaseAcquireOptions = {},
 ): Promise<RuntimeLease | undefined> {
-  const client = await getRuntimeStorage().service.pool.connect();
+  const pool = getRuntimeStorage().service.pool;
+  const dedicated = options.dedicatedConnection
+    ? new Client({ ...pool.options, connectionTimeoutMillis: 5_000 })
+    : undefined;
+  const client = dedicated ?? (await pool.connect());
+  const releaseConnection = async (error?: Error) => {
+    if (dedicated) await dedicated.end();
+    else if ('release' in client && typeof client.release === 'function') {
+      if (error) client.release(error);
+      else client.release();
+    }
+  };
   let released = false;
   let lostError: Error | undefined;
   try {
+    if (dedicated) await dedicated.connect();
     const result = await client.query<{ acquired: boolean }>(
       'SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS acquired',
       [key],
     );
     if (!result.rows[0]?.acquired) {
-      client.release();
+      await releaseConnection();
       released = true;
       return undefined;
     }
@@ -417,11 +430,9 @@ export async function tryAcquireRuntimeAdvisoryLease(
       for (const handler of [...lostHandlers]) handler(err);
       client.removeListener('error', notifyLost);
       client.removeListener('end', notifyEnd);
-      try {
-        client.release(err);
-      } catch {
-        // Best effort release after the lease connection is already broken.
-      }
+      void releaseConnection(err).catch(() => {
+        // The connection has already been reported lost to the lease holder.
+      });
     };
     const notifyEnd = () => {
       notifyLost(new Error(`Runtime advisory lease connection ended: ${key}`));
@@ -446,7 +457,7 @@ export async function tryAcquireRuntimeAdvisoryLease(
             [key],
           );
         } finally {
-          client.release();
+          await releaseConnection();
         }
       },
     };
@@ -464,7 +475,9 @@ export async function tryAcquireRuntimeAdvisoryLease(
       // was taken". Passing an error is what actually destroys the connection.
       // The clean refused case (`acquired: false`) returns above and keeps its
       // plain release, because there the server told us definitively.
-      client.release(err instanceof Error ? err : new Error(String(err)));
+      await releaseConnection(
+        err instanceof Error ? err : new Error(String(err)),
+      );
       released = true;
     }
     throw err;

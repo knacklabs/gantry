@@ -1,0 +1,43 @@
+{
+  "branch": "task/ONBOARD-2-B6",
+  "flagged": [
+    "apps/core/src/cli/slack-chat-discovery.ts",
+    "apps/core/src/control/server/routes/browser-channel-accounts.ts",
+    "apps/web/src/features/channel-accounts/channel-account-queries.ts"
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "f9fb3205a2bf1cbd40777bb110b16be0647a70857eebb5cb358dd4e74ceda8d5",
+    "changed": "72debda14ab2208e7e0b75588cabf015935e3b05c0e459b67bdad00302af08dd",
+    "commit": "338bc2e20bccc1a1ab96567a4099432adffc4566",
+    "dismissals": [],
+    "findings": [],
+    "id": "534aa491-64d4-4816-a1b0-1d980e6c513b",
+    "status": "clean"
+  },
+  "round": 2,
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-09T18:19:09+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-09T19:02:31+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-09T19:52:00+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-09T20:04:02+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-09T20:27:34+00:00",
+      "step": "review"
+    }
+  ],
+  "worker": "codex"
+}

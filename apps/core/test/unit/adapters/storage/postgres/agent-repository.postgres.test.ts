@@ -348,6 +348,7 @@ describe('PostgresAgentRepository MCP binding fence', () => {
               if (selectCall === 1) return agentLock;
               return selectCall === 4 ? mcpRowLock : Promise.resolve([]);
             },
+            innerJoin: () => ({ where: async () => [] }),
           }),
         };
       }),

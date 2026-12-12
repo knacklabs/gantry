@@ -16,6 +16,8 @@ import type {
   ConversationRepository,
 } from '../../domain/ports/repositories.js';
 import { ApplicationError } from '../common/application-error.js';
+import type { PersonIdentityService } from '../identity/person-identity-service.js';
+import { identityResolvedEvent } from '../identity/identity-runtime-events.js';
 
 export interface ConversationMembershipValidationInput {
   providerId: ProviderId;
@@ -30,13 +32,30 @@ export interface ConversationMembershipValidationResult {
   reason?: string;
 }
 
+export interface ConversationMemberPageInput extends ConversationMembershipValidationInput {
+  cursor?: string;
+  limit: number;
+}
+
+export interface ConversationMemberPage {
+  members: string[];
+  nextCursor: string | null;
+}
+
 export interface ConversationMembershipValidator {
+  resolveMemberDisplayName?(input: {
+    providerAccount: ProviderAccount;
+    externalUserId: string;
+  }): Promise<string | null>;
+  resolveDirectConversationCounterpart?(
+    input: ConversationMembershipValidationInput,
+  ): Promise<string | null>;
   validateControlApprovers(
     input: ConversationMembershipValidationInput,
   ): Promise<ConversationMembershipValidationResult>;
   listConversationMemberIds?(
-    input: ConversationMembershipValidationInput,
-  ): Promise<string[] | null>;
+    input: ConversationMemberPageInput,
+  ): Promise<ConversationMemberPage | null>;
 }
 
 export interface ConversationAdminSummary {
@@ -50,6 +69,7 @@ export class ConversationAdministrationService {
       conversations: ConversationRepository;
     },
     private readonly membershipValidator?: ConversationMembershipValidator,
+    private readonly resolveIdentity?: PersonIdentityService['resolve'],
   ) {}
 
   async getAdminSummary(input: {
@@ -88,7 +108,50 @@ export class ConversationAdministrationService {
           .join(' '),
       );
     }
-    const { conversation } = await this.requireConversation(input);
+    const { conversation, providerAccount } =
+      await this.requireConversation(input);
+    if (this.resolveIdentity) {
+      for (const externalUserId of userIds) {
+        const known =
+          await this.repositories.conversations.resolveConversationApproverPrincipal(
+            {
+              appId: input.appId,
+              conversationId: conversation.id,
+              externalUserId,
+            },
+          );
+        if (known) continue;
+        const identity = await this.resolveIdentity(
+          {
+            appId: input.appId,
+            provider: String(providerAccount.providerId),
+            providerAccountId: providerAccount.id,
+            externalUserId,
+            evidenceType: 'provider_user',
+            createIfMissing: true,
+          },
+          (resolved) =>
+            identityResolvedEvent({
+              appId: input.appId,
+              source: 'control_api',
+              provider: String(providerAccount.providerId),
+              providerAccountId: providerAccount.id,
+              evidenceType: 'provider_user',
+              status: resolved.status,
+              personId: resolved.personId,
+              verificationStatus: resolved.verificationStatus,
+              memoryHydrationEligible: resolved.memoryHydrationEligible,
+              conversationJid: conversation.id,
+            }),
+        );
+        if (!identity.personId || identity.isServicePerson) {
+          throw new ApplicationError(
+            'INVALID_CONTROL_ALLOWLIST',
+            'The verified conversation member could not be recognized as an active person.',
+          );
+        }
+      }
+    }
     const rows =
       await this.repositories.conversations.replaceConversationApprovers({
         appId: input.appId,
@@ -125,39 +188,103 @@ export class ConversationAdministrationService {
     });
   }
 
-  async listConversationMemberIds(input: {
-    appId: AppId;
-    conversationId: ConversationId;
-  }): Promise<string[]> {
+  async listConversationMemberIds(
+    input: {
+      appId: AppId;
+      conversationId: ConversationId;
+      cursor?: string;
+      limit: number;
+    },
+    selection?: {
+      conversation: Conversation;
+      providerAccount: ProviderAccount;
+    },
+  ): Promise<ConversationMemberPage> {
+    if (
+      !Number.isInteger(input.limit) ||
+      input.limit < 1 ||
+      input.limit > 1000
+    ) {
+      throw new ApplicationError(
+        'INVALID_REQUEST',
+        'Member page limit must be between 1 and 1000.',
+      );
+    }
     const { conversation, providerAccount } =
-      await this.requireConversation(input);
+      selection ?? (await this.requireConversation(input));
+    if (
+      conversation.appId !== input.appId ||
+      providerAccount.appId !== input.appId ||
+      conversation.providerAccountId !== providerAccount.id ||
+      conversation.id !== input.conversationId
+    )
+      throw new ApplicationError(
+        'INVALID_REQUEST',
+        'Choose a conversation in the connected workspace.',
+      );
     if (!this.membershipValidator?.listConversationMemberIds) {
       throw new ApplicationError(
         'NOT_IMPLEMENTED',
         'Conversation member lists are not available for this provider.',
       );
     }
-    let memberIds: string[] | null;
+    let page: ConversationMemberPage | null;
     try {
-      memberIds = await this.membershipValidator.listConversationMemberIds({
+      page = await this.membershipValidator.listConversationMemberIds({
         providerId: providerAccount.providerId,
         providerAccount,
         conversation,
         userIds: [],
+        cursor: input.cursor,
+        limit: input.limit,
       });
-    } catch {
+    } catch (error) {
+      if (error instanceof ApplicationError) throw error;
       throw new ApplicationError(
         'UNAVAILABLE',
         'Conversation members could not be loaded. Verify the account and retry.',
       );
     }
-    if (memberIds === null) {
+    if (page === null) {
       throw new ApplicationError(
         'NOT_IMPLEMENTED',
         'Conversation member lists are not available for this provider.',
       );
     }
-    return memberIds;
+    return page;
+  }
+
+  async listConversationMembers(
+    input: {
+      appId: AppId;
+      conversationId: ConversationId;
+      cursor?: string;
+      limit: number;
+    },
+    selection?: {
+      conversation: Conversation;
+      providerAccount: ProviderAccount;
+    },
+  ): Promise<{
+    members: Array<{ externalUserId: string; displayName: string }>;
+    nextCursor: string | null;
+  }> {
+    const page = await this.listConversationMemberIds(input, selection);
+    const { providerAccount } =
+      selection ?? (await this.requireConversation(input));
+    const members = await Promise.all(
+      page.members.map(async (externalUserId) => ({
+        externalUserId,
+        displayName:
+          (
+            await this.membershipValidator?.resolveMemberDisplayName?.({
+              providerAccount,
+              externalUserId,
+            })
+          )?.trim() || externalUserId,
+      })),
+    );
+    return { members, nextCursor: page.nextCursor };
   }
 
   async isControlApproverAllowed(input: {

@@ -82,6 +82,7 @@ import {
   CANONICAL_APP_ID,
   jsonb,
   type CanonicalDb,
+  type CanonicalExecutor,
 } from './canonical-graph-repository.postgres.js';
 import {
   hasSameServiceAlias,
@@ -154,6 +155,8 @@ import { PostgresPermissionPromotionRepository } from './permission-promotion-re
 import { PostgresPermissionDecisionMemoryRepository } from './permission-decision-memory-repository.postgres.js';
 import { PostgresGroupJoinOnboardingRepository } from './group-join-onboarding-repository.postgres.js';
 import { PostgresMessageAttachmentRepository } from './message-attachment-repository.postgres.js';
+import { PostgresInboundEventRepository } from './inbound-event-repository.postgres.js';
+import type { StagedInboundEventRepository } from '../../../../domain/ports/inbound-events.js';
 import { PostgresConversationHistoryCoverageRepository } from './conversation-history-coverage-repository.postgres.js';
 import { PostgresCapabilityTemplateAmendmentRepository } from './capability-template-amendment-repository.postgres.js';
 import { deletionMarkerTimestampForMessage } from './message-attachment-deletion-markers.postgres.js';
@@ -162,6 +165,7 @@ import {
   resolveConversationApproverPrincipal,
 } from './conversation-approver-identities.postgres.js';
 export interface PostgresDomainRepositoryBundle {
+  inboundEvents: StagedInboundEventRepository;
   apps: AppRepository;
   agents: AgentRepository;
   agentConfigs: AgentConfigRepository;
@@ -405,7 +409,7 @@ export class PostgresAppRepository implements AppRepository {
   }
 }
 export class PostgresAgentConfigRepository implements AgentConfigRepository {
-  constructor(private readonly db: CanonicalDb) {}
+  constructor(private readonly db: CanonicalExecutor) {}
   async getConfigVersion(
     id: AgentConfigVersion['id'],
   ): Promise<AgentConfigVersion | null> {
@@ -884,6 +888,7 @@ export class PostgresConversationRepository implements ConversationRepository {
     providerId: ProviderId;
     providerAccountId: ProviderAccount['id'];
     externalConversationId: string;
+    includeInactive?: boolean;
   }): Promise<Conversation | null> {
     const c = pgSchema.conversationsPostgres;
     const ci = pgSchema.providerAccountsPostgres;
@@ -894,7 +899,7 @@ export class PostgresConversationRepository implements ConversationRepository {
       .where(
         and(
           eq(c.appId, input.appId),
-          eq(c.status, 'active'),
+          input.includeInactive ? undefined : eq(c.status, 'active'),
           eq(ci.providerId, input.providerId),
           eq(c.providerAccountId, input.providerAccountId),
           jsonTextEquals(
@@ -1009,7 +1014,13 @@ export class PostgresConversationRepository implements ConversationRepository {
           target: conversations.id,
           set: {
             providerAccountId: conversation.providerAccountId,
-            externalRefJson: encodeJsonOrNull(conversation.externalRef),
+            // Merge, so transport-owned keys (service URL, tenant id, ...)
+            // written by the channel survive a settings reconcile re-save.
+            ...(conversation.externalRef === undefined
+              ? {}
+              : {
+                  externalRefJson: sql`(COALESCE(${conversations.externalRefJson}::jsonb, '{}'::jsonb) || ${encodeJson(conversation.externalRef)}::jsonb)::text`,
+                }),
             kind: conversation.kind,
             title: conversation.title ?? null,
             status: conversation.status,
@@ -1958,6 +1969,7 @@ export function createPostgresDomainRepositories(
   );
   return {
     apps: new PostgresAppRepository(db),
+    inboundEvents: new PostgresInboundEventRepository(db),
     agents: new PostgresAgentRepository(db),
     agentConfigs: new PostgresAgentConfigRepository(db),
     customRoles: new PostgresCustomRoleRepository(db),

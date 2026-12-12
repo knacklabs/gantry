@@ -37,6 +37,9 @@ import { handleObserverRoutes } from '@core/control/server/routes/observer.js';
 import { handleMcpServerRoutes } from '@core/control/server/routes/mcp-servers.js';
 import { handleModelRoutes } from '@core/control/server/routes/models.js';
 import { handleOpenApiRoutes } from '@core/control/server/routes/openapi.js';
+import { handleBrowserChannelAccountRoutes } from '@core/control/server/routes/browser-channel-accounts.js';
+import { handleBrowserAgentRoutes } from '@core/control/server/routes/browser-agents.js';
+import { handleBrowserOnboardingRoutes } from '@core/control/server/routes/browser-onboarding.js';
 import { handlePeopleRoutes } from '@core/control/server/routes/people.js';
 import { handleProviderConversationRoutes } from '@core/control/server/routes/provider-conversation-routes.js';
 import { handleRunRoutes } from '@core/control/server/routes/runs.js';
@@ -44,10 +47,30 @@ import { handleSessionRoutes } from '@core/control/server/routes/sessions.js';
 import { handleSettingsRoutes } from '@core/control/server/routes/settings.js';
 import { handleSkillRoutes } from '@core/control/server/routes/skills.js';
 import { handleSystemRoutes } from '@core/control/server/routes/system.js';
+import { handleTeamsActivityRoutes } from '@core/control/server/routes/teams-activities.js';
 import { handleUsageRoutes } from '@core/control/server/routes/usage.js';
 import { handleWebhookRoutes } from '@core/control/server/routes/webhooks.js';
 
+const expectedOnboardingRoutes = [
+  'GET /ui/api/onboarding/status',
+  'POST /ui/api/onboarding/setup',
+  'GET /ui/api/onboarding/models',
+  'POST /ui/api/onboarding/model/check',
+  'POST /ui/api/onboarding/slack/connect',
+  'GET /ui/api/onboarding/slack/channels',
+  'POST /ui/api/onboarding/slack/channels/join',
+  'GET /ui/api/onboarding/members',
+  'POST /ui/api/onboarding/assignment',
+  'POST /ui/api/onboarding/challenge',
+  'GET /ui/api/onboarding/verification',
+  'POST /ui/api/onboarding/verification/project',
+];
+
 const expectedControlRoutes = [
+  ...expectedOnboardingRoutes,
+  'GET /ui/api/agents/{agentId}/audit',
+  'GET /ui/api/agents/{agentId}/workflow-map',
+  'POST /ui/api/channel-accounts/{providerAccountId}/conversations/{conversationId}/join',
   'POST /llm/v1/chat/completions',
   'POST /llm/v1/messages',
   'POST /llm/v1/messages/count_tokens',
@@ -149,6 +172,7 @@ const expectedControlRoutes = [
   'POST /v1/people/{personId}/merge:preview',
   'POST /v1/people/{personId}/unmerge',
   'GET /v1/providers',
+  'POST /v1/providers/teams/{providerAccountId}/activities',
   'GET /v1/runs',
   'GET /v1/runs/{runId}',
   'GET /v1/runs/{runId}/events',
@@ -364,6 +388,10 @@ function mockContext(): ControlRouteContext {
     countPendingAccessRequests: async () => 0,
     listControlPlaneJobs: async () => [],
     syncSettingsFromProjection: async () => undefined,
+    processTeamsActivity: async ({ response }) => {
+      response.statusCode = 200;
+      response.end();
+    },
     getSelectedAgentHarness: () => 'auto',
   };
 }
@@ -374,6 +402,18 @@ async function isRecognizedByRuntime(method: string, pathname: string) {
   const ctx = mockContext();
   const url = new URL(pathname, 'http://localhost');
   const handlers = [
+    () =>
+      handleBrowserAgentRoutes(req, res, ctx, pathname, url, {
+        authentication: { mode: 'local', canonicalOrigin: 'http://localhost' },
+      }),
+    () =>
+      handleBrowserChannelAccountRoutes(req, res, ctx, pathname, {
+        authentication: { mode: 'local', canonicalOrigin: 'http://localhost' },
+      }),
+    () =>
+      handleBrowserOnboardingRoutes(req, res, ctx, pathname, {
+        authentication: { mode: 'local', canonicalOrigin: 'http://localhost' },
+      }),
     () => handleOpenApiRoutes(req, res, pathname),
     () => handleSystemRoutes(req, res, ctx, pathname),
     () => handleGuidedActionRoutes(req, res, ctx, pathname),
@@ -381,6 +421,7 @@ async function isRecognizedByRuntime(method: string, pathname: string) {
     () => handleCapabilityCatalogRoutes(req, res, ctx, pathname),
     () => handleSessionRoutes(req, res, ctx, url, pathname),
     () => handleProviderConversationRoutes(req, res, ctx, url, pathname),
+    () => handleTeamsActivityRoutes(req, res, ctx, pathname),
     () => handlePeopleRoutes(req, res, ctx, url, pathname),
     () => handleMemoryRoutes(req, res, ctx, url, pathname),
     () => handleObserverRoutes(req, res, ctx, url, pathname),
@@ -981,6 +1022,28 @@ describe('control OpenAPI documentation', () => {
 
   it('documents the control API with security scopes and stable operation ids', () => {
     const spec = getGantryOpenApiDocument();
+    for (const route of expectedOnboardingRoutes) {
+      const [method, pathname] = route.split(' ');
+      const operation = spec.paths[pathname]?.[method.toLowerCase()];
+      expect(operation, route).toMatchObject({
+        security: [{ browserSession: [] }, { hostedBrowserSession: [] }],
+        'x-gantry-browser-auth': {
+          session: 'cookie',
+          role: 'administrator',
+          bearer: 'rejected',
+          cacheControl: 'no-store',
+          ...(method === 'POST'
+            ? {
+                origin: 'canonical',
+                csrf: 'synchronizer',
+                recentReauthentication: 'required in local and hosted modes',
+                expiredReauthentication:
+                  'never replay the mutation automatically',
+              }
+            : {}),
+        },
+      });
+    }
 
     expect(spec.openapi).toBe('3.1.0');
     expect(spec.info.title).toBe('Gantry Control API');

@@ -6,10 +6,10 @@ import type {
 } from '../../../../domain/agent/agent.js';
 import type { CustomRoleRepository } from '../../../../domain/ports/repositories.js';
 import * as pgSchema from '../schema/schema.js';
-import type { CanonicalDb } from './canonical-graph-repository.postgres.js';
+import type { CanonicalExecutor } from './canonical-graph-repository.postgres.js';
 
 export class PostgresCustomRoleRepository implements CustomRoleRepository {
-  constructor(private readonly db: CanonicalDb) {}
+  constructor(private readonly db: CanonicalExecutor) {}
 
   async getCustomRole(id: CustomRoleId): Promise<CustomRole | null> {
     const rows = await this.db

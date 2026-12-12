@@ -1,4 +1,8 @@
+import type { ProviderAccount } from '../domain/provider/provider.js';
+import { logger } from '../infrastructure/logging/logger.js';
 import type {
+  ConversationMemberPage,
+  ConversationMemberPageInput,
   ConversationMembershipValidationInput,
   ConversationMembershipValidationResult,
   ConversationMembershipValidator,
@@ -11,6 +15,14 @@ import {
 import { normalizeProviderId } from './provider-registry.js';
 
 const TOKEN_BOUND_HTTP_GUIDANCE = 'Verify provider credentials and retry.';
+class TeamsChannelMembershipAccessError extends Error {
+  constructor() {
+    super(
+      'Microsoft Graph denied access to channel members. Review the app’s channel membership permission and consent, then retry.',
+    );
+  }
+}
+
 const TELEGRAM_BOT_TOKEN_PATTERN = /^\d+:[A-Za-z0-9_-]+$/;
 const DISCORD_ADMINISTRATOR = 1n << 3n;
 const DISCORD_VIEW_CHANNEL = 1n << 10n;
@@ -105,9 +117,37 @@ export class RuntimeSecretConversationMembershipValidator implements Conversatio
     };
   }
 
-  async listConversationMemberIds(
+  async resolveDirectConversationCounterpart(
     input: ConversationMembershipValidationInput,
-  ): Promise<string[] | null> {
+  ): Promise<string | null> {
+    if (normalizeProviderId(String(input.providerId)) !== 'slack') return null;
+    const botToken = await this.resolveSecret(
+      input.providerAccount.runtimeSecretRefs,
+      ['bot_token'],
+    );
+    if (!botToken) throw new Error('Slack bot token is not configured.');
+    const url = new URL('https://slack.com/api/conversations.info');
+    url.searchParams.set(
+      'channel',
+      externalConversationValue(input).replace(/^sl(?:ack)?:/, ''),
+    );
+    const response = await fetchWithTimeout(url.toString(), {
+      headers: { authorization: `Bearer ${botToken}` },
+    });
+    if (!response.ok) throw new Error('Slack conversation lookup failed.');
+    const payload = (await response.json()) as {
+      ok?: boolean;
+      channel?: { is_im?: boolean; user?: string };
+    };
+    if (!payload.ok) throw new Error('Slack conversation lookup failed.');
+    return payload.channel?.is_im && typeof payload.channel.user === 'string'
+      ? payload.channel.user.trim() || null
+      : null;
+  }
+
+  async listConversationMemberIds(
+    input: ConversationMemberPageInput,
+  ): Promise<ConversationMemberPage | null> {
     if (normalizeProviderId(String(input.providerId)) !== 'slack') return null;
     const botToken = await this.resolveSecret(
       input.providerAccount.runtimeSecretRefs,
@@ -116,8 +156,58 @@ export class RuntimeSecretConversationMembershipValidator implements Conversatio
     if (!botToken) throw new Error('Slack bot token is not configured.');
     return this.listSlackMembers(
       botToken,
-      externalConversationValue(input).replace(/^sl:/, ''),
+      externalConversationValue(input).replace(/^sl(?:ack)?:/, ''),
+      input,
     );
+  }
+
+  async resolveMemberDisplayName(input: {
+    providerAccount: ProviderAccount;
+    externalUserId: string;
+  }): Promise<string | null> {
+    if (
+      normalizeProviderId(String(input.providerAccount.providerId)) !== 'slack'
+    )
+      return null;
+    const botToken = await this.resolveSecret(
+      input.providerAccount.runtimeSecretRefs,
+      ['bot_token'],
+    );
+    if (!botToken) return null;
+    const url = new URL('https://slack.com/api/users.info');
+    url.searchParams.set('user', input.externalUserId);
+    try {
+      const response = await fetchWithTimeout(url.toString(), {
+        headers: { authorization: `Bearer ${botToken}` },
+      });
+      if (!response.ok) throw new Error('Member name lookup failed.');
+      const payload = (await response.json()) as {
+        ok?: boolean;
+        user?: {
+          real_name?: string;
+          name?: string;
+          profile?: { display_name?: string; real_name?: string };
+        };
+      };
+      if (!payload.ok) throw new Error('Member name lookup failed.');
+      return (
+        [
+          payload.user?.profile?.display_name,
+          payload.user?.real_name,
+          payload.user?.profile?.real_name,
+          payload.user?.name,
+        ]
+          .find((name) => typeof name === 'string' && name.trim())
+          ?.trim() || null
+      );
+    } catch {
+      // Names are optional; keep this page usable when the provider cannot supply one.
+      logger.warn(
+        { code: 'MEMBER_NAME_UNAVAILABLE' },
+        'Conversation member name unavailable',
+      );
+      return null;
+    }
   }
 
   private async validateTelegram(
@@ -196,10 +286,25 @@ export class RuntimeSecretConversationMembershipValidator implements Conversatio
         reason: 'Slack bot token is not configured.',
       };
     }
-    const channelId = externalConversationValue(input).replace(/^sl:/, '');
+    const channelId = externalConversationValue(input).replace(
+      /^sl(?:ack)?:/,
+      '',
+    );
     try {
-      const members = await this.listSlackMembers(botToken, channelId);
-      const memberSet = new Set(members);
+      const memberSet = new Set<string>();
+      const seenCursors = new Set<string>();
+      let cursor: string | undefined;
+      do {
+        const page = await this.listSlackMembers(botToken, channelId, {
+          cursor,
+          limit: 1000,
+        });
+        for (const member of page.members) memberSet.add(member);
+        cursor = page.nextCursor ?? undefined;
+        if (cursor && seenCursors.has(cursor))
+          throw new Error('Slack member cursor repeated.');
+        if (cursor) seenCursors.add(cursor);
+      } while (cursor);
       return {
         validUserIds: input.userIds.filter((id) => memberSet.has(id)),
         invalidUserIds: input.userIds.filter((id) => !memberSet.has(id)),
@@ -216,28 +321,26 @@ export class RuntimeSecretConversationMembershipValidator implements Conversatio
   private async listSlackMembers(
     botToken: string,
     channelId: string,
-  ): Promise<string[]> {
-    const members: string[] = [];
-    let cursor = '';
-    do {
-      const url = new URL('https://slack.com/api/conversations.members');
-      url.searchParams.set('channel', channelId);
-      url.searchParams.set('limit', '1000');
-      if (cursor) url.searchParams.set('cursor', cursor);
-      const response = await fetchWithTimeout(url.toString(), {
-        headers: { authorization: `Bearer ${botToken}` },
-      });
-      if (!response.ok) throw new Error('Slack membership check failed');
-      const payload = (await response.json()) as {
-        ok?: boolean;
-        members?: string[];
-        response_metadata?: { next_cursor?: string };
-      };
-      if (!payload.ok) throw new Error('Slack membership check failed');
-      members.push(...(payload.members || []));
-      cursor = payload.response_metadata?.next_cursor || '';
-    } while (cursor);
-    return members;
+    input: { cursor?: string; limit: number },
+  ): Promise<ConversationMemberPage> {
+    const url = new URL('https://slack.com/api/conversations.members');
+    url.searchParams.set('channel', channelId);
+    url.searchParams.set('limit', String(input.limit));
+    if (input.cursor) url.searchParams.set('cursor', input.cursor);
+    const response = await fetchWithTimeout(url.toString(), {
+      headers: { authorization: `Bearer ${botToken}` },
+    });
+    if (!response.ok) throw new Error('Slack membership check failed');
+    const payload = (await response.json()) as {
+      ok?: boolean;
+      members?: string[];
+      response_metadata?: { next_cursor?: string };
+    };
+    if (!payload.ok) throw new Error('Slack membership check failed');
+    return {
+      members: payload.members || [],
+      nextCursor: payload.response_metadata?.next_cursor || null,
+    };
   }
 
   private async validateDiscord(
@@ -364,11 +467,14 @@ export class RuntimeSecretConversationMembershipValidator implements Conversatio
         validUserIds: input.userIds.filter((id) => memberSet.has(id)),
         invalidUserIds: input.userIds.filter((id) => !memberSet.has(id)),
       };
-    } catch {
+    } catch (error) {
       return {
         validUserIds: [],
         invalidUserIds: input.userIds,
-        reason: TOKEN_BOUND_HTTP_GUIDANCE,
+        reason:
+          error instanceof TeamsChannelMembershipAccessError
+            ? error.message
+            : TOKEN_BOUND_HTTP_GUIDANCE,
       };
     }
   }
@@ -404,33 +510,79 @@ export class RuntimeSecretConversationMembershipValidator implements Conversatio
     input: ConversationMembershipValidationInput,
     accessToken: string,
   ): Promise<string[]> {
-    const endpoint = teamsMembersEndpoint(input);
-    const members: string[] = [];
+    const endpoint = await this.teamsMembersEndpoint(input, accessToken);
+    const values = await this.listTeamsValues<Record<string, unknown>>(
+      endpoint,
+      accessToken,
+      isTeamsChannel(input),
+    );
+    return values.flatMap((member) =>
+      [member.userId, member.id, member.email, member.userPrincipalName]
+        .filter(
+          (value): value is string =>
+            typeof value === 'string' && Boolean(value.trim()),
+        )
+        .map((value) => value.trim()),
+    );
+  }
+
+  private async teamsMembersEndpoint(
+    input: ConversationMembershipValidationInput,
+    accessToken: string,
+  ): Promise<string> {
+    const config = input.providerAccount.config || {};
+    const conversationId = externalConversationValue(input).replace(
+      /^teams:/,
+      '',
+    );
+    if (!isTeamsChannel(input)) {
+      const chatId = stringConfigValue(config, 'chatId') || conversationId;
+      return `https://graph.microsoft.com/v1.0/chats/${encodeURIComponent(chatId)}/members`;
+    }
+    let teamId = stringConfigValue(config, 'teamId');
+    if (!teamId) {
+      const teams = await this.listTeamsValues<{ id?: string }>(
+        'https://graph.microsoft.com/v1.0/teams?$select=id',
+        accessToken,
+      );
+      for (const team of teams) {
+        if (!team.id) continue;
+        const channels = await this.listTeamsValues<{ id?: string }>(
+          `https://graph.microsoft.com/v1.0/teams/${encodeURIComponent(team.id)}/channels?$select=id`,
+          accessToken,
+        );
+        if (channels.some((channel) => channel.id === conversationId)) {
+          teamId = team.id;
+          break;
+        }
+      }
+    }
+    if (!teamId) throw new Error('Teams channel was not found.');
+    return `https://graph.microsoft.com/v1.0/teams/${encodeURIComponent(teamId)}/channels/${encodeURIComponent(conversationId)}/members`;
+  }
+
+  private async listTeamsValues<T>(
+    endpoint: string,
+    accessToken: string,
+    channelMembers = false,
+  ): Promise<T[]> {
+    const values: T[] = [];
     let nextUrl: string | undefined = endpoint;
     while (nextUrl) {
       const response = await fetchWithTimeout(nextUrl, {
         headers: { authorization: `Bearer ${accessToken}` },
       });
+      if (response.status === 403 && channelMembers)
+        throw new TeamsChannelMembershipAccessError();
       if (!response.ok) throw new Error('Teams membership check failed');
       const payload = (await response.json()) as {
-        value?: Array<Record<string, unknown>>;
+        value?: T[];
         '@odata.nextLink'?: string;
       };
-      for (const member of payload.value || []) {
-        for (const value of [
-          member.userId,
-          member.id,
-          member.email,
-          member.userPrincipalName,
-        ]) {
-          if (typeof value === 'string' && value.trim()) {
-            members.push(value.trim());
-          }
-        }
-      }
+      values.push(...(payload.value || []));
       nextUrl = payload['@odata.nextLink'];
     }
-    return members;
+    return values;
   }
 
   private async resolveSecret(
@@ -464,29 +616,19 @@ async function fetchWithTimeout(
   }
 }
 
+// Teams channel ids end in @thread.tacv2. The inbound message path stores the
+// same channel as a group, so the stored kind alone is not enough.
+function isTeamsChannel(input: ConversationMembershipValidationInput): boolean {
+  return (
+    input.conversation.kind === 'channel' ||
+    externalConversationValue(input).trim().endsWith('@thread.tacv2')
+  );
+}
+
 function externalConversationValue(
   input: ConversationMembershipValidationInput,
 ): string {
   return input.conversation.externalRef?.value || input.conversation.id;
-}
-
-function teamsMembersEndpoint(
-  input: ConversationMembershipValidationInput,
-): string {
-  const config =
-    input.providerAccount.config &&
-    typeof input.providerAccount.config === 'object'
-      ? (input.providerAccount.config as Record<string, unknown>)
-      : {};
-  const teamId = stringConfigValue(config, 'teamId');
-  const channelId = stringConfigValue(config, 'channelId');
-  if (teamId && channelId) {
-    return `https://graph.microsoft.com/v1.0/teams/${encodeURIComponent(teamId)}/channels/${encodeURIComponent(channelId)}/members`;
-  }
-  const chatId =
-    stringConfigValue(config, 'chatId') ||
-    externalConversationValue(input).replace(/^teams:/, '');
-  return `https://graph.microsoft.com/v1.0/chats/${encodeURIComponent(chatId)}/members`;
 }
 
 function stringConfigValue(

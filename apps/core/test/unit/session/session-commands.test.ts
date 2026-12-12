@@ -1930,6 +1930,12 @@ describe('handleSessionCommand', () => {
       deps,
     });
     expect(result).toEqual({ handled: true, success: true });
+    expect(deps.sendMessage).toHaveBeenCalledWith('partial output', {
+      hostNotice: false,
+    });
+    expect(deps.sendMessage).toHaveBeenCalledWith('something went wrong', {
+      hostNotice: true,
+    });
     expect(deps.sendMessage).toHaveBeenCalledWith(
       expect.stringContaining('Failed to process'),
     );

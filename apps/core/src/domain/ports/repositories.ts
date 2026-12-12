@@ -256,6 +256,7 @@ export interface ConversationRepository {
     providerId: ProviderId;
     providerAccountId: ProviderAccountId;
     externalConversationId: ExternalConversationId | string;
+    includeInactive?: boolean;
   }): Promise<Conversation | null>;
   findConversationByExternalValue(input: {
     appId: AppId;

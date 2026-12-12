@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { type ReactNode, useRef, useState } from 'react';
 
 import {
   browserCsrfHeader,
@@ -12,287 +13,235 @@ import {
   DialogDescription,
   DialogTitle,
 } from '../../../ui/primitives/dialog';
-import { Input } from '../../../ui/primitives/input';
+import {
+  agentCapabilitiesQuery,
+  agentSourcesQuery,
+} from '../../agents/agents-queries';
+import { mcpServerQuery } from '../operations-queries';
+import {
+  mcpAttachmentLimit,
+  mcpEligibleAgentsKey,
+  McpEligibleAgentsPicker,
+} from './mcp-eligible-agents-picker';
 
-type EligibleAgent = {
-  id: string;
-  name: string;
-  status: 'active' | 'disabled';
-  attachment: 'attached' | 'eligible';
-};
-
-type EligibleAgentsResponse = {
-  agents: EligibleAgent[];
-  page: number;
-  pageSize: number;
-  total: number;
-};
-
-type BrowserError = { error?: { message?: string }; message?: string };
+type AttachFeedback =
+  | { kind: 'check'; message: string; failure: string }
+  | { kind: 'retry' | 'confirmed'; message: string };
 
 export function McpAgentAttachmentsDialog({
+  children,
   onAttached,
+  onCloseAutoFocus,
   onOpenChange,
   open,
   serverId,
 }: {
+  children?: ReactNode;
   onAttached: (count: number) => Promise<void>;
+  onCloseAutoFocus?: (event: Event) => void;
   onOpenChange: (open: boolean) => void;
   open: boolean;
   serverId: string;
 }) {
-  const [search, setSearch] = useState('');
-  const [page, setPage] = useState(1);
-  const [result, setResult] = useState<EligibleAgentsResponse>();
+  const client = useQueryClient();
+  const opener = useRef<HTMLElement | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string>();
+  const [feedback, setFeedback] = useState<AttachFeedback>();
+  const needsCheck = feedback?.kind === 'check';
 
-  useEffect(() => {
-    if (!open) return;
-    const timeout = window.setTimeout(() => {
-      void (async () => {
-        setLoading(true);
-        setError(undefined);
-        try {
-          const params = new URLSearchParams({
-            page: String(page),
-            pageSize: '25',
-            ...(search.trim() ? { q: search.trim() } : {}),
-          });
-          const response = await browserFetch(
-            `/ui/api/mcp-servers/${encodeURIComponent(serverId)}/eligible-agents?${params}`,
-            { credentials: 'same-origin' },
-          );
-          const data = (await response.json().catch(() => null)) as
-            | EligibleAgentsResponse
-            | BrowserError
-            | null;
-          if (!response.ok || !data || !('agents' in data)) {
-            setError(
-              (data as BrowserError | null)?.error?.message ??
-                'Eligible AI employees could not be loaded.',
-            );
-            return;
-          }
-          setResult(data);
-        } catch {
-          setError('Eligible AI employees could not be loaded.');
-        } finally {
-          setLoading(false);
-        }
-      })();
-    }, 200);
-    return () => window.clearTimeout(timeout);
-  }, [open, page, search, serverId]);
-
-  useEffect(() => {
-    if (open) return;
-    setError(undefined);
-    setPage(1);
-    setSearch('');
+  function close() {
     setSelected(new Set());
-  }, [open]);
+    setFeedback(undefined);
+    onOpenChange(false);
+  }
 
-  function toggle(agent: EligibleAgent) {
-    if (agent.status !== 'active' || agent.attachment === 'attached') return;
+  function toggle(id: string) {
     setSelected((current) => {
       const next = new Set(current);
-      if (next.has(agent.id)) next.delete(agent.id);
-      else next.add(agent.id);
+      if (next.has(id)) next.delete(id);
+      else if (next.size < mcpAttachmentLimit) next.add(id);
       return next;
     });
   }
 
-  async function attach() {
-    if (selected.size === 0) return;
-    setSaving(true);
-    setError(undefined);
+  async function refreshEmployees(ids: string[]) {
+    await Promise.all([
+      client.invalidateQueries({ queryKey: mcpEligibleAgentsKey(serverId) }),
+      ...ids.flatMap((id) => [
+        client.invalidateQueries({ queryKey: agentSourcesQuery(id).queryKey }),
+        client.invalidateQueries({
+          queryKey: agentCapabilitiesQuery(id).queryKey,
+        }),
+      ]),
+    ]);
+  }
+
+  async function checkAttachments(ids: string[], failure: string) {
     try {
-      const response = await browserFetch(
-        `/ui/api/mcp-servers/${encodeURIComponent(serverId)}/agents`,
-        {
-          method: 'PUT',
-          credentials: 'same-origin',
-          headers: {
-            'content-type': 'application/json',
-            ...browserCsrfHeader(),
-          },
-          body: JSON.stringify({ agentIds: [...selected] }),
-        },
+      await client.cancelQueries({ queryKey: mcpServerQuery.queryKey });
+      const inventory = await client.fetchQuery({
+        ...mcpServerQuery,
+        staleTime: 0,
+        retry: false,
+        networkMode: 'always',
+      });
+      const server = inventory.servers.find(({ id }) => id === serverId);
+      if (!server) throw new Error('MCP server could not be loaded.');
+      const attached = new Set(server.bindings.map(({ agentId }) => agentId));
+      const remaining = ids.filter((id) => !attached.has(id));
+      await refreshEmployees(ids.filter((id) => attached.has(id)));
+      setSelected(new Set(remaining));
+      setFeedback(
+        remaining.length
+          ? { kind: 'retry', message: failure }
+          : {
+              kind: 'confirmed',
+              message: 'The selected AI employees are attached.',
+            },
       );
-      const data = (await response.json().catch(() => null)) as
-        | { attached?: number }
-        | BrowserError
-        | null;
-      if (!response.ok || !data || !('attached' in data)) {
-        setError(
-          (data as BrowserError | null)?.error?.message ??
-            'AI employees could not be attached.',
-        );
+    } catch (error) {
+      if (!(error instanceof Error)) throw error;
+      setFeedback({
+        kind: 'check',
+        failure,
+        message:
+          'Attachment status could not be checked. Check your connection, then check attachments again.',
+      });
+    }
+  }
+
+  async function attach() {
+    if (saving || selected.size === 0) return;
+    setSaving(true);
+    const ids = [...selected];
+    try {
+      if (needsCheck) {
+        await checkAttachments(ids, feedback.failure);
         return;
       }
-      await onAttached(data.attached ?? selected.size);
-      setSelected(new Set());
-      onOpenChange(false);
-    } catch {
-      setError(
-        'AI employees could not be attached. Check the Gantry service and try again.',
-      );
+      setFeedback(undefined);
+      let failure =
+        'Some AI employees could not be attached. Select Retry to attach the remaining employees.';
+      let count: number | undefined;
+      try {
+        const response = await browserFetch(
+          `/ui/api/mcp-servers/${encodeURIComponent(serverId)}/agents`,
+          {
+            method: 'PUT',
+            headers: {
+              'content-type': 'application/json',
+              ...browserCsrfHeader(),
+            },
+            body: JSON.stringify({ agentIds: ids }),
+          },
+        );
+        const result = (await response.json()) as {
+          attached?: number;
+          error?: { message?: unknown };
+        } | null;
+        if (response.ok) {
+          count = result?.attached;
+        } else if (
+          typeof result?.error?.message === 'string' &&
+          result.error.message
+        ) {
+          failure = result.error.message;
+        }
+      } catch (error) {
+        if (!(error instanceof Error)) throw error;
+      }
+      if (typeof count !== 'number') {
+        await checkAttachments(ids, failure);
+        return;
+      }
+      await refreshEmployees(ids);
+      await onAttached(count);
+      close();
     } finally {
       setSaving(false);
     }
   }
 
-  const totalPages = Math.max(
-    1,
-    Math.ceil((result?.total ?? 0) / (result?.pageSize ?? 25)),
-  );
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen && !saving) close();
+      }}
+    >
       <DialogContent
-        showCloseButton={false}
-        className="grid h-[min(700px,calc(100dvh-46px))] w-[min(940px,calc(100vw-32px))] max-w-none grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 sm:max-w-none"
+        className="grid h-[min(560px,calc(100dvh-32px))] max-w-[calc(100%-2rem)] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 p-0 sm:max-w-[640px]"
+        onOpenAutoFocus={() => {
+          opener.current =
+            document.activeElement instanceof HTMLElement
+              ? document.activeElement
+              : null;
+        }}
+        onCloseAutoFocus={
+          onCloseAutoFocus ??
+          ((event) => {
+            if (!opener.current?.isConnected) return;
+            event.preventDefault();
+            opener.current.focus();
+          })
+        }
       >
-        <header className="flex items-start justify-between gap-4 border-b border-border px-5 py-4">
-          <div className="grid gap-1">
-            <DialogTitle className="text-lg font-semibold">
-              Attach AI employees
-            </DialogTitle>
-            <DialogDescription className="text-xs text-text-secondary">
-              Choose active AI employees that can use this reviewed source. This
-              does not grant actions.
-            </DialogDescription>
-          </div>
-          <DialogClose asChild>
-            <Button
-              aria-label="Close attach AI employees dialog"
-              size="icon-sm"
-              variant="ghost"
-            >
-              ×
-            </Button>
-          </DialogClose>
+        <header className="grid gap-1 border-b border-border px-5 py-5 pr-12">
+          <DialogTitle className="text-section">
+            Attach AI employees
+          </DialogTitle>
+          <DialogDescription className="text-meta text-text-secondary">
+            Choose the AI employees that can use this MCP source.
+          </DialogDescription>
         </header>
-        <div className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-4 overflow-hidden p-5">
-          <label className="grid gap-1.5 text-xs font-semibold">
-            Search AI employees
-            <Input
-              value={search}
-              onChange={(event) => {
-                setSearch(event.target.value);
-                setPage(1);
+        <div className="overflow-y-auto p-5">
+          {children}
+          {open ? (
+            <McpEligibleAgentsPicker
+              disabled={saving || needsCheck}
+              onToggle={(id) => {
+                if (feedback?.kind === 'confirmed') setFeedback(undefined);
+                toggle(id);
               }}
-              placeholder="Search AI employees by name..."
+              selected={selected}
+              serverId={serverId}
             />
-          </label>
-          <div className="min-h-0 overflow-hidden rounded-lg border border-border">
-            <div className="max-h-full overflow-y-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="sticky top-0 bg-surface-muted text-xs text-text-secondary">
-                  <tr>
-                    <th className="w-11 p-3" scope="col">
-                      <span className="sr-only">Select</span>
-                    </th>
-                    <th className="p-3" scope="col">
-                      AI employee
-                    </th>
-                    <th className="p-3" scope="col">
-                      Status
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {result?.agents.map((agent) => {
-                    const unavailable = agent.status !== 'active';
-                    const attached = agent.attachment === 'attached';
-                    return (
-                      <tr
-                        className={unavailable ? 'text-text-secondary' : ''}
-                        key={agent.id}
-                      >
-                        <td className="p-3">
-                          <Input
-                            aria-label={`Select ${agent.name}`}
-                            checked={selected.has(agent.id)}
-                            className="size-4"
-                            disabled={unavailable || attached}
-                            onChange={() => toggle(agent)}
-                            type="checkbox"
-                          />
-                        </td>
-                        <td className="p-3 font-medium">{agent.name}</td>
-                        <td className="p-3 text-xs">
-                          {attached
-                            ? 'Attached'
-                            : unavailable
-                              ? 'Unavailable · AI employee is disabled'
-                              : 'Eligible'}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                  {!loading && result?.agents.length === 0 ? (
-                    <tr>
-                      <td className="p-4 text-text-secondary" colSpan={3}>
-                        No matching AI employees.
-                      </td>
-                    </tr>
-                  ) : null}
-                  {loading ? (
-                    <tr>
-                      <td className="p-4 text-text-secondary" colSpan={3}>
-                        Loading AI employees…
-                      </td>
-                    </tr>
-                  ) : null}
-                </tbody>
-              </table>
-            </div>
-          </div>
+          ) : null}
         </div>
-        <footer className="flex items-center justify-between gap-3 border-t border-border bg-surface-muted px-5 py-3">
-          <div className="flex items-center gap-2 text-xs text-text-secondary">
-            <span>
-              Page {page} of {totalPages}
-            </span>
-            <Button
-              disabled={page <= 1 || loading}
-              onClick={() => setPage((value) => value - 1)}
-              size="sm"
-              variant="secondary"
+        <footer className="grid gap-2 rounded-b-panel border-t border-border bg-surface-muted px-5 py-3">
+          {feedback ? (
+            <p
+              className={
+                feedback.kind === 'confirmed'
+                  ? 'm-0 text-meta text-text'
+                  : 'm-0 text-meta text-danger'
+              }
+              role={feedback.kind === 'confirmed' ? 'status' : 'alert'}
             >
-              Previous
-            </Button>
-            <Button
-              disabled={page >= totalPages || loading}
-              onClick={() => setPage((value) => value + 1)}
-              size="sm"
-              variant="secondary"
-            >
-              Next
-            </Button>
-          </div>
-          <div className="flex items-center gap-3">
-            {error ? (
-              <p aria-live="polite" className="m-0 text-xs text-danger">
-                {error}
-              </p>
-            ) : null}
+              {feedback.message}
+            </p>
+          ) : null}
+          <div className="flex flex-wrap justify-end gap-2">
             <DialogClose asChild>
               <Button disabled={saving} variant="secondary">
-                Cancel
+                {feedback?.kind === 'confirmed' ? 'Close' : 'Cancel'}
               </Button>
             </DialogClose>
-            <Button
-              disabled={saving || selected.size === 0}
-              onClick={() => void attach()}
-            >
-              {saving
-                ? 'Attaching…'
-                : `Attach ${selected.size} AI employee${selected.size === 1 ? '' : 's'}`}
-            </Button>
+            {feedback?.kind !== 'confirmed' ? (
+              <Button
+                disabled={saving || selected.size === 0}
+                onClick={() => void attach()}
+              >
+                {saving
+                  ? 'Saving…'
+                  : needsCheck
+                    ? 'Check attachments'
+                    : feedback?.kind === 'retry'
+                      ? 'Retry'
+                      : `Attach ${selected.size} AI employee${selected.size === 1 ? '' : 's'}`}
+              </Button>
+            ) : null}
           </div>
         </footer>
       </DialogContent>

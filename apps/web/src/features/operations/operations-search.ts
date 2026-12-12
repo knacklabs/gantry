@@ -12,6 +12,16 @@ export const skillsSearchSchema = z.object({
   tab: z.enum(skillTabs).catch('overview'),
 });
 
+const mcpTabs = ['overview', 'agents'] as const;
+export type McpTab = (typeof mcpTabs)[number];
+
+export const mcpServersSearchSchema = z.object({
+  server: z.string().optional().catch(undefined),
+  q: z.string().optional().catch(undefined),
+  status: z.enum(['all', 'active', 'disabled']).optional().catch(undefined),
+  tab: z.enum(mcpTabs).optional().catch(undefined),
+});
+
 export const providerSearchSchema = z.object({
   q: z.string().catch(''),
   status: z.enum(['all', 'ready', 'attention', 'disabled']).catch('all'),

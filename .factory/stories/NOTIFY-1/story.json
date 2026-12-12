@@ -1,0 +1,41 @@
+{
+  "approval": {
+    "at": "2026-12-11T12:35:01.152204+00:00",
+    "by": "human-via-Claude",
+    "event": "toolu_01AmyzW5K4Ert29ETGSaT7HQ",
+    "hash": "61976d7e5531cc06a81226c0a27de6af2e5d04c7ab6a0865a367e498702c89d9",
+    "round": 1,
+    "runtime": "claude",
+    "session": "60b48be2-704c-4672-9604-007ea5418c59"
+  },
+  "chat": {
+    "approval": null,
+    "claude": null,
+    "conversation": "01a26196-4b68-73e2-882e-167898250e86",
+    "head": null,
+    "start": "cd6f908aa06395998c866965a478cd0c6a648bce"
+  },
+  "doc": "plans/NOTIFY-1.md",
+  "human_touches": 1,
+  "status": "approved",
+  "steps": [
+    {
+      "at": "2026-12-10T20:09:40.187474+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-11T09:30:58.852412+00:00",
+      "step": "read"
+    },
+    {
+      "at": "2026-12-11T12:35:01.200421+00:00",
+      "step": "approved"
+    }
+  ],
+  "title": "Let AI employees send notifications",
+  "touch_ids": [
+    "c6a393585bbe6376663c43bc"
+  ],
+  "touch_tracking": true,
+  "touches": 1
+}

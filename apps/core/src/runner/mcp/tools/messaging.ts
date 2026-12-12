@@ -4,6 +4,12 @@ import fs from 'fs';
 import path from 'path';
 import { z } from 'zod';
 import {
+  SEND_NOTIFICATION_DESTINATION_MAX,
+  SEND_NOTIFICATION_TEXT_MAX,
+  notificationDeliveryUnconfirmed,
+} from '../../../application/core-tools/send-notification.js';
+import { SEND_NOTIFICATION_TOOL } from '../../../shared/admin-mcp-tools.js';
+import {
   nowIso,
   nowMs,
   nowMs as currentTimeMs,
@@ -22,6 +28,7 @@ import {
   IPC_DIR,
   IPC_RESPONSE_KEY_ID,
   MESSAGES_DIR,
+  TASKS_DIR,
   threadId,
   jobId,
   permissionLane,
@@ -382,6 +389,63 @@ export function registerMessagingTools(
   server: McpServer,
   claimProbe?: IpcRequestClaimProbe,
 ): void {
+  server.tool(
+    SEND_NOTIFICATION_TOOL,
+    'Send a new notification to a channel where you are installed. Use its full name or ID. To reply in this conversation, use send_message.',
+    {
+      destination: z
+        .string()
+        .trim()
+        .min(1)
+        .max(SEND_NOTIFICATION_DESTINATION_MAX)
+        .describe('Exact channel name or ID'),
+      text: z
+        .string()
+        .trim()
+        .min(1)
+        .max(SEND_NOTIFICATION_TEXT_MAX)
+        .describe('Text of the new channel message'),
+    },
+    async (payload) => {
+      const taskId = makeIpcId('send-notification');
+      let message: string = notificationDeliveryUnconfirmed.message;
+      try {
+        writeIpcFile(TASKS_DIR, {
+          type: SEND_NOTIFICATION_TOOL,
+          taskId,
+          requestId: taskId,
+          chatJid,
+          payload,
+        });
+        const response = await waitForTaskResponse(
+          taskId,
+          SEND_MESSAGE_RESPONSE_WAIT_MS,
+        );
+        if (response?.taskId === taskId) {
+          if (response.ok && response.message) {
+            return {
+              content: [{ type: 'text' as const, text: response.message }],
+            };
+          }
+          if (
+            !response.ok &&
+            response.code &&
+            response.code !== 'internal_error' &&
+            response.error
+          ) {
+            message = response.error;
+          }
+        }
+      } catch {
+        // The request may already have reached the host.
+      }
+      return {
+        isError: true,
+        content: [{ type: 'text' as const, text: message }],
+      };
+    },
+  );
+
   server.tool(
     'send_message',
     "Send a message to the user or group immediately while you're still running. Use this for live progress updates or to send multiple messages. In scheduled jobs, the scheduler sends the completion notification, so do not use this for job results.",

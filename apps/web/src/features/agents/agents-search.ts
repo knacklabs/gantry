@@ -16,17 +16,26 @@ export const agentListSearchSchema = z.object({
   desc: z.coerce.boolean().catch(false),
 });
 
+const agentDetailTabSchema = z.enum([
+  'overview',
+  'conversations',
+  'jobs',
+  'access',
+  'audit',
+  'approvals',
+  'usage',
+  'settings',
+]);
+
+export type AgentDetailTab = z.infer<typeof agentDetailTabSchema>;
+
 export const agentDetailSearchSchema = z.object({
-  tab: z
-    .enum([
-      'overview',
-      'conversations',
-      'instructions',
-      'access',
-      'audit',
-      'approvals',
-      'usage',
-      'settings',
-    ])
-    .catch('overview'),
+  tab: agentDetailTabSchema.catch('overview'),
+  auditPage: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(42_949_673)
+    .optional()
+    .catch(undefined),
 });

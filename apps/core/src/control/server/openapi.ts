@@ -16,6 +16,7 @@ import { extensionOpenApiSchemas } from './openapi-schemas-extensions.js';
 import { llmOpenApiSchemas } from './openapi-schemas-llm.js';
 import { controlOpenApiSchemas } from './openapi-schemas-control.js';
 import { openApiSchemas } from './openapi-schemas.js';
+import { onboardingOpenApiPaths } from './openapi-onboarding-routes.js';
 
 const routeDocs: RouteDoc[] = [
   ...coreOpenApiRouteDocs,
@@ -96,7 +97,210 @@ function buildPaths(): Record<string, Record<string, Record<string, unknown>>> {
     paths[route.path] ??= {};
     paths[route.path][route.method] = operationFromDoc(route);
   }
-  return paths;
+  paths['/v1/providers/teams/{providerAccountId}/activities'] = {
+    post: {
+      operationId: 'receiveTeamsActivity',
+      tags: ['Providers'],
+      summary: 'Receive an authenticated Microsoft Teams activity.',
+      description:
+        'Available in full and ops profiles only for an account registered by an inbound Teams client. Authentication uses the Bot Framework JWT signature, issuer and bot audience, followed by the configured tenant check. A success response follows durable message saving. Outbound-only processes return 503 without consuming the body.',
+      security: [{ botFrameworkAuth: [] }],
+      'x-gantry-required-scopes': [],
+      parameters: [
+        {
+          name: 'providerAccountId',
+          in: 'path',
+          required: true,
+          schema: { type: 'string' },
+        },
+      ],
+      requestBody: {
+        required: true,
+        content: {
+          'application/json': {
+            schema: {
+              type: 'object',
+              description:
+                'Microsoft Bot Framework activity. Gantry accepts text messages and Adaptive Card submits; other authenticated activities refresh routing.',
+            },
+          },
+        },
+      },
+      responses: {
+        '200': {
+          description:
+            'Activity saved or action handled. Adaptive Card invokes return the Microsoft invoke response envelope.',
+        },
+        '400': { description: 'Invalid activity.' },
+        '401': {
+          description:
+            'Missing or invalid Bot Framework token, signature or audience.',
+        },
+        '403': {
+          description: 'Activity tenant does not match the configured tenant.',
+        },
+        '500': {
+          description:
+            'Message could not be saved or action handling failed. Retry the activity.',
+        },
+        '503': {
+          description:
+            'No inbound Teams client is registered for this account.',
+        },
+      },
+    },
+  };
+  return {
+    ...paths,
+    ...onboardingOpenApiPaths,
+    '/ui/api/agents/{agentId}/workflow-map': {
+      get: {
+        operationId: 'getBrowserAgentWorkflowMap',
+        summary:
+          'Read employee conversations, jobs, model, sources and approvers.',
+        description:
+          'Requires an administrator browser session. Cross-site reads are refused. The employee must belong to the session app.',
+        security: [{ browserSession: [] }, { hostedBrowserSession: [] }],
+        'x-gantry-required-scopes': ['agents:admin'],
+        parameters: [
+          {
+            name: 'agentId',
+            in: 'path',
+            required: true,
+            schema: { type: 'string' },
+          },
+        ],
+        responses: {
+          '200': response('Relationships grouped by kind, then label and id.', {
+            type: 'object',
+            required: ['relationships'],
+            properties: {
+              relationships: { type: 'array', items: { type: 'object' } },
+            },
+          }),
+          '401': response('Sign in is required.', { type: 'object' }),
+          '403': response(
+            'Administrator and same-origin access are required.',
+            { type: 'object' },
+          ),
+          '404': response('Employee not found in this app.', {
+            type: 'object',
+          }),
+        },
+      },
+    },
+    '/ui/api/agents/{agentId}/audit': {
+      get: {
+        operationId: 'getBrowserAgentAudit',
+        summary: 'Read employee audit pages, newest first.',
+        description:
+          'Requires an administrator browser session. Cross-site reads are refused. Returns 50 events per page ordered by creation time and event id descending, without event payloads. Runtime cursor subscriptions keep their ascending order.',
+        security: [{ browserSession: [] }, { hostedBrowserSession: [] }],
+        'x-gantry-required-scopes': ['agents:admin'],
+        parameters: [
+          {
+            name: 'agentId',
+            in: 'path',
+            required: true,
+            schema: { type: 'string' },
+          },
+          {
+            name: 'page',
+            in: 'query',
+            schema: {
+              type: 'integer',
+              minimum: 1,
+              maximum: 42949673,
+              default: 1,
+            },
+          },
+        ],
+        responses: {
+          '200': response('Audit page with page, pageSize and hasNext.', {
+            type: 'object',
+            required: ['events', 'page', 'pageSize', 'hasNext'],
+            properties: {
+              events: { type: 'array', items: { type: 'object' } },
+              page: { type: 'integer' },
+              pageSize: { type: 'integer', const: 50 },
+              hasNext: { type: 'boolean' },
+            },
+          }),
+          '400': response(
+            'Page must be a positive whole number within the supported range.',
+            { type: 'object' },
+          ),
+          '401': response('Sign in is required.', { type: 'object' }),
+          '403': response(
+            'Administrator and same-origin access are required.',
+            { type: 'object' },
+          ),
+          '404': response('Employee not found in this app.', {
+            type: 'object',
+          }),
+        },
+      },
+    },
+    '/ui/api/channel-accounts/{providerAccountId}/conversations/{conversationId}/join':
+      {
+        post: {
+          operationId: 'joinBrowserChannelConversation',
+          summary:
+            'Confirm membership or join a public channel before installation.',
+          description:
+            'Requires an administrator browser session, canonical Origin and synchronizer CSRF token. Uses the selected account credentials; private channels require an invite. Provider failures retain their typed guidance.',
+          security: [{ browserSession: [] }, { hostedBrowserSession: [] }],
+          parameters: [
+            ...['providerAccountId', 'conversationId'].map((name) => ({
+              name,
+              in: 'path',
+              required: true,
+              schema: { type: 'string' },
+            })),
+            ...['Origin', 'X-CSRF-Token'].map((name) => ({
+              name,
+              in: 'header',
+              required: true,
+              schema: { type: 'string' },
+            })),
+          ],
+          responses: {
+            '200': response(
+              'The provider confirms membership. No membership copy is persisted.',
+              {
+                type: 'object',
+                required: ['conversation'],
+                properties: {
+                  conversation: {
+                    type: 'object',
+                    required: [
+                      'id',
+                      'providerAccountId',
+                      'kind',
+                      'status',
+                      'joined',
+                      'createdAt',
+                      'updatedAt',
+                    ],
+                    properties: {
+                      id: { type: 'string' },
+                      providerAccountId: { type: 'string' },
+                      kind: { type: 'string' },
+                      title: { type: 'string' },
+                      status: { type: 'string' },
+                      createdAt: { type: 'string', format: 'date-time' },
+                      updatedAt: { type: 'string', format: 'date-time' },
+                      joined: { type: 'boolean', const: true },
+                    },
+                  },
+                },
+              },
+            ),
+            ...errors,
+          },
+        },
+      },
+  };
 }
 
 export const GANTRY_OPENAPI_DOCUMENT = {
@@ -116,6 +320,7 @@ export const GANTRY_OPENAPI_DOCUMENT = {
     },
   ],
   tags: [
+    { name: 'Onboarding', description: 'Browser-only first employee setup.' },
     { name: 'System', description: 'Runtime health and diagnostics.' },
     { name: 'Agents', description: 'Agent identity and administration.' },
     { name: 'Capabilities', description: 'Capability selection.' },
@@ -142,6 +347,27 @@ export const GANTRY_OPENAPI_DOCUMENT = {
   paths: buildPaths(),
   components: {
     securitySchemes: {
+      browserSession: {
+        type: 'apiKey',
+        in: 'cookie',
+        name: 'gantry_session',
+        description:
+          'Local browser session. Onboarding requires administrator access and rejects Bearer credentials.',
+      },
+      hostedBrowserSession: {
+        type: 'apiKey',
+        in: 'cookie',
+        name: '__Host-gantry-session',
+        description:
+          'Hosted browser session. Onboarding requires administrator access and rejects Bearer credentials.',
+      },
+      botFrameworkAuth: {
+        type: 'http',
+        scheme: 'bearer',
+        bearerFormat: 'Bot Framework JWT',
+        description:
+          'Microsoft Bot Connector service token for the configured bot app ID. Gantry control tokens do not authenticate Teams activities.',
+      },
       bearerAuth: {
         type: 'http',
         scheme: 'bearer',

@@ -322,12 +322,18 @@ describe('DiscoverProviderConversationsService', () => {
         saveConversation: vi.fn(async () => {}),
       } as never,
       discovery: {
-        discover: vi.fn(async () => [
-          {
-            externalId: 'tg:-100123',
-            kind: 'channel',
-          },
-        ]),
+        checkMembership: vi.fn(),
+        join: vi.fn(),
+        discover: vi.fn(async () => ({
+          items: [
+            {
+              externalId: 'tg:-100123',
+              joined: true,
+              kind: 'channel',
+            },
+          ],
+          nextCursor: null,
+        })),
       },
       ids: { generate: vi.fn(() => 'id-1') },
       clock: { now: () => iso },
@@ -689,5 +695,132 @@ describe('ConversationInstallControlService', () => {
       message: expect.stringContaining('different agent'),
     });
     expect(providerAccounts.saveConversationInstall).not.toHaveBeenCalled();
+  });
+});
+
+describe('paged conversation discovery account boundaries', () => {
+  function fixture() {
+    const account = {
+      id: 'account',
+      appId: 'app',
+      agentId: 'agent',
+      providerId: 'slack',
+      status: 'active',
+    };
+    const stored = {
+      id: 'conversation',
+      appId: 'app',
+      providerAccountId: 'account',
+      externalRef: { kind: 'conversation', value: 'C12345678' },
+      kind: 'channel',
+      status: 'active',
+    };
+    const repositories = {
+      getConversationByExternalRef: vi.fn(async () => null),
+      saveConversation: vi.fn(),
+      getConversation: vi.fn(async () => stored),
+    };
+    const discovery = {
+      checkMembership: vi.fn(),
+      discover: vi.fn(async () => ({
+        items: [
+          { externalId: 'C12345678', kind: 'channel' as const, joined: false },
+        ],
+        nextCursor: 'more' as string | null,
+      })),
+      join: vi.fn(async () => ({
+        externalId: 'C12345678',
+        kind: 'channel' as const,
+        joined: true,
+      })),
+    };
+    const service = new DiscoverProviderConversationsService({
+      providerAccounts: {
+        getProviderAccount: vi.fn(async () => account),
+      } as never,
+      conversations: repositories as never,
+      discovery,
+      ids: { generate: () => 'id' },
+      clock: { now: () => iso },
+    });
+    const input = {
+      appId: 'app' as never,
+      providerAccountId: 'account' as never,
+    };
+    return { account, stored, repositories, discovery, service, input };
+  }
+
+  it('returns the requested page with ephemeral membership and saves canonical conversations', async () => {
+    const { service, input, discovery, repositories } = fixture();
+    const page = await service.execute({ ...input, cursor: 'page', limit: 2 });
+    expect(page).toMatchObject({
+      items: [{ joined: false, providerAccountId: 'account' }],
+      nextCursor: 'more',
+    });
+    expect(discovery.discover).toHaveBeenCalledWith(
+      expect.objectContaining({ cursor: 'page', limit: 2 }),
+    );
+    expect(repositories.saveConversation).toHaveBeenCalledWith(
+      expect.not.objectContaining({ joined: expect.anything() }),
+    );
+  });
+
+  it('reports empty discovery without saving and preserves empty intermediate pages', async () => {
+    const { service, input, discovery, repositories } = fixture();
+    discovery.discover.mockResolvedValue({ items: [], nextCursor: null });
+    await expect(service.execute(input)).rejects.toMatchObject({
+      code: 'CONVERSATION_DISCOVERY_EMPTY',
+    });
+    expect(repositories.saveConversation).not.toHaveBeenCalled();
+    discovery.discover.mockResolvedValue({ items: [], nextCursor: 'next' });
+    await expect(service.execute(input)).resolves.toEqual({
+      items: [],
+      nextCursor: 'next',
+    });
+  });
+
+  it('joins using the owned account and external id and leaves no local mutation on failure', async () => {
+    const { service, input, discovery, repositories, account } = fixture();
+    await expect(
+      service.join({ ...input, conversationId: 'conversation' as never }),
+    ).resolves.toMatchObject({ id: 'conversation', joined: true });
+    expect(discovery.join).toHaveBeenCalledWith({
+      providerAccount: account,
+      conversationId: 'C12345678',
+    });
+    discovery.join.mockRejectedValueOnce(
+      new ApplicationError('SLACK_MISSING_SCOPE', 'Invite the bot.'),
+    );
+    await expect(
+      service.join({ ...input, conversationId: 'conversation' as never }),
+    ).rejects.toMatchObject({ code: 'SLACK_MISSING_SCOPE' });
+    expect(repositories.saveConversation).not.toHaveBeenCalled();
+  });
+
+  it('rejects cross-app accounts, cross-account conversations and disabled accounts before upstream calls', async () => {
+    const { service, input, discovery, account, stored } = fixture();
+    account.appId = 'other';
+    await expect(service.execute(input)).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+    });
+    await expect(
+      service.join({ ...input, conversationId: 'conversation' as never }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    account.appId = 'app';
+    stored.providerAccountId = 'other';
+    await expect(
+      service.join({ ...input, conversationId: 'conversation' as never }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    stored.providerAccountId = 'account';
+    stored.externalRef = undefined as never;
+    await expect(
+      service.join({ ...input, conversationId: 'conversation' as never }),
+    ).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
+    account.status = 'disabled';
+    await expect(
+      service.join({ ...input, conversationId: 'conversation' as never }),
+    ).rejects.toMatchObject({ code: 'CONFLICT' });
+    expect(discovery.discover).not.toHaveBeenCalled();
+    expect(discovery.join).not.toHaveBeenCalled();
   });
 });
