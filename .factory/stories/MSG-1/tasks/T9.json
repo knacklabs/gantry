@@ -8,8 +8,49 @@
     "start": "5c1d14da784128902d31d9faf123a8940aeb2423"
   },
   "human_touches": 0,
+  "known": [
+    {
+      "area": "apps/core/test/e2e/inbound-stop.postgres.e2e.test.ts",
+      "file": "apps/core/test/e2e/inbound-stop.postgres.e2e.test.ts",
+      "gain": 3,
+      "harm": 3,
+      "line": 51,
+      "outcome": "open",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Gate: functional check",
+      "work": 2
+    }
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "58f22d948d38d94013d3a2075bf2c9f56229032b35bee218bd68b22123d70173",
+    "changed": "ee45dbd48ac9f631399e1838204c25980a6d348f1acd048e7c25f725286e42c2",
+    "commit": "a1f03b59d53f8b6831867f88d2336809cb2be8ba",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {
+      "1": 1
+    },
+    "findings": [
+      {
+        "body": "Gain 3, Work 2, Harm 3\nRaise: Gate.\nCase: normal use - an authorised user sends /stop behind a stuck message.\nThe recorded functional check explicitly describes only a code walkthrough. It does not exercise occupied unpack slots or observe that earlier messages cannot start turns later, both central to the covered Done-when item. Run the owner scenario declared here and record the observed cancellation, predecessor and replay outcomes. This can use the automated database-backed scenario without requiring a live provider check.",
+        "file": "apps/core/test/e2e/inbound-stop.postgres.e2e.test.ts",
+        "gain": 3,
+        "harm": 3,
+        "line": 51,
+        "priority": "P1",
+        "title": "Gate: functional check",
+        "work": 2
+      }
+    ],
+    "id": "9716bde1-6350-49b9-b13e-0d733d5db765",
+    "last_finding_number": 1,
+    "status": "blocked"
+  },
   "round": 1,
-  "status": "working",
+  "status": "fixing",
   "steps": [
     {
       "at": "2026-12-12T12:03:23.585442+00:00",
@@ -19,6 +60,10 @@
       "at": "2026-12-12T12:10:45.277689+00:00",
       "round": 1,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-12T12:30:19.269932+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
