@@ -1,12 +1,25 @@
 {
   "branch": "task/SLACK-REPLAY-1-T2",
   "human_touches": 0,
-  "status": "started",
+  "round": 1,
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-12T15:57:05.096051+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-12T16:01:01.409752+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
-  "touch_tracking": true
+  "stuck": {
+    "close": null,
+    "head": "4e01720626895ac2b4a06d48efa834ce530b2049",
+    "keys": {},
+    "round": null
+  },
+  "touch_tracking": true,
+  "worker": "codex"
 }
