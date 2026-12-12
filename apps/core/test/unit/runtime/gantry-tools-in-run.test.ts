@@ -170,6 +170,16 @@ function expectedUnavailableTools(
   const taskReason =
     hiddenReason ??
     (scenario.asyncEnabled ? undefined : 'async task executor is unavailable');
+  add(
+    ['send_notification'],
+    scenario.accessPreset === 'locked'
+      ? 'locked access preset'
+      : scenario.hidden
+        ? 'tools are hidden for this run'
+        : scenario.autonomous
+          ? 'notifications require a live chat turn'
+          : 'not selected for this agent',
+  );
   if (!scenario.slack) {
     add(
       ['canvas_read', 'canvas_create', 'canvas_update'],
