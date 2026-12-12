@@ -531,3 +531,6 @@ export { editOnboardingAssignmentSettings } from './settings/onboarding-assignme
 
 export { allowsOnboardingVerificationReply } from './settings/onboarding-verification-policy.js';
 export { applySettingsRevisionWithMcpFenceRecovery } from './settings/settings-import-service.js';
+
+export { configuredRoutingBindings } from './settings/desired-state-service-helpers.js';
+export { jidForProviderExternalId } from './settings/desired-state-provider-conversations.js';
