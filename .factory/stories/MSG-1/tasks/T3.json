@@ -1,0 +1,12 @@
+{
+  "branch": "task/MSG-1-T3",
+  "human_touches": 0,
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-12T09:49:20.228959+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true
+}
