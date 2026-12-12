@@ -1,6 +1,13 @@
 {
   "base": "5fdf28569efcdbb1d5ebb7f2360a9ca0b7047918",
   "branch": "fix/the-core-registry-lists-the-notification",
+  "chat": {
+    "approval": null,
+    "claude": null,
+    "conversation": "01a26964-d7b4-7813-9800-5858c7bd5f0e",
+    "head": null,
+    "start": "54435689144c6fa331b40e47e41ef2b73e451fd5"
+  },
   "done_when": "All four affected test files pass and verify that notifications are available only in the approved live chat conditions.",
   "fix_kind": "backend",
   "fix_kind_explicit": true,
