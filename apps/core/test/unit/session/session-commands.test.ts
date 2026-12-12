@@ -512,7 +512,6 @@ function makeCompactionTask(
     threadId: null,
     parentRunId: null,
     parentJobId: null,
-    parentJobRunId: null,
     kind: 'session_compaction',
     status: 'queued',
     admissionClass: 'task',
@@ -1930,6 +1929,12 @@ describe('handleSessionCommand', () => {
       deps,
     });
     expect(result).toEqual({ handled: true, success: true });
+    expect(deps.sendMessage).toHaveBeenCalledWith('partial output', {
+      hostNotice: false,
+    });
+    expect(deps.sendMessage).toHaveBeenCalledWith('something went wrong', {
+      hostNotice: true,
+    });
     expect(deps.sendMessage).toHaveBeenCalledWith(
       expect.stringContaining('Failed to process'),
     );

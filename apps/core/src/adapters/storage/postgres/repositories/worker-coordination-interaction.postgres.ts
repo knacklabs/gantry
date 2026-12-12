@@ -5,6 +5,7 @@ import { and, asc, eq, gt, isNotNull, not, sql } from 'drizzle-orm';
 import type {
   PendingInteraction,
   PendingInteractionKind,
+  PendingInteractionRepository,
   PendingInteractionStatus,
 } from '../../../../domain/ports/worker-coordination.js';
 import type {
@@ -12,6 +13,9 @@ import type {
   LiveTurnCommandAppendInput,
 } from '../../../../domain/ports/live-turns.js';
 import type { PermissionCallbackClaimReference } from '../../../../domain/types.js';
+import type { InboundRouteReceipt } from '../../../../domain/ports/inbound-events.js';
+import { agentIdForFolder } from '../../../../domain/agent/agent-folder-id.js';
+import { inboundEventsPostgres as events } from '../schema/inbound-events.js';
 import * as pgSchema from '../schema/schema.js';
 import type { CanonicalDb } from './canonical-graph-repository.postgres.js';
 import { appendLiveTurnCommandInTransaction } from './live-turn-command-row.postgres.js';
@@ -98,7 +102,13 @@ export async function createPendingInteractionRow(
       .values(values)
       .onConflictDoUpdate({
         target: table.idempotencyKey,
-        set: values,
+        // Reopening a cancelled request must not redirect replies to its old prompts.
+        set: {
+          ...values,
+          payloadJson: sql`case when ${table.payloadJson} ? 'telegramReplies'
+            then excluded.payload_json || jsonb_build_object('telegramReplies', ${table.payloadJson}->'telegramReplies')
+            else excluded.payload_json end`,
+        },
         setWhere: and(
           eq(table.kind, 'question'),
           eq(table.status, 'cancelled'),
@@ -190,7 +200,12 @@ export async function resolvePendingInteractionRow(
     if (member.status !== 'pending') {
       return {
         resolved:
-          member.kind === 'permission' &&
+          (member.kind === 'permission' ||
+            (member.kind === 'question' &&
+              input.status === 'resolved' &&
+              member.approverRef === input.approverRef &&
+              (member.payloadJson as Record<string, unknown>)
+                .telegramReplies !== undefined)) &&
           member.status === input.status &&
           isDeepStrictEqual(member.resolutionJson, input.resolution),
         command: null,
@@ -301,6 +316,7 @@ export async function cancelPendingQuestionInteractionIfRunLeaseInactiveRow(
 export async function updatePendingInteractionPayloadRow(
   db: CanonicalDb,
   input: {
+    interactionId?: string;
     idempotencyKey: string;
     update: (
       payload: Record<string, unknown>,
@@ -315,6 +331,7 @@ export async function updatePendingInteractionPayloadRow(
       .where(
         and(
           eq(table.idempotencyKey, input.idempotencyKey),
+          input.interactionId ? eq(table.id, input.interactionId) : undefined,
           eq(table.status, 'pending'),
         ),
       )
@@ -389,4 +406,113 @@ export async function findPendingInteractionByIdempotencyKeyRow(
     )
     .limit(1);
   return rows[0] ? toPendingInteraction(rows[0]) : null;
+}
+
+export async function applyTelegramQuestionReplyRow(
+  db: CanonicalDb,
+  {
+    reply,
+    context,
+    update,
+  }: Parameters<PendingInteractionRepository['applyTelegramQuestionReply']>[0],
+): ReturnType<PendingInteractionRepository['applyTelegramQuestionReply']> {
+  const { origin } = context;
+  const table = pgSchema.pendingInteractionsPostgres;
+  const fence = and(
+    eq(events.appId, reply.appId),
+    eq(events.id, origin.eventId),
+    eq(events.state, 'claimed'),
+    eq(events.claimToken, origin.claimToken),
+    eq(events.deadlineAt, origin.deadlineAt),
+    sql`${events.deadlineAt} > clock_timestamp() AND ${events.claimExpiresAt} > clock_timestamp()`,
+  );
+  return db.transaction(async (tx) => {
+    const [event] = await tx.select().from(events).where(fence).for('update');
+    if (!event || context.signal.aborted || context.remainingMs() <= 0)
+      return { outcome: 'stale_claim' };
+    const {
+      providerAccountId,
+      rawChannelId,
+      rawThreadId,
+      promptMessageId,
+      referenceAlias,
+    } = reply;
+    if (
+      event.providerId !== reply.providerId ||
+      event.connectionId !== reply.connectionId ||
+      event.seq !== origin.seq ||
+      event.rawChannelId !== rawChannelId ||
+      event.rawThreadId !== rawThreadId
+    )
+      throw new Error('Question reply does not match its saved message');
+    if (event.routeReceipts.length) return { outcome: 'handled' };
+    const locator = { providerAccountId, rawChannelId, rawThreadId };
+    const bound = JSON.stringify([{ ...locator, promptMessageId }]);
+    const intent = JSON.stringify([
+      { ...locator, alias: referenceAlias, promptMessageId: null },
+    ]);
+    const [row] = await tx
+      .select()
+      .from(table)
+      .where(
+        and(
+          eq(table.appId, reply.appId),
+          eq(table.kind, 'question'),
+          sql`(${table.payloadJson}->'telegramReplies' @> ${bound}::jsonb OR ${table.payloadJson}->'telegramReplies' @> ${intent}::jsonb)`,
+        ),
+      )
+      .for('update')
+      .limit(1);
+    if (!row) return { outcome: 'not_a_question' };
+    const { payload, effect } = await update(toPendingInteraction(row));
+    if (context.signal.aborted || context.remainingMs() <= 0)
+      return { outcome: 'stale_claim' };
+    const receipt: InboundRouteReceipt = {
+      providerAccountId,
+      agentId: agentIdForFolder(effect.sourceAgentFolder),
+      conversationId: `tg:${rawChannelId}`,
+      threadId: rawThreadId,
+      outcome:
+        effect.selected !== undefined
+          ? 'answered'
+          : effect.refusal
+            ? 'refused'
+            : 'dropped',
+      targetTurnId: null,
+      commandId: null,
+    };
+    await tx
+      .update(table)
+      .set({
+        payloadJson: payload,
+        ...(effect.answers
+          ? {
+              status: 'resolved',
+              resolutionJson: { answers: effect.answers },
+              approverRef: reply.actorId,
+              resolvedAt: sql`clock_timestamp()`,
+            }
+          : {}),
+      })
+      .where(eq(table.id, row.id));
+    if (effect.liveTurnCommand) {
+      const appended = await appendLiveTurnCommandInTransaction(
+        tx,
+        effect.liveTurnCommand,
+      );
+      if (!appended.command)
+        throw new Error('Active live turn rejected question resolution');
+      effect.liveTurnCommand = appended.command;
+    }
+    receipt.targetTurnId = effect.liveTurnCommand?.liveTurnId ?? null;
+    receipt.commandId = effect.liveTurnCommand?.id ?? null;
+    const saved = await tx
+      .update(events)
+      .set({ routeReceipts: [receipt], unpacked: { outcome: 'dropped' } })
+      .where(fence)
+      .returning({ id: events.id });
+    if (!saved.length || context.signal.aborted)
+      throw new Error('Question claim expired during delivery');
+    return { outcome: 'handled', effect };
+  });
 }

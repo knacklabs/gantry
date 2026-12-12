@@ -13,6 +13,7 @@ import {
   sql,
 } from 'drizzle-orm';
 
+import type { InboundStopScope } from '../../../../domain/ports/inbound-events.js';
 import type {
   LiveAdmissionWorkItem,
   LiveAdmissionWorkItemEnqueueResult,
@@ -26,8 +27,10 @@ import type {
   CanonicalExecutor,
 } from './canonical-graph-repository.postgres.js';
 
-type LiveAdmissionWorkItemRow =
-  typeof pgSchema.liveAdmissionWorkItemsPostgres.$inferSelect;
+import {
+  toLiveAdmissionWorkItem,
+  type LiveAdmissionWorkItemRow,
+} from './live-turn-row.postgres.js';
 type EnqueueLiveAdmissionWorkItemInput = Parameters<
   LiveAdmissionWorkItemRepository['enqueueLiveAdmissionWorkItem']
 >[0];
@@ -54,44 +57,6 @@ const LIVE_ADMISSION_RETENTION_MAX_BATCHES_PER_SWEEP = 4;
 const LIVE_ADMISSION_RETENTION_LOCK_KEY =
   'live_admission_terminal_retention_sweep';
 
-function toLiveAdmissionWorkItem(
-  row: LiveAdmissionWorkItemRow,
-): LiveAdmissionWorkItem {
-  return {
-    id: row.id,
-    appId: row.appId,
-    agentId: row.agentId,
-    agentSessionId: row.agentSessionId,
-    conversationId: row.conversationId,
-    threadId: row.threadId,
-    providerAccountId: row.providerAccountId,
-    queueJid: row.queueJid,
-    messageId: row.messageId,
-    messageCursor: row.messageCursor,
-    receiveOrder: row.receiveOrder,
-    consumedAt: row.consumedAt,
-    consumedBy: row.consumedBy,
-    senderUserId: row.senderUserId,
-    senderDisplayName: row.senderDisplayName,
-    idempotencyKey: row.idempotencyKey,
-    state: row.state as LiveAdmissionWorkItem['state'],
-    sourceKind: 'message',
-    triggerDecision: (row.triggerDecisionJson ?? {}) as Record<string, unknown>,
-    claimWorkerInstanceId: row.claimWorkerInstanceId,
-    claimToken: row.claimToken,
-    claimExpiresAt: row.claimExpiresAt,
-    fencingVersion: row.fencingVersion,
-    retryCount: row.retryCount,
-    failureCount: row.failureCount,
-    deferUntil: row.deferUntil,
-    deferredReason: row.deferredReason,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
-    claimedAt: row.claimedAt,
-    endedAt: row.endedAt,
-  };
-}
-
 export async function enqueueLiveAdmissionWorkItem(
   db: CanonicalDb,
   input: EnqueueLiveAdmissionWorkItemInput,
@@ -108,7 +73,7 @@ export async function enqueueLiveAdmissionWorkItem(
 
 export async function enqueueLiveAdmissionWorkItemWithExecutor(
   db: CanonicalExecutor,
-  input: EnqueueLiveAdmissionWorkItemInput,
+  input: EnqueueLiveAdmissionWorkItemInput & { stopped?: boolean },
   maxLiveAdmissionBacklog: number,
 ): Promise<LiveAdmissionWorkItemEnqueueResult> {
   await db.execute(
@@ -133,11 +98,11 @@ export async function enqueueLiveAdmissionWorkItemWithExecutor(
         inArray(items.state, ['queued', 'claimed', 'deferred']),
       ),
     );
-  if ((active?.count ?? 0) >= maxLiveAdmissionBacklog) {
+  if (!input.stopped && (active?.count ?? 0) >= maxLiveAdmissionBacklog) {
     return { outcome: 'overloaded' };
   }
   const now = input.now ?? currentIso();
-  const windowMs = input.quietWindowMs ?? 0;
+  const windowMs = input.stopped ? 0 : (input.quietWindowMs ?? 0);
   // The conversation's batch: items still in their quiet window. A new
   // message restarts the wait for all of them, capped 6 s after the first.
   const waiting = and(
@@ -165,10 +130,18 @@ export async function enqueueLiveAdmissionWorkItemWithExecutor(
     queueJid: input.queueJid,
     messageId: input.messageId,
     messageCursor: input.messageCursor,
+    inboundEventId: input.inboundOrigin?.eventId ?? null,
+    inboundSeq: input.inboundOrigin?.seq ?? null,
+    inboundProviderId: input.inboundOrigin?.providerId ?? null,
+    inboundConnectionId: input.inboundOrigin?.connectionId ?? null,
+    inboundRawChannelId: input.inboundOrigin?.rawChannelId ?? null,
+    inboundRawThreadId: input.inboundOrigin?.rawThreadId ?? null,
     senderUserId: input.senderUserId ?? null,
     senderDisplayName: input.senderDisplayName ?? null,
     idempotencyKey: input.idempotencyKey,
-    state: windowMs > 0 ? 'deferred' : 'queued',
+    state: input.stopped ? 'canceled' : windowMs > 0 ? 'deferred' : 'queued',
+    consumedAt: input.stopped ? now : null,
+    consumedBy: input.stopped ? 'inbound_stop' : null,
     sourceKind: 'message',
     triggerDecisionJson: input.triggerDecision ?? {},
     claimWorkerInstanceId: null,
@@ -181,7 +154,7 @@ export async function enqueueLiveAdmissionWorkItemWithExecutor(
     deferredReason: windowMs > 0 ? QUIET_WINDOW_REASON : null,
     updatedAt: now,
     claimedAt: null,
-    endedAt: null,
+    endedAt: input.stopped ? now : null,
   };
   const turns = pgSchema.liveTurnsPostgres;
   // The agent is working only once a turn's runner registered; a claimed turn
@@ -232,6 +205,9 @@ export async function takeInput(
 ): Promise<LiveAdmissionWorkItem[]> {
   const items = pgSchema.liveAdmissionWorkItemsPostgres;
   return db.transaction(async (tx) => {
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtext(${`live_admission_active_backlog:${input.scope.appId}`}))`,
+    );
     const candidates = await tx
       .select({ id: items.id })
       .from(items)
@@ -335,6 +311,45 @@ export async function consumeInputItem(
     )
     .returning({ id: items.id });
   return rows.length === 1;
+}
+
+// The caller holds the app admission lock. Only unconsumed predecessors in
+// this exact source and destination are canceled; intake order is unchanged.
+export async function cancelWaitingInboundPredecessors(
+  tx: CanonicalExecutor,
+  scope: InboundStopScope,
+  seq: number,
+): Promise<void> {
+  const items = pgSchema.liveAdmissionWorkItemsPostgres;
+  await tx
+    .update(items)
+    .set({
+      consumedAt: sql`clock_timestamp()`,
+      consumedBy: 'inbound_stop',
+      state: 'canceled',
+      endedAt: sql`clock_timestamp()`,
+      updatedAt: sql`clock_timestamp()`,
+      claimToken: null,
+      claimWorkerInstanceId: null,
+      claimExpiresAt: null,
+      deferUntil: null,
+      deferredReason: null,
+    })
+    .where(
+      and(
+        eq(items.appId, scope.appId),
+        eq(items.conversationId, scope.conversationId),
+        sql`${items.threadId} IS NOT DISTINCT FROM ${scope.threadId}`,
+        sql`${items.agentId} IS NOT DISTINCT FROM ${scope.agentId}`,
+        sql`${items.providerAccountId} IS NOT DISTINCT FROM ${scope.providerAccountId}`,
+        eq(items.inboundProviderId, scope.providerId),
+        eq(items.inboundConnectionId, scope.connectionId),
+        eq(items.inboundRawChannelId, scope.rawChannelId),
+        sql`${items.inboundRawThreadId} IS NOT DISTINCT FROM ${scope.rawThreadId}`,
+        lt(items.inboundSeq, seq),
+        isNull(items.consumedAt),
+      ),
+    );
 }
 
 export async function consumeAll(
@@ -643,4 +658,16 @@ async function findLiveAdmissionWorkItemById(
   const rows = await db.select().from(items).where(eq(items.id, id)).limit(1);
   const row = rows[0];
   return row ? toLiveAdmissionWorkItem(row) : null;
+}
+
+// Caller holds the admission lock, before any canonical message replacement.
+export async function findLiveAdmissionReplay(
+  db: CanonicalExecutor,
+  id: string,
+  idempotencyKey: string,
+): Promise<LiveAdmissionWorkItem | null> {
+  return (
+    (await findLiveAdmissionWorkItemByIdempotencyKey(db, idempotencyKey)) ??
+    findLiveAdmissionWorkItemById(db, id)
+  );
 }

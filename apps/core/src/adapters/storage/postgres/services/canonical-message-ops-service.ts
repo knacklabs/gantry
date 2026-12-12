@@ -196,7 +196,7 @@ export class CanonicalMessageOpsService {
   async notifyLiveAdmissionWorkItem(
     result: LiveAdmissionWorkItemEnqueueResult,
   ): Promise<void> {
-    if (result.outcome === 'overloaded') return;
+    if (result.outcome === 'overloaded' || result.item.consumedAt) return;
     await this.liveAdmissionNotifier?.notifyLiveAdmissionWorkItem({
       appId: result.item.appId,
       workItemId: result.item.id,

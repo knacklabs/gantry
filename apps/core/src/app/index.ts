@@ -2,6 +2,7 @@ import {
   installGlobalErrorHandlers,
   logger,
 } from '../infrastructure/logging/logger.js';
+import { createRuntimeInboundWorker } from './bootstrap/runtime-live-stop-message-action.js';
 import { createChannelWiring } from './bootstrap/channel-wiring.js';
 import { createRuntimeBrainChannelHarvestTap } from '../brain/brain-runtime.js';
 import { getDefaultRuntimeApp } from './bootstrap/runtime-app.js';
@@ -25,6 +26,7 @@ import {
   tryAcquireRuntimeAdvisoryLease,
 } from '../adapters/storage/postgres/runtime-store.js';
 import { startControlServer } from '../control/server/index.js';
+import { processTeamsActivity } from '../channels/teams/sdk-client.js';
 import { startSchedulerLoop, stopSchedulerLoop } from '../jobs/scheduler.js';
 import { stopOutboundDeliveryRecoveryLoop } from '../jobs/outbound-delivery-recovery.js';
 import { publishBrowserJobActivityEvent } from '../jobs/browser-activity-events.js';
@@ -33,6 +35,8 @@ import {
   createGroupJoinOnboardingCoordinator,
   getDeploymentMode,
   getRuntimeQueueConfig,
+  configuredRoutingBindings,
+  jidForProviderExternalId,
   getRuntimeSettingsForConfig,
   getTriggerPattern,
   loadRuntimeSettings,
@@ -111,7 +115,24 @@ export async function startGantryRuntime(
       await getRuntimeEventExchange().publish(event);
     },
   });
+  const inbound = createRuntimeInboundWorker(
+    () => app.getConversationRoutes(),
+    (...args) => channelWiring.sendMessage(...args),
+    {
+      jidForProviderExternalId,
+      getTriggerPattern,
+      bindings: () =>
+        configuredRoutingBindings(getRuntimeSettingsForConfig()).map(
+          (binding) => ({
+            ...binding,
+            approvers: binding.conversation?.controlApprovers ?? [],
+          }),
+        ),
+    },
+    () => getRuntimeStorage().openInboundStorage(),
+  );
   const channelWiring = createChannelWiring(app, {
+    inboundUnpack: inbound.inboundUnpack,
     getTriggerPattern: (trigger) => getTriggerPattern(trigger),
     brainHarvestTap: createRuntimeBrainChannelHarvestTap(),
     groupJoinOnboarding: createGroupJoinOnboardingCoordinator({
@@ -255,7 +276,9 @@ export async function startGantryRuntime(
     closeControlServer: async () => {
       await controlServerRef.current?.close();
     },
-    closeStorage: closeRuntimeStorage,
+    closeStorage: async () => {
+      await Promise.all([inbound.close(), closeRuntimeStorage()]);
+    },
     closeScheduler: stopSchedulerLoop,
     closeOutboundDeliveryRecovery: stopOutboundDeliveryRecoveryLoop,
     closeLiveTurnAdmission: beginDrainingLiveTurnAdmission,
@@ -431,6 +454,7 @@ export async function startGantryRuntime(
     }
 
     controlServerRef.current = startControlServer({
+      processTeamsActivity,
       app,
       getBrowserStatus,
       routeProfile: roleCaps.controlApi,

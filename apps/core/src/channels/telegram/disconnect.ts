@@ -3,7 +3,6 @@ import type {
   PermissionApprovalRequest,
   UserQuestionRequest,
 } from '../../domain/types.js';
-import { TELEGRAM_MEDIA_DRAIN_TIMEOUT_MS } from './channel-shared.js';
 
 type InteractionIdentity = Pick<
   PermissionApprovalRequest,
@@ -29,7 +28,6 @@ export async function disconnectTelegramDelivery(input: {
   bot: { stop(): void } | null;
   activeGroupStreams: Map<unknown, unknown>;
   activeProgressMessages: Map<unknown, unknown>;
-  mediaIngestionQueue: { waitForIdle(timeoutMs: number): Promise<boolean> };
   pendingPermissionPrompts: Map<
     string,
     {
@@ -52,15 +50,6 @@ export async function disconnectTelegramDelivery(input: {
 }): Promise<{ bot: null }> {
   input.activeGroupStreams.clear();
   input.activeProgressMessages.clear();
-  const mediaDrained = await input.mediaIngestionQueue.waitForIdle(
-    TELEGRAM_MEDIA_DRAIN_TIMEOUT_MS,
-  );
-  if (!mediaDrained) {
-    logger.warn(
-      { timeoutMs: TELEGRAM_MEDIA_DRAIN_TIMEOUT_MS },
-      'Timed out waiting for Telegram media ingestion queue to drain',
-    );
-  }
   for (const providerAlias of input.pendingPermissionPrompts.keys()) {
     const result = await input.settlePermissionPrompt(providerAlias);
     if (result === 'already_decided') continue;

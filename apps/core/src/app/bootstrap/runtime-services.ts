@@ -405,6 +405,7 @@ export async function startRuntimeServices(
           throwOnMissing: true,
           ...(options ? { messageOptions: options } : {}),
         }),
+      sendNotification: channelWiring.sendNotification,
       conversationRoutes: () => app.getConversationRoutes(),
       registerGroup: app.registerGroup,
       syncGroups: (force: boolean) => channelWiring.syncGroups(force),
@@ -1131,6 +1132,7 @@ export async function startRuntimeServices(
     opsRepository: resolved.opsRepository,
   };
   activeLiveExecutionServices = startLiveExecutionServices({
+    recoverInboundMessages: channelWiring.recoverInboundMessages,
     appId: channelWiring.getRuntimeAppId(),
     processRole,
     app,

@@ -19,6 +19,7 @@ import {
   quotePostgresIdentifier,
 } from '@core/adapters/storage/postgres/storage-service.js';
 import type { StorageRuntime } from '@core/adapters/storage/postgres/factory.js';
+import { PostgresInboundEventRepository } from '@core/adapters/storage/postgres/repositories/inbound-event-repository.postgres.js';
 import { PostgresFileArtifactStore } from '@core/adapters/storage/postgres/repositories/file-artifact-repository.postgres.js';
 import { loadSessionAppMemoryItems } from '@core/memory/app-memory-session-hydration.js';
 
@@ -47,6 +48,8 @@ export interface PostgresIntegrationRuntime {
   readonly repositories: PostgresDomainRepositoryBundle;
   readonly canonicalSessionRepository: PostgresCanonicalSessionRepository;
   readonly sessionOps: CanonicalSessionOpsService;
+  /** A separate pool keeps raw controls independent of ordinary unpack slots. */
+  createInboundControlRepository(): PostgresInboundEventRepository;
   cleanup(): Promise<void>;
 }
 
@@ -63,6 +66,7 @@ export async function createPostgresIntegrationRuntime(options?: {
   const service = new PostgresStorageService(databaseUrl, schemaName);
   await service.migrate();
 
+  const inboundControlServices: PostgresStorageService[] = [];
   const repositories = createPostgresDomainRepositories(
     service.db,
     service.pool,
@@ -115,12 +119,23 @@ export async function createPostgresIntegrationRuntime(options?: {
     repositories,
     canonicalSessionRepository,
     sessionOps,
+    createInboundControlRepository() {
+      const controlService = new PostgresStorageService(
+        databaseUrl,
+        schemaName,
+      );
+      inboundControlServices.push(controlService);
+      return new PostgresInboundEventRepository(controlService.db);
+    },
     async cleanup() {
       try {
         await service.pool.query(
           `DROP SCHEMA IF EXISTS ${quotePostgresIdentifier(schemaName)} CASCADE`,
         );
       } finally {
+        await Promise.all(
+          inboundControlServices.map((connection) => connection.close()),
+        );
         await service.close();
         fs.rmSync(artifactRoot, { recursive: true, force: true });
       }

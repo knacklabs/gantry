@@ -1,3 +1,7 @@
+import type {
+  InboundAttemptContext,
+  InboundQuestionReplyHandler,
+} from '../../domain/ports/inbound-events.js';
 import path from 'path';
 import { InputFile } from 'grammy';
 import { resolveWorkspaceFolderPath } from '../../platform/workspace-folder.js';
@@ -9,7 +13,11 @@ import {
   UserQuestionCancellation,
   UserQuestionRequest,
 } from '../../domain/types.js';
-import { writeTelegramFetchResponseToFile } from '../telegram-file-download.js';
+import {
+  checkTelegramBudget,
+  type TelegramDownloadedFile,
+  writeTelegramFetchResponseToFile,
+} from '../telegram-file-download.js';
 import {
   buildPermissionPromptParts,
   formatPermissionPromptPartsText,
@@ -37,11 +45,9 @@ import {
   type InteractionCancellationResult,
 } from '../interaction-settlement.js';
 const TELEGRAM_PERMISSION_FULL_VIEW_INLINE_MAX = 3200;
-export interface TelegramDownloadedFile {
-  filePath: string;
-  storageRef: string;
-}
 export abstract class TelegramChannelPrompts extends TelegramChannelPolling {
+  abstract readonly handleInboundQuestionReply: InboundQuestionReplyHandler;
+
   protected pendingUserQuestionKey(
     appId: string,
     sourceAgentFolder: string,
@@ -472,6 +478,7 @@ export abstract class TelegramChannelPrompts extends TelegramChannelPolling {
     selection: string | string[],
     answeredBy?: string,
     reason?: string,
+    progressRecorded = false,
   ): Promise<void> {
     this.pendingUserQuestions.delete(
       this.pendingUserQuestionKey(
@@ -482,8 +489,17 @@ export abstract class TelegramChannelPrompts extends TelegramChannelPolling {
       ),
     );
     this.pendingUserQuestionCallbackIds.delete(pending.callbackId);
+    for (const [key, target] of this.pendingUserQuestionOtherPrompts) {
+      if (
+        target.appId === pending.appId &&
+        target.sourceAgentFolder === pending.sourceAgentFolder &&
+        target.requestId === pending.requestId &&
+        target.questionIndex === pending.questionIndex
+      )
+        this.pendingUserQuestionOtherPrompts.delete(key);
+    }
     clearTimeout(pending.timer);
-    pending.resolve({ selected: selection, answeredBy });
+    pending.resolve({ selected: selection, answeredBy, progressRecorded });
 
     if (!this.bot) return;
     const selectionText = Array.isArray(selection)
@@ -580,13 +596,20 @@ export abstract class TelegramChannelPrompts extends TelegramChannelPolling {
     return true;
   }
 
-  private async sendUserQuestionOtherReplyNotice(
+  protected async sendUserQuestionOtherReplyNotice(
     chatId: string,
     text: string,
+    threadId?: string,
   ): Promise<void> {
     if (!this.bot) return;
     try {
-      await this.bot.api.sendMessage(chatId, text);
+      if (threadId)
+        await this.bot.api.sendMessage(
+          chatId,
+          text,
+          telegramThreadOptionsFromString(threadId),
+        );
+      else await this.bot.api.sendMessage(chatId, text);
     } catch (err) {
       logger.debug(
         { chatId, err: this.sanitizeErrorMessage(err) },
@@ -598,57 +621,55 @@ export abstract class TelegramChannelPrompts extends TelegramChannelPolling {
     fileId: string,
     workspaceFolder: string,
     filename: string,
+    context: InboundAttemptContext,
   ): Promise<TelegramDownloadedFile | null> {
-    if (!this.bot) return null;
+    if (!this.bot) throw new Error('Telegram is not connected');
+    checkTelegramBudget(context);
     try {
-      const file = await this.bot.api.getFile(fileId);
+      // grammY types the signal against its polyfill and accepts native signals at runtime.
+      const file = await this.bot.api.getFile(
+        fileId,
+        context.signal as unknown as Parameters<typeof this.bot.api.getFile>[1],
+      );
+      checkTelegramBudget(context);
       if (!file.file_path) {
-        logger.warn({ fileId }, 'Telegram getFile returned no file_path');
+        logger.warn('Telegram getFile returned no file_path');
         return null;
       }
       const safeFilePath = this.sanitizeTelegramFilePath(file.file_path);
       if (!safeFilePath) {
-        logger.warn(
-          { fileId, filePath: '[unsafe-file-path]' },
-          'Rejected unsafe Telegram file path',
-        );
+        logger.warn('Rejected unsafe Telegram file path');
         return null;
       }
       const groupDir = resolveWorkspaceFolderPath(workspaceFolder);
-      const attachDir = path.join(groupDir, 'attachments');
-      ensurePrivateDirSync(attachDir);
-      const tgExt = path.extname(safeFilePath);
-      const localExt = path.extname(filename);
-      const safeName = filename.replace(/[^a-zA-Z0-9._-]/g, '_');
-      const finalName = localExt ? safeName : `${safeName}${tgExt}`;
+      ensurePrivateDirSync(path.join(groupDir, 'attachments'));
+      // The attachment writer sanitizes and bounds the final filename.
+      const extension = path.extname(filename)
+        ? ''
+        : path.extname(safeFilePath);
       const encodedPath = safeFilePath
         .split('/')
         .map((segment) => encodeURIComponent(segment))
         .join('/');
       const fileUrl = `https://api.telegram.org/file/bot${this.botToken}/${encodedPath}`;
-      const resp = await fetch(fileUrl);
+      const resp = await fetch(fileUrl, { signal: context.signal });
+      checkTelegramBudget(context);
       if (!resp.ok) {
-        logger.warn(
-          { fileId, status: resp.status },
-          'Telegram file download failed',
-        );
+        logger.warn({ status: resp.status }, 'Telegram file download failed');
         return null;
       }
       const storageRef = await writeTelegramFetchResponseToFile(
         resp,
         groupDir,
-        finalName,
+        filename + extension,
+        context.signal,
       );
       if (!storageRef) return null;
-      const destPath = path.join(groupDir, ...storageRef.split('/'));
-      logger.info({ fileId, storageRef }, 'Telegram file downloaded');
-      return { filePath: destPath, storageRef };
+      return { filePath: path.join(groupDir, storageRef), storageRef };
     } catch (err) {
+      checkTelegramBudget(context);
       if (isFileExistsError(err)) throw err;
-      logger.error(
-        { fileId, error: this.sanitizeErrorMessage(err) },
-        'Failed to download Telegram file',
-      );
+      logger.error('Failed to download Telegram file');
       return null;
     }
   }

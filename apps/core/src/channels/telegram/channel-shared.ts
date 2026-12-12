@@ -1,3 +1,7 @@
+import type {
+  InboundEvent,
+  InboundQuestionReply,
+} from '../../domain/ports/inbound-events.js';
 import type { Api, Context } from 'grammy';
 
 import { PERMISSION_APPROVAL_TIMEOUT_MS } from '../../config/index.js';
@@ -38,9 +42,6 @@ export {
 
 export type TelegramChannelOpts = ChannelOpts;
 
-export const TELEGRAM_MEDIA_DOWNLOAD_CONCURRENCY = 2;
-export const TELEGRAM_MEDIA_DOWNLOAD_QUEUE_MAX = 512;
-export const TELEGRAM_MEDIA_DRAIN_TIMEOUT_MS = 5000;
 export const TELEGRAM_GROUP_EDIT_INTERVAL_MS =
   CHANNEL_STREAM_UPDATE_INTERVAL_MS.telegram;
 export const TELEGRAM_INLINE_BUTTON_TEXT_MAX_BYTES = 56;
@@ -129,6 +130,7 @@ export type PendingUserQuestionState = {
   timer?: ReturnType<typeof setTimeout>;
   resolve: (selection: {
     selected: string | string[];
+    progressRecorded?: boolean;
     answeredBy?: string;
   }) => void;
 };
@@ -136,6 +138,46 @@ export type TelegramUserQuestionCallbackTarget = Pick<
   PendingUserQuestionState,
   'appId' | 'sourceAgentFolder' | 'requestId' | 'questionIndex'
 >;
+
+export function readTelegramQuestionReply(
+  event: InboundEvent,
+  providerAccountId: string | undefined,
+): InboundQuestionReply | null {
+  const update = event.payload as import('grammy/types').Update | null;
+  const message = update?.message;
+  const prompt = message?.reply_to_message;
+
+  if (!providerAccountId || !message?.text || !prompt) return null;
+  const rawChannelId = String(message.chat.id);
+  const rawThreadId =
+    message.message_thread_id == null
+      ? null
+      : String(message.message_thread_id);
+  if (rawChannelId !== event.rawChannelId || rawThreadId !== event.rawThreadId)
+    throw new Error('Question reply does not match its saved conversation');
+  if (
+    prompt.chat.id !== message.chat.id ||
+    (prompt.message_thread_id ?? null) !== (message.message_thread_id ?? null)
+  )
+    return null;
+  return {
+    appId: event.appId,
+    providerId: event.providerId,
+    connectionId: event.connectionId,
+    providerAccountId,
+    rawChannelId,
+    rawThreadId,
+    promptMessageId: String(prompt.message_id),
+    promptAuthorId: String(prompt.from?.id ?? ''),
+    promptAuthorIsBot: prompt.from?.is_bot === true,
+    referenceAlias:
+      prompt.text?.match(
+        /(?:^|\n)Question reference: (q[0-9a-f-]{36})$/,
+      )?.[1] ?? null,
+    actorId: String(message.from?.id ?? ''),
+    answer: message.text,
+  };
+}
 
 export function telegramQuestionCallbackId(): string {
   return `q${globalThis.crypto.randomUUID()}`;
@@ -160,7 +202,11 @@ export function createPendingTelegramUserQuestion(input: {
     answeredBy: string,
     outcome: string,
   ) => Promise<void>;
-}): Promise<{ selected: string | string[]; answeredBy?: string }> {
+}): Promise<{
+  selected: string | string[];
+  answeredBy?: string;
+  progressRecorded?: boolean;
+}> {
   return new Promise((resolve) => {
     const { expiresAt, permissionLane } =
       input.request as UserQuestionRequest & {

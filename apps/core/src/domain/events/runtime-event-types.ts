@@ -1,4 +1,5 @@
 export const RUNTIME_EVENT_TYPES = {
+  ONBOARDING_SETUP_CREATED: 'onboarding.setup.created',
   SESSION_MESSAGE_INBOUND: 'session.message.inbound',
   SESSION_MESSAGE_OUTBOUND: 'session.message.outbound',
   SESSION_MESSAGE_STREAMING: 'session.message.streaming',

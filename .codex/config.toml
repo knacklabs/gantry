@@ -7,6 +7,7 @@ model_reasoning_summary = "concise"
 personality = "pragmatic"
 # Full access by owner decision (2026-10-01); Forge's deny hook still blocks
 # destructive commands.
+# Forge runs Codex with full access and no approval prompts; forge sync and forge upgrade keep it so.
 sandbox_mode = "danger-full-access"
 approval_policy = "never"
 web_search = "cached"
@@ -27,8 +28,62 @@ streamable_shell = true
 skills = true
 
 [agents]
+default_subagent_model = "gpt-6-luna"
+default_subagent_reasoning_effort = "max"
 max_threads = 6
 max_depth = 1
 
 [projects."/workspace"]
 trust_level = "trusted"
+
+[agents.worker]
+config_file = "agents/worker.toml"
+description = "Builds a bounded Forge task or fix end to end."
+
+[agents.coder]
+config_file = "agents/coder.toml"
+description = "Builds server-side APIs, data and business logic for a bounded task."
+
+[agents.fixer]
+config_file = "agents/fixer.toml"
+description = "Builds a bounded Forge fix end to end."
+
+[agents.frontend]
+config_file = "agents/frontend.toml"
+description = "Builds frontend screens and interaction for a bounded task."
+
+[agents.tester]
+config_file = "agents/tester.toml"
+description = "Writes and fixes automated tests for a bounded task."
+
+[agents.refactorer]
+config_file = "agents/refactorer.toml"
+description = "Makes behaviour-preserving refactors for a bounded task."
+
+[agents.explorer]
+config_file = "agents/explorer.toml"
+description = "Explores the codebase and traces dependencies without changing files."
+
+[agents.reader]
+config_file = "agents/reader.toml"
+description = "Cold reads a plan for blocking defects without changing files."
+
+[agents.planner]
+config_file = "agents/planner.toml"
+description = "Turns an approved story into bounded tasks with their tests."
+
+[agents.architect]
+config_file = "agents/architect.toml"
+description = "Weighs design choices against the repo's decisions and standards."
+
+[agents.debugger]
+config_file = "agents/debugger.toml"
+description = "Finds the root cause of a hard failure."
+
+[agents.security]
+config_file = "agents/security.toml"
+description = "Checks trust boundaries, validation, permissions and secrets."
+
+[agents.performance]
+config_file = "agents/performance.toml"
+description = "Measures performance problems and finds the smallest fix."

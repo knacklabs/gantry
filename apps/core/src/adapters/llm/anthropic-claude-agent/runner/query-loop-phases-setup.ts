@@ -91,6 +91,7 @@ export interface QueryLoopContext {
   sawStructuredTextSinceLastResult: boolean;
   visibleTextSinceLastResult: string;
   pendingStructuredToPartialBoundary: boolean;
+  toolUseSinceLastText: boolean;
   nudgedScheduledRunToFinish: boolean;
   primeToolAttempts: AgentRunnerToolAttemptOutput[];
   heartbeat: ReturnType<typeof startJobHeartbeat>;
@@ -231,6 +232,7 @@ export function createQueryLoopContext(
     sawStructuredTextSinceLastResult: false,
     visibleTextSinceLastResult: '',
     pendingStructuredToPartialBoundary: false,
+    toolUseSinceLastText: false,
     nudgedScheduledRunToFinish: false,
     primeToolAttempts: [],
     heartbeat,
@@ -383,6 +385,9 @@ export function prepareSdkQuery(context: QueryLoopContext): Query {
       capabilities.gantryOwnedTools,
       capabilities.availableTools,
     ),
+    'env' in capabilities.mcpServers.gantry
+      ? (capabilities.mcpServers.gantry.env ?? {})
+      : {},
   );
   for (const toolName of capabilities.gantryOwnedTools) {
     const family = gantryOwnedToolActivityFamily(toolName);

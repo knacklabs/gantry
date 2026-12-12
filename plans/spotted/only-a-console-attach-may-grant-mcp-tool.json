@@ -1,0 +1,26 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/core/src/application/mcp/mcp-attachment-capability.ts\tP1: Serialize Console grants with attachment revocation\tonly-a-console-attach-may-grant-mcp-tool",
+      "kind": "bug",
+      "path": "apps/core/src/application/mcp/mcp-attachment-capability.ts",
+      "line": 75,
+      "text": "P1: Serialize Console grants with attachment revocation",
+      "from": "blocking",
+      "item": "only-a-console-attach-may-grant-mcp-tool",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tscripts/check_refactor_line_delta.py\tThe check uses the checkout's parent as the repository root and cannot find its baseline.",
+      "kind": "bug",
+      "path": "scripts/check_refactor_line_delta.py",
+      "line": 21,
+      "text": "The check uses the checkout's parent as the repository root and cannot find its baseline.",
+      "from": "worker",
+      "item": "only-a-console-attach-may-grant-mcp-tool",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

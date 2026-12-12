@@ -1,0 +1,26 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/core/src/channels/telegram/channel-connect.ts\tGate: functional check\tMSG-1/T13",
+      "kind": "bug",
+      "path": "apps/core/src/channels/telegram/channel-connect.ts",
+      "line": 30,
+      "text": "Gate: functional check",
+      "from": "blocking",
+      "item": "MSG-1/T13",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/core/test/unit/channels/telegram.test.ts\tGate: late-file reclamation test\tMSG-1/T13",
+      "kind": "bug",
+      "path": "apps/core/test/unit/channels/telegram.test.ts",
+      "line": 2279,
+      "text": "Gate: late-file reclamation test",
+      "from": "blocking",
+      "item": "MSG-1/T13",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

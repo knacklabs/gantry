@@ -66,7 +66,7 @@ export async function finalizeGroupAgentUserVisibleOutput(input: {
       const messageOptions = await input.buildMessageOptions();
       terminalSettlement = await input.sendMessageToChannel(
         NO_VISIBLE_OUTPUT_FALLBACK_MESSAGE,
-        messageOptions,
+        { ...messageOptions, hostNotice: true },
       );
       outputSentToUser = terminalSettlement !== 'not_delivered';
       if (outputSentToUser) {

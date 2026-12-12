@@ -2979,6 +2979,10 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        ConversationDiscoveryResponse: {
+            conversations: (components["schemas"]["Conversation"] & { joined: boolean })[];
+            nextCursor: string | null;
+        };
         ConversationListResponse: {
             conversations: components["schemas"]["Conversation"][];
         };
@@ -4346,6 +4350,7 @@ export interface components {
             afterEventId: number;
         };
         DiscoverProviderConversationsRequest: {
+            cursor?: string;
             query?: string;
             limit?: number;
             includeArchived?: boolean;
@@ -5792,7 +5797,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ConversationListResponse"];
+                    "application/json": components["schemas"]["ConversationDiscoveryResponse"];
                 };
             };
             400: components["responses"]["BadRequest"];

@@ -131,10 +131,12 @@ describe('Slack install scopes', () => {
       ...SLACK_FEATURE_BOT_SCOPES,
     ]);
     expect(SLACK_FEATURE_BOT_SCOPES).toEqual([
+      'channels:join',
       'files:read',
       'files:write',
       'canvases:read',
       'canvases:write',
+      'reactions:write',
     ]);
   });
 
@@ -525,14 +527,17 @@ describe('cli slack helpers', () => {
               id: 'C0123456789',
               name: 'ops-room',
               is_private: false,
+              is_member: true,
               latest: { ts: '1710000001.000100' },
             },
             {
               id: 'G0123456789',
               name: 'leadership',
               is_private: true,
+              is_member: true,
               latest: { ts: '1710000000.000100' },
             },
+            { id: 'C8765432109', name: 'visible-not-joined', is_member: false },
           ],
         }),
         {
@@ -615,7 +620,7 @@ describe('cli slack helpers', () => {
 
     expect(result.ok).toBe(false);
     expect(result.message).toBe(
-      'Slack conversation discovery failed: unknown_error.',
+      'Slack could not complete the request. Retry or invite the bot to the channel.',
     );
     expect(result.message).not.toContain('xoxb-secret-token');
     expect(result.message).not.toContain('Bearer');

@@ -7,7 +7,7 @@ import {
   buildPermissionPromptParts,
   type PermissionPromptFullView,
 } from '../permission-interaction.js';
-import { DISCORD_API_ROOT, discordHeaders } from './interaction-helpers.js';
+import { DISCORD_API_ROOT } from './interaction-helpers.js';
 import type { PendingDiscordPermission } from './permission-prompt-settlement.js';
 import type { DiscordInteraction } from './types.js';
 
@@ -25,7 +25,6 @@ export async function handleDiscordPermissionFullView(input: {
   customId: string;
   appId: string;
   applicationId: string;
-  botToken: string;
   timeoutMs: number;
   pendingPermissions: Map<string, PendingDiscordPermission>;
   resolveConversationContext: (
@@ -120,7 +119,6 @@ export async function handleDiscordPermissionFullView(input: {
     );
     return;
   }
-  await deferEphemeralInteraction(input.interaction, input.botToken);
   await postDiscordInteractionFollowupFile(
     input.interaction,
     input.applicationId,
@@ -131,20 +129,6 @@ export async function handleDiscordPermissionFullView(input: {
 function providerAliasFromCustomId(customId: string): string | null {
   if (!customId.startsWith(DISCORD_PERMISSION_FULL_VIEW_PREFIX)) return null;
   return customId.slice(DISCORD_PERMISSION_FULL_VIEW_PREFIX.length) || null;
-}
-
-async function deferEphemeralInteraction(
-  interaction: DiscordInteraction,
-  botToken: string,
-): Promise<void> {
-  await fetch(
-    `${DISCORD_API_ROOT}/interactions/${encodeURIComponent(interaction.id || '')}/${encodeURIComponent(interaction.token || '')}/callback`,
-    {
-      method: 'POST',
-      headers: discordHeaders(botToken),
-      body: JSON.stringify({ type: 5, data: { flags: 64 } }),
-    },
-  );
 }
 
 async function postDiscordInteractionFollowupFile(
@@ -173,8 +157,12 @@ async function postDiscordInteractionFollowupFile(
     new Blob([fullView.content], { type: 'text/plain' }),
     fullView.filename,
   );
-  await fetch(
+  const response = await fetch(
     `${DISCORD_API_ROOT}/webhooks/${encodeURIComponent(applicationId)}/${encodeURIComponent(interaction.token || '')}`,
     { method: 'POST', body: form },
   );
+  if (!response.ok)
+    throw new Error(
+      'Discord could not send the full command. A replay gap remains.',
+    );
 }

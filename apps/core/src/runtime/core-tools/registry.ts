@@ -1,48 +1,32 @@
 import { randomUUID } from 'node:crypto';
+import { notificationPermissionDenied } from '../../application/core-tools/send-notification.js';
+import { SEND_NOTIFICATION_TOOL } from '../../shared/admin-mcp-tools.js';
 
 import type {
   PermissionApprovalDecision,
   PermissionApprovalRequest,
-  PermissionApprovalResult,
   UserQuestionRequest,
 } from '../../domain/types.js';
-import type { RuntimeEventPublishInput } from '../../domain/events/events.js';
 import { RUNTIME_EVENT_TYPES } from '../../domain/events/runtime-event-types.js';
 import {
   ToolExecutionClassifier,
   ToolExecutionPolicyService,
-  type ToolPolicyDecision,
 } from '../../shared/tool-execution-policy-service.js';
-import type { YoloModeSettings } from '../../shared/yolo-mode-policy.js';
 import { readWorkspaceMessageAttachment } from '../../platform/workspace-message-attachment.js';
 import { processMemoryRequest } from '../../memory/memory-ipc.js';
-import {
-  runDurableQuestionInteraction,
-  type DurableInteractionOperations,
-} from '../../application/interactions/durable-interaction-handler.js';
-import {
-  sendCoreMessage,
-  type CoreSendMessageDeps,
-} from '../../application/core-tools/send-message.js';
-import {
-  type CoreTaskLifecycleBackend,
-  type CoreTaskLifecycleName,
-  type CoreTaskLifecycleResult,
-} from '../../application/core-tools/task-lifecycle.js';
+import { runDurableQuestionInteraction } from '../../application/interactions/durable-interaction-handler.js';
+import { sendCoreMessage } from '../../application/core-tools/send-message.js';
+import { type CoreTaskLifecycleName } from '../../application/core-tools/task-lifecycle.js';
 import {
   coreTaskLifecycleMcpResult,
   createCallableAgentToolDefinitions,
   isCallableAgentToolName,
-  type CallableAgentToolManifestEntry,
 } from '../../application/core-tools/callable-agent-tools.js';
-import type {
-  CoreToolInputByName,
-  CoreToolInputSchema,
-  CoreToolSchemas,
-} from './schemas.js';
+import type { CoreToolInputByName, CoreToolInputSchema } from './schemas.js';
 import type {
   CoreToolDefinition,
   CoreToolHandlerContext,
+  CoreToolRegistryDeps,
   McpCompatibleToolError,
   McpCompatibleToolResult,
 } from './contracts.js';
@@ -54,33 +38,17 @@ import { formatPermissionDeniedMessage } from '../../shared/permission-decision-
 import { withMountedGantryToolNames } from '../../shared/gantry-mcp-tool-surface.js';
 
 export type {
+  CoreToolRunContext,
   CoreToolDefinition,
   CoreToolHandlerContext,
+  CoreToolRegistryDeps,
   McpCompatibleToolError,
   McpCompatibleToolResult,
 } from './contracts.js';
 
-type CoreToolRule =
-  | {
-      tool: string;
-      action: 'block';
-      reason: string;
-      when?: { arg: string; matches: string };
-    }
-  | {
-      tool: string;
-      action: 'require_prior';
-      prior: string;
-      reason: string;
-    };
-
-interface CoreToolSuccessLedger {
-  recordSuccess(toolName: string): void;
-  hasSuccess(toolName: string): boolean;
-}
-
 export const CORE_TOOL_NAMES = [
   'send_message',
+  SEND_NOTIFICATION_TOOL,
   'ask_user_question',
   'memory_search',
   'memory_save',
@@ -102,104 +70,6 @@ const MCP_INVENTORY_TOOL_NAMES = [
 export function inlineCoreToolsMountMcpInventory(): boolean {
   const mounted = new Set<string>(CORE_TOOL_NAMES);
   return MCP_INVENTORY_TOOL_NAMES.every((name) => mounted.has(name));
-}
-
-export interface CoreToolRunContext {
-  sourceAgentFolder: string;
-  conversationId: string;
-  appId?: string;
-  agentId?: string;
-  providerAccountId?: string;
-  threadId?: string;
-  runId?: string;
-  jobId?: string;
-  runLeaseToken?: string;
-  runLeaseFencingVersion?: number;
-  isScheduledJob?: boolean;
-  memoryDefaultScope?: 'user' | 'group';
-  memoryUserId?: string;
-  memoryBlock?: string;
-  allowedToolRules?: readonly string[];
-  autonomousAllowedToolRules?: readonly string[];
-  toolRules?: readonly CoreToolRule[];
-  toolSuccessLedger?: CoreToolSuccessLedger;
-  yoloMode?: YoloModeSettings;
-  permissionMode: import('../../shared/permission-mode.js').PermissionMode;
-  accessPreset?: 'full' | 'locked';
-  fixedImageRestricted?: boolean;
-}
-
-export interface CoreToolRegistryDeps extends CoreSendMessageDeps {
-  context: CoreToolRunContext;
-  requestUserAnswer: (request: UserQuestionRequest) => Promise<{
-    requestId: string;
-    answers: Record<string, string | string[]>;
-    answeredBy?: string;
-  }>;
-  requestPermissionApproval?: (
-    request: PermissionApprovalRequest,
-  ) => Promise<PermissionApprovalResult>;
-  publishRuntimeEvent?: (event: RuntimeEventPublishInput) => Promise<void>;
-  emitAgentOutput?: (output: {
-    status: 'success';
-    result: null;
-    interactionBoundary: 'user_interaction';
-  }) => Promise<void> | void;
-  taskLifecycleBackend?: CoreTaskLifecycleBackend;
-  callableAgentManifest?: readonly CallableAgentToolManifestEntry[];
-  dispatchCallableAgent?: (
-    entry: CallableAgentToolManifestEntry,
-    args: Record<string, unknown>,
-  ) => Promise<CoreTaskLifecycleResult>;
-  onPermissionDecision?: (
-    request: PermissionApprovalRequest,
-    decision: PermissionApprovalDecision,
-  ) => Promise<void> | void;
-  onPermissionPromptStarted?: (
-    request: PermissionApprovalRequest,
-  ) => Promise<void> | void;
-  onPermissionPromptFinished?: (
-    request: PermissionApprovalRequest,
-  ) => Promise<void> | void;
-  durability?: DurableInteractionOperations;
-  requestId?: (prefix: string) => string;
-  /** Rechecked immediately before every tool invocation. */
-  executionAdmission?: () => Promise<string | undefined>;
-  evaluateToolPreChecks(input: {
-    toolName: string;
-    toolInput: unknown;
-    memoryBlock: string;
-    yoloMode?: YoloModeSettings;
-    toolRules?: readonly CoreToolRule[];
-    successLedger?: CoreToolSuccessLedger;
-  }): {
-    reason: string;
-    error?: McpCompatibleToolError;
-  } | null;
-  evaluateToolPolicy(input: {
-    classifier: ToolExecutionClassifier;
-    policy: ToolExecutionPolicyService;
-    toolName: string;
-    toolInput: unknown;
-    context: {
-      conversationId: string;
-      threadId?: string;
-      jobId?: string;
-      isScheduledJob?: boolean;
-      yoloMode?: YoloModeSettings;
-    };
-    allowedToolRules: readonly string[];
-    autonomousAllowedToolRules?: readonly string[];
-  }): ToolPolicyDecision;
-  formatMemorySearchResponse(response: {
-    provider?: string;
-    data?: unknown;
-  }): string;
-  formatMemoryWriteResponse(
-    action: string,
-    response: { provider?: string; data?: unknown },
-  ): string;
-  schemas: CoreToolSchemas;
 }
 
 export function createCoreToolRegistry(deps: CoreToolRegistryDeps): {
@@ -339,6 +209,27 @@ export function createCoreToolRegistry(deps: CoreToolRegistryDeps): {
         })
       : []),
   ];
+  const sendNotification = deps.sendNotification;
+  if (sendNotification) {
+    definitions.push(
+      define(
+        SEND_NOTIFICATION_TOOL,
+        'Send a new notification to a channel where you are installed. Use its full name or ID. To reply in this conversation, use send_message.',
+        deps.schemas.send_notification,
+        async (args) => {
+          const result = await sendNotification(args);
+          if (!result.ok)
+            return errorResult(result.message, result.category, false);
+          const channel = result.channelName
+            ? `#${result.channelName} (${result.channelId})`
+            : result.channelId;
+          return textResult(
+            `${result.providerLabel} accepted the notification for ${channel} with message reference ${result.messageRef}.`,
+          );
+        },
+      ),
+    );
+  }
   const byName = Object.fromEntries(
     definitions.map((tool) => [tool.name, tool]),
   ) as Record<string, CoreToolDefinition>;
@@ -370,6 +261,13 @@ export function createCoreToolRegistry(deps: CoreToolRegistryDeps): {
     get: (name) => byName[name],
     execute: async (name, input, context) => {
       const tool = byName[name];
+      if (!tool && name === SEND_NOTIFICATION_TOOL) {
+        return errorResult(
+          notificationPermissionDenied.message,
+          'permission',
+          false,
+        );
+      }
       if (!tool)
         return errorResult(`Unknown core tool: ${name}`, 'validation', false);
       const parsed = tool.inputSchema.safeParse(input);
@@ -513,7 +411,6 @@ async function gateCoreTool(
     allowedToolRules: deps.context.allowedToolRules ?? [],
     autonomousAllowedToolRules: deps.context.autonomousAllowedToolRules,
   });
-  // Auto classifier omitted: only ineligible AgentDelegation reaches this seam.
   const request: PermissionApprovalRequest = {
     requestId: id('permission'),
     sourceAgentFolder: deps.context.sourceAgentFolder,
