@@ -8,7 +8,15 @@
     "session": "a69a30fe-23d4-5b7d-9b59-8360571f490c"
   },
   "doc": "plans/TURN-2.md",
-  "status": "approved",
+  "drop": {
+    "at": "2026-12-12T20:01:42.910638+00:00",
+    "because": "Owner: wait until TURN-1/T4 merges, as the plan's order note requires",
+    "by": "Ashirwad Shetye <ashirwad.shetye@caw.tech> 1797105702 +0530",
+    "later": true,
+    "pull_requests": [],
+    "status": "approved"
+  },
+  "status": "dropped",
   "steps": [
     {
       "at": "2026-09-29T07:49:55+00:00",
