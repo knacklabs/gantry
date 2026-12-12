@@ -3,7 +3,6 @@ import path from 'path';
 import { randomUUID } from 'node:crypto';
 
 import { nowIso, nowMs } from '../shared/time/datetime.js';
-import { formatDuration } from '../shared/human-format.js';
 import {
   buildPermissionResponseSignaturePayload,
   createSignedIpcRequestEnvelope,
@@ -11,8 +10,19 @@ import {
 } from '../shared/ipc-signing.js';
 import { isPlainObject } from '../shared/object.js';
 import { persistentPermissionUpdates } from '../shared/permission-tool-rules.js';
-import { NO_PERMISSION_TIMEOUT_MS } from '../shared/permission-timeout.js';
-import { ipcInteractionAuthEnvelopeOptions } from '../shared/ipc-interaction-lifetime.js';
+import {
+  getPermissionTimeoutMs,
+  NO_PERMISSION_TIMEOUT_MS,
+} from '../shared/permission-timeout.js';
+import {
+  hasIpcRequestClaimMarker,
+  ipcInteractionAuthEnvelopeOptions,
+  ipcInteractionUnclaimableReason,
+  type IpcRequestClaimProbe,
+} from '../shared/ipc-interaction-lifetime.js';
+import { writePrivateFileSync } from '../shared/private-fs.js';
+import { IPC_CANCELLATION_RETENTION_TTL_MS } from '../shared/ipc-cancellation-lifetime.js';
+import { publicGantryToolNameForSdkTool } from '../shared/agent-tool-references.js';
 import type { SemanticCapabilityDefinition } from '../shared/semantic-capabilities.js';
 import type { JobPermissionOutcome } from '../shared/unprojected-access.js';
 import type { RailProvenance } from '../domain/permission-lane.js';
@@ -28,9 +38,8 @@ import {
 // creates the durable `pending_interactions` row (idempotency-keyed) BEFORE the
 // provider prompt renders — so any runner that writes this file inherits the
 // plan's human-in-the-loop durability guarantee. The payload shape mirrors the
-// existing host request contract so host-side parsing is unchanged; only the
-// env constants are injected here instead of being read from a provider runner
-// module, keeping this module reusable across execution adapters.
+// host request contract. Adapters can supply their runtime environment or use
+// the process-environment entry point; both share the same request lifecycle.
 
 const DEFAULT_RUNNER_APP_ID = 'default';
 
@@ -103,6 +112,7 @@ export interface PermissionApprovalRequestOptions {
   blockedPath?: string;
   toolInput?: unknown;
   hostInjectedCommandPrefix?: string;
+  invocationId?: string;
   toolUseID?: string;
   agentID?: string;
   suggestions?: unknown[];
@@ -111,12 +121,81 @@ export interface PermissionApprovalRequestOptions {
   targetJid?: string;
   threadId?: string;
   signal?: AbortSignal;
+  claimProbe?: IpcRequestClaimProbe;
+}
+
+const CANCELLED_PERMISSION_REASON = 'Permission request cancelled.';
+const inFlightPermissionWaits = new Map<string, string>();
+export function inFlightPermissionRequests(): {
+  count: number;
+  toolNames: string[];
+} {
+  return {
+    count: inFlightPermissionWaits.size,
+    toolNames: [...new Set(inFlightPermissionWaits.values())],
+  };
+}
+export function requestPermissionApproval(
+  options: PermissionApprovalRequestOptions,
+): Promise<PermissionDecisionResult> {
+  return requestPermissionApprovalViaIpc(
+    buildPermissionIpcRuntimeEnv(),
+    options,
+  );
+}
+function readEnv(name: string): string {
+  return process.env[name]?.trim() || '';
+}
+
+function resolveWorkspaceIpcDir(agentFolder: string): string {
+  const base = readEnv('GANTRY_IPC_DIR');
+  if (!base) {
+    throw new Error('Missing required environment variable: GANTRY_IPC_DIR');
+  }
+  return path.join(base, agentFolder);
+}
+
+function buildPermissionIpcRuntimeEnv(): PermissionIpcRuntimeEnv {
+  const jobId = readEnv('GANTRY_JOB_ID');
+  const permissionLane =
+    readEnv('GANTRY_PERMISSION_LANE') === 'interactive'
+      ? 'interactive'
+      : 'autonomous';
+  return {
+    appId: readEnv('GANTRY_APP_ID') || 'default',
+    agentId: readEnv('GANTRY_AGENT_ID'),
+    chatJid: readEnv('GANTRY_CHAT_JID'),
+    providerAccountId: readEnv('GANTRY_PROVIDER_ACCOUNT_ID') || undefined,
+    jobId,
+    jobName: readEnv('GANTRY_JOB_NAME'),
+    jobRunId: readEnv('GANTRY_JOB_RUN_ID'),
+    jobRunLeaseToken: readEnv('GANTRY_JOB_RUN_LEASE_TOKEN'),
+    jobRunLeaseFencingVersion: readEnv('GANTRY_JOB_RUN_LEASE_FENCING_VERSION'),
+    ipcAuthToken: readEnv('GANTRY_IPC_AUTH_TOKEN'),
+    ipcResponseVerifyKey: readEnv('GANTRY_IPC_RESPONSE_VERIFY_KEY'),
+    ipcResponseKeyId: readEnv('GANTRY_IPC_RESPONSE_KEY_ID'),
+    agentRunHandle: readEnv('GANTRY_AGENT_RUN_HANDLE') || undefined,
+    permissionRequestTimeoutMs: getPermissionTimeoutMs(permissionLane),
+    permissionLane,
+    permissionMode:
+      readEnv('GANTRY_PERMISSION_MODE') === 'ask'
+        ? 'ask'
+        : readEnv('GANTRY_PERMISSION_MODE') === 'auto_strict'
+          ? 'auto_strict'
+          : 'auto',
+    senderId: jobId ? undefined : readEnv('GANTRY_MEMORY_USER_ID') || undefined,
+    senderIsControlApprover:
+      readEnv('GANTRY_MEMORY_REVIEWER_IS_CONTROL_APPROVER') === '1',
+    turnIntentSummary: readEnv('GANTRY_TURN_INTENT_SUMMARY') || undefined,
+    resolveWorkspaceIpcDir,
+  };
 }
 
 export async function requestPermissionApprovalViaIpc(
   env: PermissionIpcRuntimeEnv,
   options: PermissionApprovalRequestOptions,
 ): Promise<PermissionDecisionResult> {
+  let pendingRequestId: string | undefined;
   try {
     const appId = options.appId?.trim() || env.appId || DEFAULT_RUNNER_APP_ID;
     const agentId = options.agentId?.trim() || env.agentId;
@@ -176,6 +255,9 @@ export async function requestPermissionApprovalViaIpc(
             hostInjectedCommandPrefix: options.hostInjectedCommandPrefix,
           }
         : {}),
+      ...((options.invocationId ?? options.toolUseID)
+        ? { invocationId: options.invocationId ?? options.toolUseID }
+        : {}),
       ...(options.toolUseID ? { toolUseID: options.toolUseID } : {}),
       ...(options.agentID ? { agentID: options.agentID } : {}),
       ...(options.suggestions ? { suggestions: options.suggestions } : {}),
@@ -189,7 +271,10 @@ export async function requestPermissionApprovalViaIpc(
           }
         : {}),
       ...(options.threadId ? { threadId: options.threadId } : {}),
-      ...(env.senderId && env.senderIsControlApprover
+      ...(deadline !== undefined
+        ? { expiresAt: new Date(deadline).toISOString() }
+        : {}),
+      ...(env.senderId && env.senderIsControlApprover && !env.jobId
         ? { senderId: env.senderId }
         : {}),
       ...(env.turnIntentSummary
@@ -225,34 +310,74 @@ export async function requestPermissionApprovalViaIpc(
       payload,
       ipcInteractionAuthEnvelopeOptions(deadline === undefined),
     );
-    fs.writeFileSync(requestTmpPath, JSON.stringify(envelope, null, 2));
+    pendingRequestId = requestId;
+    inFlightPermissionWaits.set(
+      requestId,
+      publicGantryToolNameForSdkTool(options.toolName),
+    );
+    writePrivateFileSync(requestTmpPath, JSON.stringify(envelope, null, 2));
     fs.renameSync(requestTmpPath, requestPath);
-
     const responsePath = path.join(permissionResponsesDir, `${requestId}.json`);
-    if (
-      await waitForPermissionResponse({
+    const authDeadline =
+      deadline === undefined
+        ? Date.parse(String(envelope.authExpiresAt))
+        : undefined;
+    let requestClaimed = false;
+    while (deadline === undefined || nowMs() < deadline) {
+      if (options.signal?.aborted) {
+        cancelPermissionRequest({
+          workspaceIpcDir,
+          requestPath,
+          requestId,
+          appId,
+          agentId,
+          agentFolder,
+          threadId: options.threadId,
+          ipcAuthToken: env.ipcAuthToken,
+        });
+        return {
+          approved: false,
+          decidedBy: 'runtime',
+          reason: CANCELLED_PERMISSION_REASON,
+          decisionClassification: 'user_reject',
+        };
+      }
+      if (fs.existsSync(responsePath)) {
+        return readPermissionResponse({
+          responsePath,
+          requestId,
+          responseNonce,
+          verifyKey: env.ipcResponseVerifyKey,
+        });
+      }
+      if (authDeadline !== undefined && !requestClaimed) {
+        requestClaimed = hasIpcRequestClaimMarker(
+          requestPath,
+          options.claimProbe,
+        );
+        if (!requestClaimed && nowMs() >= authDeadline) {
+          fs.rmSync(requestPath, { force: true });
+          return {
+            approved: false,
+            decidedBy: 'runtime',
+            reason: ipcInteractionUnclaimableReason('permission'),
+            decisionClassification: 'user_reject',
+          };
+        }
+      }
+      await waitForIpcResponseFile({
         responsePath,
-        deadlineMs: deadline,
-        ...(options.signal ? { signal: options.signal } : {}),
-      })
-    ) {
-      return readPermissionResponse({
-        responsePath,
-        requestId,
-        responseNonce,
-        verifyKey: env.ipcResponseVerifyKey,
+        deadlineMs: Math.min(
+          deadline ?? Infinity,
+          nowMs() + DEFAULT_IPC_RESPONSE_POLL_MS,
+        ),
       });
-    }
-    if (options.signal?.aborted) {
-      return {
-        approved: false,
-        reason: 'Permission request cancelled.',
-        decisionClassification: 'user_reject',
-      };
     }
     return {
       approved: false,
-      reason: `Timed out waiting ${formatDuration(waitMs)} for host permission approval. The host watchdog denied this tool call; retry only if the channel is healthy or request a persistent capability rule.`,
+      decidedBy: 'runtime',
+      reason:
+        'Timed out waiting for approval. Retry the request when an approver is available.',
       decisionClassification: 'user_reject',
     };
   } catch (err) {
@@ -263,39 +388,9 @@ export async function requestPermissionApprovalViaIpc(
           ? `Permission request failed: ${err.message}`
           : 'Permission request failed',
     };
+  } finally {
+    if (pendingRequestId) inFlightPermissionWaits.delete(pendingRequestId);
   }
-}
-
-async function waitForPermissionResponse(input: {
-  responsePath: string;
-  deadlineMs?: number;
-  signal?: AbortSignal;
-}): Promise<boolean> {
-  if (!input.signal) {
-    return waitForIpcResponseFile({
-      responsePath: input.responsePath,
-      deadlineMs: input.deadlineMs ?? Number.POSITIVE_INFINITY,
-    });
-  }
-  while (!input.signal.aborted) {
-    const startedAt = nowMs();
-    if (input.deadlineMs !== undefined && startedAt >= input.deadlineMs) {
-      return false;
-    }
-    const pollDeadline = Math.min(
-      input.deadlineMs ?? Number.POSITIVE_INFINITY,
-      startedAt + DEFAULT_IPC_RESPONSE_POLL_MS,
-    );
-    if (
-      await waitForIpcResponseFile({
-        responsePath: input.responsePath,
-        deadlineMs: pollDeadline,
-      })
-    ) {
-      return true;
-    }
-  }
-  return false;
 }
 
 function readPermissionResponse(input: {
@@ -484,4 +579,59 @@ function isPermissionRiskCategory(
     value === 'filesystem' ||
     value === 'benign'
   );
+}
+
+function cancelPermissionRequest(input: {
+  ipcAuthToken: string;
+  workspaceIpcDir: string;
+  requestPath: string;
+  requestId: string;
+  appId: string;
+  agentId?: string;
+  agentFolder: string;
+  threadId?: string;
+}): void {
+  try {
+    fs.unlinkSync(input.requestPath);
+    return;
+  } catch (err) {
+    const code =
+      err && typeof err === 'object' && 'code' in err
+        ? String((err as { code?: unknown }).code)
+        : '';
+    if (code !== 'ENOENT') throw err;
+  }
+
+  const cancellationsDir = path.join(
+    input.workspaceIpcDir,
+    'permission-cancellations',
+  );
+  fs.mkdirSync(cancellationsDir, { recursive: true });
+  const cancellationPath = path.join(
+    cancellationsDir,
+    `${input.requestId}.json`,
+  );
+  if (fs.existsSync(cancellationPath)) return;
+  const cancellationTmpPath = `${cancellationPath}.tmp`;
+  const payload = {
+    requestId: `perm-cancel-${randomUUID()}`,
+    permissionRequestId: input.requestId,
+    appId: input.appId,
+    ...(input.agentId ? { agentId: input.agentId } : {}),
+    sourceAgentFolder: input.agentFolder,
+    reason: CANCELLED_PERMISSION_REASON,
+    context: {
+      appId: input.appId,
+      ...(input.agentId ? { agentId: input.agentId } : {}),
+      ...(input.threadId ? { threadId: input.threadId } : {}),
+    },
+    timestamp: nowIso(),
+  };
+  const envelope = createSignedIpcRequestEnvelope(input.ipcAuthToken, payload, {
+    separateAuthExpiry: true,
+    authLifetimeMs: IPC_CANCELLATION_RETENTION_TTL_MS,
+    authPurpose: 'cancellation-retention',
+  });
+  writePrivateFileSync(cancellationTmpPath, JSON.stringify(envelope, null, 2));
+  fs.renameSync(cancellationTmpPath, cancellationPath);
 }

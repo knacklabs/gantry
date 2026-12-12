@@ -55,6 +55,29 @@ export type RunnerAgentInput = Omit<AgentInput, 'toolPolicyRules'> & {
     proxyUrl?: string;
   };
 };
+// Read the current message before bounding the permission context. Conversation
+// history can occupy the entire summary budget before the person's request.
+export function currentRequestFromPrompt(prompt: string): string {
+  const current = /<current_message\b[^>]*>([\s\S]*?)<\/current_message>/.exec(
+    prompt,
+  )?.[1];
+  const messages = [
+    ...(current ?? prompt).matchAll(/<message\b[^>]*>([\s\S]*?)<\/message>/g),
+  ];
+  if (current === undefined && !messages.length) return prompt.trim();
+  const request = messages.length
+    ? messages.map((message) => message[1]).join('\n')
+    : (current ?? prompt);
+  return request
+    .replace(/<quoted_message\b[^>]*>[\s\S]*?<\/quoted_message>/g, '')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&quot;/g, '"')
+    .replace(/&gt;/g, '>')
+    .replace(/&lt;/g, '<')
+    .replace(/&amp;/g, '&')
+    .trim();
+}
+
 export function buildBaseRunnerEnv(input: {
   hostEnv: NodeJS.ProcessEnv;
   preparedEnv: NodeJS.ProcessEnv;

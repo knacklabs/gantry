@@ -18,10 +18,9 @@ const telegramCardBot = vi.hoisted(() => {
 vi.mock('@core/runner/permission-ipc-client.js', () => ({
   requestPermissionApprovalViaIpc,
 }));
-vi.mock(
-  '@core/adapters/llm/anthropic-claude-agent/runner/permission-callback.js',
-  () => ({ requestPermissionApproval }),
-);
+vi.mock('@core/runner/permission-ipc-client.js', () => ({
+  requestPermissionApproval,
+}));
 vi.mock('@core/channels/telegram/bot-setup.js', () => ({
   createTelegramBotRuntime: () => telegramCardBot.bot,
   registerTelegramBotCommands: vi.fn(),

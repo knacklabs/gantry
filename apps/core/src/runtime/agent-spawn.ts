@@ -100,6 +100,7 @@ import {
   uniqueStrings,
   buildRunnerSandboxSpawnInput,
   buildBaseRunnerEnv,
+  currentRequestFromPrompt,
   buildAndLogRunnerRuntimeDetails,
 } from './agent-spawn-helpers.js';
 import {
@@ -571,7 +572,7 @@ async function spawnAgentWithContext(
       deploymentMode: getDeploymentMode(),
       permissionMode: input.permissionMode ?? 'ask',
       permissionLane: input.isScheduledJob ? 'autonomous' : 'interactive',
-      turnIntentSummary: input.prompt,
+      turnIntentSummary: currentRequestFromPrompt(input.prompt),
       permissionTimeoutMs: PERMISSION_APPROVAL_TIMEOUT_MS,
       egressProxyUrl: egressGateway.proxyUrl,
       sandboxRuntimeProxy: runnerSandboxProviderId === 'sandbox_runtime',
