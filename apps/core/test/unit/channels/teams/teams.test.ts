@@ -18,6 +18,11 @@ import {
 } from '@core/channels/teams/index.js';
 import { formatTeamsAttachmentUnavailableCopy } from '@core/channels/teams/cards.js';
 import { createPermissionBatchRequest } from '@core/channels/permission-batch-coalescer.js';
+import type {
+  InboundEventSaver,
+  InboundSaveableEvent,
+  InboundEvent,
+} from '@core/domain/ports/inbound-events.js';
 import type { ChannelOpts } from '@core/channels/channel-provider.js';
 import { configurePendingInteractionDurability } from '@core/application/interactions/pending-interaction-durability.js';
 import type {
@@ -51,9 +56,37 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function makeOpts(): ChannelOpts {
+function savedEvent(input: InboundSaveableEvent): InboundEvent {
   return {
-    onMessage: vi.fn(async () => {}),
+    ...input,
+    id: 'saved',
+    seq: 1,
+    state: 'pending',
+    deleted: false,
+    attempts: 0,
+    claimToken: null,
+    claimExpiresAt: null,
+    deadlineAt: null,
+    nextAttemptAt: null,
+    unpacked: null,
+    routeReceipts: [],
+    failedOperation: null,
+    receivedAt: '2026-04-30T00:00:00.000Z',
+    settledAt: null,
+  };
+}
+
+function makeOpts(): ChannelOpts & {
+  saveInboundEvent: ReturnType<typeof vi.fn<InboundEventSaver>>;
+} {
+  return {
+    appId: 'workspace',
+    inboundConnectionId: 'shared',
+    saveInboundEvent: vi.fn<InboundEventSaver>(async (input) => ({
+      outcome: 'saved',
+      event: savedEvent(input),
+    })),
+    onMessage: vi.fn(async () => 'stored' as const),
     onChatMetadata: vi.fn(async () => {}),
     conversationRoutes: vi.fn(() => ({})),
     providerAccountId: 'teams_default',
@@ -626,7 +659,7 @@ describe('TeamsChannel adapter', () => {
     );
   });
 
-  it('normalizes inbound Teams SDK messages and sends outbound through the seam', async () => {
+  it('waits for the Teams save before responding and reads metadata from the saved activity', async () => {
     let startInput: Parameters<TeamsSdkClient['start']>[0] | undefined =
       undefined;
     const sdkClient: TeamsSdkClient = {
@@ -660,7 +693,7 @@ describe('TeamsChannel adapter', () => {
       inbound: true,
     });
 
-    await startInput?.onMessage({
+    const activity = {
       conversationId: '19:abc@thread.v2',
       id: 'activity-1',
       text: 'hello from Teams',
@@ -672,25 +705,55 @@ describe('TeamsChannel adapter', () => {
       threadId: 'root-message',
       conversationName: 'Engineering',
       conversationType: 'channel',
+    };
+    const gate = Promise.withResolvers<void>();
+    opts.saveInboundEvent.mockImplementationOnce(async (input) => {
+      await gate.promise;
+      return { outcome: 'saved', event: savedEvent(input) };
     });
-
-    // Conversation identity travels in the durable message. A separate metadata
-    // write before saving could reject an inbound message before it is safe.
-    expect(opts.onChatMetadata).not.toHaveBeenCalled();
-    expect(opts.onMessage).toHaveBeenCalledWith(
-      'teams:19:abc@thread.v2',
-      expect.objectContaining({
-        id: 'activity-1',
-        chat_jid: 'teams:19:abc@thread.v2',
-        provider: 'teams',
-        sender: 'user-1',
-        sender_name: 'Ravi',
-        content: 'hello from Teams',
-        name: 'Engineering',
-        isGroup: true,
-        thread_id: 'root-message',
-      }),
+    const responded = vi.fn();
+    const request = startInput!.onMessage(activity).then(responded);
+    await vi.waitFor(() =>
+      expect(opts.saveInboundEvent).toHaveBeenCalledTimes(1),
     );
+    expect(responded).not.toHaveBeenCalled();
+    gate.resolve();
+    await request;
+    expect(responded).toHaveBeenCalledOnce();
+    expect(opts.onChatMetadata).not.toHaveBeenCalled();
+    expect(opts.onMessage).not.toHaveBeenCalled();
+    const [raw] = opts.saveInboundEvent.mock.calls[0]!;
+    expect(raw).toMatchObject({
+      appId: 'workspace',
+      providerId: 'teams',
+      connectionId: 'shared',
+      kind: 'message',
+      rawChannelId: activity.conversationId,
+      rawThreadId: 'root-message',
+      rawMessageId: 'activity-1',
+      eventKey: '19:abc@thread.v2:activity-1',
+      payload: activity,
+    });
+    // The worker now returns the message for shared routing after the save.
+    await expect(
+      channel.inboundCodec.unpack(savedEvent(raw)),
+    ).resolves.toMatchObject({
+      outcome: 'message',
+      value: {
+        chatJid: 'teams:19:abc@thread.v2',
+        message: {
+          id: 'activity-1',
+          chat_jid: 'teams:19:abc@thread.v2',
+          provider: 'teams',
+          sender: 'user-1',
+          sender_name: 'Ravi',
+          content: 'hello from Teams',
+          name: 'Engineering',
+          isGroup: true,
+          thread_id: 'root-message',
+        },
+      },
+    });
 
     await expect(
       channel.sendMessage('teams:19:abc@thread.v2', 'response', {
@@ -709,6 +772,46 @@ describe('TeamsChannel adapter', () => {
 
     expect(channel.isConnected()).toBe(false);
     expect(sdkClient.stop).toHaveBeenCalled();
+  });
+
+  it('propagates Teams save failures and retains missing activity identities as malformed', async () => {
+    const opts = makeOpts();
+    const start = vi.fn<TeamsSdkClient['start']>(async () => {});
+    const channel = new TeamsChannel(
+      { clientId: 'bot', clientSecret: 'secret', tenantId: 'tenant' },
+      opts,
+      { start, stop: async () => {}, sendMessage: async () => ({}) },
+    );
+    await channel.connect();
+    const { onMessage } = start.mock.calls[0]![0];
+    const activity = {
+      conversationId: 'chat',
+      text: 'hello',
+      senderId: 'person',
+    };
+    const failure = new Error('storage unavailable');
+    opts.saveInboundEvent
+      .mockRejectedValueOnce(failure)
+      .mockResolvedValueOnce({ outcome: 'invalid' });
+    await expect(onMessage({ ...activity, id: 'a' })).rejects.toBe(failure);
+    await expect(onMessage({ ...activity, id: 'a' })).rejects.toThrow(/save/i);
+    await onMessage(activity);
+    await onMessage({ ...activity });
+    const [raw] = opts.saveInboundEvent.mock.calls[2]!;
+    expect(raw).toMatchObject({
+      kind: 'malformed',
+      reason: 'missing_identity',
+      rawMessageId: null,
+      payload: activity,
+      control: null,
+    });
+    expect(raw.eventKey).toMatch(/^[a-f0-9]{64}$/);
+    expect(opts.saveInboundEvent.mock.calls[3]![0].eventKey).toBe(raw.eventKey);
+    await expect(
+      channel.inboundCodec.unpack(savedEvent(raw)),
+    ).rejects.toThrow();
+    expect(opts.onMessage).not.toHaveBeenCalled();
+    await channel.disconnect();
   });
 
   it('edits a fully allowed job permission card to a receipt card', async () => {
@@ -938,25 +1041,31 @@ describe('TeamsChannel adapter', () => {
       timestamp: '2026-04-30T00:00:01.000Z',
     });
 
-    expect(opts.onMessage).toHaveBeenCalledTimes(1);
-    expect(opts.onMessage).toHaveBeenCalledWith(
-      'teams:19:abc@thread.v2',
-      expect.objectContaining({
-        id: 'activity-attachment',
-        chat_jid: 'teams:19:abc@thread.v2',
-        provider: 'teams',
-        content: '',
-        attachments: [
-          {
-            id: 'teams-attachment:teams-image',
-            kind: 'image',
-            contentType: 'image/png',
-            sizeBytes: 4096,
-            externalId: 'teams-image',
-          },
-        ],
-      }),
-    );
+    expect(opts.saveInboundEvent).toHaveBeenCalledTimes(1);
+    const [raw] = opts.saveInboundEvent.mock.calls[0]!;
+    await expect(
+      channel.inboundCodec.unpack(savedEvent(raw)),
+    ).resolves.toMatchObject({
+      outcome: 'message',
+      value: {
+        chatJid: 'teams:19:abc@thread.v2',
+        message: {
+          id: 'activity-attachment',
+          chat_jid: 'teams:19:abc@thread.v2',
+          provider: 'teams',
+          content: '',
+          attachments: [
+            {
+              id: 'teams-attachment:teams-image',
+              kind: 'image',
+              contentType: 'image/png',
+              sizeBytes: 4096,
+              externalId: 'teams-image',
+            },
+          ],
+        },
+      },
+    });
   });
 
   it('skips Teams context hydration when the SDK has no history methods', async () => {
@@ -1031,13 +1140,16 @@ describe('TeamsChannel adapter', () => {
     });
 
     expect(opts.onChatMetadata).not.toHaveBeenCalled();
-    expect(opts.onMessage).toHaveBeenCalledWith(
-      'teams:19:latency@thread.v2',
-      expect.objectContaining({
-        name: 'Teams Latency',
-        isGroup: true,
-      }),
-    );
+    const [raw] = opts.saveInboundEvent.mock.calls[0]!;
+    await expect(
+      channel.inboundCodec.unpack(savedEvent(raw)),
+    ).resolves.toMatchObject({
+      outcome: 'message',
+      value: {
+        chatJid: 'teams:19:latency@thread.v2',
+        message: { name: 'Teams Latency', isGroup: true },
+      },
+    });
   });
 
   it('hydrates Teams attachment-only context messages with provider metadata only', async () => {
@@ -1620,6 +1732,7 @@ describe('TeamsChannel adapter', () => {
   it('routes Teams scheduler retry card actions through the neutral message action callback', async () => {
     let startInput: Parameters<TeamsSdkClient['start']>[0] | undefined =
       undefined;
+    const opts = makeOpts();
     const onMessageAction = vi.fn(async () => {});
     const sdkClient: TeamsSdkClient = {
       start: vi.fn(async (input) => {
@@ -1637,7 +1750,7 @@ describe('TeamsChannel adapter', () => {
         clientSecret: 'client-secret',
         tenantId: 'tenant-id',
       },
-      { ...makeOpts(), onMessageAction },
+      { ...opts, onMessageAction },
       sdkClient,
     );
     await channel.connect();
@@ -1702,6 +1815,7 @@ describe('TeamsChannel adapter', () => {
       },
     });
 
+    expect(opts.saveInboundEvent).not.toHaveBeenCalled();
     expect(onMessageAction).toHaveBeenCalledWith({
       kind: 'scheduler_run_now',
       conversationJid: 'teams:19:abc@thread.v2',
