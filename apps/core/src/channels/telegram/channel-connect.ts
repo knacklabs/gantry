@@ -1,4 +1,5 @@
 import type { InboundEventCodec } from '../../domain/ports/inbound-events.js';
+import { checkTelegramBudget } from '../telegram-file-download.js';
 import { ASSISTANT_NAME } from '../../config/index.js';
 import { logger } from '../../infrastructure/logging/logger.js';
 
@@ -14,23 +15,46 @@ import {
   registerTelegramBotCommands,
   registerTelegramInbox,
 } from './bot-setup.js';
-import { registerTelegramMediaHandlers } from './media-ingestion.js';
+import { decodeTelegramMedia } from './media-ingestion.js';
 import { clearRestoredTelegramProgressActions } from './extracted-helpers.js';
 import {
-  classifyTelegramText,
+  classifyTelegramMessage,
   decodeTelegramText,
+  type TelegramUpdate,
   handleTelegramTextMessage,
 } from './text-message-handler.js';
 import { handleTelegramGroupMembershipUpdate } from './group-join-onboarding.js';
 
 export abstract class TelegramChannelConnect extends TelegramChannelPrompts {
   readonly inboundCodec: InboundEventCodec = {
-    classify: classifyTelegramText,
+    classify: classifyTelegramMessage,
     readControl: (event) => event.control,
     unpack: async (event, context) => {
-      context.signal.throwIfAborted();
-      if (context.remainingMs() <= 0)
-        throw new Error('Telegram unpack deadline expired');
+      checkTelegramBudget(context);
+      if (event.kind === 'malformed') return { outcome: 'dropped' };
+      const update = event.payload as TelegramUpdate;
+      if (update.message?.text === undefined) {
+        const attempt = {
+          ...context,
+          signal: AbortSignal.any([
+            context.signal,
+            AbortSignal.timeout(context.remainingMs()),
+          ]),
+        };
+        const message = await decodeTelegramMedia({
+          payload: event.payload,
+          opts: this.opts,
+          context: attempt,
+          downloadFile: (fileId, folder, filename) =>
+            this.downloadFile(fileId, folder, filename, attempt),
+        });
+        return message
+          ? {
+              outcome: 'message',
+              value: { chatJid: message.chat_jid, message, destinations: [] },
+            }
+          : { outcome: 'dropped' };
+      }
       const reply = readTelegramQuestionReply(
         event,
         this.opts.providerAccountId,
@@ -132,15 +156,6 @@ export abstract class TelegramChannelConnect extends TelegramChannelPrompts {
             this.tryResolveUserQuestionOtherReply(input),
         }),
       );
-
-    registerTelegramMediaHandlers({
-      bot: this.bot,
-      opts: this.opts,
-      mediaIngestionQueue: this.mediaIngestionQueue,
-      downloadFile: (fileId, folder, filename) =>
-        this.downloadFile(fileId, folder, filename),
-      sanitizeErrorMessage: (err) => this.sanitizeErrorMessage(err),
-    });
 
     // Handle errors gracefully
     this.bot.catch((err) => {

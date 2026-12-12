@@ -46,7 +46,7 @@ function telegramMentionsBot(input: {
  * A route's own name trigger is the policy's job; this flags only a native
  * mention of this bot.
  */
-export function telegramInboundEnvelope(ctx: {
+function telegramInboundEnvelope(ctx: {
   from?: TelegramUser;
   me?: { id?: number; username?: string };
   message: {
@@ -100,7 +100,7 @@ export function telegramInboundEnvelope(ctx: {
   };
 }
 
-type TelegramTextUpdate = Update & { me?: { id: number; username: string } };
+export type TelegramUpdate = Update & { me?: { id: number; username: string } };
 
 function isUtility(text: string) {
   return (
@@ -109,13 +109,28 @@ function isUtility(text: string) {
   );
 }
 
-export const classifyTelegramText: InboundEventCodec['classify'] = (
+export const classifyTelegramMessage: InboundEventCodec['classify'] = (
   payload,
   scope,
 ) => {
-  const update = payload as TelegramTextUpdate | null;
+  const update = payload as TelegramUpdate | null;
   const message = update?.message;
-  if (!update || typeof message?.text !== 'string' || isUtility(message.text))
+  if (!update || !message) return { outcome: 'unsupported' };
+  if (
+    typeof message.text === 'string'
+      ? isUtility(message.text)
+      : !(
+          message.photo ||
+          message.video ||
+          message.voice ||
+          message.audio ||
+          message.document ||
+          message.sticker ||
+          message.location ||
+          message.venue ||
+          message.contact
+        )
+  )
     return { outcome: 'unsupported' };
 
   const base = {
@@ -144,13 +159,30 @@ export const classifyTelegramText: InboundEventCodec['classify'] = (
     };
   }
 
+  return {
+    outcome: 'supported',
+    event: {
+      ...base,
+      eventKey: String(update.update_id),
+      kind: 'message',
+      control: telegramControl(message, update.me),
+    },
+  };
+};
+
+function telegramControl(
+  message: NonNullable<TelegramUpdate['message']>,
+  me: TelegramUpdate['me'],
+) {
+  // Captions never enter the session command lane.
   const text = message.text;
+  if (typeof text !== 'string') return null;
   const entities = message.entities ?? [];
   const actorId = message.from?.id.toString();
   const selector = /^(@\S+)\s+/.exec(text.trim())?.[1];
   const addressedStop = /^\/stop@(\w+)$/.exec(text.trim());
   const command = addressedStop
-    ? addressedStop[1].toLowerCase() === update.me?.username.toLowerCase() &&
+    ? addressedStop[1].toLowerCase() === me?.username.toLowerCase() &&
       entities.some(
         (e) =>
           e.type === 'bot_command' &&
@@ -158,23 +190,15 @@ export const classifyTelegramText: InboundEventCodec['classify'] = (
           e.length === text.trim().length,
       )
     : extractSessionCommand(text, selector ? /^@\S+\s+/ : /^$/);
-  return {
-    outcome: 'supported',
-    event: {
-      ...base,
-      eventKey: String(update.update_id),
-      kind: 'message',
-      control:
-        actorId && command
-          ? { actorId, text, entities, routeSelector: selector ?? null }
-          : null,
-    },
-  };
-};
+  return actorId && command
+    ? { actorId, text, entities, routeSelector: selector ?? null }
+    : null;
+}
 
-export function decodeTelegramText(payload: unknown) {
-  const { message, me } = payload as TelegramTextUpdate;
-  if (message?.text === undefined) throw new Error('Telegram text is missing');
+export function telegramMessageIdentity(
+  message: NonNullable<TelegramUpdate['message']>,
+  me: TelegramUpdate['me'],
+) {
   const envelope = telegramInboundEnvelope({ message, from: message.from, me });
   const chatJid = `tg:${message.chat.id}`;
   return {
@@ -187,8 +211,13 @@ export function decodeTelegramText(payload: unknown) {
     isGroup:
       message.chat.type === 'group' || message.chat.type === 'supergroup',
     provider: 'telegram' as const,
-    content: message.text,
   };
+}
+
+export function decodeTelegramText(payload: unknown) {
+  const { message, me } = payload as TelegramUpdate;
+  if (message?.text === undefined) throw new Error('Telegram text is missing');
+  return { ...telegramMessageIdentity(message, me), content: message.text };
 }
 
 export async function handleTelegramTextMessage(input: {

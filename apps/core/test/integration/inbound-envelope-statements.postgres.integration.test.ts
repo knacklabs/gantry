@@ -1138,10 +1138,10 @@ describe.runIf(hasPostgresIntegrationDatabase)(
       });
 
       try {
-        const photoHandlers = telegramBots.flatMap(
-          (bot) => bot.handlers.get('message:photo') ?? [],
-        );
-        expect(photoHandlers).toHaveLength(1);
+        // The shared bot now saves photos once and lets the worker fan out.
+        const bots = telegramBots.filter((bot) => bot.middleware);
+        expect(bots).toHaveLength(1);
+        const next = vi.fn(async () => {});
         const ctx = {
           chat: { id: -100400565, type: 'supergroup', title: route.name },
           from: { id: 400565, first_name: 'Photo User' },
@@ -1151,12 +1151,9 @@ describe.runIf(hasPostgresIntegrationDatabase)(
             caption: 'Look at this',
             photo: [{ file_id: 'photo_565', width: 800 }],
           },
-          me: { username: 'gantry_shared_bot' },
+          me: { id: 900565, username: 'gantry_shared_bot' },
         };
-        const bot = telegramBots.find((bot) =>
-          bot.handlers.has('message:photo'),
-        )!;
-        await bot.middleware!(
+        await bots[0]!.middleware!(
           {
             ...ctx,
             update: {
@@ -1164,9 +1161,13 @@ describe.runIf(hasPostgresIntegrationDatabase)(
               message: { ...ctx.message, chat: ctx.chat, from: ctx.from },
             },
           },
-          () => photoHandlers[0]!(ctx),
+          next,
         );
-        expect(save).not.toHaveBeenCalled();
+        expect(next).not.toHaveBeenCalled();
+        expect(save).toHaveBeenCalledTimes(1);
+        expect(save).toHaveResolvedWith(
+          expect.objectContaining({ outcome: 'saved' }),
+        );
 
         await vi.waitFor(
           async () => {
@@ -1199,6 +1200,7 @@ describe.runIf(hasPostgresIntegrationDatabase)(
           ],
         });
       } finally {
+        await inbound.drain();
         await Promise.all(
           connectedChannels.map(({ channel }) => channel.disconnect()),
         );
