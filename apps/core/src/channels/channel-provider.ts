@@ -80,6 +80,8 @@ export type MaterializeProviderAttachment = (input: {
 }) => Promise<MaterializedProviderAttachment>;
 
 export interface MessageAttachmentsDeleted {
+  /** Invoke inside the attachment deletion retry boundary, before storing markers. */
+  guardHeldMessages?: () => Promise<void>;
   inboundConnectionId?: string;
   rawSource?: { channelId: string; messageIds: readonly string[] };
   providerId: string;
@@ -94,6 +96,7 @@ export interface MessageAttachmentsDeleted {
 }
 
 export interface ChannelOpts {
+  inboundConnectionId?: string;
   saveInboundEvent?: InboundEventSaver;
   appId?: string;
   providerAccountId?: string;

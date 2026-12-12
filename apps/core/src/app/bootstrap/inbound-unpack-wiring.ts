@@ -1,0 +1,241 @@
+import { agentIdForFolder } from '../../domain/agent/agent-folder-id.js';
+import { createDurableChannelInbound } from './durable-inbound-messages.js';
+import type { createInboundPersistence } from '../../runtime/inbound-persistence.js';
+import type {
+  InboundConnectionScope,
+  InboundEventCodec,
+  InboundEventRepository,
+  InboundEventSaver,
+  InboundHeldDeleteScope,
+  InboundDestination,
+  InboundUnpackResult,
+} from '../../domain/ports/inbound-events.js';
+import {
+  createInboundUnpackLoop,
+  type InboundUnpackLoopDeps,
+} from '../../runtime/inbound-unpack-loop.js';
+
+export interface InboundUnpackWiringDeps {
+  repository(): InboundEventRepository;
+  destinations(
+    chatJid: string,
+    threadId: string | null,
+    accountIds: readonly string[],
+  ): InboundDestination[];
+  worker(
+    scope: InboundConnectionScope,
+    codec: InboundEventCodec,
+  ): Omit<InboundUnpackLoopDeps, 'scope' | 'codec' | 'repository'>;
+}
+
+interface Connection {
+  connectionId: string;
+  save: InboundEventSaver;
+  markHeldDeleted(
+    raw: Pick<InboundHeldDeleteScope, 'rawChannelId' | 'rawMessageIds'>,
+  ): Promise<number>;
+  start(codec: InboundEventCodec): void;
+  recover(): Promise<void>;
+  shutdown(): Promise<void>;
+}
+
+/** Connection-local ordering surrounds storage only, never provider lookups. */
+export function createInboundUnpackWiring(deps: InboundUnpackWiringDeps) {
+  const connections = new Map<string, Connection>();
+  function bind(
+    scope: InboundConnectionScope,
+    accountIds: readonly string[],
+  ): Connection {
+    const key = JSON.stringify(scope);
+    const existing = connections.get(key);
+    if (existing) return existing;
+    let tail = Promise.resolve();
+    let loop: ReturnType<typeof createInboundUnpackLoop> | undefined;
+    let stopped = false;
+    const shutdown = new AbortController();
+    const ordered = <T>(operation: () => Promise<T>): Promise<T> => {
+      const work = tail.then(async () => {
+        if (stopped) throw new Error('Inbound connection is closed');
+        return operation();
+      });
+      tail = work.then(
+        () => undefined,
+        () => undefined,
+      );
+      return work;
+    };
+    const save: InboundEventSaver = (event) =>
+      ordered(async () => {
+        // Retain the FIFO position across a temporary storage failure. Transport
+        // acknowledgement waits for this promise; shutdown leaves redelivery to it.
+        while (!stopped) {
+          try {
+            const result = await deps.repository().save({ ...event, ...scope });
+            if (result.outcome !== 'saved' && result.outcome !== 'duplicate')
+              return result;
+            void loop?.wake();
+            void loop?.wakeControls();
+            return result;
+          } catch (error) {
+            if (stopped) throw error;
+            await new Promise<void>((resolve) => {
+              const finish = () => {
+                clearTimeout(timer);
+                shutdown.signal.removeEventListener('abort', finish);
+                resolve();
+              };
+              const timer = setTimeout(finish, 100);
+              shutdown.signal.addEventListener('abort', finish, { once: true });
+              if (shutdown.signal.aborted) finish();
+            });
+          }
+        }
+        throw new Error('Inbound connection is closed');
+      });
+    const binding = {
+      connectionId: scope.connectionId,
+      save,
+      markHeldDeleted: (
+        raw: Pick<InboundHeldDeleteScope, 'rawChannelId' | 'rawMessageIds'>,
+      ) =>
+        ordered(() =>
+          deps.repository().markHeldDeleted({
+            ...raw,
+            ...scope,
+            rawMessageIds: [...new Set(raw.rawMessageIds)].sort(),
+          }),
+        ),
+      start(codec: InboundEventCodec) {
+        if (stopped) throw new Error('Inbound connection is closed');
+        if (loop) return;
+        loop = createInboundUnpackLoop({
+          ...deps.worker(scope, codec),
+          scope,
+          codec: {
+            ...codec,
+            classify: codec.classify.bind(codec),
+            readControl: codec.readControl.bind(codec),
+            unpack: async (event, context): Promise<InboundUnpackResult> => {
+              const result = await codec.unpack(event, context);
+              if (result.outcome !== 'message') return result;
+              if (context.signal.aborted || context.remainingMs() <= 0)
+                return result;
+              const { chatJid, message } = result.value;
+              return {
+                outcome: 'message',
+                value: {
+                  chatJid,
+                  message,
+                  destinations: deps.destinations(
+                    chatJid,
+                    message.thread_id ?? null,
+                    accountIds,
+                  ),
+                },
+              };
+            },
+          },
+          repository: deps.repository(),
+        });
+        void loop.wake();
+        void loop.wakeControls();
+      },
+      async recover() {
+        await Promise.all([loop?.wake(), loop?.wakeControls()]);
+      },
+      async shutdown() {
+        if (stopped) return;
+        stopped = true;
+        shutdown.abort();
+        await loop?.shutdown();
+        connections.delete(key);
+      },
+    };
+    connections.set(key, binding);
+    return binding;
+  }
+  return {
+    bind,
+    async recover() {
+      await Promise.all(
+        [...connections.values()].map((value) => value.recover()),
+      );
+    },
+    async shutdown() {
+      await Promise.all(
+        [...connections.values()].map((value) => value.shutdown()),
+      );
+    },
+  };
+}
+
+/** Select routes once, before caching, so restart keeps the same fan-out. */
+export function createChannelInboundUnpackWiring(
+  deps: Omit<InboundUnpackWiringDeps, 'destinations'> | undefined,
+  persistence: ReturnType<typeof createInboundPersistence>,
+) {
+  if (!deps) return undefined;
+  return createInboundUnpackWiring({
+    ...deps,
+    worker: (scope, codec) => {
+      const worker = deps.worker(scope, codec);
+      return {
+        ...worker,
+        handoff: (event, unpacked, context) => {
+          if (unpacked.outcome === 'message')
+            return persistence.handoff(
+              unpacked.value,
+              context,
+              deps.repository(),
+            );
+          if (unpacked.outcome === 'dropped')
+            return Promise.resolve({ outcome: 'applied' });
+          return worker.handoff(event, unpacked, context);
+        },
+      };
+    },
+    destinations: (chatJid, threadId, accountIds) =>
+      accountIds.flatMap((providerAccountId) =>
+        persistence
+          .routesForChat(chatJid, threadId, providerAccountId)
+          .map((route) => ({
+            providerAccountId,
+            agentId: route.agentId ?? agentIdForFolder(route.folder),
+            conversationId: chatJid,
+            threadId,
+          })),
+      ),
+  });
+}
+
+/** Keep compatibility recovery separate from raw-codec connection scopes. */
+export function createChannelInboundWiring(
+  input: Parameters<typeof createDurableChannelInbound>[0] & {
+    unpack?: Omit<InboundUnpackWiringDeps, 'destinations'>;
+    persistence: ReturnType<typeof createInboundPersistence>;
+    persistenceQueue: { waitForIdle(timeoutMs: number): Promise<boolean> };
+  },
+) {
+  const durable = createDurableChannelInbound(input);
+  const unpack = createChannelInboundUnpackWiring(
+    input.unpack,
+    input.persistence,
+  );
+  return {
+    onMessage: durable.onMessage,
+    track: durable.track,
+    clear: durable.clear,
+    bind: unpack?.bind,
+    recover: async () => {
+      await Promise.all([durable.recover(), unpack?.recover()]);
+    },
+    async drain() {
+      await unpack?.shutdown();
+      if (!(await input.persistenceQueue.waitForIdle(5_000)))
+        input.warn(
+          {},
+          'Timed out waiting for channel persistence queue to drain',
+        );
+    },
+  };
+}

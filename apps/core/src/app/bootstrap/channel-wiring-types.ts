@@ -148,6 +148,10 @@ export type RecoveryDispatchPermit = RecoveryDispatchPermitInput & {
 };
 
 export interface ChannelWiringDeps {
+  inboundUnpack?: Omit<
+    import('./inbound-unpack-wiring.js').InboundUnpackWiringDeps,
+    'destinations'
+  >;
   appId: AppId;
   providerIds: readonly Provider[];
   /** The route-trigger pattern turn start parses session commands with. */
