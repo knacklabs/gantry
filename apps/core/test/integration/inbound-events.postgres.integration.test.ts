@@ -2,7 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import type {
   InboundEventInput,
-  StagedInboundEventRepository,
+  InboundClaimedEvent,
+  InboundRouteReceipt,
   InboundClassification,
   InboundUnpackResult,
 } from '@core/domain/ports/inbound-events.js';
@@ -21,7 +22,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
   'durable inbound event crossing',
   () => {
     let runtime: PostgresIntegrationRuntime;
-    let inbox: StagedInboundEventRepository;
+    let inbox: PostgresInboundEventRepository;
     const event = (
       overrides: Partial<InboundEventInput> = {},
     ): InboundEventInput => ({
@@ -41,7 +42,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       runtime = await createPostgresIntegrationRuntime({
         schemaPrefix: 'inbox',
       });
-      inbox = runtime.repositories.inboundEvents;
+      inbox = new PostgresInboundEventRepository(runtime.service.db);
       await runtime.service.db
         .insert(appsPostgres)
         .values(
@@ -83,6 +84,12 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       expect(reclaimed.claimToken).not.toBe(claimed.claimToken);
       expect(await restarted.settle(guard)).toEqual({ outcome: 'stale_claim' });
       expect(
+        await restarted.cacheUnpacked({
+          ...guardFor(reclaimed),
+          unpacked: { outcome: 'dropped' },
+        }),
+      ).toEqual({ outcome: 'applied' });
+      expect(
         await restarted.settle({
           ...guard,
           claimToken: reclaimed.claimToken,
@@ -92,8 +99,457 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         state: 'completed',
         payload: null,
       });
+      expect(
+        await restarted.save(event({ ...scope, eventKey: 'first' })),
+      ).toMatchObject({
+        outcome: 'duplicate',
+        event: { state: 'completed', unpacked: null },
+      });
       const [next] = await restarted.claimHeads({ scope, limit: 4 });
       expect(next.eventKey).toBe('second');
+    });
+
+    // Test audit: these cases own storage lifecycle contracts, not provider effects.
+    // Credible regressions: renewed deadlines, stale writes, head-of-line controls,
+    // lost receipts, and deletion/cache races. Existing save/restart tests cannot
+    // observe those transitions. All exercise the real repository, with SQL only
+    // to advance persisted clocks or hold database locks; no production seam.
+    const guardFor = (row: InboundClaimedEvent) => ({
+      appId: row.appId,
+      eventId: row.id,
+      claimToken: row.claimToken,
+      deadlineAt: row.deadlineAt,
+    });
+    const destination = (agentId = 'agent'): InboundRouteReceipt => ({
+      providerAccountId: 'account',
+      agentId,
+      conversationId: 'conversation',
+      threadId: null,
+      outcome: 'admitted',
+      targetTurnId: null,
+      commandId: null,
+    });
+    const messageResult = (): InboundUnpackResult => ({
+      outcome: 'message',
+      value: {
+        chatJid: 'slack:C1',
+        message: {
+          id: 'message',
+          chat_jid: 'slack:C1',
+          sender: 'actor',
+          sender_name: 'Sender',
+          content: 'private text',
+          timestamp: '2026-10-02T00:00:00.000Z',
+        },
+        destinations: [destination(), destination('second-agent')],
+      },
+    });
+
+    it('claims four independent heads across workers while controls bypass blocked heads', async () => {
+      const scope = {
+        appId: 'inbox-app',
+        providerId: 'slack',
+        connectionId: 'lanes',
+      };
+      for (let i = 0; i < 6; i++)
+        await inbox.save(
+          event({
+            ...scope,
+            eventKey: `lane-${i}`,
+            rawThreadId: `thread-${i}`,
+          }),
+        );
+      await inbox.save(
+        event({ ...scope, eventKey: 'behind', rawThreadId: 'thread-0' }),
+      );
+      const control = await inbox.save(
+        event({
+          ...scope,
+          eventKey: 'stop',
+          rawThreadId: 'thread-0',
+          control: {
+            actorId: 'actor',
+            text: '/stop',
+            entities: null,
+            routeSelector: null,
+          },
+        }),
+      );
+      if (control.outcome !== 'saved') throw new Error('Expected control');
+      const restarted = new PostgresInboundEventRepository(runtime.service.db);
+      const claims = (
+        await Promise.all([
+          inbox.claimHeads({ scope, limit: 4 }),
+          restarted.claimHeads({ scope, limit: 4 }),
+        ])
+      ).flat();
+      expect(claims).toHaveLength(4);
+      expect(new Set(claims.map((row) => row.rawThreadId)).size).toBe(4);
+      expect(claims.map((row) => row.eventKey)).not.toContain('behind');
+      const [stop] = await restarted.claimControls({ scope, limit: 1 });
+      expect(stop.id).toBe(control.event.id);
+      expect(await inbox.claimControls({ scope, limit: 1 })).toEqual([]);
+    });
+
+    it('keeps the first deadline and fences expired claims before releasing the next head', async () => {
+      const scope = {
+        appId: 'inbox-app',
+        providerId: 'discord',
+        connectionId: 'deadlines',
+      };
+      await inbox.save(event({ ...scope, eventKey: 'expired' }));
+      await inbox.save(event({ ...scope, eventKey: 'next' }));
+      const [first] = await inbox.claimHeads({ scope, limit: 4 });
+      await runtime.service.pool.query(
+        "UPDATE inbound_events SET claim_expires_at = clock_timestamp() - interval '1 second' WHERE id = $1",
+        [first.id],
+      );
+      expect(await inbox.renew(guardFor(first))).toBeNull();
+      expect(
+        await inbox.cacheUnpacked({
+          ...guardFor(first),
+          unpacked: { outcome: 'dropped' },
+        }),
+      ).toEqual({ outcome: 'stale_claim' });
+      expect(
+        await inbox.recordRouteReceipt({
+          ...guardFor(first),
+          receipt: destination(),
+        }),
+      ).toEqual({ outcome: 'stale_claim' });
+      const [reclaimed] = await inbox.claimHeads({ scope, limit: 4 });
+      expect(reclaimed.deadlineAt).toBe(first.deadlineAt);
+      expect(reclaimed.claimToken).not.toBe(first.claimToken);
+      expect(await inbox.settle(guardFor(first))).toEqual({
+        outcome: 'stale_claim',
+      });
+      const renewed = await inbox.renew(guardFor(reclaimed));
+      expect(renewed?.deadlineAt).toBe(first.deadlineAt);
+      await runtime.service.pool.query(
+        "UPDATE inbound_events SET deadline_at = date_trunc('milliseconds', clock_timestamp()) + interval '10 seconds' WHERE id = $1",
+        [first.id],
+      );
+      const short = await inbox.get(first.id, scope.appId);
+      if (!short?.deadlineAt) throw new Error('Expected short deadline');
+      const clipped = await inbox.renew({
+        ...guardFor(reclaimed),
+        deadlineAt: short.deadlineAt,
+      });
+      expect(clipped).not.toBeNull();
+      expect(clipped?.claimExpiresAt).toBe(short.deadlineAt);
+      await runtime.service.pool.query(
+        "UPDATE inbound_events SET deadline_at = date_trunc('milliseconds', clock_timestamp()) - interval '1 second' WHERE id = $1",
+        [first.id],
+      );
+      const expired = await inbox.get(first.id, scope.appId);
+      if (!expired?.deadlineAt) throw new Error('Expected deadline');
+      const expiredGuard = {
+        ...guardFor(reclaimed),
+        deadlineAt: expired.deadlineAt,
+      };
+      expect(await inbox.settle(expiredGuard)).toEqual({
+        outcome: 'stale_claim',
+      });
+      expect(
+        await inbox.cacheUnpacked({
+          ...expiredGuard,
+          unpacked: { outcome: 'dropped' },
+        }),
+      ).toEqual({ outcome: 'stale_claim' });
+      const [next] = await new PostgresInboundEventRepository(
+        runtime.service.db,
+      ).claimHeads({ scope, limit: 4 });
+      expect(next.eventKey).toBe('next');
+      expect(await inbox.get(first.id, scope.appId)).toMatchObject({
+        state: 'set_aside',
+        claimToken: null,
+        failedOperation: 'deadline_expired',
+        deadlineAt: expired.deadlineAt,
+      });
+    });
+
+    it('bounds retries and set-aside transitions without letting late tokens write', async () => {
+      const scope = {
+        appId: 'inbox-app',
+        providerId: 'teams',
+        connectionId: 'retries',
+      };
+      await inbox.save(event({ ...scope, eventKey: 'retry' }));
+      let [claimed] = await inbox.claimHeads({ scope, limit: 1 });
+      const deadline = claimed.deadlineAt;
+      for (let attempt = 1; attempt <= 6; attempt++) {
+        expect(claimed.attempts).toBe(attempt);
+        expect(claimed.deadlineAt).toBe(deadline);
+        const beforeRetry = await runtime.service.pool.query(
+          'SELECT clock_timestamp() AS now',
+        );
+        expect(
+          await inbox.retryLater({
+            ...guardFor(claimed),
+            nextAttemptAt: new Date(Date.now() + 300_000).toISOString(),
+            failedOperation: 'sender_lookup',
+          }),
+        ).toEqual({ outcome: 'applied' });
+        const waiting = await inbox.get(claimed.id, scope.appId);
+        if (attempt < 6) {
+          const afterRetry = await runtime.service.pool.query(
+            'SELECT clock_timestamp() AS now',
+          );
+          const gap = [1000, 4000, 10000, 25000, 40000][attempt - 1];
+          expect(Date.parse(waiting!.nextAttemptAt!)).toBeGreaterThanOrEqual(
+            Math.min(
+              Date.parse(deadline),
+              new Date(beforeRetry.rows[0].now).getTime() + gap,
+            ),
+          );
+          expect(Date.parse(waiting!.nextAttemptAt!)).toBeLessThanOrEqual(
+            Math.min(
+              Date.parse(deadline),
+              new Date(afterRetry.rows[0].now).getTime() + gap,
+            ),
+          );
+        } else expect(waiting?.nextAttemptAt).toBeNull();
+        expect(await inbox.claimHeads({ scope, limit: 1 })).toEqual([]);
+        if (attempt < 6) {
+          await runtime.service.pool.query(
+            "UPDATE inbound_events SET next_attempt_at = clock_timestamp() - interval '1 second' WHERE id = $1",
+            [claimed.id],
+          );
+          [claimed] = await inbox.claimHeads({ scope, limit: 1 });
+        }
+      }
+      expect(await inbox.get(claimed.id, scope.appId)).toMatchObject({
+        state: 'set_aside',
+        claimToken: null,
+      });
+      expect(await inbox.settle(guardFor(claimed))).toEqual({
+        outcome: 'stale_claim',
+      });
+      await inbox.save(event({ ...scope, eventKey: 'manual-aside' }));
+      const [manual] = await inbox.claimHeads({ scope, limit: 1 });
+      expect(
+        await inbox.setAside({
+          ...guardFor(manual),
+          failedOperation: 'sender_lookup',
+        }),
+      ).toEqual({ outcome: 'applied' });
+      expect(
+        await inbox.setAside({
+          ...guardFor(manual),
+          failedOperation: 'sender_lookup',
+        }),
+      ).toEqual({ outcome: 'stale_claim' });
+    });
+
+    it('pins cached destinations and route receipts across restart before settlement', async () => {
+      const scope = {
+        appId: 'inbox-app',
+        providerId: 'slack',
+        connectionId: 'receipts',
+      };
+      await inbox.save(event({ ...scope, eventKey: 'fanout' }));
+      const [claimed] = await inbox.claimHeads({ scope, limit: 1 });
+      const guard = guardFor(claimed);
+      expect(
+        await inbox.cacheUnpacked({ ...guard, unpacked: messageResult() }),
+      ).toEqual({ outcome: 'applied' });
+      expect(
+        await inbox.cacheUnpacked({
+          ...guard,
+          unpacked: { outcome: 'dropped' },
+        }),
+      ).toEqual({ outcome: 'applied' });
+      expect((await inbox.get(claimed.id, scope.appId))?.unpacked).toEqual(
+        messageResult(),
+      );
+      expect(await inbox.settle(guard)).toEqual({
+        outcome: 'incomplete_routes',
+      });
+      const receipt = { ...destination(), targetTurnId: 'original-turn' };
+      expect(await inbox.recordRouteReceipt({ ...guard, receipt })).toEqual({
+        outcome: 'recorded',
+        receipt,
+      });
+      await inbox.release(guard);
+      const restarted = new PostgresInboundEventRepository(runtime.service.db);
+      const [resumed] = await restarted.claimHeads({ scope, limit: 1 });
+      expect(resumed.routeReceipts).toEqual([receipt]);
+      expect(
+        await restarted.recordRouteReceipt({
+          ...guardFor(resumed),
+          receipt: { ...receipt, targetTurnId: 'successor' },
+        }),
+      ).toEqual({ outcome: 'duplicate', receipt });
+      expect(await restarted.settle(guardFor(resumed))).toEqual({
+        outcome: 'incomplete_routes',
+      });
+      await restarted.recordRouteReceipt({
+        ...guardFor(resumed),
+        receipt: { ...destination('second-agent'), outcome: 'dropped' },
+      });
+      expect(await restarted.settle(guardFor(resumed))).toEqual({
+        outcome: 'applied',
+      });
+      expect(
+        await restarted.save(event({ ...scope, eventKey: 'fanout' })),
+      ).toMatchObject({
+        outcome: 'duplicate',
+        event: { state: 'completed', unpacked: null, payload: null },
+      });
+    });
+
+    it('settles controls without retaining incoming content', async () => {
+      const scope = {
+        appId: 'inbox-app',
+        providerId: 'discord',
+        connectionId: 'control-content',
+      };
+      const input = event({
+        ...scope,
+        kind: 'slash',
+        eventKey: 'command',
+        payload: { text: '/rename secret', arguments: ['private'] },
+        control: {
+          actorId: 'private-actor',
+          text: '/rename secret',
+          entities: { arguments: 'private' },
+          routeSelector: 'private-selector',
+        },
+      });
+      await inbox.save(input);
+      const [claimed] = await inbox.claimControls({ scope, limit: 1 });
+      const receipt = {
+        ...destination(),
+        outcome: 'control' as const,
+        targetTurnId: 'turn',
+        commandId: 'command',
+      };
+      // Extra runtime fields must never cross the compact receipt boundary.
+      await inbox.recordRouteReceipt({
+        ...guardFor(claimed),
+        receipt: {
+          ...receipt,
+          ...{ text: 'secret', actor: 'private', arguments: ['private'] },
+        },
+      });
+      expect(await inbox.settle(guardFor(claimed))).toEqual({
+        outcome: 'applied',
+      });
+      const restarted = new PostgresInboundEventRepository(runtime.service.db);
+      const completed = await restarted.get(claimed.id, scope.appId);
+      expect(completed).toMatchObject({
+        payload: null,
+        unpacked: null,
+        control: null,
+        routeReceipts: [receipt],
+        state: 'completed',
+      });
+      expect(await restarted.save(input)).toEqual({
+        outcome: 'duplicate',
+        event: completed,
+      });
+      expect((await restarted.get(claimed.id, scope.appId))?.settledAt).toBe(
+        completed?.settledAt,
+      );
+      expect(await restarted.claimControls({ scope, limit: 4 })).toEqual([]);
+      expect(await restarted.claimHeads({ scope, limit: 4 })).toEqual([]);
+    });
+
+    it('guards held deletes against claimed caching across restart and raw source scopes', async () => {
+      const scope = {
+        appId: 'inbox-app',
+        providerId: 'slack',
+        connectionId: 'delete-crossing',
+      };
+      for (const [eventKey, overrides] of [
+        ['claimed', {}],
+        ['pending', { rawThreadId: 'other-thread' }],
+        ['aside', { rawThreadId: 'aside-thread' }],
+        ['other-channel', { rawChannelId: 'C2' }],
+        ['other-source', { connectionId: 'another-source' }],
+        ['other-app', { appId: 'other-app' }],
+        ['other-provider', { providerId: 'discord' }],
+      ] as const)
+        await inbox.save(event({ ...scope, eventKey, ...overrides }));
+      const [claimed] = await inbox.claimHeads({ scope, limit: 1 });
+      expect(
+        await inbox.cacheUnpacked({
+          ...guardFor(claimed),
+          unpacked: messageResult(),
+        }),
+      ).toEqual({ outcome: 'applied' });
+      await runtime.service.pool.query(
+        "UPDATE inbound_events SET state = 'set_aside' WHERE event_key = 'aside' AND connection_id = $1",
+        [scope.connectionId],
+      );
+      const deleted = await inbox.markHeldDeleted({
+        ...scope,
+        rawChannelId: 'C1',
+        rawMessageIds: ['missing', '100.1', '100.1'],
+      });
+      expect(deleted).toBe(3);
+      const restarted = new PostgresInboundEventRepository(runtime.service.db);
+      expect(
+        await restarted.cacheUnpacked({
+          ...guardFor(claimed),
+          unpacked: messageResult(),
+        }),
+      ).toEqual({ outcome: 'deleted' });
+      expect(
+        await restarted.markHeldDeleted({
+          ...scope,
+          rawChannelId: 'C1',
+          rawMessageIds: ['100.1'],
+        }),
+      ).toBe(3);
+      const rows = await runtime.service.pool.query(
+        'SELECT event_key, deleted FROM inbound_events WHERE connection_id = $1 OR event_key = $2',
+        [scope.connectionId, 'other-source'],
+      );
+      expect(
+        rows.rows
+          .filter((row) => row.deleted)
+          .map((row) => row.event_key)
+          .sort(),
+      ).toEqual(['aside', 'claimed', 'pending']);
+      for (const receipt of [destination(), destination('second-agent')]) {
+        expect(
+          await restarted.recordRouteReceipt({ ...guardFor(claimed), receipt }),
+        ).toEqual({
+          outcome: 'recorded',
+          receipt: { ...receipt, outcome: 'dropped' },
+        });
+      }
+      expect(await restarted.settle(guardFor(claimed))).toEqual({
+        outcome: 'applied',
+      });
+      expect(
+        await restarted.save(event({ ...scope, eventKey: 'claimed' })),
+      ).toMatchObject({
+        outcome: 'duplicate',
+        event: { state: 'completed', deleted: true },
+      });
+      expect(
+        await restarted.markHeldDeleted({
+          ...scope,
+          rawChannelId: 'C1',
+          rawMessageIds: [],
+        }),
+      ).toBe(0);
+      expect(
+        await restarted.markHeldDeleted({
+          ...scope,
+          rawChannelId: 'C1',
+          rawMessageIds: ['future'],
+        }),
+      ).toBe(0);
+      const future = await restarted.save(
+        event({ ...scope, eventKey: 'future', rawMessageId: 'future' }),
+      );
+      expect(future).toMatchObject({
+        outcome: 'saved',
+        event: { deleted: false },
+      });
     });
 
     it('saves typed messages and slash events once across shared-account restart', async () => {
@@ -126,6 +582,135 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       ]) {
         expect((await inbox.save(event(overrides))).outcome).toBe('saved');
       }
+    });
+
+    it('keeps overlapping saves behind an uncommitted earlier save', async () => {
+      const scope = {
+        appId: 'inbox-app',
+        providerId: 'slack',
+        connectionId: 'overlap',
+      };
+      const gate = await runtime.service.pool.connect();
+      const lock = 'inbox-overlap-' + runtime.schemaName;
+      let first: ReturnType<typeof inbox.save> | undefined;
+      let second: ReturnType<typeof inbox.save> | undefined;
+      let secondFinished = false;
+      try {
+        await gate.query('BEGIN');
+        await gate.query('SELECT pg_advisory_xact_lock(hashtext($1))', [lock]);
+        // Pause the real saver after sequence allocation but before its commit.
+        await runtime.service.pool
+          .query(`CREATE FUNCTION pause_inbox_save() RETURNS trigger LANGUAGE plpgsql AS $$
+          BEGIN IF NEW.connection_id = 'overlap' AND NEW.event_key = 'first' THEN
+          PERFORM pg_advisory_xact_lock(hashtext('${lock}')); END IF; RETURN NEW; END $$`);
+        await runtime.service.pool.query(
+          'CREATE TRIGGER pause_inbox_save BEFORE INSERT ON inbound_events FOR EACH ROW EXECUTE FUNCTION pause_inbox_save()',
+        );
+        first = inbox.save(event({ ...scope, eventKey: 'first' }));
+        await expect
+          .poll(
+            async () =>
+              (
+                await runtime.service.pool.query(
+                  "SELECT count(*)::int AS count FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND objid = ((hashtext($1)::bigint & 4294967295)::oid)",
+                  [lock],
+                )
+              ).rows[0].count,
+          )
+          .toBe(1);
+        second = inbox
+          .save(event({ ...scope, eventKey: 'second' }))
+          .then((result) => {
+            secondFinished = true;
+            return result;
+          });
+        const saveLock = JSON.stringify([
+          'inbound-save',
+          scope.appId,
+          scope.providerId,
+          scope.connectionId,
+        ]);
+        await expect
+          .poll(
+            async () =>
+              secondFinished ||
+              (
+                await runtime.service.pool.query(
+                  "SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND objid = ((hashtextextended($1, 0) & 4294967295)::oid)) AS waiting",
+                  [saveLock],
+                )
+              ).rows[0].waiting,
+          )
+          .toBe(true);
+        expect(secondFinished).toBe(false);
+        // Neither the uncommitted event nor its successor can escape to a worker.
+        expect(await inbox.claimHeads({ scope, limit: 4 })).toEqual([]);
+      } finally {
+        await gate.query('ROLLBACK');
+        gate.release();
+        await Promise.allSettled([first, second]);
+        await runtime.service.pool.query(
+          'DROP TRIGGER IF EXISTS pause_inbox_save ON inbound_events',
+        );
+        await runtime.service.pool.query(
+          'DROP FUNCTION IF EXISTS pause_inbox_save()',
+        );
+      }
+      const [savedFirst, savedSecond] = await Promise.all([first, second]);
+      if (savedFirst?.outcome !== 'saved' || savedSecond?.outcome !== 'saved')
+        throw new Error('Expected overlapping saves');
+      expect(savedFirst.event.seq).toBeLessThan(savedSecond.event.seq);
+      const [head] = await inbox.claimHeads({ scope, limit: 4 });
+      expect(head.id).toBe(savedFirst.event.id);
+    });
+
+    it('serializes a committed held-delete guard before a waiting cache write', async () => {
+      const scope = {
+        appId: 'inbox-app',
+        providerId: 'discord',
+        connectionId: 'delete-race',
+      };
+      await inbox.save(event({ ...scope, eventKey: 'race' }));
+      const [claimed] = await inbox.claimHeads({ scope, limit: 1 });
+      const gate = await runtime.service.pool.connect();
+      const lock = `live_admission_active_backlog:${scope.appId}`;
+      let deletion: Promise<number> | undefined;
+      let cache: ReturnType<typeof inbox.cacheUnpacked> | undefined;
+      try {
+        await gate.query('BEGIN');
+        await gate.query('SELECT pg_advisory_xact_lock(hashtext($1))', [lock]);
+        deletion = inbox.markHeldDeleted({
+          ...scope,
+          rawChannelId: 'C1',
+          rawMessageIds: ['100.1'],
+        });
+        await expect
+          .poll(
+            async () =>
+              (
+                await runtime.service.pool.query(
+                  "SELECT count(*)::int AS count FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND objid = ((hashtext($1)::bigint & 4294967295)::oid)",
+                  [lock],
+                )
+              ).rows[0].count,
+          )
+          .toBe(1);
+        cache = inbox.cacheUnpacked({
+          ...guardFor(claimed),
+          unpacked: messageResult(),
+        });
+      } finally {
+        await gate.query('ROLLBACK');
+        gate.release();
+        await Promise.allSettled([deletion, cache]);
+      }
+      expect(await deletion).toBe(1);
+      expect(await cache).toEqual({ outcome: 'deleted' });
+      const restarted = new PostgresInboundEventRepository(runtime.service.db);
+      expect(await restarted.get(claimed.id, scope.appId)).toMatchObject({
+        deleted: true,
+        unpacked: null,
+      });
     });
 
     it('allocates unique received positions and deduplicates concurrent saves', async () => {
@@ -249,10 +834,17 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         },
       };
       // Storage crossing only; T11 owns executing the durable answer handler.
-      await runtime.service.pool.query(
-        'UPDATE inbound_events SET unpacked_json = $1 WHERE id = $2',
-        [JSON.stringify(unpacked), saved.event.id],
-      );
+      const [claimed] = await inbox.claimHeads({
+        scope: {
+          appId: 'inbox-app',
+          providerId: 'telegram',
+          connectionId: 'bot-connection',
+        },
+        limit: 1,
+      });
+      expect(
+        await inbox.cacheUnpacked({ ...guardFor(claimed), unpacked }),
+      ).toEqual({ outcome: 'applied' });
       const restarted = new PostgresInboundEventRepository(runtime.service.db);
       expect(
         (await restarted.get(saved.event.id, 'inbox-app'))?.unpacked,
