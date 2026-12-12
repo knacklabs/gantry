@@ -13,11 +13,25 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
+  "known": [],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "ab4073ad3e3935ceac9da080b357ac4441d17c4661515a83913a24cf4a1549ec",
+    "changed": "94f0fc4349a788faace8dee4df6ddcb99fd6937275cf026a811989ba688e67ce",
+    "commit": "c8651d352a0c51f5b345262ede1b2afe8c341e16",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "e469320d-9cae-4108-b56c-1260bf670021",
+    "last_finding_number": 0,
+    "status": "clean"
+  },
   "round": 1,
   "scope": [
     "apps/core/test/unit/channels/discord/discord.test.ts"
   ],
-  "status": "working",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-12T21:08:59.702216+00:00",
@@ -27,6 +41,10 @@
       "at": "2026-12-12T21:15:35.478075+00:00",
       "round": 1,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-12T21:20:31.111320+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
