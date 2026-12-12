@@ -15,7 +15,7 @@
       "gain": 3,
       "harm": 3,
       "line": 57,
-      "outcome": "open",
+      "outcome": "fixed in round 2",
       "reason": "",
       "round": 1,
       "security": false,
@@ -25,32 +25,19 @@
   ],
   "review": {
     "blocking_level": "P1",
-    "branch_diff": "b31b3bc0714c72c70b5487038576704dbbd6ce7b94fc3427f9d183798bb69162",
-    "changed": "c01551dd07518de3b902f55596f272bca6043ded534fa8798050504d76231dd7",
-    "commit": "e81bde77a6df794d0ad7b11e483ce37b7cc85c26",
+    "branch_diff": "ae0eada4b84237d5cf8ac7a9902f74529158a84b5075758620ca4814e28f99eb",
+    "changed": "5946e009e04534ed33d51b61f0cd25a53338e82dbb1eb82deaee360f3e709f15",
+    "commit": "40bc31fc11009409c4d147d9b832d9d4c056367e",
     "dismissals": [],
     "family": "codex",
-    "finding_numbers": {
-      "1": 1
-    },
-    "findings": [
-      {
-        "body": "Gain 3, Work 2, Harm 3\nRaise: Gate\nCase: normal use - an incoming Discord message encounters a temporary save or parent-lookup failure.\nThe recorded functional check exercises codec acceptance, filtering and deadline refusal, but never exercises the save-before-lookup/resume boundary introduced here or subsequent worker delivery. It therefore skips this part's covered Done-when behaviour. Exercise and record that adapter path with a transient failure, showing successful save before lookup/resume advancement and eventual delivery. Full database crash-recovery coverage can remain with T17.",
-        "file": "apps/core/src/channels/discord/gateway-dispatch.ts",
-        "gain": 3,
-        "harm": 3,
-        "line": 57,
-        "priority": "P1",
-        "title": "Gate: functional check",
-        "work": 2
-      }
-    ],
-    "id": "5cbdbdea-43ca-48ee-baf4-39e84a399aa0",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "fa1939f0-0d45-4cec-858b-7ff3d0b6a4d4",
     "last_finding_number": 1,
-    "status": "blocked"
+    "status": "clean"
   },
   "round": 2,
-  "status": "fixing",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-12T13:07:39.920433+00:00",
@@ -69,6 +56,10 @@
       "at": "2026-12-12T13:22:44.008912+00:00",
       "round": 2,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-12T13:26:53.940455+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
