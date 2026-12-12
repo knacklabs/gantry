@@ -50,6 +50,13 @@ import {
   DEFAULT_AGENT_ID,
   DEFAULT_APP_ID,
 } from '@core/adapters/storage/postgres/seeds.js';
+import { PostgresInboundEventRepository } from '@core/adapters/storage/postgres/repositories/inbound-event-repository.postgres.js';
+import { PostgresPersonIdentityRepository } from '@core/adapters/storage/postgres/repositories/person-identity-repository.postgres.js';
+import { PersonIdentityService } from '@core/application/identity/person-identity-service.js';
+import type {
+  InboundAttemptContext,
+  InboundUnpackedMessage,
+} from '@core/domain/ports/inbound-events.js';
 import { AsyncTaskQueue } from '@core/app/bootstrap/async-task-queue.js';
 import { createChannelPersistenceHandlers } from '@core/app/bootstrap/channel-persistence-handlers.js';
 import { getTriggerPattern } from '@core/config/index.js';
@@ -157,15 +164,18 @@ describe.runIf(hasPostgresIntegrationDatabase)(
       providerAccountId: string;
       conversationRoutes: Record<string, ConversationRoute>;
       senderAllowlist?: RuntimeSenderAllowlistConfig;
+      resolvePersonIdentity?: ChannelWiringDeps['resolvePersonIdentity'];
     }): {
       persistenceQueue: AsyncTaskQueue;
       channelOpts: ChannelOpts;
+      handlers: ReturnType<typeof createChannelPersistenceHandlers>;
     } {
       const app = {
         getConversationRoutes: () => input.conversationRoutes,
       } as unknown as RuntimeApp;
       const resolved = {
         appId: DEFAULT_APP_ID,
+        resolvePersonIdentity: input.resolvePersonIdentity,
         providerIds: [],
         getTriggerPattern,
         opsRepository: runtime.ops,
@@ -193,6 +203,7 @@ describe.runIf(hasPostgresIntegrationDatabase)(
 
       return {
         persistenceQueue,
+        handlers,
         channelOpts: {
           providerAccountId: input.providerAccountId,
           onChatMetadata: handlers.onChatMetadata,
@@ -214,6 +225,173 @@ describe.runIf(hasPostgresIntegrationDatabase)(
 
     afterAll(async () => {
       await runtime?.cleanup();
+    });
+
+    // Audit: owns identity-outage recovery through the real runtime and guarded
+    // storage boundary. Closest: the registered-envelope cases below do not use
+    // saved origins or resolve identity. A swallowed lookup failure loses this
+    // event; a queued worker entry cannot progress here. No production-only seam.
+    it('saved messages retry an identity failure through shared persistence without waiting for the adapter queue', async () => {
+      const providerAccountId = 'slack_saved_identity';
+      const chatJid = 'sl:CSAVEDIDENTITY';
+      const route: ConversationRoute = {
+        name: 'Saved identity',
+        folder: 'main_agent',
+        agentId: DEFAULT_AGENT_ID,
+        providerAccountId,
+        trigger: '@Main',
+        added_at: MESSAGE_TIMESTAMP,
+        requiresTrigger: false,
+        conversationKind: 'channel',
+      };
+      await runtime.repositories.providerAccounts.saveProviderAccount({
+        id: providerAccountId as never,
+        appId: DEFAULT_APP_ID as never,
+        agentId: DEFAULT_AGENT_ID as never,
+        providerId: 'slack' as never,
+        externalIdentityRef: {
+          kind: 'provider_account',
+          value: providerAccountId,
+        },
+        label: 'Saved identity account',
+        status: 'active',
+        config: {},
+        runtimeSecretRefs: {},
+        createdAt: MESSAGE_TIMESTAMP,
+        updatedAt: MESSAGE_TIMESTAMP,
+      });
+      const identityRepository = new PostgresPersonIdentityRepository(
+        runtime.service.db,
+      );
+      const identity = new PersonIdentityService(identityRepository);
+      const { handlers, persistenceQueue } = createPersistenceHarness({
+        providerAccountId,
+        conversationRoutes: { [chatJid]: route },
+        resolvePersonIdentity: (input) => identity.resolve(input),
+      });
+      const inbox = new PostgresInboundEventRepository(runtime.service.db);
+      const scope = {
+        appId: DEFAULT_APP_ID,
+        providerId: 'slack',
+        connectionId: 'saved-identity',
+      };
+      expect(
+        (
+          await inbox.save({
+            ...scope,
+            kind: 'message',
+            eventKey: 'identity-retry',
+            rawChannelId: 'CSAVEDIDENTITY',
+            rawThreadId: null,
+            rawMessageId: 'identity-retry',
+            payload: { text: 'Please help' },
+            control: null,
+          })
+        ).outcome,
+      ).toBe('saved');
+      const [event] = await inbox.claimHeads({ scope, limit: 1 });
+      const context: InboundAttemptContext = {
+        origin: {
+          ...scope,
+          eventId: event.id,
+          seq: event.seq,
+          claimToken: event.claimToken,
+          deadlineAt: event.deadlineAt,
+          rawChannelId: event.rawChannelId,
+          rawThreadId: event.rawThreadId,
+        },
+        signal: new AbortController().signal,
+        remainingMs: () =>
+          Math.max(0, Date.parse(event.deadlineAt) - Date.now()),
+      };
+      const value: InboundUnpackedMessage = {
+        chatJid,
+        message: {
+          id: 'identity-retry',
+          chat_jid: chatJid,
+          provider: 'slack',
+          providerAccountId,
+          sender: 'USAVED',
+          sender_name: 'Saved User',
+          content: 'Please help',
+          timestamp: MESSAGE_TIMESTAMP,
+        },
+        destinations: [
+          {
+            providerAccountId,
+            agentId: DEFAULT_AGENT_ID,
+            conversationId: chatJid,
+            threadId: null,
+          },
+        ],
+      };
+      expect(
+        await inbox.cacheUnpacked({
+          ...context.origin,
+          unpacked: { outcome: 'message', value },
+        }),
+      ).toEqual({ outcome: 'applied' });
+      let releaseQueue!: () => void;
+      const queueHeld = new Promise<void>((resolve) => {
+        releaseQueue = resolve;
+      });
+      expect(persistenceQueue.enqueue(() => queueHeld)).toBe(true);
+      // Fault injection only: the next read fails, then the real identity repository resumes.
+      vi.spyOn(identityRepository, 'resolveIdentity').mockRejectedValueOnce(
+        new Error('Identity storage unavailable'),
+      );
+      try {
+        await expect(
+          handlers.inboundPersistence.handoff(value, context, inbox),
+        ).rejects.toThrow('Identity storage unavailable');
+        expect(
+          (await inbox.get(event.id, DEFAULT_APP_ID))?.routeReceipts,
+        ).toEqual([]);
+        expect(
+          (
+            await runtime.service.pool.query(
+              'SELECT id FROM messages WHERE provider_account_id=$1',
+              [providerAccountId],
+            )
+          ).rows,
+        ).toEqual([]);
+        expect(
+          await handlers.inboundPersistence.handoff(value, context, inbox),
+        ).toEqual({ outcome: 'applied' });
+        // Receipt replay must not depend on reading the sender again.
+        vi.spyOn(identityRepository, 'resolveIdentity').mockRejectedValueOnce(
+          new Error('Identity storage unavailable'),
+        );
+        expect(
+          await handlers.inboundPersistence.handoff(value, context, inbox),
+        ).toEqual({ outcome: 'applied' });
+        expect(await inbox.settle(context.origin)).toEqual({
+          outcome: 'applied',
+        });
+        const persisted = await runtime.service.pool.query(
+          `SELECT mp.payload_json->>'text' AS content, a.inbound_event_id FROM messages m
+           JOIN message_parts mp ON mp.message_id=m.id AND mp.kind='text'
+           JOIN live_admission_work_items a ON a.message_id=m.id
+           WHERE m.provider_account_id=$1`,
+          [providerAccountId],
+        );
+        expect(persisted.rows).toEqual([
+          { content: 'Please help', inbound_event_id: event.id },
+        ]);
+        expect(
+          (await inbox.get(event.id, DEFAULT_APP_ID))?.routeReceipts,
+        ).toEqual([
+          {
+            ...value.destinations[0],
+            outcome: 'admitted',
+            targetTurnId: null,
+            commandId: null,
+          },
+        ]);
+      } finally {
+        releaseQueue();
+        expect(await persistenceQueue.waitForIdle(5_000)).toBe(true);
+      }
     });
 
     const registeredIngressCases: Array<{
