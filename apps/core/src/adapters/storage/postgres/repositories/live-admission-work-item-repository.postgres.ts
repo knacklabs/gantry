@@ -27,7 +27,10 @@ import type {
   CanonicalExecutor,
 } from './canonical-graph-repository.postgres.js';
 
-import { toLiveAdmissionWorkItem } from './live-turn-row.postgres.js';
+import {
+  toLiveAdmissionWorkItem,
+  type LiveAdmissionWorkItemRow,
+} from './live-turn-row.postgres.js';
 type EnqueueLiveAdmissionWorkItemInput = Parameters<
   LiveAdmissionWorkItemRepository['enqueueLiveAdmissionWorkItem']
 >[0];

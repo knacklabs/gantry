@@ -5,7 +5,7 @@ import type {
 } from '../../../../domain/ports/live-turns.js';
 import type * as pgSchema from '../schema/schema.js';
 export type LiveTurnRow = typeof pgSchema.liveTurnsPostgres.$inferSelect;
-type LiveAdmissionWorkItemRow =
+export type LiveAdmissionWorkItemRow =
   typeof pgSchema.liveAdmissionWorkItemsPostgres.$inferSelect;
 
 export function toLiveTurn(row: LiveTurnRow): LiveTurn {
