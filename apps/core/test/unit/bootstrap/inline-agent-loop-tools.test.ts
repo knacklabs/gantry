@@ -104,6 +104,7 @@ function wire(overrides: Record<string, unknown> = {}) {
       resolveExecutionProviderId: vi.fn(async () => 'test:inline'),
     },
     channelWiring: {
+      getRuntimeAppId: () => 'default',
       sendMessage,
       requestPermissionApproval,
       requestUserAnswer,
@@ -216,6 +217,99 @@ afterEach(() => {
 });
 
 describe('inline core tool bootstrap', () => {
+  it.each([
+    { name: 'an approved live turn', allowed: true },
+    { name: 'no notification grant', rules: [], allowed: false },
+    {
+      name: 'only the capability grant',
+      rules: ['capability:notifications.send'],
+      allowed: false,
+    },
+    {
+      name: 'only the tool grant',
+      rules: ['mcp__gantry__send_notification'],
+      allowed: false,
+    },
+    { name: 'a scheduled turn', run: { isScheduledJob: true }, allowed: false },
+    { name: 'a job run', run: { jobId: 'job-1' }, allowed: false },
+    {
+      name: 'a delegated turn',
+      run: { parentTaskId: 'task-1' },
+      allowed: false,
+    },
+    { name: 'disabled tools', run: { disableTools: true }, allowed: false },
+    {
+      name: 'hidden authority tools',
+      run: { hideAuthorityTools: true },
+      allowed: false,
+    },
+    { name: 'another app', run: { appId: 'other' }, allowed: false },
+    { name: 'no run identity', run: { runId: undefined }, allowed: false },
+    { name: 'locked access', locked: true, allowed: false },
+    {
+      name: 'no live interactions',
+      interactionsEnabled: false,
+      allowed: false,
+    },
+    { name: 'an ended turn', aborted: true, allowed: false },
+  ])(
+    'exposes notifications only for approved live chat conditions: $name',
+    async (scenario) => {
+      const sendNotification = vi.fn(async () => ({
+        ok: true,
+        channelId: 'C123',
+        channelName: 'updates',
+        messageRef: 'message-1',
+        providerLabel: 'Slack',
+      }));
+      wire({
+        channelWiring: {
+          getRuntimeAppId: () => 'default',
+          sendMessage,
+          sendNotification,
+          requestPermissionApproval,
+          requestUserAnswer,
+        },
+        interactionsEnabled: scenario.interactionsEnabled ?? true,
+        getAgentAccessPreset: () => (scenario.locked ? 'locked' : 'full'),
+      });
+      const lane = laneInput();
+      lane.input.toolPolicyRules = scenario.rules ?? [
+        'capability:notifications.send',
+        'mcp__gantry__send_notification',
+      ];
+      Object.assign(lane.input, scenario.run);
+      if (scenario.aborted) lane.signal = AbortSignal.abort();
+      const tools = createInlineCoreTools(lane, support());
+      expect(tools.tools.some(({ name }) => name === 'send_notification')).toBe(
+        scenario.allowed,
+      );
+      const notification = { destination: 'updates', text: 'Ready.' };
+      const result = await tools.execute('send_notification', notification);
+      if (scenario.allowed) {
+        expect(result.isError).not.toBe(true);
+        expect(result.content[0].text).toContain(
+          'Slack accepted the notification for #updates (C123)',
+        );
+        expect(sendNotification).toHaveBeenCalledWith(
+          notification,
+          expect.objectContaining({
+            appId: 'default',
+            agentId: 'agent-1',
+            runId: 'run-1',
+            providerAccountId: 'slack-main',
+          }),
+        );
+      } else {
+        expect(result).toMatchObject({
+          isError: true,
+          error: { category: 'permission', isRetryable: false },
+        });
+        expect(sendNotification).not.toHaveBeenCalled();
+      }
+    },
+  );
+
   it('sends IPC calls, inline remote MCP calls and inline core tools through the one host ladder: each brings the judge in auto mode and each refuses once its conversation route is gone', async () => {
     const coordinate = vi.spyOn(
       permissionCoordinator,
