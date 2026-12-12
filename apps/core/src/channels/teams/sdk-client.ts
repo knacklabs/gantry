@@ -9,7 +9,10 @@ import {
 import { z } from 'zod';
 
 import { logger } from '../../infrastructure/logging/logger.js';
-import type { TeamsConversationRouteStore } from './conversation-route-store.js';
+import type {
+  TeamsConversationRoute,
+  TeamsConversationRouteStore,
+} from './conversation-route-store.js';
 import type {
   TeamsChannelCredentials,
   TeamsInboundMessage,
@@ -24,7 +27,16 @@ const inboundClients = new Map<string, MicrosoftTeamsSdkClient>();
 const identifier = z.string().trim().min(1);
 const activitySchema = z.object({
   type: identifier,
-  id: identifier.optional(),
+  id: z.string().trim().optional(),
+  attachments: z
+    .array(
+      z.object({
+        id: z.string().optional(),
+        contentType: z.string().optional(),
+        sizeBytes: z.number().optional(),
+      }),
+    )
+    .optional(),
   channelId: z.literal('msteams'),
   serviceUrl: z.url().refine((value) => {
     const url = new URL(value);
@@ -252,6 +264,13 @@ class MicrosoftTeamsSdkClient implements TeamsSdkClient {
     } else respond(response, result.status, result.body);
   }
 
+  rememberRoute(route: TeamsConversationRoute) {
+    return this.routeStore.upsertForProviderAccounts({
+      providerAccountIds: this.accountIds,
+      route,
+    });
+  }
+
   private async handleAuthenticatedActivity(raw: unknown) {
     const parsed = activitySchema.safeParse(raw);
     if (!parsed.success) {
@@ -272,26 +291,27 @@ class MicrosoftTeamsSdkClient implements TeamsSdkClient {
     }
     const [conversationId, suffixRoot] =
       activity.conversation.id.split(';messageid=');
+    const ordinary = activity.type === 'message' && activity.value == null;
     if (
       !conversationId ||
       ((activity.type === 'message' || activity.type === 'invoke') &&
-        (!activity.id || !activity.from))
+        (!activity.from || (!ordinary && !activity.id)))
     ) {
       return { status: 400, body: { error: 'Invalid Teams activity.' } };
     }
     const isInvoke = activity.type === 'invoke';
     try {
-      await this.routeStore.upsertForProviderAccounts({
-        providerAccountIds: this.accountIds,
-        route: {
-          conversationJid: `teams:${conversationId}`,
-          serviceUrl: activity.serviceUrl,
-          tenantId,
-          botId: activity.recipient.id,
-          channelId: activity.channelId,
-          conversationType: activity.conversation.conversationType ?? null,
-        },
-      });
+      const route = {
+        conversationJid: `teams:${conversationId}`,
+        serviceUrl: activity.serviceUrl,
+        tenantId,
+        botId: activity.recipient.id,
+        channelId: activity.channelId,
+        conversationType: activity.conversation.conversationType ?? null,
+      };
+      // Save the authenticated route with ordinary messages for retry on unpack.
+      // Actions may reply immediately and need their route before dispatch.
+      if (!ordinary) await this.rememberRoute(route);
       if (activity.type === 'message' || isInvoke) {
         const threadId =
           suffixRoot ||
@@ -310,6 +330,7 @@ class MicrosoftTeamsSdkClient implements TeamsSdkClient {
         }
         const message: TeamsInboundMessage = {
           conversationId,
+          ...(ordinary ? { route, attachments: activity.attachments } : {}),
           id: activity.id,
           text: text?.trim(),
           mentionsBot: botMentions.length > 0,
@@ -323,7 +344,7 @@ class MicrosoftTeamsSdkClient implements TeamsSdkClient {
           conversationName: activity.conversation.name,
           conversationType: activity.conversation.conversationType,
           name: activity.name,
-          value: isInvoke ? cardValue(activity.value) : activity.value,
+          value: isInvoke ? (cardValue(activity.value) ?? {}) : activity.value,
         };
         // A provider retry is safer than acknowledging a failed durable save.
         await this.onMessage!(message);

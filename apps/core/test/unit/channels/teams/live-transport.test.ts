@@ -17,6 +17,7 @@ import type {
   TeamsSdkStartInput,
 } from '@core/channels/teams/types.js';
 import { logger } from '@core/infrastructure/logging/logger.js';
+import { TeamsChannel } from '@core/channels/teams/index.js';
 import { createTeamsChannel } from '@core/channels/teams/factory.js';
 import type { TeamsConversationRoute } from '@core/channels/teams/conversation-route-store.js';
 
@@ -163,7 +164,7 @@ afterEach(async () => {
 
 describe('authenticated Teams transport', () => {
   it('selects all sibling aliases without a last-client winner and replies in the canonical thread', async () => {
-    const received = vi.fn(async () => {});
+    const received = vi.fn<TeamsSdkStartInput['onMessage']>(async () => {});
     const first = await start('teams_one', received, true, [
       'teams_one',
       'teams_alias',
@@ -190,6 +191,22 @@ describe('authenticated Teams transport', () => {
       }),
     );
     expect(other).not.toHaveBeenCalled();
+    // Route storage moves to unpack so a failed metadata write can be retried.
+    expect(routes.size).toBe(0);
+    const channel = new TeamsChannel(
+      credentials,
+      {
+        onMessage: async () => 'stored',
+        onChatMetadata: async () => {},
+        conversationRoutes: () => ({}),
+      },
+      first,
+    );
+    await channel.inboundCodec.unpack({
+      kind: 'message',
+      payload: received.mock.calls[0]![0],
+      receivedAt: new Date().toISOString(),
+    });
     expect(routes.get('teams_alias')).toMatchObject({
       conversationJid: 'teams:19:chat@thread.tacv2',
       tenantId: credentials.tenantId,
@@ -326,6 +343,7 @@ describe('authenticated Teams transport', () => {
       return response;
     });
     await handling;
+    expect(routes.size).toBe(0);
     expect(acknowledged).toBe(false);
     fail(new Error('secret card value'));
     const response = await request;
