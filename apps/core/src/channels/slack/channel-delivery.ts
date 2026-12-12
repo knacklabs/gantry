@@ -59,7 +59,7 @@ const SLACK_STREAM_SNIPPET_FALLBACK_MIN_PARTS = 4;
 export abstract class SlackChannelDelivery extends SlackChannelInteractions {
   readonly reportsHistoryCoverageInboundLiveness = true;
   protected interactionCallbacksEnabled = true;
-  private deactivateHistoryCoverageInbound: (() => void) | null = null;
+  private deactivateHistoryCoverageInbound: (() => Promise<void>) | null = null;
   private readonly reactionKeys = new Set<string>();
   protected sendSnippetFallback(input: SlackSnippetFallbackInput) {
     return delivery.sendSlackSnippetFallback({ app: this.app, ...input });
@@ -690,7 +690,7 @@ export abstract class SlackChannelDelivery extends SlackChannelInteractions {
     return jid.startsWith('sl:');
   }
   async disconnect(): Promise<void> {
-    this.deactivateHistoryCoverageInbound?.();
+    await this.deactivateHistoryCoverageInbound?.();
     this.deactivateHistoryCoverageInbound = null;
     this.streamResetEpochs.clear();
     this.streamGenerations.clear();

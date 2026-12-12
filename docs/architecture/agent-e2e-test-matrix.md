@@ -183,6 +183,13 @@ Legend: ✅ covered (cite) · 🔨 to build · 🏷 label-gated (live lane) · �
 | Permission block renders (header/context structure); approve callback → tool proceeds + audit | e2e-live | 🏷 (needs real-user or signed-callback fixture — constraint per round-3) |
 | Attachment delivered in channel                                                               | e2e-live | 🏷                                                                       |
 
+The nightly Postgres suite uses Socket Mode and Web API doubles in
+`slack-replay.postgres.e2e.test.ts` with the real inbox and admission worker.
+
+- `recovers missed Slack messages after reconnect from durable conversation cursors` checks initial registration, restart, edited text, direct messages and routed replies.
+- `admits a Slack message once from live delivery and history` checks both delivery orders across accounts.
+- `resumes a partial Slack history scan and applies live sender and trigger rules` checks retry, checkpoint progress and which messages start turns.
+
 ## 13. Model matrix & policy gate
 
 | Scenario                                                                                 | Layer         | Status |

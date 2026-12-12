@@ -4,6 +4,7 @@ import type { InboundEventCodec } from '../../domain/ports/inbound-events.js';
 import type { ChannelOpts } from '../channel-provider.js';
 import { historyCoverageInboundCallbacks } from '../conversation-history-coverage-lifecycle.js';
 import { logger } from '../../infrastructure/logging/logger.js';
+import { createSlackReplay } from './reconnect-replay.js';
 
 // SocketModeClient emits this transport event synchronously when the active
 // WebSocket closes, before its delayed reconnect and gateway discovery begin.
@@ -22,7 +23,7 @@ export async function connectSlackApp(input: {
 }): Promise<{
   app: App;
   botUserId: string | null;
-  deactivateInbound: () => void;
+  deactivateInbound: () => Promise<void>;
 }> {
   const receiver = new SocketModeReceiver({ appToken: input.appToken });
   const app = new App({
@@ -31,15 +32,23 @@ export async function connectSlackApp(input: {
   });
   const { onInboundStateChange, onHistoryGap } =
     historyCoverageInboundCallbacks(input.opts);
+  const replay =
+    input.inboundEnabled && input.opts.slackReplay
+      ? createSlackReplay(input.opts, input.botToken, input.opts.slackReplay)
+      : undefined;
+  let ready = false;
   let inboundActive = false;
   let inboundTerminal = false;
   const deactivateInbound = (terminal = false) => {
     if (!input.inboundEnabled) return;
     if (terminal) inboundTerminal = true;
+    const stopped = replay?.stop();
     onInboundStateChange(false);
-    if (!inboundActive) return;
-    inboundActive = false;
-    onHistoryGap();
+    if (inboundActive) {
+      inboundActive = false;
+      onHistoryGap();
+    }
+    return stopped;
   };
   if (input.inboundEnabled || input.interactionCallbacksEnabled) {
     let reconnectNeedsRefence = false;
@@ -59,6 +68,7 @@ export async function connectSlackApp(input: {
       }
       inboundActive = true;
       onInboundStateChange(true);
+      if (ready) replay?.start();
     });
     input.registerBoltHandlers(app);
     app.error(async (error: Error) => {
@@ -98,13 +108,14 @@ export async function connectSlackApp(input: {
     }
     await app.start();
   }
+  let botUserId: string | null = null;
   try {
     const auth = (await app.client.auth.test()) as {
       user_id?: string;
       user?: string;
       team?: string;
     };
-    const botUserId = auth.user_id || auth.user || null;
+    botUserId = auth.user_id || auth.user || null;
     logger.info(
       {
         team: auth.team,
@@ -116,17 +127,20 @@ export async function connectSlackApp(input: {
         ? 'Slack outbound delivery client initialized'
         : 'Slack Socket Mode connected',
     );
-    return {
-      app,
-      botUserId,
-      deactivateInbound: () => deactivateInbound(true),
-    };
   } catch (err) {
     logger.warn({ err }, 'Slack auth.test failed after Socket Mode start');
-    return {
-      app,
-      botUserId: null,
-      deactivateInbound: () => deactivateInbound(true),
-    };
   }
+  // Let the provider finish its post-connect lease check before starting I/O.
+  const initial = setImmediate(() => {
+    ready = true;
+    if (inboundActive && !inboundTerminal) replay?.start();
+  });
+  return {
+    app,
+    botUserId,
+    deactivateInbound: async () => {
+      clearImmediate(initial);
+      await deactivateInbound(true);
+    },
+  };
 }
