@@ -56,18 +56,15 @@ export async function routeDiscordGatewayDispatch(
     );
     return;
   }
-  if (
-    await routeDiscordDeletion(
-      payload,
-      input.cache,
-      input.conversationRoutes,
-      input.providerAccountIds,
-      input.onMessageAttachmentsDeleted,
-    )
-  ) {
-    return;
-  }
   if (payload.t === 'INTERACTION_CREATE') {
     await input.onInteraction(payload.d as DiscordInteraction);
+    return;
   }
+  await routeDiscordDeletion(
+    payload,
+    input.cache,
+    input.conversationRoutes,
+    input.providerAccountIds,
+    input.onMessageAttachmentsDeleted,
+  );
 }

@@ -64,20 +64,25 @@ export function createInboundUnpackWiring(deps: InboundUnpackWiringDeps) {
       );
       return work;
     };
-    const save: InboundEventSaver = (event) =>
+    const save: InboundEventSaver = (event, interaction) =>
       ordered(async () => {
         // Retain the FIFO position across a temporary storage failure. Transport
         // acknowledgement waits for this promise; shutdown leaves redelivery to it.
         while (!stopped) {
           try {
-            const result = await deps.repository().save({ ...event, ...scope });
+            if (interaction?.signal.aborted) return { outcome: 'invalid' };
+            const repository = deps.repository();
+            const scoped = { ...event, ...scope };
+            const result = await (interaction
+              ? repository.save(scoped, interaction)
+              : repository.save(scoped));
             if (result.outcome !== 'saved' && result.outcome !== 'duplicate')
               return result;
             void loop?.wake();
             void loop?.wakeControls();
             return result;
           } catch (error) {
-            if (stopped) throw error;
+            if (stopped || interaction) throw error;
             await new Promise<void>((resolve) => {
               const finish = () => {
                 clearTimeout(timer);

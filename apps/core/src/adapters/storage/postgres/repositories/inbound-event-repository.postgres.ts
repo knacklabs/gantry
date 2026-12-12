@@ -8,6 +8,7 @@ import {
   type InboundEvent,
   type StagedInboundEventRepository,
   type InboundSaveResult,
+  type InboundInteractionSave,
   type InboundSweepInput,
   type InboundClaimInput,
   type InboundClaimGuard,
@@ -110,7 +111,11 @@ function fromRow(row: typeof events.$inferSelect): InboundEvent {
 export class PostgresInboundEventRepository implements StagedInboundEventRepository {
   constructor(private readonly db: CanonicalDb) {}
 
-  async save(input: unknown): Promise<InboundSaveResult> {
+  async save(
+    input: unknown,
+    interaction?: InboundInteractionSave,
+  ): Promise<InboundSaveResult> {
+    const signal = interaction?.signal;
     if (
       typeof input === 'object' &&
       input !== null &&
@@ -122,11 +127,13 @@ export class PostgresInboundEventRepository implements StagedInboundEventReposit
     if (!parsed.success) return { outcome: 'invalid' };
     const event = parsed.data;
     return this.db.transaction(async (tx) => {
+      signal?.throwIfAborted();
       // The bound connection FIFO preserves call order; this lock prevents a
       // later worker's save from allocating/committing past an uncommitted save.
       await tx.execute(
         sql`select pg_advisory_xact_lock(hashtextextended(${JSON.stringify(['inbound-save', event.appId, event.providerId, event.connectionId])}, 0))`,
       );
+      signal?.throwIfAborted();
       const identity = and(
         eq(events.appId, event.appId),
         eq(events.providerId, event.providerId),
@@ -140,6 +147,7 @@ export class PostgresInboundEventRepository implements StagedInboundEventReposit
         .where(identity)
         .limit(1);
       if (existing) return { outcome: 'duplicate', event: fromRow(existing) };
+      signal?.throwIfAborted();
       const [saved] = await tx
         .insert(events)
         .values({
@@ -148,6 +156,10 @@ export class PostgresInboundEventRepository implements StagedInboundEventReposit
           failedOperation: event.kind === 'malformed' ? event.reason : null,
         })
         .returning();
+      // Abort before returning control to the transaction's COMMIT. Once
+      // COMMIT starts the transport cannot infer its outcome from a timeout.
+      signal?.throwIfAborted();
+      interaction?.onCommit();
       return { outcome: 'saved', event: fromRow(saved) };
     });
   }
