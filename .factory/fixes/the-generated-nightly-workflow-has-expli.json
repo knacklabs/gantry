@@ -1,6 +1,13 @@
 {
   "base": "9eb4f9eb78209277651f8bc7d5ca42163fa5e347",
   "branch": "fix/the-generated-nightly-workflow-has-expli",
+  "chat": {
+    "approval": null,
+    "claude": null,
+    "conversation": "01a2699d-799c-70f2-b76a-8e4c9d5fc8a3",
+    "head": null,
+    "start": "58e7af8fdb4a492d70f5472f7775b4b4719eeb60"
+  },
   "done_when": "The isolation check passes on main and rejects workflows where any job can use default token permissions or has broader permissions than needed.",
   "fix_kind": "mechanical",
   "fix_kind_explicit": true,
