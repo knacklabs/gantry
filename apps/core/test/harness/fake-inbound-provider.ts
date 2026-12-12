@@ -28,12 +28,6 @@ export function createFakeInboundProvider(
     async create(opts: ChannelOpts) {
       const channel = createFakeChannelAdapter(id);
       channel.inboundCodec = codec;
-      let inbound = false;
-      const connect = channel.connect.bind(channel);
-      channel.connect = async (options) => {
-        await connect(options);
-        inbound = options?.inbound ?? true;
-      };
       const acknowledgements: unknown[] = [];
       connections.push({
         channel,
