@@ -1,10 +1,5 @@
 import type { ConversationRoute, NewMessage } from '../domain/types.js';
 import { agentIdForFolder } from '../domain/agent/agent-folder-id.js';
-import type { AppId } from '../domain/app/app.js';
-import type {
-  IdentityResolveInput,
-  IdentityResolveResult,
-} from '../application/identity/person-identity-service.js';
 import type { logger as runtimeLogger } from '../infrastructure/logging/logger.js';
 import {
   normalizeThreadQueueId,
@@ -12,19 +7,13 @@ import {
 } from '../shared/thread-queue-key.js';
 
 interface InboundRoutingDeps {
-  appId: AppId;
   getConversationRoutes: () => Record<string, ConversationRoute>;
   logger: Pick<typeof runtimeLogger, 'info' | 'warn'>;
-  resolvePersonIdentity?: (
-    input: IdentityResolveInput,
-  ) => Promise<IdentityResolveResult>;
 }
 
 export function createInboundRouting({
-  appId,
   getConversationRoutes,
   logger,
-  resolvePersonIdentity,
 }: InboundRoutingDeps) {
   const chatIsGroup = new Map<string, boolean>();
 
@@ -122,50 +111,6 @@ export function createInboundRouting({
   return {
     routesForChat,
     ensureMessageRoute: ensureConfiguredConversationRoute,
-    acceptsMessage: async (
-      chatJid: string,
-      msg: NewMessage,
-    ): Promise<boolean> => {
-      if (!(await ensureConfiguredConversationRoute(chatJid, msg)))
-        return false;
-      if (!msg.is_from_me && !msg.is_bot_message && resolvePersonIdentity) {
-        const provider = msg.provider ?? chatJid.split(':', 1)[0];
-        try {
-          const identity = await resolvePersonIdentity({
-            appId,
-            provider,
-            providerAccountId: msg.providerAccountId,
-            externalUserId: msg.sender,
-            displayName: msg.sender_name,
-            evidenceType: 'provider_user',
-            createIfMissing: false,
-          });
-          if (identity.isServicePerson) {
-            logger.info(
-              {
-                chatJid,
-                providerAccountId: msg.providerAccountId,
-                sender: msg.sender,
-              },
-              'Dropping inbound message from service identity',
-            );
-            return false;
-          }
-        } catch (err) {
-          logger.warn(
-            {
-              err,
-              chatJid,
-              providerAccountId: msg.providerAccountId,
-              sender: msg.sender,
-            },
-            'Dropping inbound message because service identity could not be resolved',
-          );
-          return false;
-        }
-      }
-      return true;
-    },
     recordChatKind: (chatJid: string, isGroup?: boolean) => {
       if (isGroup !== undefined) chatIsGroup.set(chatJid, Boolean(isGroup));
     },
