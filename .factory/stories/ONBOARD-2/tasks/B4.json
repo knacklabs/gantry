@@ -1,0 +1,33 @@
+{
+  "branch": "task/ONBOARD-2-B4",
+  "flagged": [
+    "apps/core/src/application/onboarding/model-validation.ts"
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "de0750b29b54d24eed61160c692820bf502cc08b54ce89bd4880774aaf99238f",
+    "changed": "1545a5a8697a31285a489b4cbc5ed85cec2799c03404ab323cf7f2d2a1d76294",
+    "commit": "31d804a83d7c2a50988c89adafd143fb8a052353",
+    "dismissals": [],
+    "findings": [],
+    "id": "853f1ef3-bda5-4e9e-bd93-d5fdee8ae866",
+    "status": "clean"
+  },
+  "round": 2,
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-01T10:29:20+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-01T10:45:46+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-01T10:52:30+00:00",
+      "step": "review"
+    }
+  ],
+  "worker": "codex"
+}

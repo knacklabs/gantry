@@ -99,6 +99,7 @@ export function externalRefForMessage(msg: NewMessage) {
     : undefined;
   return {
     kind: 'message',
+    ...(msg.hostNotice ? { hostNotice: true } : {}),
     id: msg.id,
     chat_jid: msg.chat_jid,
     provider: msg.provider,

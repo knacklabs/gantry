@@ -1,4 +1,8 @@
 import { nowIso } from '../../../shared/time/datetime.js';
+import {
+  schedulerNotificationApprovalLifetimeMs,
+  SCHEDULER_WAIT_RESPONSE_GRACE_MS,
+} from '../../../shared/permission-timeout.js';
 import { chatJid, threadId, TASKS_DIR } from '../context.js';
 import { formatTaskFailureLines } from '../formatting.js';
 import {
@@ -15,7 +19,7 @@ import {
 
 const SCHEDULER_WAIT_MIN_TIMEOUT_MS = 1_000;
 const SCHEDULER_WAIT_MAX_TIMEOUT_MS = 300_000;
-export const SCHEDULER_WAIT_RESPONSE_GRACE_MS = 10_000;
+export { SCHEDULER_WAIT_RESPONSE_GRACE_MS };
 
 const ambientWorkspaceKey = process.env.GANTRY_WORKSPACE_KEY?.trim() ?? '';
 // The provider account (installation) the creating turn is bound to. Stamped
@@ -99,9 +103,17 @@ export async function submitSchedulerMutationTask(input: {
     authThreadId: threadId,
     timestamp: nowIso(),
   });
+  const routes = input.payload.notificationRoutes;
+  const mayAsk =
+    Array.isArray(routes) &&
+    routes.some((route) => route.conversationJid !== chatJid);
   const response = await waitForTaskResponse(
     input.taskId,
-    input.timeoutMs ?? 20_000,
+    input.timeoutMs ??
+      (mayAsk
+        ? schedulerNotificationApprovalLifetimeMs() +
+          SCHEDULER_WAIT_RESPONSE_GRACE_MS
+        : 20_000),
   );
   if (!response) {
     return {

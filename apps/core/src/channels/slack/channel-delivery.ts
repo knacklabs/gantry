@@ -52,7 +52,7 @@ import { requestSlackUserAnswer } from './user-question-delivery.js';
 import { historyCoverageInboundCallbacks } from '../conversation-history-coverage-lifecycle.js';
 import { singleMessageDeliveryResult } from '../job-permission-card-settlement.js';
 import { slackMessageActionBlocks } from './message-action-affordances.js';
-import { sendSlackSnippetFallback } from './extracted-helpers.js';
+import * as delivery from './extracted-helpers.js';
 import type { SlackSnippetFallbackInput } from './file-delivery.js';
 import { retireSlackCard } from './job-permission-card-delivery.js';
 const SLACK_STREAM_SNIPPET_FALLBACK_MIN_PARTS = 4;
@@ -63,7 +63,7 @@ export abstract class SlackChannelDelivery extends SlackChannelInteractions {
   private deactivateHistoryCoverageInbound: (() => void) | null = null;
   private readonly reactionKeys = new Set<string>();
   protected sendSnippetFallback(input: SlackSnippetFallbackInput) {
-    return sendSlackSnippetFallback({ app: this.app, ...input });
+    return delivery.sendSlackSnippetFallback({ app: this.app, ...input });
   }
   async connect(
     options: { inbound?: boolean; interactionCallbacks?: boolean } = {},
@@ -100,10 +100,10 @@ export abstract class SlackChannelDelivery extends SlackChannelInteractions {
     text: string,
     options: MessageSendOptions = {},
   ): Promise<MessageDeliveryResult | void> {
-    if (!this.app) return;
-    const parsed = this.parseJid(jid);
-    if (!parsed) return;
-    const { channelId } = parsed;
+    const channelId = this.parseJid(jid)?.channelId;
+    if (!this.app || !channelId) return;
+    if (options.requireProviderReceipt)
+      return delivery.postSlackNotification(this.botToken, channelId, text);
     const formattedText = formatOutboundForChannel(text, 'slack');
     if (options.jobPermissionCardRevision?.operation === 'retire')
       return retireSlackCard(this.app, channelId, formattedText, options);

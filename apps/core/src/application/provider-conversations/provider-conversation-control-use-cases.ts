@@ -57,6 +57,8 @@ export interface ConversationInstallPatch {
 }
 
 export interface DiscoveredConversation {
+  joined: boolean;
+  isPrivate?: boolean;
   externalId: string;
   title?: string;
   kind: 'direct' | 'group' | 'channel' | 'service' | 'web';
@@ -64,14 +66,28 @@ export interface DiscoveredConversation {
   externalRef?: ExternalRef<'conversation'>;
 }
 
+export interface DiscoveredConversationPage {
+  items: DiscoveredConversation[];
+  nextCursor: string | null;
+}
+
 export interface ProviderConversationDiscoveryPort {
   discover(input: {
     providerAccount: ProviderAccount;
     query?: string;
     includeArchived?: boolean;
-    limit?: number;
+    cursor?: string;
+    limit: number;
     providerMetadata?: Record<string, unknown>;
-  }): Promise<DiscoveredConversation[]>;
+  }): Promise<DiscoveredConversationPage>;
+  checkMembership(input: {
+    providerAccount: ProviderAccount;
+    conversationId: string;
+  }): Promise<DiscoveredConversation>;
+  join(input: {
+    providerAccount: ProviderAccount;
+    conversationId: string;
+  }): Promise<DiscoveredConversation>;
 }
 
 const SECRET_KEY_PATTERN =
@@ -369,6 +385,7 @@ export class DiscoverProviderConversationsService {
     query?: string;
     includeArchived?: boolean;
     limit?: number;
+    cursor?: string;
     providerMetadata?: Record<string, unknown>;
   }) {
     const providerAccount = await this.deps.providerAccounts.getProviderAccount(
@@ -385,12 +402,19 @@ export class DiscoverProviderConversationsService {
       providerAccount,
       query: input.query,
       includeArchived: input.includeArchived,
-      limit: input.limit,
+      limit: input.limit ?? 100,
+      cursor: input.cursor,
       providerMetadata: input.providerMetadata,
     });
+    if (discovered.items.length === 0 && !discovered.nextCursor) {
+      throw new ApplicationError(
+        'CONVERSATION_DISCOVERY_EMPTY',
+        'No conversations found. Invite the bot to a channel, then retry.',
+      );
+    }
     const now = this.deps.clock.now();
     const conversations = [];
-    for (const item of discovered) {
+    for (const item of discovered.items) {
       const explicitProviderId = explicitProviderIdForExternalId(
         item.externalId,
       );
@@ -429,9 +453,46 @@ export class DiscoverProviderConversationsService {
         updatedAt: now,
       };
       await this.deps.conversations.saveConversation(conversation);
-      conversations.push(conversation);
+      conversations.push({ ...conversation, joined: item.joined });
     }
-    return conversations;
+    return { items: conversations, nextCursor: discovered.nextCursor };
+  }
+  async join(input: {
+    appId: AppId;
+    providerAccountId: ProviderAccountId;
+    conversationId: ConversationId;
+  }) {
+    const account = await this.deps.providerAccounts.getProviderAccount(
+      input.providerAccountId,
+    );
+    if (!account)
+      throw new ApplicationError('NOT_FOUND', 'provider account not found');
+    assertOwnedProviderAccount(account, input.appId);
+    if (account.status !== 'active')
+      throw new ApplicationError('CONFLICT', 'provider account is disabled');
+    const conversation = await this.deps.conversations.getConversation(
+      input.conversationId,
+    );
+    if (!conversation)
+      throw new ApplicationError('NOT_FOUND', 'conversation not found');
+    if (
+      conversation.appId !== input.appId ||
+      conversation.providerAccountId !== account.id
+    )
+      throw new ApplicationError(
+        'FORBIDDEN',
+        'Conversation does not belong to this provider account',
+      );
+    if (!conversation.externalRef)
+      throw new ApplicationError(
+        'INVALID_REQUEST',
+        'Rediscover conversations to get the channel identifier, then retry joining.',
+      );
+    await this.deps.discovery.join({
+      providerAccount: account,
+      conversationId: conversation.externalRef.value,
+    });
+    return { ...conversation, joined: true };
   }
 }
 

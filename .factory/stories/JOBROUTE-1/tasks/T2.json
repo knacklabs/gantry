@@ -1,0 +1,88 @@
+{
+  "branch": "task/JOBROUTE-1-T2",
+  "chat": {
+    "approval": "38aac880273abf240a622883d725cea3072862025e4efbadff6d0ea4dde96305",
+    "claude": null,
+    "conversation": "01a26499-a6f1-7ce1-a527-3196b0223068",
+    "head": null,
+    "start": "4969d967a37113c02466eeb548ed697bffa6f3a0"
+  },
+  "human_touches": 0,
+  "known": [
+    {
+      "area": "apps/core/src/jobs/ipc-scheduler-notification-route-approval.ts",
+      "file": "apps/core/src/jobs/ipc-scheduler-notification-route-approval.ts",
+      "gain": 5,
+      "harm": 4,
+      "line": 104,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": true,
+      "title": "Recheck job ownership after the approval wait",
+      "work": 2
+    },
+    {
+      "area": "apps/core/src/runner/mcp/tools/scheduler-tool-helpers.ts",
+      "file": "apps/core/src/runner/mcp/tools/scheduler-tool-helpers.ts",
+      "gain": 4,
+      "harm": 3,
+      "line": 118,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Extend the outer MCP timeout for approval-bearing scheduler calls",
+      "work": 2
+    }
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "e29222895fcceecda09db870fe2725af07b5d9ad614353c1ed4e7fc2f123d775",
+    "changed": "d987cd9bd3f63347bf5d1f7a2bbd3578ce0df2055986fef33c354f9c58a2005f",
+    "commit": "ef0ca16b5aec3aaedb3275620c053e8de0b16766",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "8372de15-c9d1-4ed9-bb34-a4c135e99150",
+    "last_finding_number": 2,
+    "status": "clean"
+  },
+  "round": 2,
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-11T10:15:08.997491+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-11T10:15:20.304108+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-11T10:38:59.515947+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-11T10:39:29.152882+00:00",
+      "round": 2,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-11T11:00:52.414861+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": "a5fb5761-4c0a-4951-84ee-4c1723c9db7d",
+    "head": "655f283a4b59980b2327c0c23c7579358b926d74",
+    "keys": {
+      "the open P0 recheck job ownership after the approval wait in apps/core/src/jobs/ipc-scheduler-notification-route-approval.ts": 1
+    },
+    "round": 1
+  },
+  "touch_tracking": true,
+  "worker": "codex"
+}

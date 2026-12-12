@@ -1,0 +1,50 @@
+{
+  "branch": "task/ONBOARD-2-B7",
+  "flagged": [
+    "apps/core/src/adapters/storage/postgres/repositories/onboarding/workspace-store.postgres.ts",
+    "apps/core/src/channels/slack/setup-discovery.ts",
+    "apps/core/test/integration/onboarding-workspace.postgres.integration.test.ts"
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "1c3a21949debbd41140c1c2a6068479fad5a2b6efa81e2e8c12bb812c70496c3",
+    "changed": "f1cea67c29ddd064278ee9e6d209223b6670848832c28096ee0477d2e41267e2",
+    "commit": "bea0d0d37c0cb8c75bac6861fc784630f317039e",
+    "dismissals": [],
+    "findings": [
+      {
+        "body": "Connect accepts a valid app token from app A alongside a valid bot token from app B: these independent probes both succeed, and discovery uses only B's token. However, apps/core/src/channels/slack/channel-connect.ts:25\u201328 constructs the Socket Mode receiver with A's token and the API client with B's token. The workspace is therefore marked connected although B's events cannot reach that receiver. Slack documents that the [Socket Mode URL belongs to the authenticated app](https://docs.slack.dev/reference/methods/apps.connections.open/). Validate the pair's app identity before committing Connect and return actionable mismatch guidance.",
+        "file": "apps/core/src/channels/slack/setup-discovery.ts",
+        "line": 156,
+        "priority": "P2",
+        "title": "Validate that the app and bot tokens belong to the same Slack app"
+      },
+      {
+        "body": "apps/core/test/e2e/onboarding-workspace.postgres.e2e.test.ts remains absent. The Postgres service tests and mocked route tests do not exercise browser Connect, permission guidance, channel paging and Join through the running API. plans/ONBOARD-2.md:261 assigns this proof to W6, consistent with the coordinator's ruling, so it remains a W6 follow-up rather than a B7 blocker.",
+        "file": "apps/core/src/control/server/routes/browser-onboarding-workspace.ts",
+        "line": 123,
+        "priority": "P2",
+        "title": "Later: W6 workspace browser acceptance"
+      }
+    ],
+    "id": "edb938e1-dad3-4033-8412-8e41c2b2b604",
+    "status": "clean"
+  },
+  "round": 3,
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-10T02:34:51+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-10T03:20:56+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-10T03:44:40+00:00",
+      "step": "review"
+    }
+  ],
+  "worker": "codex"
+}

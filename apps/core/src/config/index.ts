@@ -37,7 +37,11 @@ import {
 export * from './memory.js';
 export { SettingsDesiredStateService } from './settings/desired-state-service.js';
 export { createGroupJoinOnboardingCoordinator } from './settings/group-join-onboarding.js';
-export { configureDesiredSettingsStorageProvider } from './settings/runtime-settings.js';
+export {
+  configureDesiredSettingsStorageProvider,
+  settingsToRevisionDocumentForWrite,
+  currentSettingsReaderVersion,
+} from './settings/runtime-settings.js';
 export {
   applyRuntimeSettingsDesiredState,
   syncRuntimeSettingsFromProjection,
@@ -521,3 +525,9 @@ function resolveConfigTimezone(): string {
   return 'UTC';
 }
 export const TIMEZONE = resolveConfigTimezone();
+
+export { editOnboardingWorkspaceSettings } from './settings/onboarding-workspace-settings.js';
+export { editOnboardingAssignmentSettings } from './settings/onboarding-assignment-settings.js';
+
+export { allowsOnboardingVerificationReply } from './settings/onboarding-verification-policy.js';
+export { applySettingsRevisionWithMcpFenceRecovery } from './settings/settings-import-service.js';

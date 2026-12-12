@@ -24,10 +24,7 @@ import {
   getRuntimeStorage,
 } from '../../../adapters/storage/postgres/runtime-store.js';
 import { FileArtifactNotFoundError } from '../../../domain/file-artifacts/file-artifact.js';
-import {
-  agentIdForFolder,
-  folderForAgentId,
-} from '../../../domain/agent/agent-folder-id.js';
+import { folderForAgentId } from '../../../domain/agent/agent-folder-id.js';
 import { isValidWorkspaceFolder } from '../../../platform/workspace-folder.js';
 import { createProfileFileMirrorWriter } from '../../../platform/profile-file-mirror.js';
 import { RUNTIME_EVENT_TYPES } from '../../../domain/events/runtime-event-types.js';
@@ -49,7 +46,7 @@ import {
 
 const PROFILE_JSON_BODY_MAX_BYTES = MAX_PROFILE_CONTENT_BYTES * 6 + 64 * 1024;
 
-function buildAgentProfileService(
+export function buildAgentProfileService(
   actorAgentId: AgentId,
   appId: AppId,
   runtimeHome: string,
@@ -547,7 +544,7 @@ export async function handleAgentRoutes(
   return false;
 }
 
-async function resolveProfileAgentFolder(
+export async function resolveProfileAgentFolder(
   res: ServerResponse,
   appId: AppId,
   agentId: AgentId,

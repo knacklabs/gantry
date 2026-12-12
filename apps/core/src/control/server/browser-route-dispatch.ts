@@ -10,6 +10,10 @@ import {
   handleBrowserAgentRoutes,
   isBrowserAgentsPath,
 } from './routes/browser-agents.js';
+import {
+  handleBrowserAgentProfileRoutes,
+  isBrowserAgentProfilesPath,
+} from './routes/browser-agent-profiles.js';
 import { handleBrowserAuthRoutes } from './routes/browser-auth.js';
 import {
   handleBrowserChannelAccountRoutes,
@@ -19,6 +23,10 @@ import {
   handleBrowserMcpServerRoutes,
   isBrowserMcpServerPath,
 } from './routes/browser-mcp-servers.js';
+import {
+  handleBrowserOnboardingRoutes,
+  isBrowserOnboardingPath,
+} from './routes/browser-onboarding.js';
 import { handleBrowserModelProviderRoutes } from './routes/browser-model-providers.js';
 import {
   handleBrowserNavigationSummary,
@@ -37,7 +45,8 @@ import {
   isBrowserSkillsPath,
 } from './routes/browser-skills.controller.js';
 
-type BrowserSettings = Parameters<typeof handleBrowserAgentRoutes>[5] &
+type BrowserSettings = Parameters<typeof handleBrowserOnboardingRoutes>[4] &
+  Parameters<typeof handleBrowserAgentRoutes>[5] &
   Parameters<typeof handleBrowserChannelAccountRoutes>[4] &
   Parameters<typeof handleBrowserMcpServerRoutes>[4] &
   Parameters<typeof handleBrowserModelProviderRoutes>[3] &
@@ -48,6 +57,7 @@ type BrowserSettings = Parameters<typeof handleBrowserAgentRoutes>[5] &
 
 function isBrowserControlPath(pathname: string): boolean {
   return (
+    isBrowserOnboardingPath(pathname) ||
     pathname.startsWith('/auth/') ||
     pathname.startsWith('/ui/api/auth/') ||
     isBrowserRuntimeStatusPath(pathname) ||
@@ -83,6 +93,16 @@ export async function handleBrowserControlRoutes(input: {
   }
   const settings = input.getSettings();
   if (
+    await handleBrowserOnboardingRoutes(
+      input.req,
+      input.res,
+      input.ctx,
+      input.pathname,
+      settings,
+    )
+  )
+    return true;
+  if (
     isBrowserRuntimeStatusPath(input.pathname) &&
     (await handleBrowserRuntimeStatus(
       input.req,
@@ -105,6 +125,28 @@ export async function handleBrowserControlRoutes(input: {
   )
     return true;
   if (
+    isBrowserChannelAccountsPath(input.pathname) &&
+    (await handleBrowserChannelAccountRoutes(
+      input.req,
+      input.res,
+      input.ctx,
+      input.pathname,
+      settings,
+    ))
+  )
+    return true;
+  if (
+    isBrowserAgentProfilesPath(input.pathname) &&
+    (await handleBrowserAgentProfileRoutes(
+      input.req,
+      input.res,
+      input.ctx,
+      input.pathname,
+      settings,
+    ))
+  )
+    return true;
+  if (
     isBrowserAgentsPath(input.pathname) &&
     (await handleBrowserAgentRoutes(
       input.req,
@@ -117,23 +159,13 @@ export async function handleBrowserControlRoutes(input: {
   )
     return true;
   if (
-    isBrowserChannelAccountsPath(input.pathname) &&
-    (await handleBrowserChannelAccountRoutes(
-      input.req,
-      input.res,
-      input.ctx,
-      input.pathname,
-      settings,
-    ))
-  )
-    return true;
-  if (
     isBrowserPeoplePath(input.pathname) &&
     (await handleBrowserPeopleRoutes(
       input.req,
       input.res,
       input.pathname,
       settings,
+      input.url,
     ))
   )
     return true;

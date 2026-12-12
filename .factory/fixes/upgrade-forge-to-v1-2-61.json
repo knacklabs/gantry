@@ -1,0 +1,55 @@
+{
+  "base": "5fdf28569efcdbb1d5ebb7f2360a9ca0b7047918",
+  "branch": "fix/upgrade-forge-to-v1-2-61",
+  "chat": {
+    "approval": null,
+    "claude": null,
+    "conversation": "01a2697a-ed39-74b1-bcdc-f768dd14f91d",
+    "head": null,
+    "start": "85c08726d2b82edde4b29d56a7efcaa078676422"
+  },
+  "done_when": "This repo pins and runs Forge v1.2.61.",
+  "kind": "fix",
+  "known": [],
+  "review": {
+    "branch_diff": "9eb88dacf70da7900c0852d1c4b5dd8a71de3d56ae8d37b66e279de747398641",
+    "changed": "7ed9d7747be975958c5a0b56c4a6fa367e7f8d265026f19d15d74cb4a6a20cd7",
+    "commit": "d094e059c50eaa6982004ad467002dc4900e8dee",
+    "dismissals": [],
+    "finding_numbers": {},
+    "findings": [],
+    "id": "981dbd57-032a-4135-82a6-1205c4ee9743",
+    "last_finding_number": 0,
+    "mechanical": true,
+    "status": "clean"
+  },
+  "round": 1,
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-12T08:17:56.400204+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-12T08:18:37.194295+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-12T08:59:52.497520+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-12T09:01:04.683001+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": "47646886-bd2a-4944-933e-599d7d0c47c8",
+    "head": "a68be2ec96a930357e9c7bd0d747c28db81239dc",
+    "keys": {},
+    "round": null
+  },
+  "why": "Upgrade Forge to v1.2.61.",
+  "worker": "codex"
+}

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
 import { normalizeProviderId } from '../../../../channels/provider-registry.js';
@@ -8,10 +8,24 @@ import {
   type InboundEvent,
   type StagedInboundEventRepository,
   type InboundSaveResult,
+  type InboundClaimInput,
+  type InboundClaimGuard,
+  type InboundClaimedEvent,
+  type InboundWriteResult,
+  type InboundEventRepository,
+  type InboundDestination,
+  type InboundRouteReceipt,
+  type InboundHeldDeleteScope,
+  INBOUND_EVENT_RETRY_GAPS_MS,
+  INBOUND_EVENT_BUDGET_MS,
+  INBOUND_EVENT_CLAIM_MS,
 } from '../../../../domain/ports/inbound-events.js';
 import { toIso } from '../../../../shared/time/datetime.js';
 import { inboundEventsPostgres as events } from '../schema/inbound-events.js';
-import type { CanonicalDb } from './canonical-graph-repository.postgres.js';
+import type {
+  CanonicalDb,
+  CanonicalTx,
+} from './canonical-graph-repository.postgres.js';
 
 const identifier = z
   .string()
@@ -47,6 +61,31 @@ const inboundEventInputSchema = z.discriminatedUnion('kind', [
     reason: z.enum(['missing_identity', 'invalid_scope', 'invalid_message']),
   }),
 ]);
+
+const receiptSchema = z.object({
+  providerAccountId: identifier,
+  agentId: identifier,
+  conversationId: identifier,
+  threadId: identifier.nullable(),
+  outcome: z.enum([
+    'admitted',
+    'dropped',
+    'stopped',
+    'answered',
+    'control',
+    'refused',
+  ]),
+  targetTurnId: identifier.nullable(),
+  commandId: identifier.nullable(),
+});
+function sameDestination(a: InboundDestination, b: InboundDestination) {
+  return (
+    a.providerAccountId === b.providerAccountId &&
+    a.agentId === b.agentId &&
+    a.conversationId === b.conversationId &&
+    a.threadId === b.threadId
+  );
+}
 
 function fromRow(row: typeof events.$inferSelect): InboundEvent {
   return {
@@ -111,5 +150,339 @@ export class PostgresInboundEventRepository implements StagedInboundEventReposit
       .where(and(eq(events.id, id), eq(events.appId, appId)))
       .limit(1);
     return row ? fromRow(row) : null;
+  }
+
+  claimHeads(input: InboundClaimInput): Promise<InboundClaimedEvent[]> {
+    return this.claim(input, false);
+  }
+
+  claimControls(input: InboundClaimInput): Promise<InboundClaimedEvent[]> {
+    return this.claim(input, true);
+  }
+
+  private async claim(
+    { scope, limit }: InboundClaimInput,
+    controls: boolean,
+  ): Promise<InboundClaimedEvent[]> {
+    return this.db.transaction(async (tx) => {
+      // A stable tuple avoids caller object key order changing the lock identity.
+      // Control selection never waits for the ordinary lane's selection lock.
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtextextended(${JSON.stringify([
+          'inbound-claim',
+          scope.appId,
+          scope.providerId,
+          scope.connectionId,
+          controls,
+        ])}, 0))`,
+      );
+      const scoped = and(
+        eq(events.appId, scope.appId),
+        eq(events.providerId, scope.providerId),
+        eq(events.connectionId, scope.connectionId),
+      );
+      const lane = controls
+        ? sql`${events.control} IS NOT NULL`
+        : sql`${events.control} IS NULL`;
+      await tx
+        .update(events)
+        .set({
+          state: 'set_aside',
+          claimToken: null,
+          claimExpiresAt: null,
+          nextAttemptAt: null,
+          failedOperation: sql`CASE WHEN ${events.deadlineAt} <= clock_timestamp() THEN 'deadline_expired' ELSE 'attempts_exhausted' END`,
+        })
+        .where(
+          and(
+            scoped,
+            lane,
+            sql`${events.state} IN ('pending', 'claimed')`,
+            sql`(${events.deadlineAt} <= clock_timestamp() OR (${events.attempts} >= 6 AND (${events.claimExpiresAt} IS NULL OR ${events.claimExpiresAt} <= clock_timestamp())))`,
+          ),
+        );
+      let capacity = Math.max(0, Math.min(4, Math.floor(limit)));
+      if (!controls) {
+        const [active] = await tx
+          .select({ count: sql<number>`count(*)::int` })
+          .from(events)
+          .where(
+            and(
+              scoped,
+              lane,
+              eq(events.state, 'claimed'),
+              sql`${events.claimExpiresAt} > clock_timestamp()`,
+            ),
+          );
+        capacity = Math.min(capacity, Math.max(0, 4 - active.count));
+      }
+      if (!capacity) return [];
+      const heads = await tx
+        .select()
+        .from(events)
+        .where(
+          and(
+            scoped,
+            lane,
+            sql`${events.state} IN ('pending', 'claimed')`,
+            sql`(${events.claimExpiresAt} IS NULL OR ${events.claimExpiresAt} <= clock_timestamp())`,
+            sql`(${events.nextAttemptAt} IS NULL OR ${events.nextAttemptAt} <= clock_timestamp())`,
+            controls
+              ? undefined
+              : sql`NOT EXISTS (SELECT 1 FROM inbound_events previous WHERE previous.app_id = ${events.appId} AND previous.provider_id = ${events.providerId} AND previous.connection_id = ${events.connectionId} AND previous.raw_channel_id = ${events.rawChannelId} AND previous.raw_thread_id IS NOT DISTINCT FROM ${events.rawThreadId} AND previous.state IN ('pending', 'claimed') AND previous.seq < ${events.seq})`,
+          ),
+        )
+        .orderBy(events.seq)
+        .limit(capacity)
+        .for('update', { skipLocked: true });
+      const claimed: InboundClaimedEvent[] = [];
+      for (const head of heads) {
+        const [row] = await tx
+          .update(events)
+          .set({
+            state: 'claimed',
+            claimToken: randomUUID(),
+            attempts: head.attempts + 1,
+            claimExpiresAt: sql`least(clock_timestamp() + ${INBOUND_EVENT_CLAIM_MS} * interval '1 millisecond', coalesce(${events.deadlineAt}, date_trunc('milliseconds', clock_timestamp()) + ${INBOUND_EVENT_BUDGET_MS} * interval '1 millisecond'))`,
+            deadlineAt: sql`coalesce(${events.deadlineAt}, date_trunc('milliseconds', clock_timestamp()) + ${INBOUND_EVENT_BUDGET_MS} * interval '1 millisecond')`,
+            nextAttemptAt: null,
+          })
+          .where(
+            and(
+              eq(events.id, head.id),
+              sql`(${events.deadlineAt} IS NULL OR ${events.deadlineAt} > clock_timestamp())`,
+            ),
+          )
+          .returning();
+        if (row) claimed.push(fromRow(row) as InboundClaimedEvent);
+      }
+      return claimed;
+    });
+  }
+
+  private guard(input: InboundClaimGuard, requireLive = true) {
+    return and(
+      eq(events.appId, input.appId),
+      eq(events.id, input.eventId),
+      eq(events.state, 'claimed'),
+      eq(events.claimToken, input.claimToken),
+      eq(events.deadlineAt, input.deadlineAt),
+      requireLive
+        ? sql`${events.deadlineAt} > clock_timestamp() AND ${events.claimExpiresAt} > clock_timestamp()`
+        : undefined,
+    );
+  }
+
+  async release(input: InboundClaimGuard): Promise<InboundWriteResult> {
+    const rows = await this.db
+      .update(events)
+      .set({ state: 'pending', claimToken: null, claimExpiresAt: null })
+      .where(this.guard(input, false))
+      .returning({ id: events.id });
+    return { outcome: rows.length ? 'applied' : 'stale_claim' };
+  }
+
+  // Take the existing app admission lock before the row lock, just as handoff
+  // does. Check the live fence AFTER waits, so a late DB result cannot write.
+  private async withClaim<T>(
+    input: InboundClaimGuard,
+    apply: (tx: CanonicalTx, row: InboundEvent) => Promise<T>,
+  ): Promise<T | { outcome: 'stale_claim' }> {
+    const remaining = Math.floor(Date.parse(input.deadlineAt) - Date.now());
+    if (!(remaining > 0)) return { outcome: 'stale_claim' };
+    return this.db.transaction(async (tx) => {
+      await tx.execute(
+        sql`select set_config('statement_timeout', ${String(remaining)}, true), set_config('lock_timeout', ${String(remaining)}, true)`,
+      );
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtext(${`live_admission_active_backlog:${input.appId}`}))`,
+      );
+      // Refresh the row-lock budget after waiting for admission ownership.
+      await tx.execute(
+        sql`select set_config('statement_timeout', greatest(1, floor(extract(epoch from (${input.deadlineAt}::timestamptz - clock_timestamp())) * 1000))::text, true), set_config('lock_timeout', greatest(1, floor(extract(epoch from (${input.deadlineAt}::timestamptz - clock_timestamp())) * 1000))::text, true)`,
+      );
+      await tx
+        .select({ id: events.id })
+        .from(events)
+        .where(and(eq(events.appId, input.appId), eq(events.id, input.eventId)))
+        .for('update');
+      const [row] = await tx.select().from(events).where(this.guard(input));
+      return row ? apply(tx, fromRow(row)) : { outcome: 'stale_claim' };
+    });
+  }
+
+  async renew(input: InboundClaimGuard): Promise<InboundClaimedEvent | null> {
+    const result = await this.withClaim(input, async (tx) => {
+      const [row] = await tx
+        .update(events)
+        .set({
+          claimExpiresAt: sql`least(${events.deadlineAt}, clock_timestamp() + ${INBOUND_EVENT_CLAIM_MS} * interval '1 millisecond')`,
+        })
+        .where(this.guard(input))
+        .returning();
+      return row ? (fromRow(row) as InboundClaimedEvent) : null;
+    });
+    return result && 'outcome' in result ? null : result;
+  }
+
+  cacheUnpacked(input: Parameters<InboundEventRepository['cacheUnpacked']>[0]) {
+    return this.withClaim(
+      input,
+      async (tx, row): Promise<InboundWriteResult | { outcome: 'deleted' }> => {
+        if (row.deleted) return { outcome: 'deleted' };
+        // Successful decode and destination selection are pinned together.
+        if (row.unpacked) return { outcome: 'applied' };
+        const rows = await tx
+          .update(events)
+          .set({ unpacked: input.unpacked })
+          .where(this.guard(input))
+          .returning({ id: events.id });
+        return { outcome: rows.length ? 'applied' : 'stale_claim' };
+      },
+    );
+  }
+
+  recordRouteReceipt(
+    input: Parameters<InboundEventRepository['recordRouteReceipt']>[0],
+  ) {
+    const receipt = receiptSchema.parse(input.receipt);
+    return this.withClaim(
+      input,
+      async (
+        tx,
+        row,
+      ): Promise<
+        | {
+            outcome: 'recorded' | 'duplicate';
+            receipt: InboundRouteReceipt;
+          }
+        | { outcome: 'stale_claim' }
+      > => {
+        const existing = row.routeReceipts.find((item) =>
+          sameDestination(item, receipt),
+        );
+        if (existing) return { outcome: 'duplicate', receipt: existing };
+        const recorded: InboundRouteReceipt = row.deleted
+          ? {
+              ...receipt,
+              outcome: 'dropped',
+              targetTurnId: null,
+              commandId: null,
+            }
+          : receipt;
+        const rows = await tx
+          .update(events)
+          .set({ routeReceipts: [...row.routeReceipts, recorded] })
+          .where(this.guard(input))
+          .returning({ id: events.id });
+        return rows.length
+          ? { outcome: 'recorded', receipt: recorded }
+          : { outcome: 'stale_claim' };
+      },
+    );
+  }
+
+  settle(input: InboundClaimGuard) {
+    return this.withClaim(
+      input,
+      async (
+        tx,
+        row,
+      ): Promise<InboundWriteResult | { outcome: 'incomplete_routes' }> => {
+        if (
+          row.unpacked?.outcome === 'message' &&
+          row.unpacked.value.destinations.some(
+            (destination) =>
+              !row.routeReceipts.some((receipt) =>
+                sameDestination(destination, receipt),
+              ),
+          )
+        )
+          return { outcome: 'incomplete_routes' };
+        const rows = await tx
+          .update(events)
+          .set({
+            state: 'completed',
+            payload: null,
+            control: null,
+            unpacked: null,
+            claimToken: null,
+            claimExpiresAt: null,
+            nextAttemptAt: null,
+            settledAt: sql`clock_timestamp()`,
+          })
+          .where(this.guard(input))
+          .returning({ id: events.id });
+        return { outcome: rows.length ? 'applied' : 'stale_claim' };
+      },
+    );
+  }
+
+  retryLater(input: Parameters<InboundEventRepository['retryLater']>[0]) {
+    return this.withClaim(
+      input,
+      async (tx, row): Promise<InboundWriteResult> => {
+        const exhausted = row.attempts >= 6;
+        const gap = INBOUND_EVENT_RETRY_GAPS_MS[row.attempts - 1] ?? 40_000;
+        const rows = await tx
+          .update(events)
+          .set({
+            state: exhausted ? 'set_aside' : 'pending',
+            claimToken: null,
+            claimExpiresAt: null,
+            nextAttemptAt: exhausted
+              ? null
+              : sql`least(${events.deadlineAt}, clock_timestamp() + ${gap} * interval '1 millisecond')`,
+            failedOperation: exhausted
+              ? 'attempts_exhausted'
+              : input.failedOperation,
+          })
+          .where(this.guard(input))
+          .returning({ id: events.id });
+        return { outcome: rows.length ? 'applied' : 'stale_claim' };
+      },
+    );
+  }
+
+  async setAside(
+    input: Parameters<InboundEventRepository['setAside']>[0],
+  ): Promise<InboundWriteResult> {
+    const rows = await this.db
+      .update(events)
+      .set({
+        state: 'set_aside',
+        claimToken: null,
+        claimExpiresAt: null,
+        nextAttemptAt: null,
+        failedOperation: input.failedOperation,
+      })
+      .where(this.guard(input, false))
+      .returning({ id: events.id });
+    return { outcome: rows.length ? 'applied' : 'stale_claim' };
+  }
+
+  async markHeldDeleted(scope: InboundHeldDeleteScope): Promise<number> {
+    const ids = [...new Set(scope.rawMessageIds)].sort();
+    if (!ids.length) return 0;
+    return this.db.transaction(async (tx) => {
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtext(${`live_admission_active_backlog:${scope.appId}`}))`,
+      );
+      const rows = await tx
+        .update(events)
+        .set({ deleted: true })
+        .where(
+          and(
+            eq(events.appId, scope.appId),
+            eq(events.providerId, scope.providerId),
+            eq(events.connectionId, scope.connectionId),
+            eq(events.rawChannelId, scope.rawChannelId),
+            inArray(events.rawMessageId, ids),
+            sql`${events.state} IN ('pending', 'claimed', 'set_aside')`,
+          ),
+        )
+        .returning({ id: events.id });
+      return rows.length;
+    });
   }
 }

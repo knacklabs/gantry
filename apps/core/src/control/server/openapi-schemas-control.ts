@@ -376,6 +376,7 @@ export const controlOpenApiSchemas: Record<string, JsonSchema> = {
     type: 'object',
     additionalProperties: false,
     properties: {
+      cursor: { type: 'string', minLength: 1, maxLength: 2000 },
       query: { type: 'string' },
       limit: { type: 'integer', minimum: 1, maximum: 200 },
       includeArchived: { type: 'boolean' },

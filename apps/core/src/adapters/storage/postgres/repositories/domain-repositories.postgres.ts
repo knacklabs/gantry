@@ -82,6 +82,7 @@ import {
   CANONICAL_APP_ID,
   jsonb,
   type CanonicalDb,
+  type CanonicalExecutor,
 } from './canonical-graph-repository.postgres.js';
 import {
   hasSameServiceAlias,
@@ -408,7 +409,7 @@ export class PostgresAppRepository implements AppRepository {
   }
 }
 export class PostgresAgentConfigRepository implements AgentConfigRepository {
-  constructor(private readonly db: CanonicalDb) {}
+  constructor(private readonly db: CanonicalExecutor) {}
   async getConfigVersion(
     id: AgentConfigVersion['id'],
   ): Promise<AgentConfigVersion | null> {
@@ -887,6 +888,7 @@ export class PostgresConversationRepository implements ConversationRepository {
     providerId: ProviderId;
     providerAccountId: ProviderAccount['id'];
     externalConversationId: string;
+    includeInactive?: boolean;
   }): Promise<Conversation | null> {
     const c = pgSchema.conversationsPostgres;
     const ci = pgSchema.providerAccountsPostgres;
@@ -897,7 +899,7 @@ export class PostgresConversationRepository implements ConversationRepository {
       .where(
         and(
           eq(c.appId, input.appId),
-          eq(c.status, 'active'),
+          input.includeInactive ? undefined : eq(c.status, 'active'),
           eq(ci.providerId, input.providerId),
           eq(c.providerAccountId, input.providerAccountId),
           jsonTextEquals(
@@ -1012,7 +1014,13 @@ export class PostgresConversationRepository implements ConversationRepository {
           target: conversations.id,
           set: {
             providerAccountId: conversation.providerAccountId,
-            externalRefJson: encodeJsonOrNull(conversation.externalRef),
+            // Merge, so transport-owned keys (service URL, tenant id, ...)
+            // written by the channel survive a settings reconcile re-save.
+            ...(conversation.externalRef === undefined
+              ? {}
+              : {
+                  externalRefJson: sql`(COALESCE(${conversations.externalRefJson}::jsonb, '{}'::jsonb) || ${encodeJson(conversation.externalRef)}::jsonb)::text`,
+                }),
             kind: conversation.kind,
             title: conversation.title ?? null,
             status: conversation.status,

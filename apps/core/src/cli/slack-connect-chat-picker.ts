@@ -45,40 +45,54 @@ export async function chooseSlackChatForConnect(
   botToken: string,
   defaultChatJid = '',
 ): Promise<SlackChatChoice> {
-  const spinner = p.spinner();
-  spinner.start('Discovering Slack conversations...');
-  const discovery = await listSlackRecentChats({ botToken, limit: 100 });
-  if (!discovery.ok) {
-    spinner.stop('Could not auto-discover Slack conversations');
-    p.log.info(discovery.message);
-    if (discovery.nextAction) p.log.info(discovery.nextAction);
-    return promptManualSlackChatId(defaultChatJid);
-  }
+  let cursor: string | undefined;
+  while (true) {
+    const spinner = p.spinner();
+    spinner.start('Discovering Slack conversations...');
+    const discovery = await listSlackRecentChats({
+      botToken,
+      cursor,
+      limit: 100,
+    });
+    if (!discovery.ok) {
+      spinner.stop('Could not auto-discover Slack conversations');
+      p.log.info(discovery.message);
+      if (discovery.nextAction) p.log.info(discovery.nextAction);
+      return promptManualSlackChatId(defaultChatJid);
+    }
 
-  if (discovery.chats.length === 0) {
-    spinner.stop('No Slack conversations found for this bot');
-    if (discovery.nextAction) p.log.info(discovery.nextAction);
-    return promptManualSlackChatId(defaultChatJid);
-  }
+    if (discovery.chats.length === 0 && !discovery.nextCursor) {
+      spinner.stop('No Slack conversations found for this bot');
+      if (discovery.nextAction) p.log.info(discovery.nextAction);
+      return promptManualSlackChatId(defaultChatJid);
+    }
 
-  spinner.stop(`Found ${discovery.chats.length} Slack conversations.`);
-  const selected = await p.select({
-    message: 'Choose the Slack conversation for the Default Agent',
-    options: [
-      ...discovery.chats.slice(0, 20).map((chat) => ({
-        value: chat.chatJid,
-        label: `${chat.chatTitle} (${chat.chatJid.replace(/^sl:/, '')})`,
-        hint: chat.chatType,
-      })),
-      { value: 'manual', label: 'Enter conversation ID manually' },
-      { value: 'skip', label: 'Skip registration for now' },
-    ],
-  });
-  if (p.isCancel(selected)) return { type: 'cancel' };
-  if (selected === 'manual') return promptManualSlackChatId(defaultChatJid);
-  if (selected === 'skip') return { type: 'skip' };
-  const normalized = normalizeSlackChatJid(String(selected || '').trim());
-  return normalized
-    ? { type: 'selected', chatJid: normalized }
-    : { type: 'skip' };
+    spinner.stop(`Found ${discovery.chats.length} Slack conversations.`);
+    const selected = await p.select({
+      message: 'Choose the Slack conversation for the Default Agent',
+      options: [
+        ...discovery.chats.map((chat) => ({
+          value: chat.chatJid,
+          label: `${chat.chatTitle} (${chat.chatJid.replace(/^sl:/, '')})`,
+          hint: chat.chatType,
+        })),
+        ...(discovery.nextCursor
+          ? [{ value: 'next', label: 'Next page' }]
+          : []),
+        { value: 'manual', label: 'Enter conversation ID manually' },
+        { value: 'skip', label: 'Skip registration for now' },
+      ],
+    });
+    if (p.isCancel(selected)) return { type: 'cancel' };
+    if (selected === 'next' && discovery.nextCursor) {
+      cursor = discovery.nextCursor;
+      continue;
+    }
+    if (selected === 'manual') return promptManualSlackChatId(defaultChatJid);
+    if (selected === 'skip') return { type: 'skip' };
+    const normalized = normalizeSlackChatJid(String(selected || '').trim());
+    return normalized
+      ? { type: 'selected', chatJid: normalized }
+      : { type: 'skip' };
+  }
 }

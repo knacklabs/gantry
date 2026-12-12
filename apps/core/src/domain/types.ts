@@ -136,6 +136,8 @@ export interface NewMessage {
   provider?: string;
   providerAccountId?: string;
   agentId?: string;
+  runId?: string;
+  hostNotice?: boolean;
   sender: string;
   sender_name: string;
   content: string;
@@ -431,6 +433,8 @@ export interface StreamingChunkOptions {
   providerAccountId?: string;
   done?: boolean;
   generation?: number;
+  /** Drop text streamed so far; this chunk starts the final answer segment. */
+  replace?: boolean;
 }
 
 export interface ProgressUpdateOptions {
@@ -485,7 +489,9 @@ export interface JobPermissionCardRetiredRow {
 }
 
 export interface MessageSendOptions {
+  requireProviderReceipt?: boolean;
   runId?: string;
+  hostNotice?: boolean;
   threadId?: string;
   providerAccountId?: string;
   agentId?: string;

@@ -1,0 +1,180 @@
+.model-step {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+}
+.model-step-heading {
+  flex: none;
+  text-align: center;
+}
+.model-step-heading h1 {
+  margin: 0 0 8px;
+  font-size: clamp(24px, 3vw, 34px);
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+}
+.model-step-heading p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+.model-card {
+  display: flex;
+  width: 100%;
+  max-width: 560px;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+}
+.model-card-summary,
+.model-card-band,
+.model-card-footer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 14px;
+}
+.model-card-summary {
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+}
+.model-card-summary span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.onboarding .model-card-summary button {
+  height: 30px;
+  font-size: 12px;
+}
+.model-card-band {
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--border);
+}
+.model-card-band h2 {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-weight: 600;
+  font-size: 12.5px;
+}
+.model-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  padding: 4px 9px;
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+.model-status svg {
+  width: 12px;
+  height: 12px;
+}
+.model-status[data-validated='true'] {
+  color: var(--text);
+  background: var(--status-success-soft);
+  border-color: var(--status-success);
+}
+.model-card-scroll {
+  display: grid;
+  min-height: 0;
+  gap: 16px;
+  margin: 0;
+  padding: 16px;
+  overflow-y: auto;
+  border: 0;
+}
+.model-providers {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.model-providers legend {
+  margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.model-providers > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 145px), 1fr));
+  gap: 8px;
+}
+.onboarding .model-providers button {
+  height: auto;
+  min-height: 44px;
+  justify-content: start;
+  padding: 7px 9px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  white-space: normal;
+  text-align: left;
+}
+.onboarding .model-providers [aria-pressed='true'] {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+  background: var(--surface-muted);
+}
+.onboarding .model-providers button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.model-card [data-slot='field'] {
+  gap: 6px;
+}
+.model-card [data-slot='field-label'] {
+  font-size: 12px;
+  font-weight: 500;
+}
+.model-card :is(input, textarea, [data-slot='select-trigger']) {
+  border-color: var(--border-strong);
+  background: var(--surface-muted);
+  font-size: 13px;
+}
+.model-card input {
+  font-family: var(--font-mono);
+}
+.model-card [data-slot='field-description'],
+.model-help {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+.model-message {
+  margin: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 9px;
+  padding: 10px 12px;
+  color: var(--text);
+  background: var(--surface-muted);
+  font-size: 13px;
+}
+.model-card-footer {
+  justify-content: center;
+  border-top: 1px solid var(--border);
+}
+.onboarding .model-card-footer button {
+  min-height: 40px;
+  background: var(--ink);
+  color: var(--ink-on);
+}
+@media (width < 768px) {
+  .model-step {
+    height: auto;
+  }
+  .model-card-scroll {
+    overflow: visible;
+  }
+}

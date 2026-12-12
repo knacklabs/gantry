@@ -180,7 +180,13 @@ export const OPTIONAL_GANTRY_MCP_TOOL_NAMES = [
   ...SCHEDULER_MCP_TOOL_NAMES,
 ] as const;
 
+export const SEND_NOTIFICATION_TOOL = 'send_notification';
+export const SEND_NOTIFICATION_RULE = `mcp__gantry__${SEND_NOTIFICATION_TOOL}`;
+export const NOTIFICATIONS_CAPABILITY_ID = 'notifications.send';
+export const NOTIFICATIONS_CAPABILITY_RULE = `capability:${NOTIFICATIONS_CAPABILITY_ID}`;
+
 export const REVIEWED_GANTRY_MCP_TOOL_NAMES = [
+  SEND_NOTIFICATION_TOOL,
   'memory_patch',
   'memory_demote',
   'procedure_patch',

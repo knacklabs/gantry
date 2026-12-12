@@ -2,14 +2,24 @@ import {
   Navigate,
   createRoute,
   lazyRouteComponent,
+  redirect,
 } from '@tanstack/react-router';
 
 import { PreferencesRoute } from '../../features/preferences/preferences-route';
+import { onboardingApi } from '../../features/onboarding/api';
+import { canOpenConsole } from '../../features/onboarding/steps/verification/verification-state';
 import { rootRoute } from '../root-route';
 
 const homeRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
+  beforeLoad: async ({ context }) => {
+    if (
+      context.session?.principal.role === 'administrator' &&
+      !canOpenConsole(await onboardingApi.status())
+    )
+      throw redirect({ to: '/onboarding', replace: true });
+  },
   component: () => <Navigate replace to="/overview" />,
 });
 

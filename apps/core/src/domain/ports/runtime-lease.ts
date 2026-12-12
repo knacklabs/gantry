@@ -17,6 +17,9 @@ export interface RuntimeLease {
 }
 
 export interface RuntimeLeaseAcquireOptions {
+  /** Keep the query pool available while a settings projector holds its lease. */
+  dedicatedConnection?: boolean;
+
   /**
    * SHARED acquisition: take the same advisory lock (so mutual exclusion is
    * unchanged) but do NOT advance the generation — read the current one.

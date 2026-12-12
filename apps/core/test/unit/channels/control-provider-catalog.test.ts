@@ -30,16 +30,24 @@ const mocks = vi.hoisted(() => ({
       },
     ],
   })),
-  listSlackRecentChats: vi.fn(async () => ({
-    ok: true,
-    chats: [
-      {
-        chatJid: 'sl:C123',
-        chatTitle: 'Engineering',
-        chatType: 'channel',
-      },
-    ],
-  })),
+  discoverSlack: vi.fn(
+    async (
+      _input: unknown,
+    ): Promise<
+      import('@core/application/provider-conversations/provider-conversation-control-use-cases.js').DiscoveredConversationPage
+    > => ({
+      items: [
+        {
+          externalId: 'C123',
+          title: 'Engineering',
+          kind: 'channel' as const,
+          joined: true,
+          externalRef: { kind: 'conversation' as const, value: 'C123' },
+        },
+      ],
+      nextCursor: null as string | null,
+    }),
+  ),
   listDiscordChannels: vi.fn(async () => ({
     ok: true,
     channels: [
@@ -58,8 +66,10 @@ vi.mock('@core/cli/telegram-chat-discovery.js', () => ({
   listTelegramRecentChats: mocks.listTelegramRecentChats,
 }));
 
-vi.mock('@core/cli/slack-chat-discovery.js', () => ({
-  listSlackRecentChats: mocks.listSlackRecentChats,
+vi.mock('@core/channels/slack/setup-discovery.js', () => ({
+  SlackSetupDiscoveryClient: class {
+    discover = mocks.discoverSlack;
+  },
 }));
 
 function providerAccount(
@@ -115,7 +125,7 @@ describe('RuntimeSecretConversationDiscovery', () => {
   beforeEach(() => {
     mocks.listTelegramRecentChats.mockClear();
     mocks.listTeamsChannels.mockClear();
-    mocks.listSlackRecentChats.mockClear();
+    mocks.discoverSlack.mockClear();
     mocks.listDiscordChannels.mockClear();
   });
 
@@ -147,12 +157,15 @@ describe('RuntimeSecretConversationDiscovery', () => {
         }),
         limit: 10,
       }),
-    ).resolves.toEqual([
-      expect.objectContaining({
-        externalId: 'telegram-chat-1',
-        kind: 'group',
-      }),
-    ]);
+    ).resolves.toEqual({
+      items: [
+        expect.objectContaining({
+          externalId: 'telegram-chat-1',
+          kind: 'group',
+        }),
+      ],
+      nextCursor: null,
+    });
     expect(mocks.listTelegramRecentChats).toHaveBeenCalledWith({
       token: 'ref-token',
       limit: 10,
@@ -183,17 +196,21 @@ describe('RuntimeSecretConversationDiscovery', () => {
         providerAccount: teamsInstallation,
         limit: 10,
       }),
-    ).resolves.toEqual([
-      expect.objectContaining({
-        externalId: '19:general@thread.tacv2',
-        title: 'Engineering / General',
-        kind: 'channel',
-        externalRef: {
-          kind: 'conversation',
-          value: '19:general@thread.tacv2',
-        },
-      }),
-    ]);
+    ).resolves.toEqual({
+      items: [
+        expect.objectContaining({
+          externalId: '19:general@thread.tacv2',
+          title: 'Engineering / General',
+          kind: 'channel',
+          joined: true,
+          externalRef: {
+            kind: 'conversation',
+            value: '19:general@thread.tacv2',
+          },
+        }),
+      ],
+      nextCursor: null,
+    });
     expect(mocks.listTeamsChannels).toHaveBeenCalledWith({
       credentials: {
         clientId: 'client-id',
@@ -205,7 +222,7 @@ describe('RuntimeSecretConversationDiscovery', () => {
     });
   });
 
-  it('normalizes Slack provider-native channels into conversations', async () => {
+  it('uses the referenced Slack account secret for discovery', async () => {
     const discovery = new RuntimeSecretConversationDiscovery(
       secrets({ SLACK_BOT_TOKEN: 'xoxb-token' }),
     );
@@ -220,18 +237,23 @@ describe('RuntimeSecretConversationDiscovery', () => {
         providerAccount: slackConnection,
         limit: 10,
       }),
-    ).resolves.toEqual([
-      {
-        externalId: 'C123',
-        title: 'Engineering',
-        kind: 'channel',
-        externalRef: { kind: 'conversation', value: 'C123' },
-      },
-    ]);
-    expect(mocks.listSlackRecentChats).toHaveBeenCalledWith({
+    ).resolves.toEqual({
+      items: [
+        {
+          externalId: 'C123',
+          title: 'Engineering',
+          kind: 'channel',
+          joined: true,
+          externalRef: { kind: 'conversation', value: 'C123' },
+        },
+      ],
+      nextCursor: null,
+    });
+    expect(mocks.discoverSlack).toHaveBeenCalledWith({
       botToken: 'xoxb-token',
       limit: 10,
       includeArchived: undefined,
+      cursor: undefined,
     });
   });
 
@@ -258,14 +280,18 @@ describe('RuntimeSecretConversationDiscovery', () => {
         providerAccount: discordConnection,
         limit: 10,
       }),
-    ).resolves.toEqual([
-      {
-        externalId: '1234567890',
-        title: 'Engineering / #general',
-        kind: 'channel',
-        externalRef: { kind: 'conversation', value: '1234567890' },
-      },
-    ]);
+    ).resolves.toEqual({
+      items: [
+        {
+          externalId: '1234567890',
+          title: 'Engineering / #general',
+          kind: 'channel',
+          joined: true,
+          externalRef: { kind: 'conversation', value: '1234567890' },
+        },
+      ],
+      nextCursor: null,
+    });
     expect(mocks.listDiscordChannels).toHaveBeenCalledWith({
       credentials: {
         botToken: 'discord-token',
@@ -306,12 +332,24 @@ describe('RuntimeSecretConversationDiscovery', () => {
   });
 
   it('filters discovered conversations by query after canonicalizing ids', async () => {
-    mocks.listSlackRecentChats.mockResolvedValueOnce({
-      ok: true,
-      chats: [
-        { chatJid: 'sl:C123', chatTitle: 'Engineering', chatType: 'channel' },
-        { chatJid: 'sl:C999', chatTitle: 'Marketing', chatType: 'channel' },
+    mocks.discoverSlack.mockResolvedValueOnce({
+      items: [
+        {
+          externalId: 'C123',
+          title: 'Engineering',
+          kind: 'channel',
+          joined: true,
+          externalRef: { kind: 'conversation', value: 'C123' },
+        },
+        {
+          externalId: 'C999',
+          title: 'Marketing',
+          kind: 'channel',
+          joined: false,
+          externalRef: { kind: 'conversation', value: 'C999' },
+        },
       ],
+      nextCursor: 'next',
     });
     const discovery = new RuntimeSecretConversationDiscovery(
       secrets({ SLACK_BOT_TOKEN: 'xoxb-token' }),
@@ -328,26 +366,37 @@ describe('RuntimeSecretConversationDiscovery', () => {
         query: 'eng',
         limit: 10,
       }),
-    ).resolves.toEqual([
-      expect.objectContaining({
-        externalId: 'C123',
-        title: 'Engineering',
-      }),
-    ]);
+    ).resolves.toEqual({
+      items: [
+        expect.objectContaining({
+          externalId: 'C123',
+          title: 'Engineering',
+        }),
+      ],
+      nextCursor: 'next',
+    });
   });
 
   it('threads archive controls through Slack discovery and filters archived rows', async () => {
-    mocks.listSlackRecentChats.mockResolvedValueOnce({
-      ok: true,
-      chats: [
+    mocks.discoverSlack.mockResolvedValueOnce({
+      items: [
         {
-          chatJid: 'sl:C123',
-          chatTitle: 'Engineering',
-          chatType: 'channel',
-          isArchived: true,
+          externalId: 'C123',
+          title: 'Engineering',
+          kind: 'channel',
+          joined: true,
+          status: 'archived',
+          externalRef: { kind: 'conversation', value: 'C123' },
         },
-        { chatJid: 'sl:C999', chatTitle: 'Operations', chatType: 'channel' },
+        {
+          externalId: 'C999',
+          title: 'Operations',
+          kind: 'channel',
+          joined: false,
+          externalRef: { kind: 'conversation', value: 'C999' },
+        },
       ],
+      nextCursor: null,
     });
     const discovery = new RuntimeSecretConversationDiscovery(
       secrets({ SLACK_BOT_TOKEN: 'xoxb-token' }),
@@ -364,16 +413,20 @@ describe('RuntimeSecretConversationDiscovery', () => {
         includeArchived: false,
         limit: 10,
       }),
-    ).resolves.toEqual([
-      expect.objectContaining({
-        externalId: 'C999',
-        title: 'Operations',
-      }),
-    ]);
-    expect(mocks.listSlackRecentChats).toHaveBeenCalledWith({
+    ).resolves.toEqual({
+      items: [
+        expect.objectContaining({
+          externalId: 'C999',
+          title: 'Operations',
+        }),
+      ],
+      nextCursor: null,
+    });
+    expect(mocks.discoverSlack).toHaveBeenCalledWith({
       botToken: 'xoxb-token',
       limit: 10,
       includeArchived: false,
+      cursor: undefined,
     });
   });
 
@@ -415,12 +468,15 @@ describe('RuntimeSecretConversationDiscovery', () => {
         includeArchived: true,
         limit: 10,
       }),
-    ).resolves.toEqual([
-      expect.objectContaining({
-        externalId: '19:archived@thread.tacv2',
-        status: 'archived',
-      }),
-    ]);
+    ).resolves.toEqual({
+      items: [
+        expect.objectContaining({
+          externalId: '19:archived@thread.tacv2',
+          status: 'archived',
+        }),
+      ],
+      nextCursor: null,
+    });
     expect(mocks.listTeamsChannels).toHaveBeenCalledWith({
       credentials: {
         clientId: 'client-id',
@@ -453,7 +509,7 @@ describe('BuiltInControlChannelProviderCatalog', () => {
     expect(discord?.capabilityFlags).not.toContain('runtime-placeholder');
   });
 
-  it('does not advertise Teams runtime as installable while the transport is stubbed', () => {
+  it('advertises Teams setup and discovery without an automatic install action', () => {
     const catalog = new BuiltInControlChannelProviderCatalog();
 
     const teams = catalog
@@ -464,11 +520,7 @@ describe('BuiltInControlChannelProviderCatalog', () => {
       expect.objectContaining({
         id: 'teams',
         displayName: 'Teams',
-        capabilityFlags: expect.arrayContaining([
-          'setup',
-          'discover',
-          'runtime-placeholder',
-        ]),
+        capabilityFlags: expect.arrayContaining(['setup', 'discover']),
       }),
     );
     expect(teams?.capabilityFlags).not.toContain('install');

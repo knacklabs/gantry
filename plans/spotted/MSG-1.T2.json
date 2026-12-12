@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "key": "bug\t.github/workflows/forge-nightly-fallback.yml\tThe nightly fallback workflow has no explicit read-only contents permission, so the CI runner isolation check fails on the default branch too.",
+      "kind": "bug",
+      "path": ".github/workflows/forge-nightly-fallback.yml",
+      "line": 1,
+      "text": "The nightly fallback workflow has no explicit read-only contents permission, so the CI runner isolation check fails on the default branch too.",
+      "from": "worker",
+      "item": "MSG-1/T2",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

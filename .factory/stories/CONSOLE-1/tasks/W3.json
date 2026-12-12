@@ -1,0 +1,83 @@
+{
+  "branch": "task/CONSOLE-1-W3",
+  "chat": {
+    "approval": "08bae52612305288c5104c36364a901759bd463300af14353cbb4f4a64f0bd61",
+    "claude": null,
+    "conversation": "01a25fd1-9001-7d62-afcb-f128ab615ea0",
+    "head": null,
+    "start": "5b8a2433f0d8eded97bbaa37ff83ae218d4fd113"
+  },
+  "human_touches": 0,
+  "known": [
+    {
+      "area": "apps/web/src/features/agents/detail/tabs/agent-jobs-tab.tsx",
+      "file": "apps/web/src/features/agents/detail/tabs/agent-jobs-tab.tsx",
+      "gain": 3,
+      "harm": 3,
+      "line": 31,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Replace the Jobs tab\u2019s nonfunctional management link",
+      "work": 2
+    }
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "9d8a0fe491e2b12e6d9ba024796c1f0d44050a13b1b3a9e036504b5f7b359795",
+    "changed": "e60dffd45531bdf231d40545c95953c90660e1044dbc37eb4ab091f98354b074",
+    "commit": "66161853375f54a6a0541ce1dce15de7c6c0f306",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "eb84beae-25df-4f28-9464-dd1eae83da71",
+    "last_finding_number": 1,
+    "status": "clean"
+  },
+  "round": 4,
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-10T11:58:02.171147+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-10T11:58:17.431066+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-10T14:03:16.604288+00:00",
+      "round": 2,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-10T14:25:32.582072+00:00",
+      "round": 3,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-10T14:33:13.366284+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-10T14:34:14.514563+00:00",
+      "round": 4,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-10T14:41:21.499436+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": "53eb0338-b7ac-4bab-b961-c87fcba4612c",
+    "head": "f7ba354eeb4605a4354f6d113ee08bb09e23f007",
+    "keys": {},
+    "round": 3
+  },
+  "touch_tracking": true,
+  "worker": "codex"
+}

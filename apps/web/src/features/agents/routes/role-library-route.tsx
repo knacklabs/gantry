@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { ArrowLeft } from 'lucide-react';
 
 import { PageHeader } from '../../../ui/compositions/page-header';
-import { Button } from '../../../ui/primitives/button';
+import { buttonVariants } from '../../../ui/primitives/button';
 import { roleDirectoryQuery } from '../agents-queries';
 import { RolesLibrary } from '../components/roles-library';
 
@@ -24,24 +24,9 @@ export function RoleLibraryRoute() {
 
   return (
     <div className="mx-auto w-full max-w-[1240px]">
-      <Link
-        search={{
-          tab: 'agents',
-          kind: 'all',
-          q: '',
-          status: 'all',
-          page: 1,
-          pageSize: 25,
-          role: 'all',
-          sort: 'name',
-          desc: false,
-        }}
-        to="/agents"
-      >
-        <Button variant="outline">
-          <ArrowLeft size={16} aria-hidden="true" />
-          Back to directory
-        </Button>
+      <Link className={buttonVariants({ variant: 'outline' })} to="/agents">
+        <ArrowLeft size={16} aria-hidden="true" />
+        Back to directory
       </Link>
       <div className="mt-5">
         <PageHeader
