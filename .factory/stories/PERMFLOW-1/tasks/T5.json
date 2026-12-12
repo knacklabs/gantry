@@ -28,7 +28,7 @@
     "id": "1bde4828-0892-436b-a673-8d8599e548a7",
     "status": "blocked"
   },
-  "round": 4,
+  "round": 5,
   "status": "fixing",
   "steps": [
     {
@@ -50,12 +50,23 @@
     {
       "at": "2026-10-09T16:00:54+00:00",
       "step": "review"
+    },
+    {
+      "at": "2026-12-12T20:15:31.590402+00:00",
+      "round": 5,
+      "step": "resume"
     }
   ],
   "stop": {
     "choice": "narrow",
     "file": "apps/core/src/shared/permission-display-input.ts",
     "reason": "Owner: keep it simple, like Claude Code. Narrow to the three open findings: run the one secret rule over the full text before any shortening, mask every credential-named field (key included) with no allowlist exceptions, store only the shown text, and drive the e2e tap through the real Telegram handler",
+    "round": 4
+  },
+  "stuck": {
+    "close": null,
+    "head": "88c71c0639e895cf27e8580a440cdd58d82484f0",
+    "keys": {},
     "round": 4
   },
   "worker": "codex"
