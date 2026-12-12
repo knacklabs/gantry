@@ -6,17 +6,30 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
+  "round": 1,
   "scope": [
     "scripts/check_ci_runner_isolation.py",
     "scripts/tests/test_check_ci_runner_isolation.py"
   ],
-  "status": "started",
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-12T09:30:39.667198+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-12T09:37:36.791868+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
+  "stuck": {
+    "close": null,
+    "head": "1bfef0d80e74ff4bc1fa639c4164e1d51f60cb18",
+    "keys": {},
+    "round": null
+  },
   "touch_tracking": true,
-  "why": "The generated nightly workflow has explicit job permissions, but the isolation check requires a top-level permissions block."
+  "why": "The generated nightly workflow has explicit job permissions, but the isolation check requires a top-level permissions block.",
+  "worker": "codex"
 }
