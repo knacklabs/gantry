@@ -48,12 +48,12 @@ import {
   pending as pendingDiscordPermissionPrompt,
   settle as settleDiscordPermissionPrompt,
 } from '@core/channels/discord/permission-prompt-settlement.js';
-import {
-  InboundMessageDeliveryError,
-  type ChannelOpts,
-} from '@core/channels/channel-provider.js';
+import { type ChannelOpts } from '@core/channels/channel-provider.js';
 import type { PermissionApprovalRequest } from '@core/domain/types.js';
-import { DISCORD_LIVE_ATTACHMENT_DEADLINE_MS } from '@core/channels/discord/live-attachment-capture.js';
+import type {
+  InboundAttemptContext,
+  InboundSaveableEvent,
+} from '@core/domain/ports/inbound-events.js';
 import { DISCORD_MESSAGE_MAX_LENGTH } from '@core/channels/discord/limits.js';
 import { discordMessageContent } from '@core/channels/discord/conversation-context.js';
 import { createLiveReactionLifecycle } from '@core/app/bootstrap/live-reaction-lifecycle.js';
@@ -1582,249 +1582,210 @@ describe('DiscordChannel', () => {
     }
   });
 
-  it('identifies on gateway hello and routes message create events', async () => {
-    let socket!: FakeWebSocket;
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
-      jsonResponse({ url: 'wss://gateway.discord.test' }),
+  const scope = { appId: 'app', providerId: 'discord', connectionId: 'shared' };
+  const rawMessage = {
+    id: 'message-2',
+    channel_id: 'channel-1',
+    content: 'hello',
+    author: { id: 'user-1', username: 'Ravi' },
+    timestamp: '2026-06-22T00:00:00.000Z',
+  };
+  function unpack(
+    channel: DiscordChannel,
+    saved: InboundSaveableEvent,
+    signal = new AbortController().signal,
+  ) {
+    const end = Date.now() + 1000;
+    return channel.inboundCodec.unpack(
+      { ...saved, receivedAt: '2026-06-23T00:00:00.000Z' } as InboundEvent,
+      { signal, remainingMs: () => end - Date.now() } as InboundAttemptContext,
     );
-    const onMessage = vi.fn();
-    const onChatMetadata = vi.fn();
-    const channel = new DiscordChannel(
-      'bot-token',
-      'app-id',
-      opts({ onMessage, onChatMetadata }),
-      (url) => {
-        socket = new FakeWebSocket(url);
-        return socket;
-      },
+  }
+  function decode(
+    channel: DiscordChannel,
+    fields: object,
+    signal?: AbortSignal,
+  ) {
+    const classified = channel.inboundCodec.classify(
+      { ...rawMessage, ...fields },
+      scope,
     );
+    if (classified.outcome !== 'supported')
+      throw new Error('Expected a supported message');
+    return unpack(channel, classified.event, signal);
+  }
 
-    await channel.connect();
-    socket.receive({ op: 10, d: { heartbeat_interval: 60_000 } });
-    socket.receive({ op: 0, t: 'READY', s: 1, d: { user: { id: 'bot-1' } } });
+  // Gateway completion now means saved. The worker owns lookup and delivery.
+  it('identifies on gateway hello and saves before parent lookup and resume', async () => {
+    const { channel, socket, save, calls, heartbeat } =
+      await interactionGateway();
+
+    expect(JSON.parse(socket.sent.at(-1)!)).toMatchObject({
+      op: 2,
+      d: { token: 'bot', intents: 37377 },
+    });
+    const pending = Promise.withResolvers<InboundSaveResult>();
+    save
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockReturnValueOnce(pending.promise);
     socket.receive({
       op: 0,
       t: 'MESSAGE_CREATE',
-      s: 2,
-      d: {
-        id: 'message-2',
-        channel_id: 'channel-1',
-        content: 'hello',
-        timestamp: '2026-06-22T00:00:00.000Z',
-        author: { id: 'user-1', username: 'Ravi' },
-      },
+      s: 4,
+      d: { ...rawMessage, content: '/stop' },
     });
-    await new Promise((resolve) => setTimeout(resolve, 0));
-
-    expect(JSON.parse(socket.sent[1] || '{}')).toMatchObject({
-      op: 2,
-      d: {
-        token: 'bot-token',
-        intents: 37377,
-      },
+    await vi.advanceTimersByTimeAsync(150);
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(save.mock.calls[1]![0]).toMatchObject({
+      ...scope,
+      kind: 'message',
+      rawChannelId: 'channel-1',
+      rawMessageId: 'message-2',
+      eventKey: 'channel-1:message-2',
+      payload: { ...rawMessage, content: '/stop' },
+      control: { actorId: 'user-1', text: '/stop' },
     });
-    expect(onChatMetadata).toHaveBeenCalledWith(
-      'dc:channel-1',
-      '2026-06-22T00:00:00.000Z',
-      undefined,
-      'discord',
-      true,
-    );
-    expect(onMessage).toHaveBeenCalledWith(
-      'dc:channel-1',
-      expect.objectContaining({
-        provider: 'discord',
-        sender: 'user-1',
-        sender_name: 'Ravi',
-        content: 'hello',
-      }),
-    );
+    expect(heartbeat().d).toBe(3);
+    pending.resolve({ outcome: 'saved', event: {} as InboundEvent });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(heartbeat().d).toBe(4);
+    expect(calls.some((call) => call.url.includes('/channels/'))).toBe(false);
     await channel.disconnect();
-    vi.restoreAllMocks();
   });
 
   it('covers the registered Discord paired-message shape at the adapter seam', async () => {
-    let socket!: FakeWebSocket;
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
-      jsonResponse({ url: 'wss://gateway.discord.test' }),
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      jsonResponse({ id: 'channel-1', type: 0 }),
     );
-    const onMessage = vi.fn();
-    const onChatMetadata = vi.fn();
-    const channel = new DiscordChannel(
-      'bot-token',
-      'app-id',
-      opts({
-        providerAccountId: 'discord_default',
-        conversationRoutes: () => ({
-          'dc:channel-1': {
-            name: 'Discord Latency',
-            folder: 'main_agent',
-            trigger: '@Main',
-            added_at: '2026-07-29T00:00:00.000Z',
-            providerAccountId: 'discord_default',
-          },
-        }),
-        onMessage,
-        onChatMetadata,
+    const options = deletionOpts();
+    const channel = new DiscordChannel('token', 'bot', options);
+    await expect(
+      decode(channel, {
+        content: '  <@!bot> hello',
+        mentions: [{ id: 'bot' }],
+        referenced_message: {
+          id: 'root',
+          content: 'question',
+          author: { username: 'Sam' },
+        },
       }),
-      (url) => {
-        socket = new FakeWebSocket(url);
-        return socket;
-      },
-    );
-
-    await channel.connect();
-    socket.receive({ op: 10, d: { heartbeat_interval: 60_000 } });
-    socket.receive({ op: 0, t: 'READY', s: 1, d: { user: { id: 'bot-1' } } });
-    socket.receive({
-      op: 0,
-      t: 'MESSAGE_CREATE',
-      s: 2,
-      d: {
-        id: 'message-2',
-        channel_id: 'channel-1',
-        content: 'hello',
-        timestamp: '2026-07-29T00:00:00.000Z',
-        author: { id: 'user-1', username: 'Ravi' },
+    ).resolves.toMatchObject({
+      outcome: 'message',
+      value: {
+        chatJid: 'dc:channel-1',
+        message: {
+          name: 'Discord deletion route',
+          isGroup: true,
+          provider: 'discord',
+          sender: 'user-1',
+          sender_name: 'Ravi',
+          content: '  <@!bot> hello',
+          mentionsBot: true,
+          reply_to_message_id: 'root',
+          reply_to_message_content: 'question',
+          reply_to_sender_name: 'Sam',
+          timestamp: rawMessage.timestamp,
+        },
       },
     });
-    await new Promise((resolve) => setTimeout(resolve, 0));
-
-    expect(onChatMetadata).not.toHaveBeenCalled();
-    expect(onMessage).toHaveBeenCalledTimes(1);
-    expect(onMessage).toHaveBeenCalledWith(
-      'dc:channel-1',
-      expect.objectContaining({
-        name: 'Discord Latency',
-        isGroup: true,
-      }),
-    );
-    await channel.disconnect();
-    vi.restoreAllMocks();
+    expect(options.onChatMetadata).not.toHaveBeenCalled();
+    expect(options.onMessage).not.toHaveBeenCalled();
   });
 
   it('routes live Discord attachment-only messages with metadata only', async () => {
-    let socket!: FakeWebSocket;
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
-      jsonResponse({ url: 'wss://gateway.discord.test' }),
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      jsonResponse({ id: 'channel-1', type: 0 }),
     );
-    const onMessage = vi.fn();
-    const channel = new DiscordChannel(
-      'bot-token',
-      'app-id',
-      opts({ onMessage }),
-      (url) => {
-        socket = new FakeWebSocket(url);
-        return socket;
-      },
-    );
-
-    await channel.connect();
-    socket.receive({ op: 10, d: { heartbeat_interval: 60_000 } });
-    socket.receive({ op: 0, t: 'READY', s: 1, d: { user: { id: 'bot-1' } } });
-    socket.receive({
-      op: 0,
-      t: 'MESSAGE_CREATE',
-      s: 2,
-      d: {
-        id: 'message-2',
-        channel_id: 'channel-1',
-        content: '',
-        timestamp: '2026-06-22T00:00:00.000Z',
-        author: { id: 'user-1', username: 'Ravi' },
-        attachments: [
-          {
-            id: 'attachment-image',
-            filename: 'screen.png',
-            content_type: 'image/png',
-            size: 4096,
-            url: 'https://cdn.discordapp.com/attachments/private/image',
-          },
-          {
-            id: 'attachment-file',
-            filename: 'report.pdf',
-            content_type: 'application/pdf',
-            size: 8192,
-            url: 'https://cdn.discordapp.com/attachments/private/file',
-          },
-          {
-            id: 'attachment-voice',
-            filename: 'voice-message.ogg',
-            content_type: 'audio/ogg',
-            size: 2048,
-            url: 'https://cdn.discordapp.com/attachments/private/voice',
-          },
-          {
-            id: 'attachment-ephemeral',
-            filename: 'secret.txt',
-            content_type: 'text/plain',
-            size: 12,
-            url: 'https://cdn.discordapp.com/attachments/private/ephemeral',
-            ephemeral: true,
-          },
-        ],
-      },
+    const channel = new DiscordChannel('token', 'bot', opts());
+    const result = await decode(channel, {
+      content: '',
+      attachments: [
+        {
+          id: 'attachment-image',
+          filename: 'screen.png',
+          content_type: 'image/png',
+          size: 4096,
+          url: 'https://cdn.discordapp.com/attachments/private/image',
+        },
+        {
+          id: 'attachment-file',
+          filename: 'report.pdf',
+          content_type: 'application/pdf',
+          size: 8192,
+          url: 'https://cdn.discordapp.com/attachments/private/file',
+        },
+        {
+          id: 'attachment-voice',
+          filename: 'voice-message.ogg',
+          content_type: 'audio/ogg',
+          size: 2048,
+          url: 'https://cdn.discordapp.com/attachments/private/voice',
+        },
+        {
+          id: 'attachment-ephemeral',
+          filename: 'secret.txt',
+          content_type: 'text/plain',
+          size: 12,
+          url: 'https://cdn.discordapp.com/attachments/private/ephemeral',
+          ephemeral: true,
+        },
+      ],
     });
-    await new Promise((resolve) => setTimeout(resolve, 0));
-
-    expect(onMessage).toHaveBeenCalledWith(
-      'dc:channel-1',
-      expect.objectContaining({
-        content: '',
-        attachments: [
-          {
-            id: 'discord-attachment:attachment-image',
-            kind: 'image',
-            contentType: 'image/png',
-            sizeBytes: 4096,
-            externalId: 'attachment-image',
-            file_name: 'screen.png',
-            provider_fetch: {
-              provider: 'discord',
-              kind: 'attachment_id',
-              id: 'attachment-image',
-              channelId: 'channel-1',
-              messageId: 'message-2',
-            },
+    if (result.outcome !== 'message')
+      throw new Error('Missing attachment message');
+    const delivered = result.value.message;
+    expect(delivered).toMatchObject({
+      content: '',
+      attachments: [
+        {
+          id: 'discord-attachment:attachment-image',
+          kind: 'image',
+          contentType: 'image/png',
+          sizeBytes: 4096,
+          externalId: 'attachment-image',
+          file_name: 'screen.png',
+          provider_fetch: {
+            provider: 'discord',
+            kind: 'attachment_id',
+            id: 'attachment-image',
+            channelId: 'channel-1',
+            messageId: 'message-2',
           },
-          {
-            id: 'discord-attachment:attachment-file',
-            kind: 'file',
-            contentType: 'application/pdf',
-            sizeBytes: 8192,
-            externalId: 'attachment-file',
-            file_name: 'report.pdf',
-            provider_fetch: {
-              provider: 'discord',
-              kind: 'attachment_id',
-              id: 'attachment-file',
-              channelId: 'channel-1',
-              messageId: 'message-2',
-            },
+        },
+        {
+          id: 'discord-attachment:attachment-file',
+          kind: 'file',
+          contentType: 'application/pdf',
+          sizeBytes: 8192,
+          externalId: 'attachment-file',
+          file_name: 'report.pdf',
+          provider_fetch: {
+            provider: 'discord',
+            kind: 'attachment_id',
+            id: 'attachment-file',
+            channelId: 'channel-1',
+            messageId: 'message-2',
           },
-          {
-            id: 'discord-attachment:attachment-voice',
-            kind: 'audio',
-            contentType: 'audio/ogg',
-            sizeBytes: 2048,
-            externalId: 'attachment-voice',
-            file_name: 'voice-message.ogg',
-            provider_fetch: {
-              provider: 'discord',
-              kind: 'attachment_id',
-              id: 'attachment-voice',
-              channelId: 'channel-1',
-              messageId: 'message-2',
-            },
+        },
+        {
+          id: 'discord-attachment:attachment-voice',
+          kind: 'audio',
+          contentType: 'audio/ogg',
+          sizeBytes: 2048,
+          externalId: 'attachment-voice',
+          file_name: 'voice-message.ogg',
+          provider_fetch: {
+            provider: 'discord',
+            kind: 'attachment_id',
+            id: 'attachment-voice',
+            channelId: 'channel-1',
+            messageId: 'message-2',
           },
-        ],
-      }),
-    );
-    const delivered = onMessage.mock.calls[0]?.[1];
+        },
+      ],
+    });
     expect(delivered.attachments).toHaveLength(3);
-    expect(delivered.attachments[0]).not.toHaveProperty('url');
-    await channel.disconnect();
-    vi.restoreAllMocks();
+    expect(delivered.attachments?.[0]).not.toHaveProperty('url');
   });
 
   it('folds all human-readable Discord embed text under a UTF-8 byte cap', () => {
@@ -1861,360 +1822,132 @@ describe('DiscordChannel', () => {
     expect(foldedEmbed).toContain('...[truncated]');
   });
 
+  function file(id: string) {
+    return {
+      id,
+      filename: id + '.txt',
+      url: 'https://cdn.discordapp.com/attachments/private/' + id,
+    };
+  }
+
   it('admits the route before attachment network I/O or materialization', async () => {
-    let socket!: FakeWebSocket;
     const fetchMock = vi
       .spyOn(globalThis, 'fetch')
-      .mockImplementation(async () =>
-        jsonResponse({ url: 'wss://gateway.discord.test' }),
-      );
+      .mockResolvedValue(jsonResponse({ id: 'channel-1', type: 0 }));
     const ensureMessageRoute = vi.fn(async () => false);
     const materializeProviderAttachment = vi.fn();
-    const onMessage = vi.fn();
     const channel = new DiscordChannel(
-      'bot-token',
-      'app-id',
-      opts({
-        ensureMessageRoute,
-        materializeProviderAttachment,
-        onMessage,
-      }),
-      (url) => {
-        socket = new FakeWebSocket(url);
-        return socket;
-      },
+      'token',
+      'bot',
+      opts({ ensureMessageRoute, materializeProviderAttachment }),
     );
-
-    await channel.connect();
-    socket.receive({ op: 10, d: { heartbeat_interval: 60_000 } });
-    socket.receive({ op: 0, t: 'READY', s: 1, d: { user: { id: 'bot-1' } } });
-    socket.receive({
-      op: 0,
-      t: 'MESSAGE_CREATE',
-      s: 2,
-      d: {
-        id: 'message-unconfigured',
-        channel_id: 'channel-1',
-        author: { id: 'user-1' },
-        attachments: [
-          {
-            id: 'attachment-1',
-            filename: 'private.txt',
-            url: 'https://cdn.discordapp.com/attachments/private/file',
-          },
-        ],
-      },
-    });
-    await new Promise((resolve) => setTimeout(resolve, 0));
-
+    await expect(
+      decode(channel, { attachments: [file('private')] }),
+    ).resolves.toEqual({ outcome: 'dropped' });
     expect(ensureMessageRoute).toHaveBeenCalledOnce();
-    expect(
-      fetchMock.mock.calls.filter(([input]) =>
-        String(input).startsWith('https://cdn.discordapp.com/'),
-      ),
-    ).toHaveLength(0);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(materializeProviderAttachment).not.toHaveBeenCalled();
-    expect(onMessage).not.toHaveBeenCalled();
-    await channel.disconnect();
-  });
-
-  it('keeps partial live capture metadata and reclaims captures after delivery rejection', async () => {
-    let socket!: FakeWebSocket;
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      const url = String(input);
-      if (url.endsWith('/gateway/bot')) {
-        return jsonResponse({ url: 'wss://gateway.discord.test' });
-      }
-      if (url.endsWith('/channels/channel-1')) {
-        return jsonResponse({ id: 'channel-1', type: 0 });
-      }
-      if (url.endsWith('/success')) return new Response('captured bytes');
-      return new Response('unreachable', { status: 403 });
-    });
-    const reclaim = vi.fn(async () => undefined);
-    const materializeProviderAttachment = vi.fn(async () => ({
-      storageRef: 'provider-attachments/captured.txt',
-      reclaim,
-    }));
-    const onMessage = vi.fn(async () => {
-      throw new Error('persistence rejected');
-    });
-    const channel = new DiscordChannel(
-      'bot-token',
-      'app-id',
-      opts({
-        ensureMessageRoute: vi.fn(async () => true),
-        materializeProviderAttachment,
-        onMessage,
-      }),
-      (url) => {
-        socket = new FakeWebSocket(url);
-        return socket;
-      },
-    );
-
-    await channel.connect();
-    socket.receive({ op: 10, d: { heartbeat_interval: 60_000 } });
-    socket.receive({ op: 0, t: 'READY', s: 1, d: { user: { id: 'bot-1' } } });
-    socket.receive({
-      op: 0,
-      t: 'MESSAGE_CREATE',
-      s: 2,
-      d: {
-        id: 'message-2',
-        channel_id: 'channel-1',
-        author: { id: 'user-1' },
-        attachments: [
-          {
-            id: 'success',
-            filename: 'captured.txt',
-            url: 'https://cdn.discordapp.com/attachments/private/success',
-          },
-          {
-            id: 'failed',
-            filename: 'failed.txt',
-            url: 'https://cdn.discordapp.com/attachments/private/failed',
-          },
-        ],
-      },
-    });
-
-    await vi.waitFor(() => expect(reclaim).toHaveBeenCalledOnce());
-    expect(onMessage).toHaveBeenCalledWith(
-      'dc:channel-1',
-      expect.objectContaining({
-        attachments: [
-          expect.objectContaining({
-            externalId: 'success',
-            storageRef: 'provider-attachments/captured.txt',
-          }),
-          expect.objectContaining({ externalId: 'failed' }),
-        ],
-      }),
-    );
-    expect(onMessage.mock.calls[0]?.[1].attachments?.[1]).not.toHaveProperty(
-      'storageRef',
-    );
-    await channel.disconnect();
   });
 
   it('bounds a stalled live CDN body while persisting metadata and capturing its sibling', async () => {
-    let socket!: FakeWebSocket;
-    let stalledSignal: AbortSignal | undefined;
-    const stalledCancel = vi.fn();
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-      const url = String(input);
-      if (url.endsWith('/gateway/bot')) {
-        return jsonResponse({ url: 'wss://gateway.discord.test' });
-      }
-      if (url.endsWith('/channels/channel-1')) {
-        return jsonResponse({ id: 'channel-1', type: 0 });
-      }
-      if (url.endsWith('/stalled')) {
-        stalledSignal = init?.signal ?? undefined;
-        return new Response(
-          new ReadableStream<Uint8Array>({ pull() {}, cancel: stalledCancel }),
-        );
-      }
-      return new Response('sibling bytes');
-    });
-    const materializeProviderAttachment = vi.fn(
-      async ({ fileName, content }) => {
-        let bytes = 0;
-        for (;;) {
-          const chunk = await content.read();
-          if (chunk.done) break;
-          bytes += chunk.value?.byteLength ?? 0;
-        }
-        if (bytes === 0) throw new Error('empty aborted capture');
-        return {
-          storageRef: `provider-attachments/${fileName}`,
-          reclaim: vi.fn(async () => undefined),
-        };
-      },
-    );
-    const onMessage = vi.fn(async () => 'stored' as const);
-    const channel = new DiscordChannel(
-      'bot-token',
-      'app-id',
-      opts({
-        ensureMessageRoute: vi.fn(async () => true),
-        materializeProviderAttachment,
-        onMessage,
-      }),
-      (url) => {
-        socket = new FakeWebSocket(url);
-        return socket;
-      },
-    );
-
-    await channel.connect();
-    socket.receive({ op: 10, d: { heartbeat_interval: 60_000 } });
-    socket.receive({ op: 0, t: 'READY', s: 1, d: { user: { id: 'bot-1' } } });
     vi.useFakeTimers();
-    socket.receive({
-      op: 0,
-      t: 'MESSAGE_CREATE',
-      s: 2,
-      d: {
-        id: 'message-stalled-live-file',
-        channel_id: 'channel-1',
-        author: { id: 'user-1' },
-        attachments: [
-          {
-            id: 'stalled',
-            filename: 'stalled.txt',
-            url: 'https://cdn.discordapp.com/attachments/private/stalled',
-          },
-          {
-            id: 'sibling',
-            filename: 'sibling.txt',
-            url: 'https://cdn.discordapp.com/attachments/private/sibling',
-          },
-        ],
-      },
+    const cancel = vi.fn();
+    const reclaim = vi.fn(async () => undefined);
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith('/channels/channel-1'))
+        return jsonResponse({ id: 'channel-1', type: 0 });
+      if (url.endsWith('/stalled'))
+        return new Response(new ReadableStream({ cancel }));
+      if (url.endsWith('/failed')) return new Response(null, { status: 403 });
+      return new Response('bytes');
     });
-
-    await vi.advanceTimersByTimeAsync(DISCORD_LIVE_ATTACHMENT_DEADLINE_MS);
-    await vi.advanceTimersByTimeAsync(0);
-
-    expect(stalledSignal?.aborted).toBe(true);
-    expect(stalledCancel).toHaveBeenCalledOnce();
-    expect(onMessage).toHaveBeenCalledWith(
-      'dc:channel-1',
-      expect.objectContaining({
-        attachments: [
-          expect.objectContaining({ externalId: 'stalled' }),
-          expect.objectContaining({
-            externalId: 'sibling',
-            storageRef: 'provider-attachments/sibling.txt',
-          }),
-        ],
+    const channel = new DiscordChannel(
+      'token',
+      'bot',
+      opts({
+        materializeProviderAttachment: async ({ fileName, content }) => {
+          if ((await content.read()).done) throw new Error('empty');
+          return { storageRef: 'provider-attachments/' + fileName, reclaim };
+        },
       }),
     );
-    expect(onMessage.mock.calls[0]?.[1].attachments?.[0]).not.toHaveProperty(
-      'storageRef',
-    );
-    await channel.disconnect();
+    const result = decode(channel, {
+      attachments: [file('stalled'), file('sibling'), file('failed')],
+    });
+    await vi.advanceTimersByTimeAsync(999);
+    expect(cancel).toHaveBeenCalledOnce();
+    const decoded = await result;
+    if (decoded.outcome !== 'message') throw new Error('Missing message');
+    const files = decoded.value.message.attachments;
+    expect(files).toMatchObject([
+      { externalId: 'stalled' },
+      { externalId: 'sibling', storageRef: 'provider-attachments/sibling.txt' },
+      { externalId: 'failed' },
+    ]);
+    expect(files?.[0]).not.toHaveProperty('storageRef');
+    expect(files?.[2]).not.toHaveProperty('storageRef');
+    expect(reclaim).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ['stored', 0],
-    ['dropped', 1],
-    [new InboundMessageDeliveryError([new Error('target rejected')], true), 0],
-  ] as const)(
-    '%s delivery acknowledgment controls live attachment ownership',
-    async (deliveryResult, expectedReclaims) => {
-      let socket!: FakeWebSocket;
-      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
-        String(input).endsWith('/gateway/bot')
-          ? jsonResponse({ url: 'wss://gateway.discord.test' })
-          : String(input).endsWith('/channels/channel-1')
-            ? jsonResponse({ id: 'channel-1', type: 0 })
-            : new Response('captured bytes'),
-      );
-      const reclaim = vi.fn(async () => undefined);
-      const channel = new DiscordChannel(
-        'bot-token',
-        'app-id',
-        opts({
-          ensureMessageRoute: vi.fn(async () => true),
-          materializeProviderAttachment: vi.fn(async () => ({
-            storageRef: 'provider-attachments/captured.txt',
-            reclaim,
-          })),
-          onMessage: vi.fn(async () => {
-            if (deliveryResult instanceof Error) throw deliveryResult;
-            return deliveryResult;
-          }),
-        }),
-        (url) => {
-          socket = new FakeWebSocket(url);
-          return socket;
+  // The worker owns returned files. Until then a cancelled decode owns even late captures.
+  it('reclaims completed and late Discord captures when the worker cancels', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
+      String(input).endsWith('/channels/channel-1')
+        ? jsonResponse({ id: 'channel-1', type: 0 })
+        : new Response('bytes'),
+    );
+    const first = vi.fn(async () => undefined);
+    const late = vi.fn(async () => undefined);
+    const started = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    const channel = new DiscordChannel(
+      'token',
+      'bot',
+      opts({
+        materializeProviderAttachment: async ({ fileName }) => {
+          if (fileName === 'second.txt') {
+            started.resolve();
+            await finish.promise;
+          }
+          return {
+            storageRef: 'provider-attachments/' + fileName,
+            reclaim: fileName === 'first.txt' ? first : late,
+          };
         },
-      );
-
-      await channel.connect();
-      socket.receive({ op: 10, d: { heartbeat_interval: 60_000 } });
-      socket.receive({
-        op: 0,
-        t: 'READY',
-        s: 1,
-        d: { user: { id: 'bot-1' } },
-      });
-      socket.receive({
-        op: 0,
-        t: 'MESSAGE_CREATE',
-        s: 2,
-        d: {
-          id: `message-${deliveryResult}`,
-          channel_id: 'channel-1',
-          author: { id: 'user-1' },
-          attachments: [
-            {
-              id: 'attachment-1',
-              filename: 'captured.txt',
-              url: 'https://cdn.discordapp.com/attachments/private/file',
-            },
-          ],
-        },
-      });
-
-      if (expectedReclaims > 0) {
-        await vi.waitFor(() =>
-          expect(reclaim).toHaveBeenCalledTimes(expectedReclaims),
-        );
-      } else {
-        await new Promise((resolve) => setTimeout(resolve, 0));
-        expect(reclaim).not.toHaveBeenCalled();
-      }
-      await channel.disconnect();
-    },
-  );
+      }),
+    );
+    const controller = new AbortController();
+    const result = decode(
+      channel,
+      { attachments: [file('first'), file('second')] },
+      controller.signal,
+    );
+    await started.promise;
+    controller.abort();
+    await expect(result).rejects.toThrow();
+    expect(first).toHaveBeenCalledOnce();
+    finish.resolve();
+    await vi.waitFor(() => expect(late).toHaveBeenCalledOnce());
+  });
 
   it('drops live ephemeral Discord messages before metadata or message ingress', async () => {
-    let socket!: FakeWebSocket;
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
-      jsonResponse({ url: 'wss://gateway.discord.test' }),
-    );
-    const onMessage = vi.fn();
-    const onChatMetadata = vi.fn();
-    const channel = new DiscordChannel(
-      'bot-token',
-      'app-id',
-      opts({ onMessage, onChatMetadata }),
-      (url) => {
-        socket = new FakeWebSocket(url);
-        return socket;
-      },
-    );
-
-    await channel.connect();
-    socket.receive({ op: 10, d: { heartbeat_interval: 60_000 } });
-    socket.receive({ op: 0, t: 'READY', s: 1, d: { user: { id: 'bot-1' } } });
+    const { channel, socket, save, heartbeat } = await interactionGateway();
     socket.receive({
       op: 0,
       t: 'MESSAGE_CREATE',
-      s: 2,
-      d: {
-        id: 'ephemeral-message',
-        channel_id: 'channel-1',
-        flags: 64,
-        content: 'secret text',
-        author: { id: 'user-1', username: 'Ravi' },
-        attachments: [
-          {
-            id: 'secret-file',
-            filename: 'secret.txt',
-            url: 'https://cdn.discordapp.com/attachments/private/secret',
-          },
-        ],
-      },
+      s: 4,
+      d: { ...rawMessage, flags: 64 },
     });
-    await new Promise((resolve) => setTimeout(resolve, 0));
-
-    expect(onChatMetadata).not.toHaveBeenCalled();
-    expect(onMessage).not.toHaveBeenCalled();
+    socket.receive({
+      op: 0,
+      t: 'MESSAGE_CREATE',
+      s: 5,
+      d: { ...rawMessage, author: { id: 'other', bot: true } },
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(heartbeat().d).toBe(5);
+    expect(save).not.toHaveBeenCalled();
     await channel.disconnect();
   });
 
@@ -2256,184 +1989,74 @@ describe('DiscordChannel', () => {
     expect(distrustHistoryCoverage).not.toHaveBeenCalled();
   });
 
-  it('normalizes Discord thread channel events to the parent conversation', async () => {
-    let socket!: FakeWebSocket;
+  it('retries a saved Discord message only through the worker and routes reactions to its thread', async () => {
     const fetchMock = vi
       .spyOn(globalThis, 'fetch')
-      .mockImplementation(async (input) => {
-        const url = String(input);
-        if (url === 'https://discord.com/api/v10/gateway/bot') {
-          return jsonResponse({ url: 'wss://gateway.discord.test' });
-        }
-        if (url === 'https://discord.com/api/v10/channels/thread-1') {
-          return jsonResponse({
-            id: 'thread-1',
-            type: 11,
-            parent_id: 'parent-1',
-          });
-        }
-        if (
-          url ===
-          'https://discord.com/api/v10/channels/thread-1/messages/message-2/reactions/%F0%9F%91%80/@me'
-        ) {
-          return jsonResponse({});
-        }
-        return new Response('{}', { status: 404 });
-      });
-    const onMessage = vi.fn(
-      async (
-        jid: string,
-        message: { external_message_id?: string; id: string },
-      ) => {
-        await channel.addReaction(
-          jid,
-          message.external_message_id || message.id,
-          'seen',
-        );
-      },
-    );
-    const onChatMetadata = vi.fn();
-    const channel = new DiscordChannel(
-      'bot-token',
-      'app-id',
-      opts({ onMessage, onChatMetadata }),
-      (url) => {
-        socket = new FakeWebSocket(url);
-        return socket;
-      },
-    );
-
-    await channel.connect();
-    socket.receive({ op: 10, d: { heartbeat_interval: 60_000 } });
-    socket.receive({ op: 0, t: 'READY', s: 1, d: { user: { id: 'bot-1' } } });
-    socket.receive({
-      op: 0,
-      t: 'MESSAGE_CREATE',
-      s: 2,
-      d: {
-        id: 'message-2',
-        channel_id: 'thread-1',
-        content: 'thread reply',
-        timestamp: '2026-06-22T00:00:00.000Z',
-        author: { id: 'user-1', username: 'Ravi' },
-        attachments: [
-          {
-            id: 'thread-attachment',
-            filename: 'thread.txt',
-            url: 'https://cdn.discordapp.com/attachments/private/thread',
-          },
-        ],
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(jsonResponse({ id: 'thread-1', type: 11 }))
+      .mockResolvedValueOnce(
+        jsonResponse({ id: 'thread-1', type: 11, parent_id: 'parent-1' }),
+      )
+      .mockResolvedValueOnce(jsonResponse({}));
+    const distrustHistoryCoverage = vi.fn();
+    const options = opts({ distrustHistoryCoverage });
+    const channel = new DiscordChannel('token', 'bot', options);
+    const fields = {
+      channel_id: 'thread-1',
+      attachments: [file('thread-attachment')],
+      mentions: [{ id: 'another' }],
+    };
+    await expect(decode(channel, fields)).rejects.toThrow();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await expect(decode(channel, fields)).rejects.toThrow();
+    expect(options.onMessage).not.toHaveBeenCalled();
+    expect(options.onChatMetadata).not.toHaveBeenCalled();
+    expect(distrustHistoryCoverage).not.toHaveBeenCalled();
+    const result = await decode(channel, fields);
+    expect(result).toMatchObject({
+      outcome: 'message',
+      value: {
+        chatJid: 'dc:parent-1',
+        message: {
+          chat_jid: 'dc:parent-1',
+          thread_id: 'thread-1',
+          external_message_id: 'message-2',
+          attachments: [
+            {
+              provider_fetch: {
+                id: 'thread-attachment',
+                channelId: 'thread-1',
+                messageId: 'message-2',
+                parentChannelId: 'parent-1',
+              },
+            },
+          ],
+        },
       },
     });
-    await new Promise((resolve) => setTimeout(resolve, 0));
-
-    expect(onChatMetadata).toHaveBeenCalledWith(
+    if (result.outcome !== 'message') throw new Error('Missing thread message');
+    expect(result.value.message.mentionsBot).toBeFalsy();
+    expect(options.onChatMetadata).toHaveBeenCalledWith(
       'dc:parent-1',
-      '2026-06-22T00:00:00.000Z',
+      rawMessage.timestamp,
       undefined,
       'discord',
       true,
     );
-    expect(onMessage).toHaveBeenCalledWith(
-      'dc:parent-1',
-      expect.objectContaining({
-        chat_jid: 'dc:parent-1',
-        thread_id: 'thread-1',
-        external_message_id: 'message-2',
-        attachments: [
-          expect.objectContaining({
-            provider_fetch: expect.objectContaining({
-              id: 'thread-attachment',
-              channelId: 'thread-1',
-              messageId: 'message-2',
-              parentChannelId: 'parent-1',
-            }),
-          }),
-        ],
-      }),
+    await channel.addReaction(
+      result.value.chatJid,
+      result.value.message.id,
+      'seen',
     );
     expect(fetchMock).toHaveBeenCalledWith(
       'https://discord.com/api/v10/channels/thread-1/messages/message-2/reactions/%F0%9F%91%80/@me',
       expect.objectContaining({ method: 'PUT' }),
     );
-    await channel.disconnect();
-    vi.restoreAllMocks();
   });
-
-  it.each([
-    { name: 'a brief outage', failedLookups: 1, deliveredTo: 'dc:parent-1' },
-    { name: 'a lasting outage', failedLookups: 99, deliveredTo: null },
-  ])(
-    'routes a Discord thread message only to its parent conversation through $name of the parent lookup',
-    async ({ failedLookups, deliveredTo }) => {
-      let socket!: FakeWebSocket;
-      let lookups = 0;
-      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-        const url = String(input);
-        if (url === 'https://discord.com/api/v10/gateway/bot') {
-          return jsonResponse({ url: 'wss://gateway.discord.test' });
-        }
-        if (url === 'https://discord.com/api/v10/channels/thread-1') {
-          lookups += 1;
-          return lookups <= failedLookups
-            ? new Response('{}', { status: 503 })
-            : jsonResponse({ id: 'thread-1', type: 11, parent_id: 'parent-1' });
-        }
-        return new Response('{}', { status: 404 });
-      });
-      const onMessage = vi.fn(async () => 'stored' as const);
-      const distrustHistoryCoverage = vi.fn();
-      const channel = new DiscordChannel(
-        'bot-token',
-        'app-id',
-        opts({
-          onMessage,
-          distrustHistoryCoverage,
-          providerAccountId: 'discord-account',
-        }),
-        (url) => {
-          socket = new FakeWebSocket(url);
-          return socket;
-        },
-      );
-
-      await channel.connect();
-      socket.receive({ op: 10, d: { heartbeat_interval: 60_000 } });
-      socket.receive({ op: 0, t: 'READY', s: 1, d: { user: { id: 'bot-1' } } });
-      socket.receive({
-        op: 0,
-        t: 'MESSAGE_CREATE',
-        s: 2,
-        d: {
-          id: 'message-2',
-          channel_id: 'thread-1',
-          content: 'thread reply',
-          timestamp: '2026-06-22T00:00:00.000Z',
-          author: { id: 'user-1', username: 'Ravi' },
-        },
-      });
-      await new Promise((resolve) => setTimeout(resolve, 0));
-
-      if (deliveredTo) {
-        expect(onMessage).toHaveBeenCalledWith(
-          deliveredTo,
-          expect.objectContaining({ thread_id: 'thread-1' }),
-        );
-        expect(distrustHistoryCoverage).not.toHaveBeenCalled();
-      } else {
-        expect(onMessage).not.toHaveBeenCalled();
-        expect(distrustHistoryCoverage).toHaveBeenCalledWith([
-          'discord-account',
-        ]);
-      }
-      await channel.disconnect();
-      vi.restoreAllMocks();
-    },
-  );
 
   it('retains Discord thread message channel ids used after the cache TTL', async () => {
     const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(0);
-    let socket!: FakeWebSocket;
+
     const fetchMock = vi
       .spyOn(globalThis, 'fetch')
       .mockImplementation(async (input) => {
@@ -2456,28 +2079,8 @@ describe('DiscordChannel', () => {
         }
         return new Response('{}', { status: 404 });
       });
-    const channel = new DiscordChannel('bot-token', 'app-id', opts(), (url) => {
-      socket = new FakeWebSocket(url);
-      return socket;
-    });
-
-    await channel.connect();
-    socket.receive({ op: 10, d: { heartbeat_interval: 60_000 } });
-    socket.receive({ op: 0, t: 'READY', s: 1, d: { user: { id: 'bot-1' } } });
-    socket.receive({
-      op: 0,
-      t: 'MESSAGE_CREATE',
-      s: 2,
-      d: {
-        id: 'message-2',
-        channel_id: 'thread-1',
-        content: 'thread reply',
-        timestamp: '2026-06-22T00:00:00.000Z',
-        author: { id: 'user-1', username: 'Ravi' },
-      },
-    });
-    await new Promise((resolve) => setTimeout(resolve, 0));
-
+    const channel = new DiscordChannel('token', 'bot', opts());
+    await decode(channel, { channel_id: 'thread-1' });
     nowSpy.mockReturnValue(11 * 60 * 1000);
     const target = channel.liveUx.canonicalTarget({
       operation: 'reaction',
@@ -4033,6 +3636,7 @@ describe('DiscordChannel', () => {
     );
     await channel.connect();
     const socket = sockets[0]!;
+    socket.receive({ op: 10, d: { heartbeat_interval: 60000 } });
     socket.receive({ op: 0, t: 'READY', s: 3, d: { session_id: 'session' } });
     await vi.advanceTimersByTimeAsync(0);
     const send = (
@@ -4135,6 +3739,33 @@ describe('DiscordChannel', () => {
     expect(heartbeat()).toEqual({ op: 1, d: 10 });
     expect(callbacks(7)).toHaveLength(1);
     expect(callbacks(8)).toHaveLength(1);
+    await channel.disconnect();
+  });
+
+  it('decodes a saved /gantry command in its parent thread without another acknowledgement', async () => {
+    const { channel, send, save, callbacks } = await interactionGateway();
+    save.mockResolvedValueOnce({ outcome: 'saved', event: {} as InboundEvent });
+    send(5, undefined, 2, { name: 'help' });
+    await vi.advanceTimersByTimeAsync(0);
+    vi.mocked(globalThis.fetch).mockResolvedValueOnce(
+      jsonResponse({ id: 'thread', type: 11, parent_id: 'parent' }),
+    );
+    await expect(
+      unpack(channel, save.mock.calls[0]![0]),
+    ).resolves.toMatchObject({
+      outcome: 'message',
+      value: {
+        chatJid: 'dc:parent',
+        message: {
+          id: '5',
+          sender: 'actor',
+          thread_id: 'thread',
+          content: '/gantry help',
+          timestamp: '2026-06-23T00:00:00.000Z',
+        },
+      },
+    });
+    expect(callbacks(5)).toHaveLength(1);
     await channel.disconnect();
   });
 
