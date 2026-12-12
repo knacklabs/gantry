@@ -1,13 +1,10 @@
-import type { ConversationRoute, NewMessage } from '../../domain/types.js';
+import type { NewMessage } from '../../domain/types.js';
 import { agentIdForFolder } from '../../domain/agent/agent-folder-id.js';
 import type {
   RuntimeChatMetadataRepository,
   RuntimeMessageRepository,
 } from '../../domain/repositories/ops-repo.js';
-import {
-  normalizeThreadQueueId,
-  parseAgentThreadQueueKey,
-} from '../../shared/thread-queue-key.js';
+import { createInboundRouting } from '../../runtime/inbound-routing.js';
 import type { RuntimeApp } from './runtime-app.js';
 import type { AsyncTaskQueue } from './async-task-queue.js';
 import type { ChannelWiringDeps } from './channel-wiring-types.js';
@@ -62,98 +59,12 @@ export function createChannelPersistenceHandlers({
   persistenceQueue,
   runtimeSettings,
 }: ChannelPersistenceHandlerDeps) {
-  const chatIsGroup = new Map<string, boolean>();
-
-  const routesForChat = (
-    chatJid: string,
-    threadId?: string | null,
-    providerAccountId?: string,
-  ) => {
-    const requestedProviderAccountId = providerAccountId?.trim();
-    const normalizedThreadId = normalizeThreadQueueId(threadId);
-    const wholeConversationRoutes: Array<[string, ConversationRoute]> = [];
-    const threadRoutes: Array<[string, ConversationRoute]> = [];
-    for (const entry of Object.entries(app.getConversationRoutes())) {
-      const [key, route] = entry;
-      const parsed = parseAgentThreadQueueKey(key);
-      if (parsed.chatJid !== chatJid) continue;
-      const routeProviderAccountId =
-        parsed.providerAccountId ??
-        (typeof route.providerAccountId === 'string'
-          ? route.providerAccountId.trim() || undefined
-          : undefined);
-      if (
-        requestedProviderAccountId &&
-        routeProviderAccountId !== requestedProviderAccountId
-      ) {
-        continue;
-      }
-      if (parsed.threadId) {
-        if (normalizedThreadId && parsed.threadId === normalizedThreadId) {
-          threadRoutes.push(entry);
-        }
-        continue;
-      }
-      wholeConversationRoutes.push(entry);
-    }
-    const byAgent = new Map<string, [string, ConversationRoute]>();
-    const candidateRoutes =
-      threadRoutes.length > 0 ? threadRoutes : wholeConversationRoutes;
-    for (const [key, route] of candidateRoutes) {
-      const parsed = parseAgentThreadQueueKey(key);
-      const agentId = route.agentId ?? agentIdForFolder(route.folder);
-      if (!byAgent.has(agentId) || parsed.agentId)
-        byAgent.set(agentId, [key, route]);
-    }
-    const routeEntries = [...byAgent.values()];
-    if (!requestedProviderAccountId) {
-      const accountIds = new Set(
-        routeEntries
-          .map(([key, route]) => {
-            const parsed = parseAgentThreadQueueKey(key);
-            return parsed.providerAccountId ?? route.providerAccountId;
-          })
-          .filter(Boolean),
-      );
-      if (accountIds.size > 1) return [];
-    }
-    return routeEntries.map(([, route]) => route);
-  };
-
-  const ensureConfiguredConversationRoute = async (
-    chatJid: string,
-    msg: NewMessage,
-  ): Promise<boolean> => {
-    const existingGroup = routesForChat(
-      chatJid,
-      msg.thread_id,
-      msg.providerAccountId,
-    )[0];
-    const isKnownDirect =
-      chatIsGroup.get(chatJid) === false ||
-      existingGroup?.conversationKind === 'dm';
-    if (!isKnownDirect) {
-      if (!existingGroup && !msg.is_from_me && !msg.is_bot_message) {
-        resolved.logger.warn(
-          {
-            chatJid,
-            threadId: msg.thread_id,
-            providerAccountId: msg.providerAccountId,
-            sender: msg.sender,
-          },
-          'Dropping channel message without configured conversation route',
-        );
-      }
-      return Boolean(existingGroup);
-    }
-    if (!existingGroup && !msg.is_from_me && !msg.is_bot_message) {
-      resolved.logger.warn(
-        { chatJid, sender: msg.sender },
-        'Dropping direct message without configured conversation binding',
-      );
-    }
-    return Boolean(existingGroup);
-  };
+  const inboundRouting = createInboundRouting({
+    appId: resolved.appId,
+    getConversationRoutes: () => app.getConversationRoutes(),
+    logger: resolved.logger,
+    resolvePersonIdentity: resolved.resolvePersonIdentity,
+  });
 
   return {
     groupJoinOnboarding: resolved.groupJoinOnboarding,
@@ -161,51 +72,11 @@ export function createChannelPersistenceHandlers({
     hasDirectConversationWithPerson: resolved.hasDirectConversationWithPerson,
     materializeProviderAttachment:
       createRuntimeProviderAttachmentMaterializer(app),
-    ensureMessageRoute: ensureConfiguredConversationRoute,
+    ensureMessageRoute: inboundRouting.ensureMessageRoute,
     onMessage: async (chatJid: string, msg: NewMessage) => {
-      const canRoute = await ensureConfiguredConversationRoute(chatJid, msg);
-      if (!canRoute) return 'dropped' as const;
-      if (
-        !msg.is_from_me &&
-        !msg.is_bot_message &&
-        resolved.resolvePersonIdentity
-      ) {
-        const provider = msg.provider ?? chatJid.split(':', 1)[0];
-        try {
-          const identity = await resolved.resolvePersonIdentity({
-            appId: resolved.appId,
-            provider,
-            providerAccountId: msg.providerAccountId,
-            externalUserId: msg.sender,
-            displayName: msg.sender_name,
-            evidenceType: 'provider_user',
-            createIfMissing: false,
-          });
-          if (identity.isServicePerson) {
-            resolved.logger.info(
-              {
-                chatJid,
-                providerAccountId: msg.providerAccountId,
-                sender: msg.sender,
-              },
-              'Dropping inbound message from service identity',
-            );
-            return 'dropped' as const;
-          }
-        } catch (err) {
-          resolved.logger.warn(
-            {
-              err,
-              chatJid,
-              providerAccountId: msg.providerAccountId,
-              sender: msg.sender,
-            },
-            'Dropping inbound message because service identity could not be resolved',
-          );
-          return 'dropped' as const;
-        }
-      }
-      const routes = routesForChat(
+      if (!(await inboundRouting.acceptsMessage(chatJid, msg)))
+        return 'dropped' as const;
+      const routes = inboundRouting.routesForChat(
         chatJid,
         msg.thread_id,
         msg.providerAccountId,
@@ -280,7 +151,7 @@ export function createChannelPersistenceHandlers({
       isGroup?: boolean,
       options?: { providerAccountId?: string },
     ) => {
-      if (isGroup !== undefined) chatIsGroup.set(chatJid, Boolean(isGroup));
+      inboundRouting.recordChatKind(chatJid, isGroup);
       const persistMetadata = async () => {
         try {
           await ops().storeChatMetadata(
