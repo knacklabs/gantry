@@ -1,0 +1,22 @@
+{
+  "base": "9eb4f9eb78209277651f8bc7d5ca42163fa5e347",
+  "branch": "fix/the-generated-nightly-workflow-has-expli",
+  "done_when": "The isolation check passes on main and rejects workflows where any job can use default token permissions or has broader permissions than needed.",
+  "fix_kind": "mechanical",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "scope": [
+    "scripts/check_ci_runner_isolation.py",
+    "scripts/tests/test_check_ci_runner_isolation.py"
+  ],
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-12T09:30:39.667198+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true,
+  "why": "The generated nightly workflow has explicit job permissions, but the isolation check requires a top-level permissions block."
+}
