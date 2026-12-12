@@ -12,7 +12,7 @@ import {
   type RuntimeApp,
 } from '@core/app/bootstrap/runtime-app.js';
 import type { ChannelOpts } from '@core/channels/channel-provider.js';
-import { registerTelegramMediaHandlers } from '@core/channels/telegram/media-ingestion.js';
+import { decodeTelegramMedia } from '@core/channels/telegram/media-ingestion.js';
 import { handleTelegramTextMessage } from '@core/channels/telegram/text-message-handler.js';
 import {
   getTriggerPattern,
@@ -74,25 +74,11 @@ function telegramIngress(
   const opts: ChannelOpts = {
     providerAccountId,
     onChatMetadata: handlers.onChatMetadata,
-    onMessage: handlers.onMessage,
+    onMessage: async (...args: Parameters<ChannelOpts['onMessage']>) => {
+      await handlers.inboundPersistence.onMessage(...args);
+    },
     conversationRoutes: () => app.getConversationRoutes(),
   };
-  const mediaHandlers = new Map<string, (ctx: unknown) => Promise<void>>();
-  const mediaTasks: Array<Promise<void>> = [];
-  registerTelegramMediaHandlers({
-    bot: {
-      on: (filter: string, handler: (ctx: unknown) => Promise<void>) =>
-        mediaHandlers.set(filter, handler),
-    },
-    opts,
-    mediaIngestionQueue: {
-      enqueue: (task) => (mediaTasks.push(task()), true),
-      enqueueWhenAvailable: async () => false,
-      size: () => 0,
-    },
-    downloadFile: async (fileId) => ({ storageRef: `telegram/${fileId}` }),
-    sanitizeErrorMessage: (err) => err,
-  });
   let messageId = 700;
   const update = (
     chatId: number,
@@ -130,7 +116,6 @@ function telegramIngress(
     };
   };
   const settledPersistence = async () => {
-    await Promise.all(mediaTasks);
     expect(await persistenceQueue.waitForIdle(5_000)).toBe(true);
     await endQuietWindows(runtime);
   };
@@ -146,7 +131,24 @@ function telegramIngress(
       await settledPersistence();
     },
     photo: async (chatId: number, fields: Parameters<typeof update>[1]) => {
-      await mediaHandlers.get('message:photo')!(update(chatId, fields));
+      const ctx = update(chatId, fields);
+      const message = await decodeTelegramMedia({
+        payload: {
+          me: ctx.me,
+          message: { ...ctx.message, chat: ctx.chat, from: ctx.from },
+        },
+        opts,
+        context: {
+          signal: new AbortController().signal,
+          remainingMs: () => 20000,
+        },
+        downloadFile: async (fileId) => ({
+          storageRef: `telegram/${fileId}`,
+          filePath: `telegram/${fileId}`,
+        }),
+      });
+      if (!message) throw new Error('Expected a routed Telegram photo');
+      await handlers.inboundPersistence.onMessage(message.chat_jid, message);
       await settledPersistence();
     },
   };

@@ -13,6 +13,7 @@ import type {
 import type {
   PendingInteraction,
   PendingInteractionKind,
+  PendingInteractionRepository,
   PermissionPromptGroup,
 } from '../../../../domain/ports/worker-coordination.js';
 import type {
@@ -26,6 +27,7 @@ import * as pgSchema from '../schema/schema.js';
 import type { CanonicalDb } from './canonical-graph-repository.postgres.js';
 import { JobPermissionNeedRepositoryPostgres } from './job-permission-need-repository.postgres.js';
 import {
+  applyTelegramQuestionReplyRow,
   cancelPendingQuestionInteractionIfRunLeaseInactiveRow,
   createPendingInteractionRow,
   findPendingInteractionByIdempotencyKeyRow,
@@ -54,6 +56,21 @@ export abstract class PostgresInteractionRepositoryMethods {
   }
 
   private readonly jobPermissionRepository: JobPermissionNeedRepositoryPostgres;
+
+  async applyTelegramQuestionReply(
+    input: Parameters<
+      PendingInteractionRepository['applyTelegramQuestionReply']
+    >[0],
+  ) {
+    const result = await applyTelegramQuestionReplyRow(this.db, input);
+    const command = result.effect?.liveTurnCommand;
+    if (command)
+      await this.commandNotifier?.notifyLiveTurnCommand({
+        liveTurnId: command.liveTurnId,
+        commandId: command.id,
+      });
+    return result;
+  }
 
   async createPendingInteraction(input: {
     id: string;
@@ -110,6 +127,7 @@ export abstract class PostgresInteractionRepositoryMethods {
   }
 
   async updatePendingInteractionPayload(input: {
+    interactionId?: string;
     idempotencyKey: string;
     update: (
       payload: Record<string, unknown>,

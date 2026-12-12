@@ -285,6 +285,7 @@ export interface QuestionRecoveryEnvelope {
   request: UserQuestionRequest;
   selections: Array<{ questionIndex: number; optionIndexes: number[] }>;
   completedQuestionIndexes: number[];
+  answers?: Record<string, string | string[]>;
 }
 
 export interface UserQuestionResponse {
@@ -489,6 +490,7 @@ export interface JobPermissionCardRetiredRow {
 }
 
 export interface MessageSendOptions {
+  requireProviderReceipt?: boolean;
   runId?: string;
   hostNotice?: boolean;
   threadId?: string;

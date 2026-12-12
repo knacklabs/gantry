@@ -1,5 +1,8 @@
 import { App, SocketModeReceiver } from '@slack/bolt';
 
+import type { InboundEventCodec } from '../../domain/ports/inbound-events.js';
+import type { ChannelOpts } from '../channel-provider.js';
+import { historyCoverageInboundCallbacks } from '../conversation-history-coverage-lifecycle.js';
 import { logger } from '../../infrastructure/logging/logger.js';
 
 // SocketModeClient emits this transport event synchronously when the active
@@ -12,11 +15,10 @@ export async function connectSlackApp(input: {
   botToken: string;
   appToken: string;
   inboundEnabled: boolean;
+  opts: ChannelOpts;
+  codec: InboundEventCodec;
   interactionCallbacksEnabled: boolean;
   registerBoltHandlers: (app: App) => void;
-  onReconnect?: () => void;
-  onInboundStateChange?: (active: boolean) => void;
-  onDispatchFailure?: () => void;
 }): Promise<{
   app: App;
   botUserId: string | null;
@@ -27,15 +29,17 @@ export async function connectSlackApp(input: {
     token: input.botToken,
     receiver,
   });
+  const { onInboundStateChange, onHistoryGap } =
+    historyCoverageInboundCallbacks(input.opts);
   let inboundActive = false;
   let inboundTerminal = false;
   const deactivateInbound = (terminal = false) => {
     if (!input.inboundEnabled) return;
     if (terminal) inboundTerminal = true;
-    input.onInboundStateChange?.(false);
+    onInboundStateChange(false);
     if (!inboundActive) return;
     inboundActive = false;
-    input.onReconnect?.();
+    onHistoryGap();
   };
   if (input.inboundEnabled || input.interactionCallbacksEnabled) {
     let reconnectNeedsRefence = false;
@@ -51,16 +55,47 @@ export async function connectSlackApp(input: {
       if (!input.inboundEnabled || inboundTerminal) return;
       if (reconnectNeedsRefence) {
         reconnectNeedsRefence = false;
-        input.onReconnect?.();
+        onHistoryGap();
       }
       inboundActive = true;
-      input.onInboundStateChange?.(true);
+      onInboundStateChange(true);
     });
     input.registerBoltHandlers(app);
     app.error(async (error: Error) => {
-      if (input.inboundEnabled) input.onDispatchFailure?.();
+      if (input.inboundEnabled) onHistoryGap();
       logger.error({ err: error }, 'Slack app error');
     });
+    if (input.inboundEnabled) {
+      const { saveInboundEvent, appId, inboundConnectionId } = input.opts;
+      if (!saveInboundEvent || !appId || !inboundConnectionId)
+        throw new Error('Slack requires a bound inbox connection');
+      const scope = {
+        appId,
+        providerId: 'slack',
+        connectionId: inboundConnectionId,
+      };
+      // Bolt auto-acks Events API requests before middleware. Replace its one
+      // socket listener, delegating only direct events to the original.
+      const client = receiver.client;
+      const listeners = client.listeners('slack_event');
+      if (listeners.length !== 1)
+        throw new Error('Unexpected Slack Socket Mode listener count');
+      const [dispatch] = listeners;
+      client.off('slack_event', dispatch);
+      client.on('slack_event', async (envelope) => {
+        try {
+          const classified = input.codec.classify(envelope, scope);
+          if (classified.outcome === 'unsupported')
+            return dispatch.call(client, envelope);
+          const result = await saveInboundEvent(classified.event);
+          if (result.outcome !== 'saved' && result.outcome !== 'duplicate')
+            throw new Error('Slack inbox rejected the event');
+          await envelope.ack();
+        } catch {
+          logger.warn('Slack receipt failed. Slack can retry this event.');
+        }
+      });
+    }
     await app.start();
   }
   try {

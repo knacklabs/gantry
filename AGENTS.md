@@ -15,7 +15,7 @@ Coordinate in Claude Code, Codex or Antigravity. Workers and cold readers follow
 - In Claude Code, keep one background `forge next --wait` in the coordinator chat. Restart there after results. Wait after `No work is left.` Plain `forge next`
    shows the full list on demand.
 - Follow `workers` in `forge.toml`. `forge work` and `forge next` name the builder.
-- Show the story unchanged from its title up to `## For the builders`. In Claude Code, exit Plan Mode with that text as the plan. In Codex, use the printed approval line or Plan Mode question. Owner approves What changes for you and Done when. Builder details need no reapproval.
+- Show the story unchanged from its title up to `## For the builders`. For terminal approval, give the owner the `forge story approve <KEY>` command from `forge next` to run in their own terminal. In Claude Code, exit Plan Mode with that text as the plan. In Codex, use the printed approval line or Plan Mode question. Owner approves What changes for you and Done when. Builder details need no reapproval.
 - Commit on work branches with hooks enabled. Use only `forge merge <item>` after close says Ready. Agents merge client prototypes until the default branch records accepted sign-off. Otherwise follow `merge = "agent"` or default `merge = "human"` there. Final task merge records the outcome.
 
 ### When interviewing the owner (discovery, grilling, setup)
@@ -39,6 +39,10 @@ Plan choice cards may group questions.
 - Use no IDs, hashes or jargon in questions, pull request summaries or the board, except story keys shown small beside titles on the board.
 - For Forge faults, file a bug on Forge's GitHub with the Forge bug template's sections, fill every one and leave out the repo's code, names, paths and secrets.
 - Put shared review rules under `## Review rules` outside Forge's block. Review reads the default branch.
+
+### Change tests in CI
+
+- Leave the required change tests to pull request CI. You can run focused tests to debug a problem. Keep following the existing rules for lint and type checks.
 <!-- forge:end -->
 
 ## Review rules

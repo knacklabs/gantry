@@ -268,7 +268,7 @@ async function spawnAgentWithContext(
     | Awaited<ReturnType<typeof ensureEgressGateway>>
     | undefined;
   const { ipcAuth, unregisterPermissionRunRestriction } =
-    setupPermissionRunRestriction(group.folder, input, hideAuthorityTools);
+    setupPermissionRunRestriction(group, input, hideAuthorityTools);
   let hostCredentials: Awaited<ReturnType<typeof credentials>> | undefined;
   let preparedExecution:
     | Awaited<ReturnType<typeof executionAdapter.prepare>>

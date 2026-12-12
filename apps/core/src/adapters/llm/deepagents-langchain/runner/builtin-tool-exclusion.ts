@@ -21,7 +21,8 @@ import type { AgentMiddleware } from 'langchain';
 //   - `write_todos` mutates DeepAgents in-state todos, which are non-durable
 //     scratch state Gantry does not own; hiding it keeps the surface minimal.
 //   - the filesystem write tools (write_file/edit_file) are always hidden.
-//     Read-only filesystem tools (ls/read_file/glob/grep) are hidden unless the
+//     The runner can expose read_file for paged reads of virtual tool results.
+//     Other read-only filesystem tools (ls/glob/grep) are hidden unless the
 //     host projected reviewed selected skills into the DeepAgents StateBackend
 //     under virtual `/skills/**`; in that case deep-agent-runner.ts switches to
 //     read-only skill permissions so progressive disclosure can read SKILL.md.
@@ -72,12 +73,15 @@ const SKILL_READ_TOOL_SET = new Set<string>(
 
 export function createBuiltinToolExclusionMiddleware(input?: {
   exposeSkillReadTools?: boolean;
+  exposeToolResultReadTool?: boolean;
 }): AgentMiddleware {
-  const excluded = input?.exposeSkillReadTools
-    ? new Set(
-        [...EXCLUDED_SET].filter((name) => !SKILL_READ_TOOL_SET.has(name)),
-      )
-    : EXCLUDED_SET;
+  const excluded = new Set(
+    [...EXCLUDED_SET].filter(
+      (name) =>
+        !(input?.exposeToolResultReadTool && name === 'read_file') &&
+        !(input?.exposeSkillReadTools && SKILL_READ_TOOL_SET.has(name)),
+    ),
+  );
   return createMiddleware({
     name: 'GantryBuiltinToolExclusionMiddleware',
     wrapModelCall: async (request, handler) => {

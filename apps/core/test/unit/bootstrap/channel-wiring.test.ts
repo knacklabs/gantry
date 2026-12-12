@@ -1630,55 +1630,62 @@ describe('createChannelWiring', () => {
     );
   });
 
-  it('drops a service sender before message persistence or live admission', async () => {
-    const app = makeApp({
-      'sl:C123': {
-        name: 'Support',
-        folder: 'support',
-        providerAccountId: 'slack_support',
-        trigger: '@Support',
-        added_at: '2026-01-01T00:00:00.000Z',
-        requiresTrigger: false,
-        conversationKind: 'channel',
-      },
-    });
-    const storeMessage = vi.fn(async () => undefined);
-    const storeMessageWithLiveAdmission = vi.fn(async () => undefined);
-    const resolvePersonIdentity = vi.fn(async () => ({
-      status: 'resolved' as const,
-      personId: 'person:service',
-      memoryHydrationEligible: false,
-      isServicePerson: true,
-    }));
-    const handlers = createChannelPersistenceHandlers({
-      app,
-      resolved: {
-        appId: 'app-one',
-        providerIds: [],
-        loadSenderAllowlist: vi.fn(() => ({}) as any),
-        loadSenderControlAllowlist: vi.fn(() => ({}) as any),
-        isSenderAllowed: vi.fn(() => true),
-        isSenderControlAllowed: vi.fn(() => true),
-        shouldLogDenied: vi.fn(() => false),
-        resolvePersonIdentity,
-        logger: {
-          info: vi.fn(),
-          warn: vi.fn(),
-          debug: vi.fn(),
-          error: vi.fn(),
+  it.each(['service sender', 'unreadable sender'] as const)(
+    'keeps a %s out of live admission and retries failed identity reads',
+    async (senderKind) => {
+      const app = makeApp({
+        'sl:C123': {
+          name: 'Support',
+          folder: 'support',
+          providerAccountId: 'slack_support',
+          trigger: '@Support',
+          added_at: '2026-01-01T00:00:00.000Z',
+          requiresTrigger: false,
+          conversationKind: 'channel',
         },
-      } as any,
-      ops: () =>
-        ({
-          storeMessage,
-          storeChatMetadata: vi.fn(),
-          storeMessageWithLiveAdmission,
-        }) as any,
-      persistenceQueue: new AsyncTaskQueue(4, 5_000),
-    });
+      });
+      const storeMessage = vi.fn(async () => undefined);
+      const storeMessageWithLiveAdmission = vi.fn(async () => undefined);
+      // Known services drop; failed lookups reject so the adapter can retry.
+      const resolvePersonIdentity = vi.fn(async () => {
+        if (senderKind === 'unreadable sender') {
+          throw new Error('Identity lookup unavailable');
+        }
+        return {
+          status: 'resolved' as const,
+          personId: 'person:service',
+          memoryHydrationEligible: false,
+          isServicePerson: true,
+        };
+      });
+      const handlers = createChannelPersistenceHandlers({
+        app,
+        resolved: {
+          appId: 'app-one',
+          providerIds: [],
+          loadSenderAllowlist: vi.fn(() => ({}) as any),
+          loadSenderControlAllowlist: vi.fn(() => ({}) as any),
+          isSenderAllowed: vi.fn(() => true),
+          isSenderControlAllowed: vi.fn(() => true),
+          shouldLogDenied: vi.fn(() => false),
+          resolvePersonIdentity,
+          logger: {
+            info: vi.fn(),
+            warn: vi.fn(),
+            debug: vi.fn(),
+            error: vi.fn(),
+          },
+        } as any,
+        ops: () =>
+          ({
+            storeMessage,
+            storeChatMetadata: vi.fn(),
+            storeMessageWithLiveAdmission,
+          }) as any,
+        persistenceQueue: new AsyncTaskQueue(4, 5_000),
+      });
 
-    await expect(
-      handlers.onMessage('sl:C123', {
+      const pending = handlers.inboundPersistence.onMessage('sl:C123', {
         id: 'm-service-sender',
         chat_jid: 'sl:C123',
         provider: 'slack',
@@ -1687,18 +1694,26 @@ describe('createChannelWiring', () => {
         sender_name: 'Support bot',
         content: 'already handled',
         timestamp: '2026-01-01T00:00:00.000Z',
-      }),
-    ).resolves.toBe('dropped');
+      });
+      if (senderKind === 'unreadable sender') {
+        await expect(pending).rejects.toThrow('Identity lookup unavailable');
+      } else {
+        await expect(pending).resolves.toBe('dropped');
+      }
 
-    expect(resolvePersonIdentity).toHaveBeenCalledWith(
-      expect.objectContaining({
-        createIfMissing: false,
+      expect(resolvePersonIdentity).toHaveBeenCalledWith({
+        appId: 'app-one',
+        provider: 'slack',
+        providerAccountId: 'slack_support',
         externalUserId: 'USERVICE',
-      }),
-    );
-    expect(storeMessage).not.toHaveBeenCalled();
-    expect(storeMessageWithLiveAdmission).not.toHaveBeenCalled();
-  });
+        displayName: 'Support bot',
+        evidenceType: 'provider_user',
+        createIfMissing: false,
+      });
+      expect(storeMessage).not.toHaveBeenCalled();
+      expect(storeMessageWithLiveAdmission).not.toHaveBeenCalled();
+    },
+  );
 
   it('fans one inbound provider message out to each selected agent route', async () => {
     const app = makeApp({
@@ -1906,7 +1921,7 @@ describe('createChannelWiring', () => {
       persistenceQueue: new AsyncTaskQueue(4, 5_000),
     });
 
-    await handlers.onMessage('sl:C123', {
+    await handlers.inboundPersistence.onMessage('sl:C123', {
       id: 'm-account-key-mismatch',
       chat_jid: 'sl:C123',
       providerAccountId: 'slack_alpha',
@@ -1965,7 +1980,7 @@ describe('createChannelWiring', () => {
       persistenceQueue: new AsyncTaskQueue(4, 5_000),
     });
 
-    await handlers.onMessage('sl:C123', {
+    await handlers.inboundPersistence.onMessage('sl:C123', {
       id: 'm-account-unscoped-route',
       chat_jid: 'sl:C123',
       providerAccountId: 'slack_alpha',
@@ -2033,7 +2048,7 @@ describe('createChannelWiring', () => {
       persistenceQueue: new AsyncTaskQueue(4, 5_000),
     });
 
-    await handlers.onMessage('sl:C123', {
+    await handlers.inboundPersistence.onMessage('sl:C123', {
       id: 'm-account-thread-fallback',
       chat_jid: 'sl:C123',
       providerAccountId: 'slack_alpha',
@@ -2723,69 +2738,6 @@ describe('createChannelWiring', () => {
         triggerDecision: expect.objectContaining({ requiresTrigger: true }),
       }),
     );
-  });
-
-  it('waits for queue capacity when message persistence queue is full', async () => {
-    const app = makeApp({
-      'tg:123': { name: 'Main', folder: 'main' },
-    });
-    const storeMessage = vi.fn(async () => {});
-    const warn = vi.fn();
-    const persistenceQueue = new AsyncTaskQueue(1, 1);
-    let releaseFirst!: () => void;
-    expect(
-      persistenceQueue.enqueue(
-        () =>
-          new Promise<void>((resolve) => {
-            releaseFirst = resolve;
-          }),
-      ),
-    ).toBe(true);
-    const handlers = createChannelPersistenceHandlers({
-      app,
-      resolved: {
-        providerIds: [],
-        loadSenderAllowlist: vi.fn(() => ({}) as any),
-        loadSenderControlAllowlist: vi.fn(() => ({}) as any),
-        isSenderAllowed: vi.fn(() => true),
-        isSenderControlAllowed: vi.fn(() => true),
-        shouldLogDenied: vi.fn(() => false),
-        logger: {
-          info: vi.fn(),
-          warn,
-          debug: vi.fn(),
-          error: vi.fn(),
-        },
-        opsRepository: { storeMessage } as any,
-      },
-      ops: () => ({ storeMessage, storeChatMetadata: vi.fn() }) as any,
-      findBoundChannel: vi.fn(),
-      persistenceQueue,
-    });
-
-    const msg = {
-      id: 'm4',
-      chat_jid: 'tg:123',
-      sender: 'user-1',
-      sender_name: 'User',
-      content: 'normal message',
-      timestamp: '2026-01-01T00:00:00.000Z',
-    };
-
-    const handled = handlers.onMessage('tg:123', msg);
-
-    await Promise.resolve();
-    expect(storeMessage).not.toHaveBeenCalled();
-    expect(warn).toHaveBeenCalledWith(
-      { chatJid: 'tg:123', queueSize: 1 },
-      'Persistence queue full; waiting to enqueue message persistence',
-    );
-
-    releaseFirst();
-    await handled;
-    await persistenceQueue.waitForIdle();
-
-    expect(storeMessage).toHaveBeenCalledWith(msg);
   });
 
   it('formats outbound messages using provider registry id for the jid', async () => {
@@ -4364,7 +4316,7 @@ describe('createChannelPersistenceHandlers conversation-owned direct routes', ()
       'slack',
       false,
     );
-    await handlers.onMessage('sl:D123', {
+    await handlers.inboundPersistence.onMessage('sl:D123', {
       id: 'm1',
       chat_jid: 'sl:D123',
       provider: 'slack',
@@ -4442,7 +4394,7 @@ describe('createChannelPersistenceHandlers conversation-owned direct routes', ()
       timestamp: '2026-05-01T00:00:01.000Z',
     };
 
-    await handlers.onMessage('sl:D123', msg);
+    await handlers.inboundPersistence.onMessage('sl:D123', msg);
 
     expect(storeMessage).toHaveBeenCalledWith(msg);
   });

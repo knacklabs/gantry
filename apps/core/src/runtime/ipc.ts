@@ -331,7 +331,7 @@ export function startIpcWatcher(deps: IpcDeps): void {
                 claimedPath = claimed.claimedPath;
                 rawTaskData = claimed.raw;
                 const data = parseTaskIpcData(rawTaskData, sourceAgentFolder);
-                if (isLongRunningTask(data.type)) {
+                if (isLongRunningTask(data.type, data)) {
                   void processLongRunningTaskIpc({
                     data,
                     sourceAgentFolder,

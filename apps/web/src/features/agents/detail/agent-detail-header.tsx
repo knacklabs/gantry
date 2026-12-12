@@ -20,17 +20,6 @@ export function AgentDetailHeader({ agent }: { agent: AgentDirectoryItem }) {
       <Link
         className={buttonVariants({ size: 'sm', variant: 'outline' })}
         to="/agents"
-        search={{
-          tab: 'agents',
-          page: 1,
-          pageSize: 25,
-          q: '',
-          status: 'all',
-          role: 'all',
-          sort: 'name',
-          desc: false,
-          kind: 'employees',
-        }}
       >
         <ArrowLeft size={13} aria-hidden="true" /> Roster
       </Link>

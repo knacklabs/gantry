@@ -21,11 +21,16 @@ can enter close. Among changes whose bases are ready, the oldest starts first. A
 not yet ready that changes a file an older change in the run also changes waits until that one
 merges or stops. Forge's own `plans/spotted.json` and `.factory/` files never count.
 
-Before each direct merge, Forge fetches the default branch. If it moved, Forge combines the
-changes and gets fresh checks. On a repo that tests locally, Forge runs the same local test
-command and pushes the combined change after it passes. On a repo that tests in CI, wait for
-the checks on the updated pull request. After they pass, retry the merge. If the tests fail,
-fix the failure and close the item again.
+Before each direct merge, Forge fetches the default branch. If it moved, a repo that tests in CI
+can reuse the pull request's passing checks. Forge checks that the trees combine cleanly and that
+the incoming changes leave the item's files and shared test inputs alone. For a single pytest
+command with Forge's picker or no fast test command, it also checks for changes to related tests
+and Python files those tests name. GitHub can still require the pull request branch to be up to date.
+
+When a catch-up needs fresh checks, Forge combines the changes. A repo that tests locally runs
+its local test command before Forge pushes. A repo that tests in CI gets checks on the updated
+pull request. After they pass, retry the merge. If the tests fail, fix the failure and close the
+item again.
 
 When GitHub requires a merge queue, Forge checks the pull request, adds it to the queue and
 returns. Run the same command again to see if GitHub merged it. If GitHub removed it after

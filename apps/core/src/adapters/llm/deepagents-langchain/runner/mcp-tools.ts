@@ -1,7 +1,12 @@
 import fs from 'node:fs';
 
+import { ToolMessage } from '@langchain/core/messages';
 import { MultiServerMCPClient } from '@langchain/mcp-adapters';
-import { tool, type StructuredToolInterface } from '@langchain/core/tools';
+import {
+  tool,
+  type StructuredToolInterface,
+  type ToolRunnableConfig,
+} from '@langchain/core/tools';
 
 import { buildGantryMcpProjection } from './gantry-mcp-env.js';
 import {
@@ -22,6 +27,10 @@ import {
 } from './gantry-facade-tools.js';
 import { isHostPrivateBrowserMcpServerName } from '../../../../shared/agent-tool-references.js';
 import { completeGantryToolNames } from '../../../../shared/gantry-mcp-tool-surface.js';
+import {
+  schedulerNotificationApprovalLifetimeMs,
+  SCHEDULER_WAIT_RESPONSE_GRACE_MS,
+} from '../../../../shared/permission-timeout.js';
 import {
   canonicalGantryToolRuleName,
   isRunCommandToolRule,
@@ -151,17 +160,80 @@ export async function connectGantryAndThirdPartyMcpTools(
     throw err;
   }
 
+  // The MCP adapter throws ToolException for protocol tool errors. Return an
+  // error message to the graph so the model can choose its next step. Keep
+  // connection/setup failures and cancellation terminal.
+  for (const tools of Object.values(serverTools)) {
+    for (const underlying of tools) {
+      const invoke = underlying.invoke.bind(underlying);
+      underlying.invoke = (async (
+        toolInput: unknown,
+        config?: ToolRunnableConfig,
+      ) => {
+        try {
+          return await invoke(toolInput as never, config);
+        } catch (error) {
+          if (
+            config?.signal?.aborted ||
+            !(error instanceof Error) ||
+            error.name !== 'ToolException'
+          ) {
+            throw error;
+          }
+          return new ToolMessage({
+            content: error.message,
+            name: underlying.name,
+            tool_call_id:
+              runnableToolInvocationId({ toolCall: toolInput }) ??
+              runnableToolInvocationId(config) ??
+              '',
+            status: 'error',
+          });
+        }
+      }) as StructuredToolInterface['invoke'];
+    }
+  }
+
   const selectedGantrySet = new Set(projection.selectedToolNames);
   const callableAgentToolNames = new Set(
     (input.callableAgentManifest ?? []).map(callableAgentToolName),
   );
   const gantryTools = (serverTools[GANTRY_SERVER_NAME] ?? [])
     .filter((tool) => selectedGantrySet.has(tool.name))
-    .map((tool) =>
-      callableAgentToolNames.has(tool.name)
-        ? withCallableAgentTimeout(tool)
-        : tool,
-    );
+    .map((tool) => {
+      if (callableAgentToolNames.has(tool.name)) {
+        return withMcpToolTimeout(
+          tool,
+          () => CALLABLE_AGENT_MCP_TOOL_TIMEOUT_MS,
+        );
+      }
+      if (
+        tool.name === 'scheduler_upsert_job' ||
+        tool.name === 'scheduler_update_job'
+      ) {
+        return withMcpToolTimeout(tool, (args) => {
+          if (tool.name === 'scheduler_upsert_job' && args?.confirm !== true)
+            return;
+          const routes = args?.notification_routes;
+          if (
+            Array.isArray(routes) &&
+            routes.some(
+              (route) =>
+                typeof route?.conversation_jid === 'string' &&
+                route.conversation_jid.trim() !==
+                  projection.env.GANTRY_CHAT_JID,
+            )
+          ) {
+            // Leave time for stdio to return the signed IPC result.
+            return (
+              schedulerNotificationApprovalLifetimeMs(projection.env) +
+              2 * SCHEDULER_WAIT_RESPONSE_GRACE_MS
+            );
+          }
+        });
+      }
+      return tool;
+    });
   const delegateTaskTool = gantryTools.find(
     (tool) => tool.name === 'delegate_task',
   );
@@ -250,18 +322,26 @@ export async function connectGantryAndThirdPartyMcpTools(
   };
 }
 
-function withCallableAgentTimeout(
+function withMcpToolTimeout(
   underlying: StructuredToolInterface,
+  timeoutForArgs: (args?: Record<string, unknown>) => number | undefined,
 ): StructuredToolInterface {
   const invoke = underlying.invoke.bind(underlying);
-  underlying.invoke = ((toolInput: unknown, config?: Record<string, unknown>) =>
-    invoke(
+  underlying.invoke = ((toolInput: unknown, config?: ToolRunnableConfig) => {
+    const input =
+      typeof toolInput === 'object' && toolInput !== null
+        ? (toolInput as Record<string, unknown>)
+        : undefined;
+    const args =
+      input?.type === 'tool_call'
+        ? (input.args as Record<string, unknown> | undefined)
+        : input;
+    const timeout = timeoutForArgs(args);
+    return invoke(
       toolInput as never,
-      {
-        ...config,
-        timeout: CALLABLE_AGENT_MCP_TOOL_TIMEOUT_MS,
-      } as never,
-    )) as StructuredToolInterface['invoke'];
+      timeout === undefined ? config : { ...config, timeout },
+    );
+  }) as StructuredToolInterface['invoke'];
   return underlying;
 }
 
@@ -303,7 +383,11 @@ function wrapWithDeclarativeToolRules(
           if (!toolResultIsError(result)) {
             successLedger?.recordSuccess(toolName);
           }
-          return result;
+          // Preserve raw results for the success ledger, then correlate any
+          // converted MCP error with this outer tool call.
+          return ToolMessage.isInstance(result) && invocationId
+            ? new ToolMessage({ ...result, tool_call_id: invocationId })
+            : result;
         },
         {
           name: underlying.name,

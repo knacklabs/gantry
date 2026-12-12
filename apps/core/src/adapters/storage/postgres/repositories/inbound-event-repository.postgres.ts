@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
 import { normalizeProviderId } from '../../../../channels/provider-registry.js';
@@ -8,16 +8,34 @@ import {
   type InboundEvent,
   type StagedInboundEventRepository,
   type InboundSaveResult,
+  type InboundInteractionSave,
+  type InboundSweepInput,
   type InboundClaimInput,
   type InboundClaimGuard,
   type InboundClaimedEvent,
   type InboundWriteResult,
+  type InboundEventRepository,
+  type InboundDestination,
+  type InboundRouteReceipt,
+  type InboundStopReceipt,
+  type InboundStopInput,
+  type InboundReceiptResult,
+  type InboundHeldDeleteScope,
+  INBOUND_EVENT_RETRY_GAPS_MS,
   INBOUND_EVENT_BUDGET_MS,
   INBOUND_EVENT_CLAIM_MS,
 } from '../../../../domain/ports/inbound-events.js';
 import { toIso } from '../../../../shared/time/datetime.js';
 import { inboundEventsPostgres as events } from '../schema/inbound-events.js';
-import type { CanonicalDb } from './canonical-graph-repository.postgres.js';
+import type {
+  CanonicalDb,
+  CanonicalTx,
+} from './canonical-graph-repository.postgres.js';
+
+import { advanceInboundStopCutoff } from './canonical-router-state-repository.postgres.js';
+import { cancelWaitingInboundPredecessors } from './live-admission-work-item-repository.postgres.js';
+import { findInboundStopTarget } from './live-turn-repository.postgres.js';
+import { appendLiveTurnCommandInTransaction } from './live-turn-command-row.postgres.js';
 
 const identifier = z
   .string()
@@ -54,6 +72,31 @@ const inboundEventInputSchema = z.discriminatedUnion('kind', [
   }),
 ]);
 
+const receiptSchema = z.object({
+  providerAccountId: identifier,
+  agentId: identifier,
+  conversationId: identifier,
+  threadId: identifier.nullable(),
+  outcome: z.enum([
+    'admitted',
+    'dropped',
+    'stopped',
+    'answered',
+    'control',
+    'refused',
+  ]),
+  targetTurnId: identifier.nullable(),
+  commandId: identifier.nullable(),
+});
+function sameDestination(a: InboundDestination, b: InboundDestination) {
+  return (
+    a.providerAccountId === b.providerAccountId &&
+    a.agentId === b.agentId &&
+    a.conversationId === b.conversationId &&
+    a.threadId === b.threadId
+  );
+}
+
 function fromRow(row: typeof events.$inferSelect): InboundEvent {
   return {
     ...row,
@@ -68,7 +111,11 @@ function fromRow(row: typeof events.$inferSelect): InboundEvent {
 export class PostgresInboundEventRepository implements StagedInboundEventRepository {
   constructor(private readonly db: CanonicalDb) {}
 
-  async save(input: unknown): Promise<InboundSaveResult> {
+  async save(
+    input: unknown,
+    interaction?: InboundInteractionSave,
+  ): Promise<InboundSaveResult> {
+    const signal = interaction?.signal;
     if (
       typeof input === 'object' &&
       input !== null &&
@@ -80,11 +127,13 @@ export class PostgresInboundEventRepository implements StagedInboundEventReposit
     if (!parsed.success) return { outcome: 'invalid' };
     const event = parsed.data;
     return this.db.transaction(async (tx) => {
+      signal?.throwIfAborted();
       // The bound connection FIFO preserves call order; this lock prevents a
       // later worker's save from allocating/committing past an uncommitted save.
       await tx.execute(
         sql`select pg_advisory_xact_lock(hashtextextended(${JSON.stringify(['inbound-save', event.appId, event.providerId, event.connectionId])}, 0))`,
       );
+      signal?.throwIfAborted();
       const identity = and(
         eq(events.appId, event.appId),
         eq(events.providerId, event.providerId),
@@ -98,6 +147,7 @@ export class PostgresInboundEventRepository implements StagedInboundEventReposit
         .where(identity)
         .limit(1);
       if (existing) return { outcome: 'duplicate', event: fromRow(existing) };
+      signal?.throwIfAborted();
       const [saved] = await tx
         .insert(events)
         .values({
@@ -106,6 +156,10 @@ export class PostgresInboundEventRepository implements StagedInboundEventReposit
           failedOperation: event.kind === 'malformed' ? event.reason : null,
         })
         .returning();
+      // Abort before returning control to the transaction's COMMIT. Once
+      // COMMIT starts the transport cannot infer its outcome from a timeout.
+      signal?.throwIfAborted();
+      interaction?.onCommit();
       return { outcome: 'saved', event: fromRow(saved) };
     });
   }
@@ -119,50 +173,88 @@ export class PostgresInboundEventRepository implements StagedInboundEventReposit
     return row ? fromRow(row) : null;
   }
 
-  async claimHeads({
-    scope,
-    limit,
-  }: InboundClaimInput): Promise<InboundClaimedEvent[]> {
+  claimHeads(input: InboundClaimInput): Promise<InboundClaimedEvent[]> {
+    return this.claim(input, false);
+  }
+
+  claimControls(input: InboundClaimInput): Promise<InboundClaimedEvent[]> {
+    return this.claim(input, true);
+  }
+
+  private async claim(
+    { scope, limit }: InboundClaimInput,
+    controls: boolean,
+  ): Promise<InboundClaimedEvent[]> {
     return this.db.transaction(async (tx) => {
-      // Serialize selection within this authenticated connection, including reclaim.
+      // A stable tuple avoids caller object key order changing the lock identity.
+      // Control selection never waits for the ordinary lane's selection lock.
       await tx.execute(
-        sql`select pg_advisory_xact_lock(hashtextextended(${JSON.stringify(['inbound-claim', scope])}, 0))`,
+        sql`select pg_advisory_xact_lock(hashtextextended(${JSON.stringify([
+          'inbound-claim',
+          scope.appId,
+          scope.providerId,
+          scope.connectionId,
+          controls,
+        ])}, 0))`,
       );
       const scoped = and(
         eq(events.appId, scope.appId),
         eq(events.providerId, scope.providerId),
         eq(events.connectionId, scope.connectionId),
       );
+      const lane = controls
+        ? sql`${events.control} IS NOT NULL`
+        : sql`${events.control} IS NULL`;
       await tx
         .update(events)
         .set({
           state: 'set_aside',
           claimToken: null,
           claimExpiresAt: null,
-          failedOperation: 'attempts_exhausted',
+          nextAttemptAt: null,
+          failedOperation: sql`CASE WHEN ${events.deadlineAt} <= clock_timestamp() THEN 'deadline_expired' ELSE 'attempts_exhausted' END`,
         })
         .where(
           and(
             scoped,
+            lane,
             sql`${events.state} IN ('pending', 'claimed')`,
-            sql`${events.attempts} >= 6`,
-            sql`(${events.claimExpiresAt} IS NULL OR ${events.claimExpiresAt} <= clock_timestamp())`,
+            sql`(${events.deadlineAt} <= clock_timestamp() OR (${events.attempts} >= 6 AND (${events.claimExpiresAt} IS NULL OR ${events.claimExpiresAt} <= clock_timestamp())))`,
           ),
         );
+      let capacity = Math.max(0, Math.min(4, Math.floor(limit)));
+      if (!controls) {
+        const [active] = await tx
+          .select({ count: sql<number>`count(*)::int` })
+          .from(events)
+          .where(
+            and(
+              scoped,
+              lane,
+              eq(events.state, 'claimed'),
+              sql`${events.claimExpiresAt} > clock_timestamp()`,
+            ),
+          );
+        capacity = Math.min(capacity, Math.max(0, 4 - active.count));
+      }
+      if (!capacity) return [];
       const heads = await tx
         .select()
         .from(events)
         .where(
           and(
             scoped,
+            lane,
             sql`${events.state} IN ('pending', 'claimed')`,
             sql`(${events.claimExpiresAt} IS NULL OR ${events.claimExpiresAt} <= clock_timestamp())`,
             sql`(${events.nextAttemptAt} IS NULL OR ${events.nextAttemptAt} <= clock_timestamp())`,
-            sql`NOT EXISTS (SELECT 1 FROM inbound_events previous WHERE previous.app_id = ${events.appId} AND previous.provider_id = ${events.providerId} AND previous.connection_id = ${events.connectionId} AND previous.raw_channel_id = ${events.rawChannelId} AND previous.raw_thread_id IS NOT DISTINCT FROM ${events.rawThreadId} AND previous.state IN ('pending', 'claimed') AND previous.seq < ${events.seq})`,
+            controls
+              ? undefined
+              : sql`NOT EXISTS (SELECT 1 FROM inbound_events previous WHERE previous.app_id = ${events.appId} AND previous.provider_id = ${events.providerId} AND previous.connection_id = ${events.connectionId} AND previous.raw_channel_id = ${events.rawChannelId} AND previous.raw_thread_id IS NOT DISTINCT FROM ${events.rawThreadId} AND previous.state IN ('pending', 'claimed') AND previous.seq < ${events.seq})`,
           ),
         )
         .orderBy(events.seq)
-        .limit(Math.max(0, Math.min(4, limit)))
+        .limit(capacity)
         .for('update', { skipLocked: true });
       const claimed: InboundClaimedEvent[] = [];
       for (const head of heads) {
@@ -172,16 +264,18 @@ export class PostgresInboundEventRepository implements StagedInboundEventReposit
             state: 'claimed',
             claimToken: randomUUID(),
             attempts: head.attempts + 1,
-            claimExpiresAt: sql`clock_timestamp() + ${INBOUND_EVENT_CLAIM_MS} * interval '1 millisecond'`,
-            // A restart after the old budget expired can still recover saved work.
-            // The public guard crosses JS Date's millisecond boundary. Keep the
-            // stored deadline exact at that precision so fencing compares equal.
-            deadlineAt: sql`CASE WHEN ${events.deadlineAt} > clock_timestamp() THEN ${events.deadlineAt} ELSE date_trunc('milliseconds', clock_timestamp()) + ${INBOUND_EVENT_BUDGET_MS} * interval '1 millisecond' END`,
+            claimExpiresAt: sql`least(clock_timestamp() + ${INBOUND_EVENT_CLAIM_MS} * interval '1 millisecond', coalesce(${events.deadlineAt}, date_trunc('milliseconds', clock_timestamp()) + ${INBOUND_EVENT_BUDGET_MS} * interval '1 millisecond'))`,
+            deadlineAt: sql`coalesce(${events.deadlineAt}, date_trunc('milliseconds', clock_timestamp()) + ${INBOUND_EVENT_BUDGET_MS} * interval '1 millisecond')`,
             nextAttemptAt: null,
           })
-          .where(eq(events.id, head.id))
+          .where(
+            and(
+              eq(events.id, head.id),
+              sql`(${events.deadlineAt} IS NULL OR ${events.deadlineAt} > clock_timestamp())`,
+            ),
+          )
           .returning();
-        claimed.push(fromRow(row) as InboundClaimedEvent);
+        if (row) claimed.push(fromRow(row) as InboundClaimedEvent);
       }
       return claimed;
     });
@@ -209,40 +303,332 @@ export class PostgresInboundEventRepository implements StagedInboundEventReposit
     return { outcome: rows.length ? 'applied' : 'stale_claim' };
   }
 
-  async settle(input: InboundClaimGuard): Promise<InboundWriteResult> {
-    const rows = await this.db
-      .update(events)
-      .set({
-        state: 'completed',
-        payload: null,
-        control: null,
-        unpacked: null,
-        claimToken: null,
-        claimExpiresAt: null,
-        settledAt: sql`clock_timestamp()`,
-      })
-      .where(this.guard(input))
-      .returning({ id: events.id });
-    return { outcome: rows.length ? 'applied' : 'stale_claim' };
+  // Take the existing app admission lock before the row lock, just as handoff
+  // does. Check the live fence AFTER waits, so a late DB result cannot write.
+  private async withClaim<T>(
+    input: InboundClaimGuard,
+    apply: (tx: CanonicalTx, row: InboundEvent) => Promise<T>,
+  ): Promise<T | { outcome: 'stale_claim' }> {
+    const remaining = Math.floor(Date.parse(input.deadlineAt) - Date.now());
+    if (!(remaining > 0)) return { outcome: 'stale_claim' };
+    return this.db.transaction(async (tx) => {
+      await tx.execute(
+        sql`select set_config('statement_timeout', ${String(remaining)}, true), set_config('lock_timeout', ${String(remaining)}, true)`,
+      );
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtext(${`live_admission_active_backlog:${input.appId}`}))`,
+      );
+      // Refresh the row-lock budget after waiting for admission ownership.
+      await tx.execute(
+        sql`select set_config('statement_timeout', greatest(1, floor(extract(epoch from (${input.deadlineAt}::timestamptz - clock_timestamp())) * 1000))::text, true), set_config('lock_timeout', greatest(1, floor(extract(epoch from (${input.deadlineAt}::timestamptz - clock_timestamp())) * 1000))::text, true)`,
+      );
+      await tx
+        .select({ id: events.id })
+        .from(events)
+        .where(and(eq(events.appId, input.appId), eq(events.id, input.eventId)))
+        .for('update');
+      const [row] = await tx.select().from(events).where(this.guard(input));
+      return row ? apply(tx, fromRow(row)) : { outcome: 'stale_claim' };
+    });
   }
 
-  async retryLater(
-    input: InboundClaimGuard & {
-      nextAttemptAt: string;
-      failedOperation: string;
-    },
+  async renew(input: InboundClaimGuard): Promise<InboundClaimedEvent | null> {
+    const result = await this.withClaim(input, async (tx) => {
+      const [row] = await tx
+        .update(events)
+        .set({
+          claimExpiresAt: sql`least(${events.deadlineAt}, clock_timestamp() + ${INBOUND_EVENT_CLAIM_MS} * interval '1 millisecond')`,
+        })
+        .where(this.guard(input))
+        .returning();
+      return row ? (fromRow(row) as InboundClaimedEvent) : null;
+    });
+    return result && 'outcome' in result ? null : result;
+  }
+
+  cacheUnpacked(input: Parameters<InboundEventRepository['cacheUnpacked']>[0]) {
+    return this.withClaim(
+      input,
+      async (tx, row): Promise<InboundWriteResult | { outcome: 'deleted' }> => {
+        if (row.deleted) return { outcome: 'deleted' };
+        // Successful decode and destination selection are pinned together.
+        if (row.unpacked) return { outcome: 'applied' };
+        const rows = await tx
+          .update(events)
+          .set({ unpacked: input.unpacked })
+          .where(this.guard(input))
+          .returning({ id: events.id });
+        return { outcome: rows.length ? 'applied' : 'stale_claim' };
+      },
+    );
+  }
+
+  recordRouteReceipt(
+    input: Parameters<InboundEventRepository['recordRouteReceipt']>[0],
+  ) {
+    const receipt = receiptSchema.parse(input.receipt);
+    return this.withClaim(
+      input,
+      async (
+        tx,
+        row,
+      ): Promise<
+        | {
+            outcome: 'recorded' | 'duplicate';
+            receipt: InboundRouteReceipt;
+          }
+        | { outcome: 'stale_claim' }
+      > => {
+        const existing = row.routeReceipts.find((item) =>
+          sameDestination(item, receipt),
+        );
+        if (existing) return { outcome: 'duplicate', receipt: existing };
+        const recorded: InboundRouteReceipt = row.deleted
+          ? {
+              ...receipt,
+              outcome: 'dropped',
+              targetTurnId: null,
+              commandId: null,
+            }
+          : receipt;
+        const rows = await tx
+          .update(events)
+          .set({ routeReceipts: [...row.routeReceipts, recorded] })
+          .where(this.guard(input))
+          .returning({ id: events.id });
+        return rows.length
+          ? { outcome: 'recorded', receipt: recorded }
+          : { outcome: 'stale_claim' };
+      },
+    );
+  }
+
+  async recordStop({
+    origin,
+    scope,
+  }: InboundStopInput): Promise<InboundReceiptResult<InboundStopReceipt>> {
+    const destination = receiptSchema.parse({
+      providerAccountId: scope.providerAccountId,
+      agentId: scope.agentId,
+      conversationId: scope.conversationId,
+      threadId: scope.threadId,
+      outcome: 'control',
+      targetTurnId: null,
+      commandId: null,
+    });
+    const expired = new Error('Inbound stop claim expired');
+    try {
+      return await this.withClaim(origin, async (tx, row) => {
+        if (
+          scope.appId !== row.appId ||
+          scope.providerId !== row.providerId ||
+          scope.connectionId !== row.connectionId ||
+          scope.rawChannelId !== row.rawChannelId ||
+          scope.rawThreadId !== row.rawThreadId ||
+          origin.seq !== row.seq ||
+          origin.providerId !== row.providerId ||
+          origin.connectionId !== row.connectionId ||
+          origin.rawChannelId !== row.rawChannelId ||
+          origin.rawThreadId !== row.rawThreadId
+        )
+          throw new Error('Inbound stop scope does not match the saved event');
+        const existing = row.routeReceipts.find((receipt) =>
+          sameDestination(receipt, destination),
+        );
+        if (existing) {
+          if (existing.outcome !== 'control' && existing.outcome !== 'refused')
+            throw new Error(
+              'Inbound stop destination already has a different receipt',
+            );
+          return {
+            outcome: 'duplicate' as const,
+            receipt: existing as InboundStopReceipt,
+          };
+        }
+        if (!row.control)
+          throw new Error('Inbound stop requires a raw control');
+        const receipt: InboundStopReceipt = {
+          ...destination,
+          outcome: row.deleted ? 'refused' : 'control',
+        };
+        if (!row.deleted) {
+          await advanceInboundStopCutoff(tx, scope, row.seq);
+          await cancelWaitingInboundPredecessors(tx, scope, row.seq);
+          const turn = await findInboundStopTarget(tx, scope);
+          receipt.targetTurnId = turn?.id ?? null;
+          if (turn) {
+            const appended = await appendLiveTurnCommandInTransaction(tx, {
+              id: randomUUID(),
+              liveTurnId: turn.id,
+              commandType: 'stop',
+              idempotencyKey: JSON.stringify([
+                'inbound-stop',
+                row.id,
+                destination.providerAccountId,
+                destination.agentId,
+                destination.conversationId,
+                destination.threadId,
+              ]),
+            });
+            if (!appended.command)
+              throw new Error(
+                'Locked inbound stop target rejected its command',
+              );
+            receipt.commandId = appended.command.id;
+          }
+        }
+        const written = await tx
+          .update(events)
+          .set({ routeReceipts: [...row.routeReceipts, receipt] })
+          .where(this.guard(origin))
+          .returning({ id: events.id });
+        // Expiry after a lock wait rolls back the cutoff and command too.
+        if (!written.length) throw expired;
+        return { outcome: 'recorded' as const, receipt };
+      });
+    } catch (error) {
+      if (error === expired) return { outcome: 'stale_claim' };
+      throw error;
+    }
+  }
+
+  settle(input: InboundClaimGuard) {
+    return this.withClaim(
+      input,
+      async (
+        tx,
+        row,
+      ): Promise<InboundWriteResult | { outcome: 'incomplete_routes' }> => {
+        if (
+          row.unpacked?.outcome === 'message' &&
+          row.unpacked.value.destinations.some(
+            (destination) =>
+              !row.routeReceipts.some((receipt) =>
+                sameDestination(destination, receipt),
+              ),
+          )
+        )
+          return { outcome: 'incomplete_routes' };
+        const rows = await tx
+          .update(events)
+          .set({
+            state: 'completed',
+            payload: null,
+            control: null,
+            unpacked: null,
+            claimToken: null,
+            claimExpiresAt: null,
+            nextAttemptAt: null,
+            settledAt: sql`clock_timestamp()`,
+          })
+          .where(this.guard(input))
+          .returning({ id: events.id });
+        return { outcome: rows.length ? 'applied' : 'stale_claim' };
+      },
+    );
+  }
+
+  retryLater(input: Parameters<InboundEventRepository['retryLater']>[0]) {
+    return this.withClaim(
+      input,
+      async (tx, row): Promise<InboundWriteResult> => {
+        const exhausted = row.attempts >= 6;
+        const gap = INBOUND_EVENT_RETRY_GAPS_MS[row.attempts - 1] ?? 40_000;
+        const rows = await tx
+          .update(events)
+          .set({
+            state: exhausted ? 'set_aside' : 'pending',
+            claimToken: null,
+            claimExpiresAt: null,
+            nextAttemptAt: exhausted
+              ? null
+              : sql`least(${events.deadlineAt}, clock_timestamp() + ${gap} * interval '1 millisecond')`,
+            failedOperation: exhausted
+              ? 'attempts_exhausted'
+              : input.failedOperation,
+          })
+          .where(this.guard(input))
+          .returning({ id: events.id });
+        return { outcome: rows.length ? 'applied' : 'stale_claim' };
+      },
+    );
+  }
+
+  async setAside(
+    input: Parameters<InboundEventRepository['setAside']>[0],
   ): Promise<InboundWriteResult> {
     const rows = await this.db
       .update(events)
       .set({
-        state: 'pending',
+        state: 'set_aside',
         claimToken: null,
         claimExpiresAt: null,
-        nextAttemptAt: input.nextAttemptAt,
+        nextAttemptAt: null,
         failedOperation: input.failedOperation,
       })
       .where(this.guard(input, false))
       .returning({ id: events.id });
     return { outcome: rows.length ? 'applied' : 'stale_claim' };
+  }
+
+  async countSetAside({ appId }: { appId: string }) {
+    const rows = await this.db
+      .select({
+        provider: events.providerId,
+        total: sql<number>`count(*)`.mapWith(Number),
+      })
+      .from(events)
+      .where(and(eq(events.appId, appId), eq(events.state, 'set_aside')))
+      .groupBy(events.providerId);
+    return Object.fromEntries(
+      rows.map(({ provider, total }) => [provider, total]),
+    );
+  }
+
+  async sweepCompleted({
+    appId,
+    settledBefore,
+    limit,
+  }: InboundSweepInput): Promise<number> {
+    if (!Number.isSafeInteger(limit) || limit <= 0) return 0;
+    const result = await this.db.execute(sql`
+      WITH expired AS (
+        SELECT id FROM ${events}
+        WHERE app_id = ${appId} AND state = 'completed'
+          AND settled_at < ${settledBefore}::timestamptz
+        ORDER BY settled_at, id
+        LIMIT ${limit}
+        FOR UPDATE
+      )
+      DELETE FROM ${events} AS inbox USING expired
+      WHERE inbox.id = expired.id AND inbox.app_id = ${appId}
+        AND inbox.state = 'completed' AND inbox.settled_at < ${settledBefore}::timestamptz
+    `);
+    return result.rowCount ?? 0;
+  }
+
+  async markHeldDeleted(scope: InboundHeldDeleteScope): Promise<number> {
+    const ids = [...new Set(scope.rawMessageIds)].sort();
+    if (!ids.length) return 0;
+    return this.db.transaction(async (tx) => {
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtext(${`live_admission_active_backlog:${scope.appId}`}))`,
+      );
+      const rows = await tx
+        .update(events)
+        .set({ deleted: true })
+        .where(
+          and(
+            eq(events.appId, scope.appId),
+            eq(events.providerId, scope.providerId),
+            eq(events.connectionId, scope.connectionId),
+            eq(events.rawChannelId, scope.rawChannelId),
+            inArray(events.rawMessageId, ids),
+            sql`${events.state} IN ('pending', 'claimed', 'set_aside')`,
+          ),
+        )
+        .returning({ id: events.id });
+      return rows.length;
+    });
   }
 }

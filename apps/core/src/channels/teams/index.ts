@@ -6,7 +6,6 @@ import {
 import type {
   MessageDeliveryResult,
   MessageSendOptions,
-  NewMessage,
   PermissionApprovalCancellation,
   PermissionApprovalRequest,
   PermissionApprovalResult,
@@ -19,7 +18,6 @@ import type {
 } from '../../domain/types.js';
 import type { AgentTodoRender } from '../../domain/ports/task-lifecycle.js';
 import { logger } from '../../infrastructure/logging/logger.js';
-import { nowIso } from '../../shared/time/datetime.js';
 import {
   buildTeamsUserQuestionCard,
   formatTeamsAttachmentUnavailableCopy as teamsTextWithAttachmentNotice,
@@ -57,7 +55,7 @@ import {
 } from './types.js';
 import {
   hydrateTeamsConversationContext,
-  teamsMessageAttachments as teamsInboundMessageAttachments,
+  createTeamsInboundCodec,
 } from './conversation-context.js';
 import { renderTeamsRichInteraction } from './rich-interaction.js';
 import { teamsDeliveredQuestionIndexes } from './user-question.js';
@@ -139,11 +137,14 @@ export class TeamsChannel implements ChannelAdapter {
     string,
     PendingTeamsUserQuestion
   >();
+  readonly inboundCodec;
   constructor(
     private readonly credentials: TeamsChannelCredentials,
     private readonly opts: TeamsChannelOpts,
     private readonly sdkClient: TeamsSdkClient,
-  ) {}
+  ) {
+    this.inboundCodec = createTeamsInboundCodec(sdkClient);
+  }
   dropPendingInteraction(
     kind: 'permission' | 'question',
     request: PermissionApprovalRequest | UserQuestionRequest,
@@ -180,27 +181,10 @@ export class TeamsChannel implements ChannelAdapter {
       credentials: this.credentials,
       inbound: inboundEnabled,
       onMessage: async (message) => {
-        if (inboundEnabled) {
+        if (
+          message.value != null ? interactionCallbacksEnabled : inboundEnabled
+        )
           await this.ingestMessage(message);
-          return;
-        }
-        if (!interactionCallbacksEnabled) return;
-        const jid = normalizeTeamsJid(message.conversationId);
-        if (!jid) return;
-        const sender = message.senderId || message.from?.id || 'unknown';
-        const senderName = message.senderName || message.from?.name || sender;
-        const handledPermission = await this.handlePermissionDecision(
-          message,
-          jid,
-          sender,
-          senderName,
-        );
-        const handledAction =
-          !handledPermission &&
-          (await this.handleMessageAction(message, jid, sender));
-        if (!handledPermission && !handledAction) {
-          await this.handleUserQuestionSubmit(message, jid, sender, senderName);
-        }
       },
     });
     this.connected = true;
@@ -403,10 +387,24 @@ export class TeamsChannel implements ChannelAdapter {
   }
 
   async ingestMessage(message: TeamsInboundMessage): Promise<void> {
+    if (message.value != null) return this.handleSubmit(message);
+    const { appId, inboundConnectionId, saveInboundEvent } = this.opts;
+    if (!appId || !inboundConnectionId || !saveInboundEvent)
+      throw new Error('Teams storage is unavailable. Reconnect the account.');
+    const classified = this.inboundCodec.classify(message, {
+      appId,
+      providerId: this.name,
+      connectionId: inboundConnectionId,
+    });
+    if (classified.outcome === 'unsupported') return;
+    const result = await saveInboundEvent(classified.event, 'propagate');
+    if (result.outcome !== 'saved' && result.outcome !== 'duplicate')
+      throw new Error('Could not save the Teams message. Try again.');
+  }
+
+  private async handleSubmit(message: TeamsInboundMessage): Promise<void> {
     const jid = normalizeTeamsJid(message.conversationId);
     if (!jid) return;
-
-    const timestamp = message.timestamp || nowIso();
     const sender = message.senderId || message.from?.id || 'unknown';
     const senderName = message.senderName || message.from?.name || sender;
     if (await this.handlePermissionDecision(message, jid, sender, senderName)) {
@@ -415,34 +413,7 @@ export class TeamsChannel implements ChannelAdapter {
     if (await this.handleMessageAction(message, jid, sender)) {
       return;
     }
-    if (await this.handleUserQuestionSubmit(message, jid, sender, senderName)) {
-      return;
-    }
-
-    const content = message.text?.trim() || '';
-    const attachments = teamsInboundMessageAttachments(message);
-    if (!content && attachments.length === 0) return;
-
-    const isGroup = message.conversationType !== 'personal';
-    const normalized: NewMessage = {
-      id: message.id || `teams:${message.conversationId}:${timestamp}`,
-      chat_jid: jid,
-      name: message.conversationName,
-      isGroup,
-      provider: 'teams',
-      sender,
-      sender_name: senderName,
-      content,
-      timestamp,
-      is_from_me: false,
-      is_bot_message: false,
-      thread_id: message.threadId,
-      reply_to_message_id: message.replyToId,
-      external_message_id: message.id,
-      mentionsBot: message.mentionsBot,
-      ...(attachments.length > 0 ? { attachments } : {}),
-    };
-    await this.opts.onMessage(jid, normalized);
+    await this.handleUserQuestionSubmit(message, jid, sender, senderName);
   }
 
   async requestPermissionApproval(

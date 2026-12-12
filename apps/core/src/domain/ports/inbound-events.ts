@@ -115,10 +115,14 @@ export type InboundQuestionReplyResult =
   | { outcome: 'stale_claim' };
 // Only a genuinely missing binding permits ordinary-message fallback.
 export type InboundQuestionReplyHandler = (
-  reply: InboundQuestionReply,
+  reply: InboundEvent | InboundQuestionReply,
   context: InboundAttemptContext,
 ) => Promise<InboundQuestionReplyResult>;
 export type InboundUnpackResult =
+  | {
+      outcome: 'stop';
+      destinations: (InboundDestination & { allowed: boolean })[];
+    }
   | { outcome: 'message'; value: InboundUnpackedMessage }
   | {
       outcome: 'question_reply';
@@ -127,6 +131,9 @@ export type InboundUnpackResult =
     }
   | { outcome: 'dropped' };
 export interface InboundEventCodec {
+  handleInboundQuestionReply?: InboundQuestionReplyHandler;
+  /** Set by the host after grouping accounts on the same connection. */
+  readonly boundAccountIds?: readonly string[];
   classify(
     payload: unknown,
     scope: InboundConnectionScope,
@@ -190,8 +197,17 @@ export interface InboundSweepInput {
   limit: number;
 }
 
+// Cancellation is definite until storage hands the transaction to COMMIT.
+export interface InboundInteractionSave {
+  signal: AbortSignal;
+  onCommit(): void;
+}
+
 export interface InboundEventRepository {
-  save(input: unknown): Promise<InboundSaveResult>;
+  save(
+    input: unknown,
+    interaction?: InboundInteractionSave,
+  ): Promise<InboundSaveResult>;
   get(id: string, appId: string): Promise<InboundEvent | null>;
   // Ordinary claims select at most four distinct raw thread heads; controls use a separate lane.
   claimHeads(input: InboundClaimInput): Promise<InboundClaimedEvent[]>;
@@ -233,6 +249,7 @@ export type StagedInboundEventRepository = Pick<
   Partial<Omit<InboundEventRepository, 'save' | 'get'>>;
 export type InboundEventSaver = (
   input: InboundSaveableEvent,
+  policy?: 'propagate' | 'retry' | InboundInteractionSave,
 ) => Promise<InboundSaveResult>;
 export type InboundHeldDeleteGuard = InboundEventRepository['markHeldDeleted'];
 export type InboundStopRecorder = InboundEventRepository['recordStop'];

@@ -165,14 +165,9 @@ export class PostgresRuntimeRepositoryBundle
 
   async storeMessageWithLiveAdmission(
     msg: NewMessage,
-    admission: {
-      appId: string;
-      agentId?: string | null;
-      agentSessionId?: string | null;
-      triggerDecision?: Record<string, unknown>;
-      sessionCommand?: boolean;
-      now?: string;
-    },
+    admission: Parameters<
+      NonNullable<RuntimeMessageRepository['storeMessageWithLiveAdmission']>
+    >[1],
   ) {
     return this.messages.storeMessageWithLiveAdmission(msg, admission);
   }
@@ -288,8 +283,11 @@ export class PostgresRuntimeRepositoryBundle
     return this.messages.getLastBotMessageTimestamp(chatJid, options);
   }
 
-  async upsertJob(job: JobUpsertInput): Promise<{ created: boolean }> {
-    return this.jobs.upsertJob(job);
+  async upsertJob(
+    job: JobUpsertInput,
+    validateCurrent?: Parameters<RuntimeJobRepository['upsertJob']>[1],
+  ): ReturnType<RuntimeJobRepository['upsertJob']> {
+    return this.jobs.upsertJob(job, validateCurrent);
   }
 
   async getJobById(id: string): Promise<Job | undefined> {
@@ -311,9 +309,9 @@ export class PostgresRuntimeRepositoryBundle
   async updateJob(
     id: string,
     updates: Partial<Job>,
-    options?: { incrementConsecutiveFailures?: boolean },
-  ): Promise<void> {
-    await this.jobs.updateJob(id, updates, options);
+    options?: Parameters<RuntimeJobRepository['updateJob']>[2],
+  ): ReturnType<RuntimeJobRepository['updateJob']> {
+    return this.jobs.updateJob(id, updates, options);
   }
 
   async appendJobAccessRequirement(

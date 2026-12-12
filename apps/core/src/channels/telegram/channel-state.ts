@@ -14,10 +14,7 @@ import {
   MessageSendOptions,
 } from '../../domain/types.js';
 import { PartialMessageDeliveryError } from '../../domain/messages/partial-delivery.js';
-import { AsyncTaskQueue } from '../../app/bootstrap/async-task-queue.js';
 import {
-  TELEGRAM_MEDIA_DOWNLOAD_CONCURRENCY,
-  TELEGRAM_MEDIA_DOWNLOAD_QUEUE_MAX,
   TELEGRAM_GROUP_EDIT_INTERVAL_MS,
   TelegramContext,
   ActiveGroupStreamState,
@@ -79,11 +76,6 @@ export abstract class TelegramChannelState implements ChannelAdapter {
   protected activeProgressMessages = new Map<string, ActiveProgressState>();
   protected sealedProgressGenerationByKey = new Map<string, number>();
   private progressStateLoaded = false;
-  protected mediaIngestionQueue = new AsyncTaskQueue(
-    TELEGRAM_MEDIA_DOWNLOAD_CONCURRENCY,
-    TELEGRAM_MEDIA_DOWNLOAD_QUEUE_MAX,
-    TELEGRAM_MEDIA_DOWNLOAD_QUEUE_MAX,
-  );
   dropPendingInteraction(
     kind: 'permission' | 'question',
     request: PermissionApprovalRequest | UserQuestionRequest,

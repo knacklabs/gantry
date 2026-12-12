@@ -1,15 +1,28 @@
+import type {
+  InboundConnectionScope,
+  InboundEventCodec,
+  InboundEventSaver,
+  InboundHeldDeleteScope,
+} from '../domain/ports/inbound-events.js';
+import { stableSha256Json } from '../shared/stable-hash.js';
 import type { RuntimeLease } from '../domain/ports/runtime-lease.js';
 import { agentIdForFolder } from '../domain/agent/agent-folder-id.js';
 import type { logger } from '../infrastructure/logging/logger.js';
-import {
-  InboundMessageDeliveryError,
-  type ChannelAdapter,
-  type ChannelOpts,
-} from './channel-provider.js';
+import type { ChannelAdapter, ChannelOpts } from './channel-provider.js';
 import {
   internalControlProviderAccountId,
   type Provider,
 } from './provider-registry.js';
+
+export interface BoundInboundConnection {
+  connectionId: string;
+  save: InboundEventSaver;
+  markHeldDeleted(
+    raw: Pick<InboundHeldDeleteScope, 'rawChannelId' | 'rawMessageIds'>,
+  ): Promise<number>;
+  start(codec: InboundEventCodec): void;
+  shutdown(): Promise<void>;
+}
 
 interface ProviderAccountRuntimeSettings {
   providers?: Record<string, { enabled: boolean }>;
@@ -58,7 +71,7 @@ export async function connectEnabledProviderAccountChannels(
     });
     if (provider.durableInbound && inboundEnabled) {
       for (const bound of input.connectedChannels.slice(previousLength)) {
-        if (bound.interactionCallbacks)
+        if (bound.interactionCallbacks && !bound.channel.inboundCodec)
           input.onDurableInboundConnected(bound.providerAccountId);
       }
     }
@@ -84,6 +97,10 @@ export async function connectProviderAccountChannels(input: {
   connectedChannelLeases: RuntimeLease[];
   inboundLeasePrefix: string;
   logger: Pick<typeof logger, 'info' | 'warn'>;
+  bindInboundConnection?: (
+    scope: InboundConnectionScope,
+    accountIds: readonly string[],
+  ) => BoundInboundConnection;
 }): Promise<void> {
   const inboundKeyFor = (account: {
     runtimeSecretRefs?: Record<string, string>;
@@ -153,11 +170,28 @@ export async function connectProviderAccountChannels(input: {
       );
       providerInbound = providerInboundLease !== undefined;
     }
+    const inboundConnectionId = stableSha256Json([
+      input.provider.id,
+      inboundKey ?? providerAccountId,
+    ]);
+    const inbound =
+      input.provider.internal || !providerInbound
+        ? undefined
+        : input.bindInboundConnection?.(
+            {
+              appId: input.appId,
+              providerId: input.provider.id,
+              connectionId: inboundConnectionId,
+            },
+            inboundProviderAccountIds,
+          );
     const channel = await input.provider.create({
       ...input.channelOpts,
       appId: input.appId,
       providerAccountId,
       inboundProviderAccountIds,
+      inboundConnectionId,
+      saveInboundEvent: inbound?.save ?? input.channelOpts.saveInboundEvent,
       agentId,
       liveUxBindingGeneration: providerInboundLease
         ? () =>
@@ -198,39 +232,26 @@ export async function connectProviderAccountChannels(input: {
                 ),
               ),
             ).then(() => undefined),
-      onMessage: (chatJid, msg) =>
-        msg.providerAccountId
-          ? input.channelOpts.onMessage(chatJid, msg)
-          : Promise.allSettled(
-              inboundProviderAccountIds.map((targetProviderAccountId) =>
-                input.channelOpts.onMessage(chatJid, {
-                  ...msg,
-                  providerAccountId: targetProviderAccountId,
-                  agentId: agentIdForFolder(
-                    accounts.find(([id]) => id === targetProviderAccountId)?.[1]
-                      .agentId ?? agentId,
-                  ),
-                }),
-              ),
-            ).then((results) => {
-              const failures = results.flatMap((result) =>
-                result.status === 'rejected' ? [result.reason] : [],
-              );
-              const stored = results.some(
-                (result) =>
-                  result.status === 'fulfilled' && result.value === 'stored',
-              );
-              if (failures.length > 0) {
-                throw new InboundMessageDeliveryError(failures, stored);
-              }
-              return stored ? 'stored' : 'dropped';
-            }),
       onMessageAttachmentsDeleted: input.channelOpts.onMessageAttachmentsDeleted
-        ? (event) =>
-            input.channelOpts.onMessageAttachmentsDeleted!({
+        ? (event) => {
+            const rawSource = event.rawSource && {
+              rawChannelId: event.rawSource.channelId,
+              rawMessageIds: [...new Set(event.rawSource.messageIds)].sort(),
+            };
+            return input.channelOpts.onMessageAttachmentsDeleted!({
               ...event,
               providerAccountIds: inboundProviderAccountIds,
-            })
+              providerId: input.provider.id,
+              inboundConnectionId,
+              guardHeldMessages: rawSource
+                ? async () => {
+                    if (!inbound)
+                      throw new Error('Saved inbound worker is not configured');
+                    await inbound.markHeldDeleted(rawSource);
+                  }
+                : undefined,
+            });
+          }
         : undefined,
     });
     if (!channel) {
@@ -246,6 +267,13 @@ export async function connectProviderAccountChannels(input: {
         'Provider Account credentials missing — skipping channel connect',
       );
       continue;
+    }
+    if (inbound && providerInbound) {
+      const disconnect = channel.disconnect.bind(channel);
+      channel.disconnect = async () => {
+        await inbound.shutdown();
+        await disconnect();
+      };
     }
     const hasHistoryCoverage =
       channel.hydrateConversationContext && input.provider.id !== 'telegram';
@@ -323,6 +351,16 @@ export async function connectProviderAccountChannels(input: {
           );
         }
         input.channelOpts.distrustHistoryCoverage?.(inboundProviderAccountIds);
+      }
+      if (providerInbound && channel.inboundCodec) {
+        if (!inbound) throw new Error('Saved inbound worker is not configured');
+        const codec = channel.inboundCodec;
+        inbound.start({
+          boundAccountIds: inboundProviderAccountIds,
+          classify: codec.classify.bind(codec),
+          unpack: codec.unpack.bind(codec),
+          readControl: codec.readControl.bind(codec),
+        });
       }
       await channel.connect({
         inbound: providerInbound,

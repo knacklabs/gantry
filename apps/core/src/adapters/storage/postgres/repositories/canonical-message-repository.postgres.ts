@@ -13,6 +13,12 @@ import {
   sql,
 } from 'drizzle-orm';
 
+import type { RuntimeMessageRepository } from '../../../../domain/repositories/ops-repo.js';
+import {
+  InboundHandoffAborted,
+  saveGuardedInboundHandoff,
+  type MessageSaveWithExecutorResult,
+} from './inbound-message-handoff.postgres.js';
 import type { NewMessage } from '../../../../domain/repositories/domain-types.js';
 import type { LiveAdmissionWorkItemEnqueueResult } from '../../../../domain/ports/live-turns.js';
 import type { LiveAdmissionInputScope } from '../../../../domain/ports/live-turns.js';
@@ -52,6 +58,7 @@ import {
   type RemovedProviderAttachment,
 } from './provider-attachment-cleanup.postgres.js';
 import {
+  type CanonicalOpsMessageRow,
   externalRefForMessage,
   liveAdmissionIdempotencyKey,
   liveAdmissionWorkItemId,
@@ -62,43 +69,16 @@ import {
 } from './canonical-message-repository-identifiers.js';
 
 export {
+  type CanonicalOpsMessageRow,
   externalRefForMessage,
   messageIdFor,
 } from './canonical-message-repository-identifiers.js';
 
-export interface CanonicalOpsMessageRow {
-  id: string;
-  conversation_id: string;
-  thread_id: string | null;
-  external_ref_json: string | null;
-  direction: string;
-  sender_user_id: string | null;
-  sender_display_name: string | null;
-  trust: string;
-  created_at: string;
-  received_at: string | null;
-  delivery_status: string | null;
-  delivered_at: string | null;
-  delivery_error: string | null;
-  payload_json: string | null;
-  attachments_json?: string | null;
-}
+export type { MessageSaveWithExecutorResult } from './inbound-message-handoff.postgres.js';
 
-export interface MessageLiveAdmissionInput {
-  appId: string;
-  agentId?: string | null;
-  agentSessionId?: string | null;
-  providerAccountId?: string | null;
-  triggerDecision?: Record<string, unknown>;
-  /** Decided by the caller that knows the route trigger; it never waits. */
-  sessionCommand?: boolean;
-  now?: string;
-}
-
-export interface MessageSaveWithExecutorResult {
-  liveAdmissionResult: LiveAdmissionWorkItemEnqueueResult | undefined;
-  removedProviderStorageRefs: RemovedProviderAttachment[];
-}
+export type MessageLiveAdmissionInput = Parameters<
+  NonNullable<RuntimeMessageRepository['storeMessageWithLiveAdmission']>
+>[1];
 
 interface MessageListInput {
   jids: string[];
@@ -129,9 +109,15 @@ export class PostgresCanonicalMessageRepository {
     msg: NewMessage,
     options: { liveAdmission?: MessageLiveAdmissionInput } = {},
   ): Promise<LiveAdmissionWorkItemEnqueueResult | undefined> {
-    const result = await this.db.transaction((tx) =>
-      this.saveMessageWithExecutor(tx, msg, options),
-    );
+    let result: MessageSaveWithExecutorResult;
+    try {
+      result = await this.db.transaction((tx) =>
+        this.saveMessageWithExecutor(tx, msg, options),
+      );
+    } catch (error) {
+      if (error instanceof InboundHandoffAborted) return error.result;
+      throw error;
+    }
     await this.cleanupRemovedProviderAttachments(
       result.removedProviderStorageRefs,
     );
@@ -153,6 +139,18 @@ export class PostgresCanonicalMessageRepository {
     tx: CanonicalExecutor,
     msg: NewMessage,
     options: { liveAdmission?: MessageLiveAdmissionInput } = {},
+  ): Promise<MessageSaveWithExecutorResult> {
+    return saveGuardedInboundHandoff(tx, msg, options, (guardedOptions) =>
+      this.saveCanonicalMessageWithExecutor(tx, msg, guardedOptions),
+    );
+  }
+
+  private async saveCanonicalMessageWithExecutor(
+    tx: CanonicalExecutor,
+    msg: NewMessage,
+    options: {
+      liveAdmission?: MessageLiveAdmissionInput & { stopped?: boolean };
+    },
   ): Promise<MessageSaveWithExecutorResult> {
     const providerId =
       normalizeProviderId(msg.provider ?? providerIdForJid(msg.chat_jid)) ||
@@ -355,6 +353,8 @@ export class PostgresCanonicalMessageRepository {
           agentId,
         ),
         triggerDecision: admission.triggerDecision,
+        inboundOrigin: admission.inboundOrigin,
+        stopped: admission.stopped,
         quietWindowMs:
           admission.sessionCommand ||
           (admission.triggerDecision?.source === 'callable_agent_follow_up' &&
