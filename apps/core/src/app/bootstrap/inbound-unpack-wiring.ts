@@ -116,6 +116,16 @@ export function createInboundUnpackWiring(deps: InboundUnpackWiringDeps) {
             classify: codec.classify.bind(codec),
             readControl: codec.readControl.bind(codec),
             unpack: async (event, context): Promise<InboundUnpackResult> => {
+              // A question can resume a waiting turn even when ordinary routing is unavailable.
+              if (codec.handleInboundQuestionReply) {
+                const answer = await codec.handleInboundQuestionReply(
+                  event,
+                  context,
+                );
+                if (answer.outcome === 'handled') return { outcome: 'dropped' };
+                if (answer.outcome !== 'not_a_question')
+                  throw new Error('Question reply claim expired');
+              }
               const result = await codec.unpack(event, context);
               if (result.outcome === 'dropped') return result;
               if (context.signal.aborted || context.remainingMs() <= 0)

@@ -115,7 +115,7 @@ export type InboundQuestionReplyResult =
   | { outcome: 'stale_claim' };
 // Only a genuinely missing binding permits ordinary-message fallback.
 export type InboundQuestionReplyHandler = (
-  reply: InboundQuestionReply,
+  reply: InboundEvent | InboundQuestionReply,
   context: InboundAttemptContext,
 ) => Promise<InboundQuestionReplyResult>;
 export type InboundUnpackResult =

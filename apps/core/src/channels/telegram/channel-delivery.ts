@@ -10,6 +10,7 @@ import {
   sendTelegramMessageWithResult,
   telegramThreadOptionsFromString,
   telegramQuestionCallbackId,
+  readTelegramQuestionReply,
 } from './channel-shared.js';
 import {
   telegramActionReplyMarkup,
@@ -51,9 +52,14 @@ import { sendTelegramDeliveryChunks } from './extracted-helpers.js';
 
 export abstract class TelegramChannelDelivery extends TelegramChannelReactions {
   readonly handleInboundQuestionReply: InboundQuestionReplyHandler = async (
-    reply,
+    input,
     context,
   ) => {
+    const reply =
+      'payload' in input
+        ? readTelegramQuestionReply(input, this.opts.providerAccountId)
+        : input;
+    if (!reply) return { outcome: 'not_a_question' };
     const { origin } = context;
     if (context.signal.aborted || context.remainingMs() <= 0)
       return { outcome: 'stale_claim' };

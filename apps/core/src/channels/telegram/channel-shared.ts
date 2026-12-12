@@ -1,3 +1,7 @@
+import type {
+  InboundEvent,
+  InboundQuestionReply,
+} from '../../domain/ports/inbound-events.js';
 import type { Api, Context } from 'grammy';
 
 import { PERMISSION_APPROVAL_TIMEOUT_MS } from '../../config/index.js';
@@ -137,6 +141,46 @@ export type TelegramUserQuestionCallbackTarget = Pick<
   PendingUserQuestionState,
   'appId' | 'sourceAgentFolder' | 'requestId' | 'questionIndex'
 >;
+
+export function readTelegramQuestionReply(
+  event: InboundEvent,
+  providerAccountId: string | undefined,
+): InboundQuestionReply | null {
+  const update = event.payload as import('grammy/types').Update | null;
+  const message = update?.message;
+  const prompt = message?.reply_to_message;
+
+  if (!providerAccountId || !message?.text || !prompt) return null;
+  const rawChannelId = String(message.chat.id);
+  const rawThreadId =
+    message.message_thread_id == null
+      ? null
+      : String(message.message_thread_id);
+  if (rawChannelId !== event.rawChannelId || rawThreadId !== event.rawThreadId)
+    throw new Error('Question reply does not match its saved conversation');
+  if (
+    prompt.chat.id !== message.chat.id ||
+    (prompt.message_thread_id ?? null) !== (message.message_thread_id ?? null)
+  )
+    return null;
+  return {
+    appId: event.appId,
+    providerId: event.providerId,
+    connectionId: event.connectionId,
+    providerAccountId,
+    rawChannelId,
+    rawThreadId,
+    promptMessageId: String(prompt.message_id),
+    promptAuthorId: String(prompt.from?.id ?? ''),
+    promptAuthorIsBot: prompt.from?.is_bot === true,
+    referenceAlias:
+      prompt.text?.match(
+        /(?:^|\n)Question reference: (q[0-9a-f-]{36})$/,
+      )?.[1] ?? null,
+    actorId: String(message.from?.id ?? ''),
+    answer: message.text,
+  };
+}
 
 export function telegramQuestionCallbackId(): string {
   return `q${globalThis.crypto.randomUUID()}`;
