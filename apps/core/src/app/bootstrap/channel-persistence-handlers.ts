@@ -1,4 +1,3 @@
-import type { NewMessage } from '../../domain/types.js';
 import type {
   RuntimeChatMetadataRepository,
   RuntimeMessageRepository,
@@ -79,17 +78,6 @@ export function createChannelPersistenceHandlers({
       createRuntimeProviderAttachmentMaterializer(app),
     inboundPersistence,
     ensureMessageRoute: inboundPersistence.ensureMessageRoute,
-    // Temporary adapter callback; converted adapters use the runtime step directly.
-    onMessage: (chatJid: string, msg: NewMessage) =>
-      enqueueAndWait(
-        persistenceQueue,
-        () => inboundPersistence.onMessage(chatJid, msg),
-        () =>
-          resolved.logger.warn(
-            { chatJid, queueSize: persistenceQueue.size() },
-            'Persistence queue full; waiting to enqueue message persistence',
-          ),
-      ),
     onChatMetadata: async (
       chatJid: string,
       timestamp: string,

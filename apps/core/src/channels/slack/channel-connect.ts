@@ -29,7 +29,7 @@ export async function connectSlackApp(input: {
     token: input.botToken,
     receiver,
   });
-  const { onInboundStateChange, onDispatchFailure } =
+  const { onInboundStateChange, onHistoryGap } =
     historyCoverageInboundCallbacks(input.opts);
   let inboundActive = false;
   let inboundTerminal = false;
@@ -39,7 +39,7 @@ export async function connectSlackApp(input: {
     onInboundStateChange(false);
     if (!inboundActive) return;
     inboundActive = false;
-    onDispatchFailure();
+    onHistoryGap();
   };
   if (input.inboundEnabled || input.interactionCallbacksEnabled) {
     let reconnectNeedsRefence = false;
@@ -55,14 +55,14 @@ export async function connectSlackApp(input: {
       if (!input.inboundEnabled || inboundTerminal) return;
       if (reconnectNeedsRefence) {
         reconnectNeedsRefence = false;
-        onDispatchFailure();
+        onHistoryGap();
       }
       inboundActive = true;
       onInboundStateChange(true);
     });
     input.registerBoltHandlers(app);
     app.error(async (error: Error) => {
-      if (input.inboundEnabled) onDispatchFailure();
+      if (input.inboundEnabled) onHistoryGap();
       logger.error({ err: error }, 'Slack app error');
     });
     if (input.inboundEnabled) {

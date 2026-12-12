@@ -3244,7 +3244,8 @@ describe('DiscordChannel', () => {
     channel.disconnect();
   });
 
-  it('distrusts Discord history before a rejected live dispatch is swallowed', async () => {
+  it('retains Discord history coverage when saved-message dispatch rejects', async () => {
+    vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
     let socket!: FakeWebSocket;
     const order: string[] = [];
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
@@ -3264,13 +3265,19 @@ describe('DiscordChannel', () => {
         order.push('dispatch');
         throw new Error('persistence rejected');
       }),
-      onDispatchFailure: () => order.push('distrust'),
+      onHistoryGap: () => order.push('distrust'),
     });
 
     await gateway.connect();
     socket.receive({ op: 0, t: 'MESSAGE_CREATE', s: 1, d: { id: 'm-1' } });
 
-    await vi.waitFor(() => expect(order).toEqual(['dispatch', 'distrust']));
+    await vi.waitFor(() =>
+      expect(logger.warn).toHaveBeenCalledWith(
+        { err: expect.any(Error) },
+        'Discord gateway message handling failed',
+      ),
+    );
+    expect(order).toEqual(['dispatch']);
     gateway.disconnect();
   });
 

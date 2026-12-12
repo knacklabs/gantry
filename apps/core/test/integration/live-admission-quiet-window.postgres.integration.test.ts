@@ -533,7 +533,7 @@ maybeDescribe('quiet window before a turn starts (Postgres)', () => {
       ['hello there', 'topic-7', 'deferred'],
     ];
     for (const [index, [content, threadId]] of forms.entries()) {
-      await handlers.onMessage(chatJid, {
+      await handlers.inboundPersistence.onMessage(chatJid, {
         id: `form-${index}`,
         chat_jid: chatJid,
         provider: 'telegram',

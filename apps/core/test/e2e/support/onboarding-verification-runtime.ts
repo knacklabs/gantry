@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import type { ChildProcess } from 'node:child_process';
 import { vi } from 'vitest';
 
+import type { ChannelOpts } from '@core/channels/channel-provider.js';
 import { AsyncTaskQueue } from '@core/app/bootstrap/async-task-queue.js';
 import { createChannelPersistenceHandlers } from '@core/app/bootstrap/channel-persistence-handlers.js';
 import type { ChannelWiringDeps } from '@core/app/bootstrap/channel-wiring-types.js';
@@ -154,7 +155,9 @@ export async function createVerificationRuntimeProof(
         },
         opts: {
           providerAccountId: input.providerAccountId,
-          onMessage: handlers.onMessage,
+          onMessage: async (...args: Parameters<ChannelOpts['onMessage']>) => {
+            await handlers.inboundPersistence.onMessage(...args);
+          },
           onChatMetadata: handlers.onChatMetadata,
           conversationRoutes: () => app.getConversationRoutes(),
         },

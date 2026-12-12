@@ -241,7 +241,7 @@ export function createChannelWiring(
     accounts: () => currentRuntimeSettings.providerAccounts,
     providerForJid,
     repository: () => getRuntimeStorage().repositories.inboundEvents,
-    processMessage: persistenceHandlers.onMessage,
+    processMessage: persistenceHandlers.inboundPersistence.onMessage,
     warn: (context, message) => resolved.logger.warn(context, message),
     unpack: resolved.inboundUnpack,
     persistenceQueue,
@@ -249,7 +249,8 @@ export function createChannelWiring(
   });
   const channelOpts = {
     ...persistenceHandlers,
-    onMessage: durableInbound.onMessage,
+    onMessage: (...args: Parameters<typeof durableInbound.onMessage>) =>
+      durableInbound.onMessage(...args).then(() => undefined),
     conversationRoutes: () => app.getConversationRoutes(),
     runtimeSettings: () => currentRuntimeSettings,
     runtimeLease: { tryAcquire: tryAcquireRuntimeAdvisoryLease },

@@ -1670,7 +1670,7 @@ maybeDescribe(
       };
       const workers = [await startWorker('runtime-worker-thread-real-a')];
       const owner = workers[0]!;
-      // The inbound entry point a connected channel calls.
+      // The shared persistence entry admits each normalized message.
       const inbound = createChannelPersistenceHandlers({
         app: owner.app,
         resolved: {
@@ -1690,7 +1690,7 @@ maybeDescribe(
         runtimeSettings: () => settings,
       });
       const deliver = async (id: string, sender: string, content: string) =>
-        inbound.onMessage(chatJid, {
+        inbound.inboundPersistence.onMessage(chatJid, {
           id,
           chat_jid: chatJid,
           provider: 'telegram',
@@ -2401,7 +2401,7 @@ maybeDescribe('quiet window before a turn starts (Postgres)', () => {
     let sent = 0;
     const send = async (content: string): Promise<number> => {
       sent += 1;
-      await inbound.onMessage(jid, {
+      await inbound.inboundPersistence.onMessage(jid, {
         id: `quiet-e2e-${sent}`,
         chat_jid: jid,
         provider: 'app',

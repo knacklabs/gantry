@@ -54,19 +54,6 @@ export const CHANNEL_STREAM_UPDATE_INTERVAL_MS = {
   discord: 1200,
 } as const;
 
-export type InboundMessageDeliveryResult = 'stored' | 'dropped';
-
-export class InboundMessageDeliveryError extends Error {
-  readonly name = 'InboundMessageDeliveryError';
-
-  constructor(
-    readonly failures: readonly unknown[],
-    readonly stored: boolean,
-  ) {
-    super('Inbound message persistence failed');
-  }
-}
-
 export type MaterializedProviderAttachment = {
   storageRef: string;
   reclaim: () => Promise<void>;
@@ -102,9 +89,7 @@ export interface ChannelOpts {
   providerAccountId?: string;
   inboundProviderAccountIds?: string[];
   agentId?: string;
-  onMessage: (
-    ...args: Parameters<OnInboundMessage>
-  ) => Promise<InboundMessageDeliveryResult>;
+  onMessage: OnInboundMessage;
   ensureMessageRoute?: (
     chatJid: string,
     message: NewMessage,

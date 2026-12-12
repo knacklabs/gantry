@@ -69,7 +69,7 @@ export class DiscordGatewayConnection {
       interactionCallbacksEnabled: boolean;
       onReconnect?: () => void;
       onInboundStateChange?: (active: boolean) => void;
-      onDispatchFailure?: () => void;
+      onHistoryGap?: () => void;
       onDispatch: (payload: DiscordGatewayPayload) => Promise<void>;
     },
   ) {}
@@ -119,7 +119,6 @@ export class DiscordGatewayConnection {
     this.socket.onmessage = (event) => {
       if (this.socket !== socket) return;
       void this.handle(event.data).catch((err) => {
-        if (this.input.inboundEnabled) this.input.onDispatchFailure?.();
         logger.warn({ err }, 'Discord gateway message handling failed');
       });
     };
@@ -204,7 +203,17 @@ export class DiscordGatewayConnection {
           payload.t === 'MESSAGE_DELETE_BULK')) ||
       (!this.input.interactionCallbacksEnabled &&
         payload.t === 'INTERACTION_CREATE');
-    if (!disabled) await this.input.onDispatch(payload);
+    if (!disabled) {
+      try {
+        await this.input.onDispatch(payload);
+      } catch (error) {
+        // Saved messages retry through the inbox. Keep history recovery for
+        // failures on the remaining direct dispatch paths.
+        if (this.input.inboundEnabled && payload.t !== 'MESSAGE_CREATE')
+          this.input.onHistoryGap?.();
+        throw error;
+      }
+    }
     if (!entry || ledger !== this.pending) return;
     entry.complete = true;
     while (ledger[0]?.complete) this.sequence = ledger.shift()!.sequence;

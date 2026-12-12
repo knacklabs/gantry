@@ -220,7 +220,9 @@ describe.runIf(hasPostgresIntegrationDatabase)(
         channelOpts: {
           providerAccountId: input.providerAccountId,
           onChatMetadata: handlers.onChatMetadata,
-          onMessage: handlers.onMessage,
+          onMessage: async (...args: Parameters<ChannelOpts['onMessage']>) => {
+            await handlers.inboundPersistence.onMessage(...args);
+          },
           conversationRoutes: () => app.getConversationRoutes(),
         },
       };
@@ -1111,7 +1113,7 @@ describe.runIf(hasPostgresIntegrationDatabase)(
         accounts: () => runtimeSettings.providerAccounts,
         providerForJid,
         repository: () => inbox,
-        processMessage: handlers.onMessage,
+        processMessage: handlers.inboundPersistence.onMessage,
         persistence: handlers.inboundPersistence,
         persistenceQueue,
         warn: (_context, message) => {

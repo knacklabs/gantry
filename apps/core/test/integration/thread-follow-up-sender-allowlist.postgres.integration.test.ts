@@ -8,6 +8,7 @@ import { EnvRuntimeSecretProvider } from '@core/adapters/credentials/env-runtime
 import { liveAdmissionWorkItemsPostgres } from '@core/adapters/storage/postgres/schema/index.js';
 import { AsyncTaskQueue } from '@core/app/bootstrap/async-task-queue.js';
 import { createChannelPersistenceHandlers } from '@core/app/bootstrap/channel-persistence-handlers.js';
+import { createChannelInboundUnpackWiring } from '@core/app/bootstrap/inbound-unpack-wiring.js';
 import {
   buildLiveAdmissionProcessor,
   startLiveExecutionServices,
@@ -37,6 +38,7 @@ import { GroupQueue } from '@core/runtime/group-queue.js';
 import { LiveTurnAuthority } from '@core/runtime/live-turn-authority.js';
 import { nowIso } from '@core/shared/time/datetime.js';
 import { createFakeChannelRuntime } from '../harness/fake-channel.js';
+import { createInboundWireFixture } from '../harness/fake-inbound-provider.js';
 import {
   createPostgresIntegrationRuntime,
   hasPostgresIntegrationDatabase,
@@ -196,6 +198,8 @@ maybeDescribe('thread follow-up sender allowlist (Postgres)', () => {
     const folder = 'thread_sender_agent';
     const providerAccountId = 'channel-providerAccount:default:telegram';
     const threadId = '4242';
+    const alice = 101;
+    const bob = 102;
     await runtime.control.ensureAppSession({
       appId,
       conversationId: 'thread-sender-group',
@@ -215,7 +219,7 @@ maybeDescribe('thread follow-up sender allowlist (Postgres)', () => {
       requiresTrigger: true,
     });
     settings.conversations[conversationId]!.senderPolicy = {
-      allow: ['alice'],
+      allow: [String(alice)],
       mode: 'trigger',
     };
     saveRuntimeSettings(GANTRY_HOME, settings);
@@ -356,8 +360,6 @@ maybeDescribe('thread follow-up sender allowlist (Postgres)', () => {
     };
     const workers = [await startWorker('runtime-worker-thread-sender-a')];
     const app = workers[0]!.app;
-    // The inbound entry point a connected channel calls, built as channel
-    // wiring builds it.
     const inbound = createChannelPersistenceHandlers({
       app,
       resolved: {
@@ -376,30 +378,69 @@ maybeDescribe('thread follow-up sender allowlist (Postgres)', () => {
       persistenceQueue: new AsyncTaskQueue(4, 5_000),
       runtimeSettings: () => settings,
     });
+    const inbox = runtime.createInboundControlRepository();
+    const unexpected = async (): Promise<never> => {
+      throw new Error('Expected an ordinary inbound message');
+    };
+    const wiring = createChannelInboundUnpackWiring(
+      {
+        repository: () => inbox,
+        worker: () => ({
+          controlRepository: inbox,
+          handoff: unexpected,
+          control: unexpected,
+          reclaim: async () => {},
+          warn: (message) => logger.warn(message),
+        }),
+      },
+      inbound.inboundPersistence,
+    );
+    const scope = {
+      appId,
+      providerId: 'telegram',
+      connectionId: 'thread-sender-telegram',
+    };
+    const connection = wiring.bind(scope, [providerAccountId]);
+    const { codec } = await createInboundWireFixture('telegram', {
+      appId,
+      providerAccountId,
+      onMessage: unexpected,
+      onChatMetadata: inbound.onChatMetadata,
+    });
+    // Save provider updates before the shared worker decodes and admits them.
     const deliver = async (
-      id: string,
-      sender: string,
+      id: number,
+      sender: number,
       content: string,
-      replyTo?: string,
-    ) =>
-      inbound.onMessage(chatJid, {
-        id,
-        chat_jid: chatJid,
-        provider: 'telegram',
-        providerAccountId,
-        sender,
-        sender_name: sender,
-        content,
-        timestamp: nowIso(),
-        is_from_me: false,
-        is_bot_message: false,
-        thread_id: threadId,
-        ...(replyTo ? { reply_to_message_id: replyTo } : {}),
-      });
+      replyTo?: number,
+    ) => {
+      const classified = codec.classify(
+        {
+          update_id: id,
+          message: {
+            message_id: id,
+            chat: { id: -4200, type: 'supergroup', title: route.name },
+            date: Math.floor(Date.now() / 1000),
+            message_thread_id: Number(threadId),
+            from: {
+              id: sender,
+              is_bot: false,
+              first_name: sender === alice ? 'Alice' : 'Bob',
+            },
+            text: content,
+            ...(replyTo ? { reply_to_message: { message_id: replyTo } } : {}),
+          },
+        },
+        scope,
+      );
+      if (classified.outcome !== 'supported')
+        throw new Error('Expected a supported Telegram message');
+      return (await connection.save(classified.event)).outcome;
+    };
     const replies = () =>
       channel.streaming.filter(({ options }) => options?.done).length;
     // How the runtime finished with a saved message: what consumed its input.
-    const consumedBy = async (id: string) => {
+    const consumedBy = async (id: number) => {
       const [item] = await runtime.service.db
         .select({ consumedBy: liveAdmissionWorkItemsPostgres.consumedBy })
         .from(liveAdmissionWorkItemsPostgres)
@@ -407,37 +448,22 @@ maybeDescribe('thread follow-up sender allowlist (Postgres)', () => {
       return item?.consumedBy ?? null;
     };
 
+    connection.start(codec);
     try {
-      expect(await deliver('thread-root', 'alice', 'Andy start a plan')).toBe(
-        'stored',
-      );
+      expect(await deliver(1, alice, 'Andy start a plan')).toBe('saved');
       await waitFor(() => replies() === 1, 'reply to the thread root');
       expect(presented).toHaveLength(1);
 
       // No runner is alive: the other sender's follow-up starts nothing.
-      expect(
-        await deliver(
-          'thread-other-sender',
-          'bob',
-          'yes, continue with that',
-          'thread-root',
-        ),
-      ).toBe('stored');
+      expect(await deliver(2, bob, 'yes, continue with that', 1)).toBe('saved');
       await waitFor(
-        async () => (await consumedBy('thread-other-sender')) !== null,
+        async () => (await consumedBy(2)) !== null,
         'the follow-up from the other sender handled',
       );
       expect(presented).toHaveLength(1);
       expect(replies()).toBe(1);
 
-      expect(
-        await deliver(
-          'thread-allowed-sender',
-          'alice',
-          'and add a summary',
-          'thread-root',
-        ),
-      ).toBe('stored');
+      expect(await deliver(3, alice, 'and add a summary', 1)).toBe('saved');
       await waitFor(() => replies() === 2, 'reply to the allowed follow-up');
       expect(presented).toHaveLength(2);
       expect(presented[1]).toContain('and add a summary');
@@ -448,27 +474,12 @@ maybeDescribe('thread follow-up sender allowlist (Postgres)', () => {
       workers[0]!.handle.stopAdmission();
       await workers[0]!.handle.admissionLoop?.done;
       workers.push(await startWorker('runtime-worker-thread-sender-b'));
-      expect(
-        await deliver(
-          'thread-other-sender-while-alive',
-          'bob',
-          'also do the other thing',
-          'thread-root',
-        ),
-      ).toBe('stored');
+      expect(await deliver(4, bob, 'also do the other thing', 1)).toBe('saved');
       await waitFor(
-        async () =>
-          (await consumedBy('thread-other-sender-while-alive')) === 'history',
+        async () => (await consumedBy(4)) === 'history',
         'the follow-up from the other sender handled while the runner is alive',
       );
-      expect(
-        await deliver(
-          'thread-allowed-sender-while-alive',
-          'alice',
-          'and send it to me',
-          'thread-root',
-        ),
-      ).toBe('stored');
+      expect(await deliver(5, alice, 'and send it to me', 1)).toBe('saved');
       await waitFor(
         () => continued.length > 0,
         'the allowed follow-up delivered to the running turn',
@@ -513,6 +524,7 @@ maybeDescribe('thread follow-up sender allowlist (Postgres)', () => {
       expect(presented).toHaveLength(2);
       expect(replies()).toBe(2);
     } finally {
+      await wiring.shutdown();
       releaseRunner();
       for (const worker of workers) {
         worker.handle.stopAdmission();
