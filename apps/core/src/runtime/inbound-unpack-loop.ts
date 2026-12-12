@@ -41,7 +41,7 @@ export interface InboundUnpackLoopDeps {
   control(
     event: InboundClaimedEvent,
     context: InboundAttemptContext,
-  ): Promise<InboundWriteResult>;
+  ): Promise<InboundWriteResult | { outcome: 'unpack' }>;
   // Reference-aware attachment cleanup owns files not accepted by the durable cache.
   reclaim(unpacked: InboundUnpackResult): Promise<void>;
   warn(message: string): void;
@@ -194,9 +194,13 @@ export function createInboundUnpackLoop(deps: InboundUnpackLoopDeps) {
       if (event.attempts > INBOUND_EVENT_RETRY_GAPS_MS.length + 1) {
         throw new Error('Inbound attempts exhausted');
       }
-      if (lane.control) {
-        accepted(await deps.control(event, context));
+      const control = lane.control ? await deps.control(event, context) : null;
+      if (control && control.outcome !== 'unpack') {
+        accepted(control);
       } else {
+        // Other commands keep their normal handoff on reserved capacity.
+        assertLive();
+        operation = 'unpack';
         let unpacked = event.unpacked;
         if (!unpacked) {
           unpacked = event.deleted

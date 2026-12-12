@@ -127,7 +127,8 @@ export function createInboundUnpackWiring(deps: InboundUnpackWiringDeps) {
                   throw new Error('Question reply claim expired');
               }
               const result = await codec.unpack(event, context);
-              if (result.outcome === 'dropped') return result;
+              if (result.outcome === 'dropped' || result.outcome === 'stop')
+                return result;
               if (context.signal.aborted || context.remainingMs() <= 0)
                 return result;
               if (result.outcome === 'question_reply') {

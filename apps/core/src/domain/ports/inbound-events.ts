@@ -119,6 +119,10 @@ export type InboundQuestionReplyHandler = (
   context: InboundAttemptContext,
 ) => Promise<InboundQuestionReplyResult>;
 export type InboundUnpackResult =
+  | {
+      outcome: 'stop';
+      destinations: (InboundDestination & { allowed: boolean })[];
+    }
   | { outcome: 'message'; value: InboundUnpackedMessage }
   | {
       outcome: 'question_reply';
@@ -128,6 +132,8 @@ export type InboundUnpackResult =
   | { outcome: 'dropped' };
 export interface InboundEventCodec {
   handleInboundQuestionReply?: InboundQuestionReplyHandler;
+  /** Set by the host after grouping accounts on the same connection. */
+  readonly boundAccountIds?: readonly string[];
   classify(
     payload: unknown,
     scope: InboundConnectionScope,
