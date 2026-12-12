@@ -21,8 +21,8 @@
     "id": "1731fd99-c3e3-4a8b-a195-aeb10f78d435",
     "status": "blocked"
   },
-  "round": 1,
-  "status": "fixing",
+  "round": 2,
+  "status": "working",
   "steps": [
     {
       "at": "2026-10-09T15:59:48+00:00",
@@ -31,7 +31,18 @@
     {
       "at": "2026-10-09T17:34:46+00:00",
       "step": "review"
+    },
+    {
+      "at": "2026-12-12T09:51:41.643169+00:00",
+      "round": 2,
+      "step": "resume"
     }
   ],
+  "stuck": {
+    "close": null,
+    "head": "2f9744e638beab98c9f8da4254ae4b478fcfe123",
+    "keys": {},
+    "round": 1
+  },
   "worker": "codex"
 }
