@@ -8,7 +8,12 @@ type ChannelAttachmentDeletionEvent = Omit<
   'appId' | 'providerAccountIds'
 > & {
   providerAccountIds?: readonly string[];
+  guardHeldMessages?: () => Promise<void>;
+  inboundConnectionId?: string;
+  rawSource?: { channelId: string; messageIds: readonly string[] };
 };
+type RetainedDeletion = ChannelAttachmentDeletionEvent &
+  MessageAttachmentDeletionScope;
 
 const RAW_DELETION_RETRY_INITIAL_MS = 100;
 export const RAW_DELETION_RETRY_MAX_MS = 2_000;
@@ -27,7 +32,11 @@ export function createChannelAttachmentDeletionHandler(
   );
   const rawRetry = createRawMessageAttachmentDeletionRetryWorker(
     appId,
-    repository,
+    async (scope) => {
+      await scope.guardHeldMessages?.();
+      await repository().setDeletedAtByMessageExternalIds(scope);
+      markerRetry.trigger();
+    },
     options,
   );
   markerRetry.trigger();
@@ -38,6 +47,7 @@ export function createChannelAttachmentDeletionHandler(
       providerAccountIds: event.providerAccountIds ?? [],
     };
     try {
+      await scope.guardHeldMessages?.();
       await repository().setDeletedAtByMessageExternalIds(scope);
     } catch (err) {
       rawRetry.retain(scope);
@@ -49,13 +59,13 @@ export function createChannelAttachmentDeletionHandler(
 
 function createRawMessageAttachmentDeletionRetryWorker(
   appId: string,
-  repository: () => MessageAttachmentRepository,
+  persist: (scope: RetainedDeletion) => Promise<void>,
   options: {
     retryDelayMs?: number;
     warn?: (context: Record<string, unknown>, message: string) => void;
   },
-): { retain: (scope: MessageAttachmentDeletionScope) => void } {
-  const pending = new Map<string, MessageAttachmentDeletionScope>();
+): { retain: (scope: RetainedDeletion) => void } {
+  const pending = new Map<string, RetainedDeletion>();
   let worker: Promise<void> | undefined;
   const ensureWorker = () => {
     if (worker || pending.size === 0) return;
@@ -71,7 +81,7 @@ function createRawMessageAttachmentDeletionRetryWorker(
       let failed = false;
       for (const [key, scope] of [...pending]) {
         try {
-          await repository().setDeletedAtByMessageExternalIds(scope);
+          await persist(scope);
           if (pending.get(key) === scope) pending.delete(key);
         } catch (err) {
           failed = true;
@@ -95,10 +105,13 @@ function createRawMessageAttachmentDeletionRetryWorker(
   };
 }
 
-function retainedScopeKey(scope: MessageAttachmentDeletionScope): string {
+function retainedScopeKey(scope: RetainedDeletion): string {
   return JSON.stringify([
     scope.appId,
     scope.providerId,
+    scope.inboundConnectionId,
+    scope.rawSource?.channelId,
+    scope.rawSource && [...new Set(scope.rawSource.messageIds)].sort(),
     scope.channelId,
     scope.deletedAt,
     [...new Set(scope.providerAccountIds)].sort(),
