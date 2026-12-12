@@ -117,7 +117,12 @@ function parseBashCommandWithOptions(
 ): BashCommandParseResult {
   const trimmed = command.trim();
   if (!trimmed) return { ok: false, reason: 'Bash command is empty.' };
-  if (trimmed.length > 4096) {
+  // Only the non-authorizing scan may inspect long input. Keep recursive
+  // group parsing bounded even there.
+  if (
+    trimmed.length > 4096 &&
+    (!options.allowUnsafeMetaExecutors || trimmed.includes('('))
+  ) {
     return { ok: false, reason: 'Bash command is too long to parse safely.' };
   }
   return parseSegment(trimmed, options);

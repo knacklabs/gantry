@@ -16,7 +16,6 @@ import {
 } from '../shared/auto-permission-read-only-gate.js';
 import {
   bashExecutableName,
-  destructiveBashCommandHint,
   parseBashCommand,
   parseBashCommandForHardBoundaryAnalysis,
   type BashCommandLeaf,
@@ -111,7 +110,8 @@ const GANTRY_INPUT_GATED_BIRTHRIGHT_FACTS: ReadonlyMap<
 ]);
 const DESTRUCTIVE_EXECUTABLE =
   /^(?:dd|mkfs(?:\..+)?|rm|rmdir|shred|truncate|unlink)$/;
-const PRIVILEGED_EXECUTABLE = /^(?:doas|launchctl|pkexec|su|sudo|systemctl)$/;
+const PRIVILEGED_EXECUTABLE =
+  /^(?:chmod|chown|chgrp|doas|launchctl|pkexec|su|sudo|systemctl)$/;
 const CREDENTIAL_PATH = new RegExp(
   permissionCredentialPathPattern.pattern,
   'i',
@@ -146,6 +146,20 @@ export function evaluatePermissionDeterministicRails(
           RailSignal.SecretPath,
         );
   }
+  const complete =
+    SHELL_TOOLS.has(request.toolName) && request.classifierToolInput
+      ? completeShellActions.get(request.classifierToolInput)
+      : undefined;
+  if (
+    complete &&
+    !complete.strictLeaves &&
+    request.toolInput &&
+    !hasCommandPath(
+      (request as { toolInputRedactedPaths?: string[] }).toolInputRedactedPaths,
+    )
+  ) {
+    return complete.decision;
+  }
   if (inputIsIncomplete(request)) {
     return hardFloorAsk(
       'Exact tool input is missing, redacted, or truncated.',
@@ -178,69 +192,11 @@ export function evaluatePermissionDeterministicRails(
     return readOnly.allowed ? allow(request, readOnly.reason) : undefined;
   }
 
-  const command = commandText(toolInput);
-  if (!command)
-    return ask('Exact shell command input is missing.', RailSignal.Privileged);
-  const parsed = parseBashCommand(command);
-  if (!parsed.ok) {
-    // If the deterministic parser cannot model the command, no downstream
-    // layer can grant it directly. Interactive auto may separately prove the
-    // one read-only find shape before honoring the classifier.
-    return hardFloorAsk(
-      `Shell input is unsupported: ${parsed.reason}`,
-      parseBashCommandForHardBoundaryAnalysis(command).ok
-        ? RailSignal.UnsupportedMetaExecutor
-        : RailSignal.Privileged,
-    );
-  }
-  // GOVERNING PRINCIPLE: A rail ASK is a HARD FLOOR whenever the command's
-  // effect cannot be DETERMINISTICALLY BOUNDED. Only bounded, inspectable
-  // effects may remain classifier-eligible.
-  if (parsed.leaves.some(isInterpreterString)) {
-    return hardFloorAsk(
-      'An interpreter string requires approval.',
-      RailSignal.Privileged,
-    );
-  }
-  const protectedPath = containsProtectedPath(
-    toolInput,
-    command,
-    parsed.leaves,
-  );
-  const destructiveHint = destructiveBashCommandHint(command);
-  if (destructiveHint || parsed.leaves.some(isDestructiveLeaf)) {
-    const hardFloor =
-      Boolean(destructiveHint) ||
-      parsed.leaves.some(isHardFloorDestructiveLeaf) ||
-      protectedPath;
-    return hardFloor
-      ? hardFloorAsk(
-          'Destructive command requires approval.',
-          protectedPath ? RailSignal.SecretPath : RailSignal.Destructive,
-        )
-      : ask('Destructive command requires approval.', RailSignal.Destructive);
-  }
-  if (protectedPath) {
-    return hardFloorAsk(
-      'Command references a credential, secret, or protected path.',
-      RailSignal.SecretPath,
-    );
-  }
-  if (parsed.leaves.some(isPrivilegedLeaf)) {
-    return hardFloorAsk(
-      'Privileged command requires approval.',
-      RailSignal.Privileged,
-    );
-  }
-  if (uploadsLocalFile(command)) {
-    return hardFloorAsk(
-      'Network command uploads local file content.',
-      RailSignal.Egress,
-    );
-  }
+  const { decision, strictLeaves } = complete ?? inspectShellAction(toolInput);
+  if (decision || !strictLeaves) return decision;
   if (!readOnly.allowed) {
     const outside = outOfTrustedRootReason(
-      parsed.leaves,
+      strictLeaves,
       input.workspaceRoot,
       input.trustedRoots ?? [],
     );
@@ -251,6 +207,212 @@ export function evaluatePermissionDeterministicRails(
     }
   }
   return readOnly.allowed ? allow(request, readOnly.reason) : undefined;
+}
+
+// Only the host can associate a shortened view with its complete analysis.
+// The raw command never becomes part of the display or durable request.
+type ShellAnalysis = {
+  decision?: PermissionDeterministicRailDecision;
+  strictLeaves?: BashCommandLeaf[];
+  summary?: string[];
+};
+export const completeShellActions = new WeakMap<object, ShellAnalysis>();
+
+export function inspectShellAction(
+  toolInput: Record<string, unknown>,
+): ShellAnalysis {
+  const command = commandText(toolInput);
+  const malformed = () => ({
+    decision: hardFloorAsk(
+      'The command is missing or malformed. Check the command and try again.',
+      RailSignal.Privileged,
+    ),
+  });
+  if (!command || command.includes('\0')) return malformed();
+  const strict = parseBashCommand(command);
+  const parsed = strict.ok
+    ? strict
+    : parseBashCommandForHardBoundaryAnalysis(command);
+  if (
+    !parsed.ok &&
+    /unmatched|dangling|not terminated|target missing|no executable/.test(
+      parsed.reason,
+    )
+  )
+    return malformed();
+  // Relaxed and best-effort tokens can identify hazards, never prove safety.
+  const rawLeaves = parsed.ok ? parsed.leaves : unmodeledLeaves(command);
+  const leaves = rawLeaves.flatMap(withDelegatedCommands);
+  if (leaves.some(isInterpreterString))
+    return {
+      decision: hardFloorAsk(
+        'An interpreter string requires approval.',
+        RailSignal.Privileged,
+      ),
+    };
+  const protectedPath =
+    containsProtectedPath(toolInput, command, leaves) ||
+    leaves.some(
+      ({ argv }) =>
+        argv.length === 1 &&
+        /^(env|printenv)$/.test(bashExecutableName(argv[0] ?? '')),
+    );
+  const download = downloadsAndRuns(leaves, command);
+  const destructive = leaves.filter(isDestructiveLeaf);
+  if (
+    download ||
+    destructive.length ||
+    /\b(?:DROP\s+TABLE|TRUNCATE\s+TABLE|DELETE\s+FROM|ALTER\s+TABLE)\s+\w/i.test(
+      command,
+    )
+  ) {
+    const bounded =
+      !protectedPath &&
+      !download &&
+      leaves.length === 1 &&
+      destructive.length === 1 &&
+      bashExecutableName(leaves[0]!.argv[0]!) === 'rm' &&
+      leaves[0]!.argv.length === 2 &&
+      !/^[-]|[*?]/.test(leaves[0]!.argv[1]!) &&
+      !leaves[0]!.redirects.length;
+    const reason = 'Destructive command requires approval.';
+    return {
+      decision: bounded
+        ? ask(reason, RailSignal.Destructive)
+        : hardFloorAsk(
+            reason,
+            protectedPath ? RailSignal.SecretPath : RailSignal.Destructive,
+          ),
+    };
+  }
+  if (protectedPath)
+    return {
+      decision: hardFloorAsk(
+        'Command references a credential, secret, or protected path.',
+        RailSignal.SecretPath,
+      ),
+    };
+  if (leaves.some(isPrivilegedLeaf))
+    return {
+      decision: hardFloorAsk(
+        'Privileged command requires approval.',
+        RailSignal.Privileged,
+      ),
+    };
+  if (leaves.some(uploadsLocalFile))
+    return {
+      decision: hardFloorAsk(
+        'Network command uploads local file content.',
+        RailSignal.Egress,
+      ),
+    };
+  const summary = [
+    ...new Set(
+      rawLeaves.flatMap(({ argv, redirects }) => [
+        ...argv.filter(
+          (word, index) =>
+            index === 0 || word.length <= 4096 || word.includes('/'),
+        ),
+        ...redirects.flatMap(({ target, heredoc }) => [
+          target,
+          ...(heredoc?.split(/\s+/).filter((word) => word.includes('/')) ?? []),
+        ]),
+      ]),
+    ),
+  ];
+  const simple =
+    strict.ok &&
+    strict.leaves.length === 1 &&
+    !strict.piped &&
+    !strict.leaves[0]!.redirects.some((r) => r.heredoc !== undefined);
+  return { summary, ...(simple ? { strictLeaves: strict.leaves } : {}) };
+}
+
+function unmodeledLeaves(command: string): BashCommandLeaf[] {
+  return command.split(/[;&|\n()\x60{}]+/).flatMap((commandText) => {
+    const argv = (commandText.match(/"[^"]*"|'[^']*'|[^\s<>]+/g) ?? []).map(
+      (arg) => arg.replace(/["'\\]/g, ''),
+    );
+    const redirects = Array.from(
+      commandText.matchAll(/(\d*>>?)\s*([^\s<>]+)/g),
+      ([, operator, target]) => ({
+        operator: operator!,
+        target: target!,
+        destructive: target !== '/dev/null',
+      }),
+    );
+    return argv.length ? [{ argv, commandText, redirects }] : [];
+  });
+}
+
+function withDelegatedCommands(leaf: BashCommandLeaf): BashCommandLeaf[] {
+  const { argv } = leaf;
+  const result = [leaf];
+  let index = 0;
+  while (index < argv.length) {
+    const program = bashExecutableName(argv[index]!);
+    if (program === 'find') {
+      let exec = index + 1;
+      while (exec < argv.length && !/^-(exec|ok)(dir)?$/.test(argv[exec]!))
+        exec++;
+      if (exec === argv.length) break;
+      if (index > 0) result.push({ ...leaf, argv: argv.slice(index, exec) });
+      index = exec + 1;
+    } else if (
+      /^(env|xargs|command|exec|nohup|nice|timeout|time|builtin|if|then|do|while|!)$/.test(
+        program,
+      ) ||
+      /^\w+=/.test(program)
+    ) {
+      index++;
+      while (
+        index < argv.length &&
+        (/^(-|\w+=)/.test(argv[index]!) || /^\d+[smh]?$/.test(argv[index]!))
+      )
+        index++;
+    } else break;
+  }
+  if (index > 0 && index < argv.length)
+    result.push({ ...leaf, argv: argv.slice(index) });
+  return result;
+}
+
+function downloadsAndRuns(leaves: BashCommandLeaf[], command: string): boolean {
+  const outputs = new Set<string>();
+  let downloaded = false;
+  for (const { argv } of leaves) {
+    const name = bashExecutableName(argv[0]!);
+    if (name === 'curl' || name === 'wget') {
+      downloaded = true;
+      const flag = argv.findIndex((arg) =>
+        /^(?:-o|-O|--output|--output-document)$/.test(arg),
+      );
+      if (flag >= 0 && argv[flag + 1])
+        outputs.add(bashExecutableName(argv[flag + 1]!));
+      for (const arg of argv) {
+        const attached = /^(?:--output(?:-document)?=|-[oO])(.+)$/.exec(arg);
+        if (attached) outputs.add(bashExecutableName(attached[1]!));
+      }
+      if (
+        name === 'wget' ||
+        argv.includes('-O') ||
+        argv.includes('--remote-name')
+      ) {
+        for (const arg of argv)
+          if (/^https?:/.test(arg)) outputs.add(bashExecutableName(arg));
+      }
+    } else if (
+      downloaded &&
+      (outputs.has(name) ||
+        (/^(?:[bdkz]?ash|sh|zsh|python[\d.]*|node|perl|ruby)$/.test(name) &&
+          (/\b(?:curl|wget)\b[^;&\n]*\|(?!\|)\s*(?:\S+\/)?(?:bash|dash|sh|zsh|python[\d.]*|node|perl|ruby)\b/.test(
+            command,
+          ) ||
+            argv.some((arg) => outputs.has(bashExecutableName(arg))))))
+    )
+      return true;
+  }
+  return false;
 }
 
 export function permissionRiskForDeterministicRailDecision(
@@ -321,14 +483,22 @@ function hasRiskRelevantSanitization(
 
 function isInterpreterString(leaf: BashCommandLeaf): boolean {
   const executable = bashExecutableName(leaf.argv[0] ?? '');
-  const args = leaf.argv.slice(1);
-  return (
-    (executable === 'node' &&
-      args.some((arg) => arg === '-e' || arg === '--eval')) ||
-    ((executable === 'python' || executable === 'python3') &&
-      args.includes('-c')) ||
-    ((executable === 'perl' || executable === 'ruby') && args.includes('-e'))
+  if (executable === 'eval') return leaf.argv.length > 1;
+  const shell = /^(?:bash|dash|sh|zsh|ksh|python(?:\d+(?:\.\d+)*)?)$/.test(
+    executable,
   );
+  if (!shell && !/^(node|nodejs|perl|ruby|bun|deno|lua)$/.test(executable))
+    return false;
+  for (const arg of leaf.argv.slice(1)) {
+    if (!arg.startsWith('-') || arg === '--') break;
+    if (
+      shell
+        ? /^-[a-zA-Z]*c|^--command(?:=|$)/.test(arg)
+        : /^-[eE]|^--eval(?:=|$)/.test(arg)
+    )
+      return true;
+  }
+  return false;
 }
 
 function isDestructiveLeaf(leaf: BashCommandLeaf): boolean {
@@ -339,27 +509,29 @@ function isDestructiveLeaf(leaf: BashCommandLeaf): boolean {
   ) {
     return true;
   }
+  if (executable === 'find' && leaf.argv.includes('-delete')) return true;
   if (executable !== 'git') return false;
   const args = leaf.argv.slice(1);
   return (
     /\b(?:clean|reset|restore)\b/.test(args.join(' ')) ||
     args.includes('-D') ||
     (args.includes('checkout') && args.includes('--')) ||
-    args.some((arg) => /^(?:-f|--force(?:-with-lease)?)$/.test(arg))
+    (args.some((arg) =>
+      /^(?:push|branch|checkout|switch|tag|worktree)$/.test(arg),
+    ) &&
+      args.some((arg) => /^(?:-f|--force(?:-with-lease)?)$/.test(arg)))
   );
 }
 
-function isHardFloorDestructiveLeaf(leaf: BashCommandLeaf): boolean {
+function uploadsLocalFile({ argv }: BashCommandLeaf): boolean {
+  const program = bashExecutableName(argv[0] ?? '');
+  const args = argv.slice(1).join(' ');
+  if (program === 'wget') return /--(?:post|body)-file(?:=|\s)+\S+/.test(args);
   return (
-    bashExecutableName(leaf.argv[0] ?? '') !== 'rm' && isDestructiveLeaf(leaf)
-  );
-}
-
-function uploadsLocalFile(command: string): boolean {
-  return (
-    /\bcurl\b[\s\S]*(?:(?:-d|--data(?:-binary|-urlencode)?|--form)(?:=|\s)+@|(?:-F)[^\s]*=@|(?:-T|--upload-file)(?:=|\s)+\S+)/i.test(
-      command,
-    ) || /\bwget\b[\s\S]*--(?:post|body)-file(?:=|\s)+\S+/i.test(command)
+    program === 'curl' &&
+    /(?:-d|--data(?:-binary|-urlencode)?)(?:=|\s)*@|(?:-F|--form)(?:=|\s)*[^\s]*=[@<]|(?:-T|--upload-file)(?:=|\s)*\S+/.test(
+      args,
+    )
   );
 }
 

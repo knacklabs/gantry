@@ -67,9 +67,6 @@ export function gantryToolRisk(input: {
   if (!ALL_GANTRY_TOOL_NAME_SET.has(canonical)) {
     return ambiguous('unknown gantry tool');
   }
-  if (canonical === 'capability_run') {
-    return high('capability dispatch requires approval');
-  }
   if (EXECUTOR_TOOL_NAME_SET.has(canonical)) {
     return ambiguous('executor judged by the classifier');
   }

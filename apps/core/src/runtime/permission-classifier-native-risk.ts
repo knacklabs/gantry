@@ -23,6 +23,8 @@ export async function evaluateNativeRiskBranch(input: {
   requestFamily: PermissionClassifierRequestFamily;
 }): Promise<PermissionClassifierResult | undefined> {
   if (
+    gantryNativeCanonicalToolName(input.canonicalToolName)?.canonical ===
+      'capability_run' ||
     input.inputTruncated ||
     input.yoloDenylistHit ||
     input.requestFamily !== 'tool'
