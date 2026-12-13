@@ -60,6 +60,7 @@ See the spec: [One message, one turn](../docs/specs/one-message-one-turn.md). Sp
   - 0103: the cleanup sweep deletes only consumed items.
 
 ## For the builders
+Owner: kl-ashirwad
 
 **The record, pinned by T1.** The admission work item (one per message per agent route) is the single record of consumption.
 - Columns:
