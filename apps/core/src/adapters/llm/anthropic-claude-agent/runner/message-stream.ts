@@ -18,11 +18,20 @@ export class MessageStream {
   private queue: {
     message: SDKUserMessage;
     commitInput?: () => Promise<void>;
+    commandIds?: readonly string[];
   }[] = [];
   private waiting: (() => void) | null = null;
   private done = false;
 
-  pushInitialPrompt(prompt: string, memoryContext?: string): void {
+  constructor(
+    private readonly onCommandIdsDelivered?: (commandIds: string[]) => void,
+  ) {}
+
+  pushInitialPrompt(
+    prompt: string,
+    memoryContext?: string,
+    commandIds?: readonly string[],
+  ): void {
     this.pushContent(
       memoryContext
         ? [
@@ -30,15 +39,19 @@ export class MessageStream {
             { type: 'text', text: prompt },
           ]
         : prompt,
+      undefined,
+      commandIds,
     );
   }
 
   pushContent(
     content: string | SDKTextBlock[],
     commitInput?: () => Promise<void>,
+    commandIds?: readonly string[],
   ): void {
     this.queue.push({
       commitInput,
+      commandIds,
       message: {
         type: 'user',
         message: { role: 'user', content },
@@ -57,8 +70,11 @@ export class MessageStream {
   async *[Symbol.asyncIterator](): AsyncGenerator<SDKUserMessage> {
     while (true) {
       while (this.queue.length > 0) {
-        const { message, commitInput } = this.queue.shift()!;
+        const { message, commitInput, commandIds } = this.queue.shift()!;
         if (commitInput) await commitInput();
+        if (commandIds?.length) {
+          this.onCommandIdsDelivered?.([...commandIds]);
+        }
         yield message;
       }
       if (this.done) return;

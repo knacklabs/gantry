@@ -32,10 +32,7 @@ import {
   revokeBrowserIpcAuthorization,
   revokeIpcResponseSigningKey,
 } from './ipc-auth.js';
-import {
-  getContinuationInputDir,
-  taskContinuationThreadId,
-} from './continuation-input.js';
+import { runnerInputDirectory } from './continuation-input.js';
 import { executeRunnerProcess } from './agent-spawn-process.js';
 import { applyAgentEgressNoProxyEnv } from '../shared/no-proxy.js';
 import { buildToolNetworkEnv } from '../shared/tool-network-env.js';
@@ -261,6 +258,7 @@ async function spawnAgentWithContext(
   );
   if (!adapterResolution.ok) return adapterResolution.output;
   const { executionAdapter } = adapterResolution;
+  const ipcInputDir = runnerInputDirectory(group.folder, input);
   let mcpConfigPath: string | undefined;
   let sandboxConfigPath: string | undefined;
   let runnerTempDir: string | undefined;
@@ -331,10 +329,6 @@ async function spawnAgentWithContext(
     }
     const command = process.execPath;
     const args = preparedExecution.runnerArgs;
-    const ipcInputDir = getContinuationInputDir(
-      group.folder,
-      taskContinuationThreadId(input.threadId, input.parentTaskId),
-    );
     const runnerAppId = input.appId || 'default';
     const mcpServerPath = path.join(
       hostRuntime.runnerDistDir,
@@ -799,6 +793,8 @@ async function spawnAgentWithContext(
   } finally {
     releaseAsyncCommandSandboxPolicy(group.folder, processName);
     unregisterPermissionRunRestriction();
+    if (!input.parentTaskId && !input.isScheduledJob)
+      cleanupRunnerTempDir(ipcInputDir, logger.warn.bind(logger));
     cleanupRunnerTempDir(runnerTempDir, logger.warn.bind(logger));
     if (browserIpcEnabled) {
       revokeBrowserIpcAuthorization({

@@ -37,10 +37,10 @@ export class SteeringDeliveryGate<T = string> {
     return messages.length;
   }
 
-  close(): void {
+  close(): T[] {
     this.closed = true;
-    this.bufferedMessages.length = 0;
     this.atTurnBoundary = false;
+    return this.bufferedMessages.splice(0);
   }
 
   private deliverBatch(messages: T[]): void {

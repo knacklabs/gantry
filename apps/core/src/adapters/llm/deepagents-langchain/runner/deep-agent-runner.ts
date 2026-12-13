@@ -118,6 +118,7 @@ export async function runDeepAgentTurn(input: {
   includeMemoryContext: boolean;
   toolSuccessLedger?: RunScopedToolSuccessLedger;
   emit: (frame: RunnerOutputFrame) => void;
+  onModelStart?: () => void;
   log?: (message: string) => void;
   // Marks tool activity (by name) on each tool-call start; the scheduled-job
   // heartbeat wires this so a long-running tool keeps the lease alive.
@@ -409,6 +410,7 @@ export async function runDeepAgentTurn(input: {
             parentTaskId: input.agentInput.parentTaskId,
           },
           emit: input.emit,
+          onModelStart: input.onModelStart,
           onFirstEvent: (eventName) => {
             startupTiming.markFirstLangGraphEvent(eventName);
             logElapsed(`First LangGraph event (${eventName})`);

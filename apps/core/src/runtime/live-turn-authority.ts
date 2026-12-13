@@ -46,6 +46,7 @@ export interface LiveTurnLocalRunnerHooks {
   /** Return whether the continuation reached the local runner's IPC input. */
   applyContinuation: (input: {
     text: string;
+    commandId: string;
     sequence: number;
     threadId: string | null;
     commitInput?: () => Promise<void>;

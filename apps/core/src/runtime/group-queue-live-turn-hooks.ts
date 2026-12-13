@@ -21,7 +21,13 @@ export function createLiveTurnLocalRunnerHooks(input: {
   requeueInput: () => void;
 }): LiveTurnLocalRunnerHooks {
   return {
-    applyContinuation: ({ text, sequence, threadId, commitInput }) => {
+    applyContinuation: ({
+      text,
+      commandId,
+      sequence,
+      threadId,
+      commitInput,
+    }) => {
       const { state } = input;
       if (!state.active || !state.workspaceFolder || state.isTaskRun)
         return false;
@@ -31,6 +37,7 @@ export function createLiveTurnLocalRunnerHooks(input: {
       input.runnerControlPort.writeContinuationInput({
         workspaceFolder: state.workspaceFolder,
         text,
+        commandId,
         sequence,
         threadId: incomingThreadId,
         ...(commitInput ? { commitInput } : {}),

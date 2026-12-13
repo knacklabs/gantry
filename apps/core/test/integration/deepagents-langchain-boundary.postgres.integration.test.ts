@@ -65,6 +65,7 @@ interface ParsedFrame {
   newSessionId?: string;
   sessionInit?: boolean;
   continuedByFollowup?: boolean;
+  deliveredCommandIds?: string[];
   usage?: {
     inputTokens: number;
     outputTokens: number;
@@ -101,6 +102,7 @@ function isTurnCompleteMarker(frame: ParsedFrame): boolean {
     frame.status === 'success' &&
     !frame.result &&
     !frame.sessionInit &&
+    !frame.deliveredCommandIds &&
     !frame.continuedByFollowup
   );
 }
@@ -891,16 +893,29 @@ maybeDescribe('DeepAgents (LangChain) runner boundary integration', () => {
     }
   }, 120_000);
 
-  it('sends only buffered follow-up text as the prompt for continuation turns', async () => {
+  it('acknowledges startup and buffered follow-ups when each turn reaches the model', async () => {
     const temp = makeTempRoot();
     const initialPrompt = 'initial unique prompt alpha';
+    const startupFollowup = 'startup unique prompt gamma';
     const followup = 'follow-up unique prompt beta';
+    fs.writeFileSync(
+      path.join(temp.inputDir, '000-startup.json'),
+      JSON.stringify({
+        type: 'message',
+        text: startupFollowup,
+        commandId: 'startup-command',
+      }),
+    );
     const gateway = await startContinuationGateway({
       firstDelayMs: 750,
       onFirstRequest: () => {
         fs.writeFileSync(
           path.join(temp.inputDir, '001-followup.json'),
-          JSON.stringify({ type: 'message', text: followup }),
+          JSON.stringify({
+            type: 'message',
+            text: followup,
+            commandId: 'followup-command',
+          }),
         );
       },
     });
@@ -920,6 +935,32 @@ maybeDescribe('DeepAgents (LangChain) runner boundary integration', () => {
       expect(gateway.requests.length).toBeGreaterThanOrEqual(2);
       const frames = parseFrames(result.stdout);
       expect(frames.some((frame) => frame.continuedByFollowup)).toBe(true);
+      expect(frames.filter((frame) => frame.deliveredCommandIds)).toEqual([
+        {
+          status: 'success',
+          result: null,
+          deliveredCommandIds: ['startup-command'],
+        },
+        {
+          status: 'success',
+          result: null,
+          deliveredCommandIds: ['followup-command'],
+        },
+      ]);
+      expect(
+        frames.findIndex((frame) => frame.continuedByFollowup),
+      ).toBeLessThan(
+        frames.findIndex(
+          (frame) => frame.deliveredCommandIds?.[0] === 'followup-command',
+        ),
+      );
+
+      const firstBody = JSON.parse(gateway.requests[0].body) as {
+        messages?: unknown;
+      };
+      const firstSerializedMessages = JSON.stringify(firstBody.messages);
+      expect(firstSerializedMessages).toContain(initialPrompt);
+      expect(firstSerializedMessages).toContain(startupFollowup);
 
       const secondBody = JSON.parse(gateway.requests[1].body) as {
         messages?: unknown;

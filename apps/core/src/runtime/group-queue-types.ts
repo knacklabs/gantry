@@ -35,8 +35,20 @@ export const RUNNER_CONTROL_PORT = Symbol.for('gantry.runnerControlPort');
 
 export const localContinuationRunnerControlPort: ContinuationRunnerControlPort =
   {
-    writeContinuationInput: ({ workspaceFolder, text, sequence, threadId }) =>
-      writeContinuationInput(workspaceFolder, text, sequence, threadId),
+    writeContinuationInput: ({
+      workspaceFolder,
+      text,
+      sequence,
+      threadId,
+      commandId,
+    }) =>
+      writeContinuationInput(
+        workspaceFolder,
+        text,
+        sequence,
+        threadId,
+        commandId,
+      ),
     writeCloseSignal: ({ workspaceFolder, threadId }) =>
       writeCloseSignal(workspaceFolder, threadId),
   };
