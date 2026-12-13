@@ -6,19 +6,32 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
+  "round": 1,
   "scope": [
     "apps/core/test/e2e/console-conversations.postgres.e2e.test.ts",
     "apps/core/test/e2e/console-jobs.postgres.e2e.test.ts",
     "apps/core/test/e2e/console-model-providers.postgres.e2e.test.ts",
     "apps/core/test/e2e/console-waiting-on-you.postgres.e2e.test.ts"
   ],
-  "status": "started",
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-13T21:01:53.022873+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-13T21:03:41.440388+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
+  "stuck": {
+    "close": null,
+    "head": "5d59f506dd56c470d0daacbc3ff94aeae61a0eb8",
+    "keys": {},
+    "round": null
+  },
   "touch_tracking": true,
-  "why": "The main actions on four console screens lack end-to-end browser coverage against a real database, so regressions may go undetected."
+  "why": "The main actions on four console screens lack end-to-end browser coverage against a real database, so regressions may go undetected.",
+  "worker": "codex"
 }
