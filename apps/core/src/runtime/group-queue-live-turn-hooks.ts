@@ -26,6 +26,7 @@ export function createLiveTurnLocalRunnerHooks(input: {
   return {
     applyContinuation: ({
       text,
+      message,
       commandId,
       sequence,
       threadId,
@@ -39,6 +40,7 @@ export function createLiveTurnLocalRunnerHooks(input: {
       input.runnerControlPort.writeContinuationInput({
         workspaceFolder: state.workspaceFolder,
         text,
+        ...(message ? { messages: [message], renderedText: text } : {}),
         commandId,
         sequence,
         threadId: incomingThreadId,

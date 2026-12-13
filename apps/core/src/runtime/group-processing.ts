@@ -610,6 +610,7 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
             const markerSentAnyTurnDoneProgress = sentAnyTurnDoneProgress;
             const markerDoneGeneration = sentTurnDoneProgressGeneration;
             await finalizeStreamingOutput('success-marker');
+            outputBuffer.setReplyTarget(result.followupReplyTarget);
             if (
               !result.continuedByFollowup &&
               progressGeneration === markerGeneration
@@ -781,7 +782,7 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
             sawRawOutput,
             groupName: group.name,
             warn: (metadata, message) => logger.warn(metadata, message),
-            buildMessageOptions,
+            buildMessageOptions: outputBuffer.buildFallbackOptions,
             sendMessageToChannel: async (text, options) =>
               settleDeliveryAttempt(() => sendMessageToChannel(text, options), {
                 scope: 'runtime-final-output-fallback',

@@ -314,6 +314,7 @@ export async function routeScopeActiveLiveTurnAdmission(input: {
     senderUserIds?: readonly string[] | null;
     idempotencyKey: string;
     commandId?: string;
+    message?: import('../../shared/steering-protocol.js').SteeringMessage;
     expectedTurnId?: string;
     admissionItemId?: string;
   }) => Promise<'queued_to_owner' | 'no_active_turn' | 'sender_not_allowed'>;
@@ -469,9 +470,13 @@ export async function routeScopeActiveLiveTurnAdmissionFromInput(input: {
           itemIds: [item.id],
           timezone: input.timezone,
         }),
-    routeMessage: (message) =>
+    routeMessage: (continuation) =>
       input.routeMessage({
-        ...message,
+        ...continuation,
+        message: {
+          messageId: item.messageId,
+          providerRef: message.external_message_id ?? null,
+        },
         commandId,
         expectedTurnId: input.ownerTurnId,
         admissionItemId: item.id,

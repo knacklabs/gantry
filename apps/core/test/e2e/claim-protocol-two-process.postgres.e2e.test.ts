@@ -24,6 +24,7 @@ import {
   buildLiveAdmissionProcessor,
   startLiveExecutionServices,
 } from '@core/app/bootstrap/live-execution.js';
+import type { RunnerControlContinuationInput } from '@core/runtime/runner-control-port.js';
 import { GroupQueue } from '@core/runtime/group-queue.js';
 import { LiveTurnAuthority } from '@core/runtime/live-turn-authority.js';
 import type { MessageLoopDeps } from '@core/runtime/message-loop.js';
@@ -433,7 +434,7 @@ maybeDescribe(
         releaseFirst = resolve;
       });
       const presented: string[] = [];
-      const continued: string[] = [];
+      const continued: RunnerControlContinuationInput[] = [];
       const channel = createFakeChannelRuntime(
         (candidate) => candidate === jid,
       );
@@ -450,10 +451,10 @@ maybeDescribe(
             maxRetries: 1,
             baseRetryMs: 25,
             runnerControlPort: {
-              writeContinuationInput: ({ text }) => {
+              writeContinuationInput: (input) => {
                 // The runner exits with its inbox unread. Only a fresh prompt
                 // counts as presenting this input to the model.
-                continued.push(text);
+                continued.push(input);
                 releaseFirst();
               },
               writeCloseSignal: () => undefined,
@@ -558,6 +559,7 @@ maybeDescribe(
           const admitted = await runtime.ops.storeMessageWithLiveAdmission(
             {
               id,
+              external_message_id: 'native-' + id,
               chat_jid: jid,
               provider: 'app',
               providerAccountId,
@@ -626,7 +628,16 @@ maybeDescribe(
         expect(
           retried().filter((text) => text.includes('follow-up request')),
         ).toHaveLength(1);
-        expect(continued[0]).toContain('follow-up request');
+        expect(continued[0].text).toContain('follow-up request');
+        expect(continued[0]).toMatchObject({
+          renderedText: continued[0].text,
+          messages: [
+            {
+              messageId: followUp.messageId,
+              providerRef: 'native-message:worker-active-follow-up',
+            },
+          ],
+        });
       } finally {
         releaseFirst();
         for (const handle of handles) {
@@ -703,6 +714,14 @@ maybeDescribe(
           await waitForLiveE2e(() => inputs.length === 2, 'idle input');
           typingBeforeSecondReply = channel.typing.at(-1)?.isTyping;
           await onOutput?.({ status: 'success', result: inputs[1] ?? null });
+          await waitForLiveE2e(() => inputs.length === 3, 'late correction');
+          await onOutput?.({
+            status: 'success',
+            result: null,
+            continuedByFollowup: true,
+            followupReplyTarget: { messageId: 'late', providerRef: '312' },
+          });
+          await onOutput?.({ status: 'success', result: 'Corrected logs.' });
           return { status: 'success', result: null };
         },
       });
@@ -739,21 +758,39 @@ maybeDescribe(
         expect(channel.typing.at(-1)?.isTyping).toBe(false);
         expect(queue.sendMessage(queueJid, 'Show the logs.')).toBe(true);
         await waitForLiveE2e(
+          () => channel.streaming.some((c) => c.text === 'Show the logs.'),
+          'second answer in progress',
+        );
+        expect(queue.sendMessage(queueJid, 'Use staging logs.')).toBe(true);
+        await waitForLiveE2e(
           () => !queue.isGroupActive(queueJid),
           'the corrected reply and the next reply',
         );
-        expect(inputs).toEqual(['Check staging too.', 'Show the logs.']);
-        const [first, second] = channel.streaming
+        expect(inputs).toEqual([
+          'Check staging too.',
+          'Show the logs.',
+          'Use staging logs.',
+        ]);
+        expect(
+          channel.streaming.filter((c) => c.options?.replyTo),
+        ).toMatchObject([
+          {
+            text: 'Corrected logs.',
+            options: { replyTo: { messageId: 'late', providerRef: '312' } },
+          },
+        ]);
+        const [first, second, third] = channel.streaming
           .filter((c) => c.options?.done)
           .map((c) => c.options?.generation);
         expect(first).toEqual(expect.any(Number));
         expect(second).toBeGreaterThan(first!);
+        expect(third).toBeGreaterThan(second!);
         expect(typingBeforeSecondReply).toBe(true);
         expect(
           channel.progress
             .filter((p) => p.text === 'Done.')
             .map((p) => p.options?.generation),
-        ).toEqual([first, second]);
+        ).toEqual([first, second, third]);
         expect(channel.streaming.some((c) => c.options?.replace)).toBe(false);
         expect(
           channel.streaming.map((c) => [c.text, c.options?.generation]),
@@ -763,6 +800,8 @@ maybeDescribe(
           ['', first],
           ['Show the logs.', second],
           ['', second],
+          ['Corrected logs.', third],
+          ['', third],
         ]);
       } finally {
         await queue.shutdown(500);

@@ -25,6 +25,12 @@ export async function applyLiveContinuationCommand(
   const text =
     typeof command.payload.text === 'string' ? command.payload.text : null;
   if (!text) return 'rejected';
+  const { messageId, providerRef } = command.payload;
+  const message =
+    typeof messageId === 'string' &&
+    (typeof providerRef === 'string' || providerRef === null)
+      ? { messageId, providerRef }
+      : undefined;
   const threadId =
     typeof command.payload.threadId === 'string'
       ? command.payload.threadId
@@ -47,6 +53,7 @@ export async function applyLiveContinuationCommand(
   if (
     !(await hooks.applyContinuation({
       text,
+      ...(message ? { message } : {}),
       commandId: command.id,
       sequence: command.seq,
       threadId,

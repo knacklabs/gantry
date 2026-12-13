@@ -56,6 +56,7 @@ import type { SlackMessageLike } from './message-shapes.js';
 export type { SlackMessageLike } from './message-shapes.js';
 
 export interface ActiveStreamState {
+  replyTs?: string;
   channelId: string;
   threadId?: string;
   rawBuffer: string;
@@ -74,14 +75,18 @@ export function slackStreamChunkResult(
   delivered: boolean,
 ): StreamingChunkResult {
   const ok = delivered || Boolean(state.messageTs || state.nativeStreamTs);
-  const ids = [
+  const ids = slackStreamMessageIds(state);
+  return ok && ids.length > 0 ? { externalMessageIds: ids } : ok;
+}
+
+export function slackStreamMessageIds(state: ActiveStreamState) {
+  return [
     ...new Set([
       state.nativeStreamTs,
       state.messageTs,
       ...state.fallbackMessageTs,
     ]),
   ].filter((ts): ts is string => Boolean(ts));
-  return ok && ids.length > 0 ? { externalMessageIds: ids } : ok;
 }
 
 export interface ActiveProgressState {

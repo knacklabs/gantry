@@ -5083,9 +5083,15 @@ describe('Slack channel', () => {
     const result = await channel.sendMessage(
       'sl:C1234567890',
       'x'.repeat(4500),
+      { replyTo: { messageId: 'late', providerRef: '1710000000.111222' } },
     );
 
     expect(appRef.current.client.chat.postMessage).toHaveBeenCalledTimes(2);
+    expect(
+      appRef.current.client.chat.postMessage.mock.calls.map(
+        ([post]: [{ thread_ts?: string }]) => post.thread_ts,
+      ),
+    ).toEqual(['1710000000.111222', undefined]);
     expect(appRef.current.client.chat.postMessage).toHaveBeenNthCalledWith(
       1,
       expect.objectContaining({
@@ -5516,7 +5522,9 @@ describe('Slack channel', () => {
     // A 413 is deterministic for the same payload: the fallback must post
     // smaller chunks, never replay the identical part.
     await expect(
-      channel.sendMessage('sl:C1234567890', 'replay me'),
+      channel.sendMessage('sl:C1234567890', 'replay me', {
+        replyTo: { messageId: 'late', providerRef: '1710000000.111222' },
+      }),
     ).resolves.toMatchObject({ deliveredParts: 1, totalParts: 1 });
 
     expect(appRef.current.client.chat.postMessage).toHaveBeenCalledTimes(3);
@@ -5524,6 +5532,11 @@ describe('Slack channel', () => {
       .mocked(appRef.current.client.chat.postMessage)
       .mock.calls.slice(1)
       .map(([payload]) => (payload as { text: string }).text);
+    expect(
+      appRef.current.client.chat.postMessage.mock.calls
+        .slice(1)
+        .map(([post]: [{ thread_ts?: string }]) => post.thread_ts),
+    ).toEqual(['1710000000.111222', undefined]);
     expect(calls.join('')).toBe('replay me');
     expect(calls.every((text) => text.length < 'replay me'.length)).toBe(true);
   });
@@ -8953,43 +8966,48 @@ describe('Slack channel', () => {
     );
   });
 
-  it('does not duplicate first chunk when native Slack streaming starts', async () => {
-    const channel = new SlackChannel(
-      'xoxb-token',
-      'xapp-token',
-      createOpts() as any,
-    );
-    await channel.connect();
+  it.each([
+    { threadId: '1710000000.111222' },
+    { replyTo: { messageId: 'late', providerRef: '1710000000.111222' } },
+  ])(
+    'does not duplicate first chunk when native Slack streaming starts with %j',
+    async (options) => {
+      const channel = new SlackChannel(
+        'xoxb-token',
+        'xapp-token',
+        createOpts() as any,
+      );
+      await channel.connect();
 
-    vi.mocked(appRef.current.client.apiCall).mockImplementation(
-      async (method: string) => {
-        if (method === 'chat.startStream') {
-          return { ok: true, stream_ts: '1710000000.222333' };
-        }
-        if (method === 'chat.appendStream') {
-          return { ok: true };
-        }
-        if (method === 'chat.stopStream') {
-          return { ok: true };
-        }
-        return { ok: false };
-      },
-    );
+      vi.mocked(appRef.current.client.apiCall).mockImplementation(
+        async (method: string) => {
+          if (method === 'chat.startStream') {
+            return { ok: true, stream_ts: '1710000000.222333' };
+          }
+          if (method === 'chat.appendStream') {
+            return { ok: true };
+          }
+          if (method === 'chat.stopStream') {
+            return { ok: true };
+          }
+          return { ok: false };
+        },
+      );
 
-    await channel.sendStreamingChunk('sl:C1234567890', 'hello', {
-      threadId: '1710000000.111222',
-    });
+      await channel.sendStreamingChunk('sl:C1234567890', 'hello', options);
 
-    const apiCallCalls = vi.mocked(appRef.current.client.apiCall).mock.calls;
-    const startCalls = apiCallCalls.filter(
-      ([method]: [string]) => method === 'chat.startStream',
-    );
-    const appendCalls = apiCallCalls.filter(
-      ([method]: [string]) => method === 'chat.appendStream',
-    );
-    expect(startCalls).toHaveLength(1);
-    expect(appendCalls).toHaveLength(0);
-  });
+      const apiCallCalls = vi.mocked(appRef.current.client.apiCall).mock.calls;
+      const startCalls = apiCallCalls.filter(
+        ([method]: [string]) => method === 'chat.startStream',
+      );
+      const appendCalls = apiCallCalls.filter(
+        ([method]: [string]) => method === 'chat.appendStream',
+      );
+      expect(startCalls).toHaveLength(1);
+      expect(startCalls[0][1].thread_ts).toBe('1710000000.111222');
+      expect(appendCalls).toHaveLength(0);
+    },
+  );
 
   it('falls back to a regular message rather than starting a root-channel native stream', async () => {
     const channel = new SlackChannel(

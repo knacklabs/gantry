@@ -429,6 +429,7 @@ export interface InteractionDescriptor {
 }
 
 export interface StreamingChunkOptions {
+  replyTo?: MessageSendOptions['replyTo'];
   threadId?: string;
   providerAccountId?: string;
   done?: boolean;
