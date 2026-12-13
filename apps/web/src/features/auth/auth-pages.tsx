@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { Button } from '../../ui/primitives/button';
 import { AuthCard } from './auth-card';
@@ -7,7 +7,12 @@ import { requestLocalAuthorizationUrl } from '../../lib/auth/browser-auth';
 
 export function LocalAuthorizationPage() {
   const [message, setMessage] = useState<string>();
+  const started = useRef(false);
   useEffect(() => {
+    // A replay must not interpret the cleared fragment as an expired link.
+    if (started.current) return;
+    started.current = true;
+
     const token = new URLSearchParams(window.location.hash.slice(1)).get(
       'token',
     );
