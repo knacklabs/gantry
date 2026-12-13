@@ -1,0 +1,24 @@
+{
+  "base": "41945e883fa81c9049b7e92280f8c88cf75ea039",
+  "branch": "fix/the-main-actions-on-four-console-screens",
+  "done_when": "Browser tests use a real database to answer a waiting question, add or edit a provider, open a job and see its runs, and open a conversation and read its messages.",
+  "fix_kind": "mechanical",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "scope": [
+    "apps/core/test/e2e/console-conversations.postgres.e2e.test.ts",
+    "apps/core/test/e2e/console-jobs.postgres.e2e.test.ts",
+    "apps/core/test/e2e/console-model-providers.postgres.e2e.test.ts",
+    "apps/core/test/e2e/console-waiting-on-you.postgres.e2e.test.ts"
+  ],
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-13T21:01:53.022873+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true,
+  "why": "The main actions on four console screens lack end-to-end browser coverage against a real database, so regressions may go undetected."
+}
