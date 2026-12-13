@@ -114,6 +114,7 @@ export function buildLiveAdmissionProcessor(input: {
   timezone: string;
   enqueueMessageCheck: (queueJid: string) => void;
   warn: WarnLog;
+  messageReceived?: import('./channel-wiring-types.js').ChannelWiring['messageReceived'];
   addReaction?: (
     jid: string,
     messageRef: string,
@@ -187,6 +188,7 @@ export function buildLiveAdmissionProcessor(input: {
         routeMessage: liveTurnAuthority!.routeMessage.bind(liveTurnAuthority),
         completeSessionAgentRun:
           opsRepository.completeSessionAgentRun?.bind(opsRepository),
+        messageReceived: input.messageReceived,
         addReaction: input.addReaction,
       });
     })();

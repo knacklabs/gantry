@@ -24,6 +24,11 @@ import {
   buildLiveAdmissionProcessor,
   startLiveExecutionServices,
 } from '@core/app/bootstrap/live-execution.js';
+import { routeScopeActiveLiveTurnAdmissionFromInput } from '@core/app/bootstrap/live-recovery-coordinator.js';
+import {
+  isSessionMessageReceived,
+  parseSessionSseEvent,
+} from '../../../../packages/sdk/src/session-events.js';
 import type { RunnerControlContinuationInput } from '@core/runtime/runner-control-port.js';
 import { GroupQueue } from '@core/runtime/group-queue.js';
 import { LiveTurnAuthority } from '@core/runtime/live-turn-authority.js';
@@ -394,10 +399,17 @@ maybeDescribe(
       });
     }, 60_000);
 
-    it('No message is lost or given twice when a worker fails with an unread follow-up', async () => {
+    it('Acknowledges only the accepted follow-up and retries unread input once after a crash', async () => {
       const { _setRuntimeStorageForTest } =
         await import('@core/adapters/storage/postgres/runtime-store.js');
       _setRuntimeStorageForTest(runtime.storageRuntime);
+      const { createAppChannel } = await import('@core/channels/app.js');
+      const { liveUx } = await createAppChannel({
+        onMessage: vi.fn(),
+        onChatMetadata: vi.fn(),
+        conversationRoutes: () => ({}),
+      });
+      const messageReceived = liveUx?.messageReceived;
       const appId = 'two-worker-follow-up';
       const jid = `app:${appId}:conversation`;
       const folder = 'two_worker_follow_up';
@@ -455,7 +467,6 @@ maybeDescribe(
                 // The runner exits with its inbox unread. Only a fresh prompt
                 // counts as presenting this input to the model.
                 continued.push(input);
-                releaseFirst();
               },
               writeCloseSignal: () => undefined,
             },
@@ -502,6 +513,7 @@ maybeDescribe(
             authority.registerLocalRunner(queueJid, hooks, routing),
           );
           const processor = buildLiveAdmissionProcessor({
+            messageReceived,
             getTriggerPattern,
             inputRepository: runtime.repositories.liveTurns,
             liveTurnAuthority: authority,
@@ -587,15 +599,70 @@ maybeDescribe(
         await firstStarted;
         handles[0]!.stopAdmission();
         await handles[0]!.admissionLoop?.done;
-        start(workers[1]!);
         const followUp = await save(
           'message:worker-active-follow-up',
           'follow-up request',
         );
+        const ownerRunId = workers[0]!.authority.ownedRunId(first.queueJid);
+        if (!ownerRunId) throw new Error('Missing running agent');
+        const turn =
+          await runtime.repositories.liveTurns.findActiveLiveTurnByRunId({
+            runId: ownerRunId,
+          });
+        if (!turn) throw new Error('Missing live turn');
+        const receipts = async () =>
+          (
+            await runtime.repositories.runtimeEvents.listRuntimeEvents({
+              appId: appId as AppId,
+            })
+          ).filter((event) => event.eventType === 'session.message.received');
+        // A worker with a stale owner must leave the message for the next poll.
+        const addReaction = vi.fn();
+        expect(
+          await routeScopeActiveLiveTurnAdmissionFromInput({
+            scope: turn,
+            queueJid: followUp.queueJid,
+            liveRunId: '',
+            ownerTurnId: 'expired',
+            ownerRunId,
+            chatJid: jid,
+            threadId: null,
+            messageFetchPageSize: 50,
+            timezone: 'UTC',
+            inputRepository: runtime.repositories.liveTurns,
+            getMessagesByIds: runtime.ops.getMessagesByIds.bind(runtime.ops),
+            routeMessage: workers[1]!.authority.routeMessage.bind(
+              workers[1]!.authority,
+            ),
+            messageReceived,
+            addReaction,
+          }),
+        ).toBe('queued_capacity');
+        expect(addReaction).not.toHaveBeenCalled();
+        expect(await receipts()).toEqual([]);
+        start(workers[1]!);
         await waitForLiveE2e(
           () => continued.length >= 1,
           'follow-up runner input',
         );
+        await waitForLiveE2e(
+          async () => (await receipts()).length > 0,
+          'App receipt',
+        );
+        const received = await receipts();
+        expect(received).toHaveLength(1);
+        const saved = received[0]!;
+        const event = parseSessionSseEvent({
+          eventId: saved.eventId,
+          eventType: saved.eventType,
+          data: saved,
+        });
+        expect(isSessionMessageReceived(event)).toBe(true);
+        expect(event.payload).toMatchObject({
+          messageId: 'message:worker-active-follow-up',
+          turnId: turn.id,
+        });
+        releaseFirst();
         const table = `${quotePostgresIdentifier(runtime.schemaName)}.${quotePostgresIdentifier('live_admission_work_items')}`;
         // The durable queue must resume without a manual wake-up.
         // Both workers race for the next turn. It may take both messages, or the

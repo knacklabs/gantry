@@ -2079,6 +2079,326 @@ export interface paths {
         patch: operations["updateAgentMcpServerBinding"];
         trace?: never;
     };
+    "/v1/providers/teams/{providerAccountId}/activities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Receive an authenticated Microsoft Teams activity.
+         * @description Available in full and ops profiles only for an account registered by an inbound Teams client. Authentication uses the Bot Framework JWT signature, issuer and bot audience, followed by the configured tenant check. A success response follows durable message saving. Outbound-only processes return 503 without consuming the body.
+         */
+        post: operations["receiveTeamsActivity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ui/api/onboarding/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Resume the current app onboarding setup and its referenced records.
+         * @description Resume the current app onboarding setup and its referenced records.
+         */
+        get: operations["getOnboardingStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ui/api/onboarding/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check the selected model and atomically create the first employee and setup. An identical request key replays its receipt.
+         * @description Check the selected model and atomically create the first employee and setup. An identical request key replays its receipt.
+         */
+        post: operations["createOnboardingSetup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ui/api/onboarding/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List credential modes without unlocking aliases before a successful check.
+         * @description List credential modes without unlocking aliases before a successful check.
+         */
+        get: operations["listOnboardingModels"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ui/api/onboarding/model/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check model access before saving a candidate credential; a failed check keeps the healthy credential. Omit modelAlias on the first check to use a compatible catalog entry before aliases are unlocked.
+         * @description Check model access before saving a candidate credential; a failed check keeps the healthy credential. Omit modelAlias on the first check to use a compatible catalog entry before aliases are unlocked.
+         */
+        post: operations["checkOnboardingModel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ui/api/onboarding/slack/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Connect the Slack workspace.
+         * @description Connect the Slack workspace.
+         */
+        post: operations["connectOnboardingSlack"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ui/api/onboarding/slack/channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List visible Slack conversations and bot membership.
+         * @description List visible Slack conversations and bot membership.
+         */
+        get: operations["discoverOnboardingSlackChannels"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ui/api/onboarding/slack/channels/join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Join a visible public Slack channel, or confirm current membership without joining when confirmOnly is true. Records workspace proof without assigning a conversation.
+         * @description Join a visible public Slack channel, or confirm current membership without joining when confirmOnly is true. Records workspace proof without assigning a conversation.
+         */
+        post: operations["joinOnboardingSlackChannel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ui/api/onboarding/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List one page of Slack conversation member IDs for assignment.
+         * @description List one page of Slack conversation member IDs for assignment.
+         */
+        get: operations["listOnboardingMembers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ui/api/onboarding/assignment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Choose the conversation, approver and people who may trigger replies.
+         * @description Choose the conversation, approver and people who may trigger replies.
+         */
+        post: operations["assignOnboardingConversation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ui/api/onboarding/challenge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create or explicitly reissue the real Slack reply challenge. An identical retry returns CHALLENGE_ALREADY_ISSUED (409) with a secret-free receipt in error.details; it never returns the code again or replaces a satisfied challenge.
+         * @description Create or explicitly reissue the real Slack reply challenge. An identical retry returns CHALLENGE_ALREADY_ISSUED (409) with a secret-free receipt in error.details; it never returns the code again or replaces a satisfied challenge.
+         */
+        post: operations["createOnboardingChallenge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ui/api/onboarding/verification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the selected verification or the latest verification for this setup.
+         * @description Read the selected verification or the latest verification for this setup.
+         */
+        get: operations["getOnboardingVerification"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ui/api/onboarding/verification/project": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply the verified runtime configuration; retry RUNTIME_PROJECTION_FAILED (500) without losing a satisfied challenge. CHALLENGE_EXPIRED, CHALLENGE_MISMATCH and OUTBOUND_BEFORE_INBOUND return 409.
+         * @description Apply the verified runtime configuration; retry RUNTIME_PROJECTION_FAILED (500) without losing a satisfied challenge. CHALLENGE_EXPIRED, CHALLENGE_MISMATCH and OUTBOUND_BEFORE_INBOUND return 409.
+         */
+        post: operations["projectOnboardingVerification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ui/api/agents/{agentId}/workflow-map": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read employee conversations, jobs, model, sources and approvers.
+         * @description Requires an administrator browser session. Cross-site reads are refused. The employee must belong to the session app.
+         */
+        get: operations["getBrowserAgentWorkflowMap"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ui/api/agents/{agentId}/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read employee audit pages, newest first.
+         * @description Requires an administrator browser session. Cross-site reads are refused. Returns 50 events per page ordered by creation time and event id descending, without event payloads. Runtime cursor subscriptions keep their ascending order.
+         */
+        get: operations["getBrowserAgentAudit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ui/api/channel-accounts/{providerAccountId}/conversations/{conversationId}/join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm membership or join a public channel before installation.
+         * @description Requires an administrator browser session, canonical Origin and synchronizer CSRF token. Uses the selected account credentials; private channels require an invite. Provider failures retain their typed guidance.
+         */
+        post: operations["joinBrowserChannelConversation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2979,12 +3299,14 @@ export interface components {
                 [key: string]: unknown;
             };
         };
-        ConversationDiscoveryResponse: {
-            conversations: (components["schemas"]["Conversation"] & { joined: boolean })[];
-            nextCursor: string | null;
-        };
         ConversationListResponse: {
             conversations: components["schemas"]["Conversation"][];
+        };
+        ConversationDiscoveryResponse: {
+            conversations: (components["schemas"]["Conversation"] & {
+                joined: boolean;
+            })[];
+            nextCursor: string | null;
         };
         ConversationThread: {
             id: string;
@@ -3429,7 +3751,7 @@ export interface components {
             /** Format: uri */
             url: string;
             enabled: boolean;
-            eventTypes: ("session.message.inbound" | "session.message.outbound" | "session.message.streaming" | "session.typing" | "session.progress" | "session.compaction.queued" | "session.compaction.running" | "session.compaction.ready" | "session.compaction.degraded" | "session.compaction.failed" | "session.compaction.timeout" | "session.provider.retired" | "session.provider.cleanup_failed" | "conversation.message.inbound" | "conversation.message.outbound" | "identity.resolved" | "identity.alias.linked" | "identity.alias.retired" | "identity.offboarded" | "identity.merged" | "identity.unmerged" | "memory.hydration.decision" | "job.triggered" | "job.run.started" | "job.started" | "job.streaming" | "job.heartbeat" | "job.setup_required" | "job.setup_card_delivery" | "job.tool_denied" | "tool.activity" | "task.started" | "task.progress" | "task.updated" | "task.notification" | "job.completed" | "job.failed" | "job.run.completed" | "job.run.failed" | "permission.requested" | "permission.allowed" | "permission.denied" | "permission.cancelled" | "permission.persisted" | "permission.resumed" | "permission.final_outcome" | "permission.yolo_denylist_hit" | "permission.classifier_decision" | "interaction.pending" | "interaction.cancellation_discarded" | "credential.capability.updated" | "credential.capability.removed" | "credential.model.updated" | "credential.model.disabled" | "credential.model.removed" | "credential.model.used" | "profile.file.read" | "profile.file.updated" | "egress.connect" | "mcp.tool_activity" | "sandbox.blocked" | "model.usage" | "run.started" | "run.startup_diagnostic" | "run.failover" | "run.canceled" | "run.paused" | "run.completed" | "run.failed" | "run.timeout" | "run.dead_lettered" | "proactive.surfacing.outcome" | "webhook.test" | "auth.login.succeeded" | "auth.login.failed" | "auth.logout" | "auth.session.revoked" | "auth.invitation.created" | "auth.invitation.accepted" | "auth.invitation.revoked" | "auth.access.changed" | "auth.reauthenticated" | "auth.configuration.activated" | "auth.access.recovered")[] | null;
+            eventTypes: ("onboarding.setup.created" | "session.message.inbound" | "session.message.received" | "session.message.outbound" | "session.message.streaming" | "session.typing" | "session.progress" | "session.compaction.queued" | "session.compaction.running" | "session.compaction.ready" | "session.compaction.degraded" | "session.compaction.failed" | "session.compaction.timeout" | "session.provider.retired" | "session.provider.cleanup_failed" | "conversation.message.inbound" | "conversation.message.outbound" | "identity.resolved" | "identity.alias.linked" | "identity.alias.retired" | "identity.offboarded" | "identity.merged" | "identity.unmerged" | "memory.hydration.decision" | "job.triggered" | "job.run.started" | "job.started" | "job.streaming" | "job.heartbeat" | "job.setup_required" | "job.setup_card_delivery" | "job.tool_denied" | "capability.template_mismatch" | "tool.activity" | "task.started" | "task.progress" | "task.updated" | "task.notification" | "job.completed" | "job.failed" | "job.run.completed" | "job.run.failed" | "permission.requested" | "permission.allowed" | "permission.denied" | "permission.cancelled" | "permission.persisted" | "permission.resumed" | "permission.final_outcome" | "permission.yolo_denylist_hit" | "permission.classifier_decision" | "interaction.pending" | "interaction.cancellation_discarded" | "credential.capability.updated" | "credential.capability.removed" | "credential.model.updated" | "credential.model.disabled" | "credential.model.removed" | "credential.model.used" | "profile.file.read" | "profile.file.updated" | "egress.connect" | "mcp.tool_activity" | "sandbox.blocked" | "model.usage" | "run.started" | "run.startup_diagnostic" | "run.failover" | "run.canceled" | "run.paused" | "run.completed" | "run.failed" | "run.timeout" | "run.dead_lettered" | "proactive.surfacing.outcome" | "webhook.test" | "auth.login.succeeded" | "auth.login.failed" | "auth.logout" | "auth.session.revoked" | "auth.invitation.created" | "auth.invitation.accepted" | "auth.invitation.revoked" | "auth.access.changed" | "auth.reauthenticated" | "auth.configuration.activated" | "auth.access.recovered")[] | null;
             agentId: string | null;
             sessionId: string | null;
             jobId: string | null;
@@ -3447,7 +3769,7 @@ export interface components {
             url: string;
             secret?: string;
             enabled?: boolean;
-            eventTypes?: ("session.message.inbound" | "session.message.outbound" | "session.message.streaming" | "session.typing" | "session.progress" | "session.compaction.queued" | "session.compaction.running" | "session.compaction.ready" | "session.compaction.degraded" | "session.compaction.failed" | "session.compaction.timeout" | "session.provider.retired" | "session.provider.cleanup_failed" | "conversation.message.inbound" | "conversation.message.outbound" | "identity.resolved" | "identity.alias.linked" | "identity.alias.retired" | "identity.offboarded" | "identity.merged" | "identity.unmerged" | "memory.hydration.decision" | "job.triggered" | "job.run.started" | "job.started" | "job.streaming" | "job.heartbeat" | "job.setup_required" | "job.setup_card_delivery" | "job.tool_denied" | "tool.activity" | "task.started" | "task.progress" | "task.updated" | "task.notification" | "job.completed" | "job.failed" | "job.run.completed" | "job.run.failed" | "permission.requested" | "permission.allowed" | "permission.denied" | "permission.cancelled" | "permission.persisted" | "permission.resumed" | "permission.final_outcome" | "permission.yolo_denylist_hit" | "permission.classifier_decision" | "interaction.pending" | "interaction.cancellation_discarded" | "credential.capability.updated" | "credential.capability.removed" | "credential.model.updated" | "credential.model.disabled" | "credential.model.removed" | "credential.model.used" | "profile.file.read" | "profile.file.updated" | "egress.connect" | "mcp.tool_activity" | "sandbox.blocked" | "model.usage" | "run.started" | "run.startup_diagnostic" | "run.failover" | "run.canceled" | "run.paused" | "run.completed" | "run.failed" | "run.timeout" | "run.dead_lettered" | "proactive.surfacing.outcome" | "webhook.test" | "auth.login.succeeded" | "auth.login.failed" | "auth.logout" | "auth.session.revoked" | "auth.invitation.created" | "auth.invitation.accepted" | "auth.invitation.revoked" | "auth.access.changed" | "auth.reauthenticated" | "auth.configuration.activated" | "auth.access.recovered")[] | null;
+            eventTypes?: ("onboarding.setup.created" | "session.message.inbound" | "session.message.received" | "session.message.outbound" | "session.message.streaming" | "session.typing" | "session.progress" | "session.compaction.queued" | "session.compaction.running" | "session.compaction.ready" | "session.compaction.degraded" | "session.compaction.failed" | "session.compaction.timeout" | "session.provider.retired" | "session.provider.cleanup_failed" | "conversation.message.inbound" | "conversation.message.outbound" | "identity.resolved" | "identity.alias.linked" | "identity.alias.retired" | "identity.offboarded" | "identity.merged" | "identity.unmerged" | "memory.hydration.decision" | "job.triggered" | "job.run.started" | "job.started" | "job.streaming" | "job.heartbeat" | "job.setup_required" | "job.setup_card_delivery" | "job.tool_denied" | "capability.template_mismatch" | "tool.activity" | "task.started" | "task.progress" | "task.updated" | "task.notification" | "job.completed" | "job.failed" | "job.run.completed" | "job.run.failed" | "permission.requested" | "permission.allowed" | "permission.denied" | "permission.cancelled" | "permission.persisted" | "permission.resumed" | "permission.final_outcome" | "permission.yolo_denylist_hit" | "permission.classifier_decision" | "interaction.pending" | "interaction.cancellation_discarded" | "credential.capability.updated" | "credential.capability.removed" | "credential.model.updated" | "credential.model.disabled" | "credential.model.removed" | "credential.model.used" | "profile.file.read" | "profile.file.updated" | "egress.connect" | "mcp.tool_activity" | "sandbox.blocked" | "model.usage" | "run.started" | "run.startup_diagnostic" | "run.failover" | "run.canceled" | "run.paused" | "run.completed" | "run.failed" | "run.timeout" | "run.dead_lettered" | "proactive.surfacing.outcome" | "webhook.test" | "auth.login.succeeded" | "auth.login.failed" | "auth.logout" | "auth.session.revoked" | "auth.invitation.created" | "auth.invitation.accepted" | "auth.invitation.revoked" | "auth.access.changed" | "auth.reauthenticated" | "auth.configuration.activated" | "auth.access.recovered")[] | null;
             agentId?: string | null;
             sessionId?: string | null;
             jobId?: string | null;
@@ -3458,7 +3780,7 @@ export interface components {
             url?: string;
             secret?: string;
             enabled?: boolean;
-            eventTypes?: ("session.message.inbound" | "session.message.outbound" | "session.message.streaming" | "session.typing" | "session.progress" | "session.compaction.queued" | "session.compaction.running" | "session.compaction.ready" | "session.compaction.degraded" | "session.compaction.failed" | "session.compaction.timeout" | "session.provider.retired" | "session.provider.cleanup_failed" | "conversation.message.inbound" | "conversation.message.outbound" | "identity.resolved" | "identity.alias.linked" | "identity.alias.retired" | "identity.offboarded" | "identity.merged" | "identity.unmerged" | "memory.hydration.decision" | "job.triggered" | "job.run.started" | "job.started" | "job.streaming" | "job.heartbeat" | "job.setup_required" | "job.setup_card_delivery" | "job.tool_denied" | "tool.activity" | "task.started" | "task.progress" | "task.updated" | "task.notification" | "job.completed" | "job.failed" | "job.run.completed" | "job.run.failed" | "permission.requested" | "permission.allowed" | "permission.denied" | "permission.cancelled" | "permission.persisted" | "permission.resumed" | "permission.final_outcome" | "permission.yolo_denylist_hit" | "permission.classifier_decision" | "interaction.pending" | "interaction.cancellation_discarded" | "credential.capability.updated" | "credential.capability.removed" | "credential.model.updated" | "credential.model.disabled" | "credential.model.removed" | "credential.model.used" | "profile.file.read" | "profile.file.updated" | "egress.connect" | "mcp.tool_activity" | "sandbox.blocked" | "model.usage" | "run.started" | "run.startup_diagnostic" | "run.failover" | "run.canceled" | "run.paused" | "run.completed" | "run.failed" | "run.timeout" | "run.dead_lettered" | "proactive.surfacing.outcome" | "webhook.test" | "auth.login.succeeded" | "auth.login.failed" | "auth.logout" | "auth.session.revoked" | "auth.invitation.created" | "auth.invitation.accepted" | "auth.invitation.revoked" | "auth.access.changed" | "auth.reauthenticated" | "auth.configuration.activated" | "auth.access.recovered")[] | null;
+            eventTypes?: ("onboarding.setup.created" | "session.message.inbound" | "session.message.received" | "session.message.outbound" | "session.message.streaming" | "session.typing" | "session.progress" | "session.compaction.queued" | "session.compaction.running" | "session.compaction.ready" | "session.compaction.degraded" | "session.compaction.failed" | "session.compaction.timeout" | "session.provider.retired" | "session.provider.cleanup_failed" | "conversation.message.inbound" | "conversation.message.outbound" | "identity.resolved" | "identity.alias.linked" | "identity.alias.retired" | "identity.offboarded" | "identity.merged" | "identity.unmerged" | "memory.hydration.decision" | "job.triggered" | "job.run.started" | "job.started" | "job.streaming" | "job.heartbeat" | "job.setup_required" | "job.setup_card_delivery" | "job.tool_denied" | "capability.template_mismatch" | "tool.activity" | "task.started" | "task.progress" | "task.updated" | "task.notification" | "job.completed" | "job.failed" | "job.run.completed" | "job.run.failed" | "permission.requested" | "permission.allowed" | "permission.denied" | "permission.cancelled" | "permission.persisted" | "permission.resumed" | "permission.final_outcome" | "permission.yolo_denylist_hit" | "permission.classifier_decision" | "interaction.pending" | "interaction.cancellation_discarded" | "credential.capability.updated" | "credential.capability.removed" | "credential.model.updated" | "credential.model.disabled" | "credential.model.removed" | "credential.model.used" | "profile.file.read" | "profile.file.updated" | "egress.connect" | "mcp.tool_activity" | "sandbox.blocked" | "model.usage" | "run.started" | "run.startup_diagnostic" | "run.failover" | "run.canceled" | "run.paused" | "run.completed" | "run.failed" | "run.timeout" | "run.dead_lettered" | "proactive.surfacing.outcome" | "webhook.test" | "auth.login.succeeded" | "auth.login.failed" | "auth.logout" | "auth.session.revoked" | "auth.invitation.created" | "auth.invitation.accepted" | "auth.invitation.revoked" | "auth.access.changed" | "auth.reauthenticated" | "auth.configuration.activated" | "auth.access.recovered")[] | null;
             agentId?: string | null;
             sessionId?: string | null;
             jobId?: string | null;
@@ -8372,6 +8694,1446 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentMcpServerBindingResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    receiveTeamsActivity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerAccountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Activity saved or action handled. Adaptive Card invokes return the Microsoft invoke response envelope. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid activity. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or invalid Bot Framework token, signature or audience. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Activity tenant does not match the configured tenant. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Message could not be saved or action handling failed. Retry the activity. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No inbound Teams client is registered for this account. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getOnboardingStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Request succeeded. Only redacted onboarding fields are returned. */
+            200: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        setup: {
+                            id: string;
+                            version: number;
+                            agentId: string;
+                            providerAccountId: string | null;
+                            conversationId: string | null;
+                            approverPersonId: string | null;
+                            completedAt: string | null;
+                        } | null;
+                        agent: {
+                            id: string;
+                            name: string;
+                            jobTitle: string;
+                            rolePrompt: string;
+                            modelAlias: string;
+                            /** @enum {string} */
+                            agentHarness: "auto" | "anthropic_sdk" | "deepagents";
+                            providerId: string;
+                            authMode: string | null;
+                        } | null;
+                        workspace: {
+                            id: string;
+                            label: string;
+                        } | null;
+                        /**
+                         * Format: uri
+                         * @description Create manifest URL generated locally for the authorized saved employee before workspace tokens exist; null before employee setup.
+                         */
+                        slackCreateManifestUrl: string | null;
+                        conversation: {
+                            id: string;
+                            title: string;
+                            externalConversationId: string;
+                            /** @enum {string} */
+                            kind: "direct" | "group" | "channel";
+                            approverExternalUserId: string | null;
+                            replyAllowedExternalUserIds: string[];
+                        } | null;
+                        verification: {
+                            id: string;
+                            /** @enum {string} */
+                            status: "pending" | "inbound_received" | "satisfied" | "completed" | "expired" | "invalidated";
+                            /** @enum {string} */
+                            projectionStatus: "pending" | "failed" | "applied";
+                            /** Format: date-time */
+                            expiresAt: string;
+                        } | null;
+                        /** @enum {string} */
+                        step: "identity" | "model" | "workspace" | "assignment" | "verification" | "complete";
+                    };
+                };
+            };
+            /** @description Invalid request. Correct the indicated fields before retrying. */
+            400: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Sign in with a browser session. Bearer credentials are rejected. */
+            401: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Administrator access, canonical Origin, synchronizer CSRF and recent reauthentication are required for mutations. */
+            403: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description The setup changed or the request key conflicts. Reload status before retrying. */
+            409: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Onboarding could not complete this request. No upstream response body or secret is returned. */
+            500: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    createOnboardingSetup: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Deployment canonical browser origin. */
+                Origin: string;
+                /** @description Synchronizer token bound to this session. */
+                "X-CSRF-Token": string;
+                /** @description Stable request key for an identical retry. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    providerId: "anthropic" | "bedrock" | "openai" | "openrouter" | "vertex";
+                    authMode?: string;
+                    modelAlias: string;
+                    /** @enum {string} */
+                    agentHarness: "auto" | "anthropic_sdk" | "deepagents";
+                    name: string;
+                    jobTitle: string;
+                    rolePrompt: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Request succeeded. Only redacted onboarding fields are returned. */
+            200: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        setupId?: string;
+                        setupVersion?: number;
+                        agentId?: string;
+                        providerAccountId?: string;
+                        conversationId?: string;
+                        installationId?: string;
+                        verificationId?: string;
+                        /** Format: date-time */
+                        expiresAt?: string;
+                    };
+                };
+            };
+            /** @description Invalid request. Correct the indicated fields before retrying. */
+            400: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Sign in with a browser session. Bearer credentials are rejected. */
+            401: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Administrator access, canonical Origin, synchronizer CSRF and recent reauthentication are required for mutations. */
+            403: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description The setup changed or the request key conflicts. Reload status before retrying. */
+            409: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Onboarding could not complete this request. No upstream response body or secret is returned. */
+            500: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    listOnboardingModels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Request succeeded. Only redacted onboarding fields are returned. */
+            200: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        providers: {
+                            /** @enum {string} */
+                            id: "anthropic" | "bedrock" | "openai" | "openrouter" | "vertex";
+                            label: string;
+                            authModes: {
+                                id: string;
+                                label: string;
+                                fields: {
+                                    name: string;
+                                    label: string;
+                                    secret: boolean;
+                                    required: boolean;
+                                    multiline?: boolean;
+                                }[];
+                            }[];
+                        }[];
+                        aliases: string[];
+                    };
+                };
+            };
+            /** @description Invalid request. Correct the indicated fields before retrying. */
+            400: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Sign in with a browser session. Bearer credentials are rejected. */
+            401: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Administrator access, canonical Origin, synchronizer CSRF and recent reauthentication are required for mutations. */
+            403: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description The setup changed or the request key conflicts. Reload status before retrying. */
+            409: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Onboarding could not complete this request. No upstream response body or secret is returned. */
+            500: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    checkOnboardingModel: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Deployment canonical browser origin. */
+                Origin: string;
+                /** @description Synchronizer token bound to this session. */
+                "X-CSRF-Token": string;
+                /** @description Stable request key for an identical retry. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    providerId: "anthropic" | "bedrock" | "openai" | "openrouter" | "vertex";
+                    authMode?: string;
+                    modelAlias?: string;
+                    /** @enum {string} */
+                    agentHarness: "auto" | "anthropic_sdk" | "deepagents";
+                    /** @description Provider-mode credential fields. Never returned, logged or included in audit metadata. */
+                    credentialPayload?: Record<string, never>;
+                };
+            };
+        };
+        responses: {
+            /** @description Request succeeded. Only redacted onboarding fields are returned. */
+            200: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        status: "pass";
+                        aliases: string[];
+                        modelChoiceFingerprint: string;
+                        modelValidationFingerprint: string;
+                    } | {
+                        /** @enum {string} */
+                        status: "fail" | "deployment-deferred";
+                        aliases: string[];
+                        message: string;
+                    };
+                };
+            };
+            /** @description Invalid request. Correct the indicated fields before retrying. */
+            400: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Sign in with a browser session. Bearer credentials are rejected. */
+            401: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Administrator access, canonical Origin, synchronizer CSRF and recent reauthentication are required for mutations. */
+            403: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description The setup changed or the request key conflicts. Reload status before retrying. */
+            409: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Onboarding could not complete this request. No upstream response body or secret is returned. */
+            500: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    connectOnboardingSlack: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Deployment canonical browser origin. */
+                Origin: string;
+                /** @description Synchronizer token bound to this session. */
+                "X-CSRF-Token": string;
+                /** @description Stable request key for an identical retry. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    expectedVersion: number;
+                    /** @description App token or named env:/aws-sm: runtime secret reference. Named references are resolved without copying their values. */
+                    appToken: string;
+                    /** @description Bot token or named env:/aws-sm: runtime secret reference. Raw tokens are ingested securely and never returned. */
+                    botToken: string;
+                    label: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Request succeeded. Only redacted onboarding fields are returned. */
+            200: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        setupId?: string;
+                        setupVersion?: number;
+                        agentId?: string;
+                        providerAccountId?: string;
+                        conversationId?: string;
+                        installationId?: string;
+                        verificationId?: string;
+                        /** Format: date-time */
+                        expiresAt?: string;
+                    };
+                };
+            };
+            /** @description Invalid request. Correct the indicated fields before retrying. */
+            400: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Sign in with a browser session. Bearer credentials are rejected. */
+            401: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Administrator access, canonical Origin, synchronizer CSRF and recent reauthentication are required for mutations. */
+            403: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description The setup changed or the request key conflicts. Reload status before retrying. */
+            409: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Onboarding could not complete this request. No upstream response body or secret is returned. */
+            500: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    discoverOnboardingSlackChannels: {
+        parameters: {
+            query: {
+                providerAccountId: string;
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Request succeeded. Only redacted onboarding fields are returned. */
+            200: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            id: string;
+                            name: string;
+                            joined: boolean;
+                            /** @enum {string} */
+                            kind: "direct" | "group" | "channel";
+                            isPrivate: boolean;
+                        }[];
+                        nextCursor: string | null;
+                    };
+                };
+            };
+            /** @description Invalid request. Correct the indicated fields before retrying. */
+            400: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Sign in with a browser session. Bearer credentials are rejected. */
+            401: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Administrator access, canonical Origin, synchronizer CSRF and recent reauthentication are required for mutations. */
+            403: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description The setup changed or the request key conflicts. Reload status before retrying. */
+            409: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Onboarding could not complete this request. No upstream response body or secret is returned. */
+            500: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    joinOnboardingSlackChannel: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Deployment canonical browser origin. */
+                Origin: string;
+                /** @description Synchronizer token bound to this session. */
+                "X-CSRF-Token": string;
+                /** @description Stable request key for an identical retry. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    expectedVersion: number;
+                    providerAccountId: string;
+                    externalConversationId: string;
+                    confirmOnly?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Request succeeded. Only redacted onboarding fields are returned. */
+            200: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        setupId?: string;
+                        setupVersion?: number;
+                        agentId?: string;
+                        providerAccountId?: string;
+                        conversationId?: string;
+                        installationId?: string;
+                        verificationId?: string;
+                        /** Format: date-time */
+                        expiresAt?: string;
+                    };
+                };
+            };
+            /** @description Invalid request. Correct the indicated fields before retrying. */
+            400: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Sign in with a browser session. Bearer credentials are rejected. */
+            401: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Administrator access, canonical Origin, synchronizer CSRF and recent reauthentication are required for mutations. */
+            403: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description The setup changed or the request key conflicts. Reload status before retrying. */
+            409: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Onboarding could not complete this request. No upstream response body or secret is returned. */
+            500: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    listOnboardingMembers: {
+        parameters: {
+            query: {
+                providerAccountId: string;
+                externalConversationId: string;
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Request succeeded. Only redacted onboarding fields are returned. */
+            200: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        members: {
+                            externalUserId: string;
+                            displayName: string;
+                        }[];
+                        nextCursor: string | null;
+                    };
+                };
+            };
+            /** @description Invalid request. Correct the indicated fields before retrying. */
+            400: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Sign in with a browser session. Bearer credentials are rejected. */
+            401: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Administrator access, canonical Origin, synchronizer CSRF and recent reauthentication are required for mutations. */
+            403: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description The setup changed or the request key conflicts. Reload status before retrying. */
+            409: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Onboarding could not complete this request. No upstream response body or secret is returned. */
+            500: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    assignOnboardingConversation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Deployment canonical browser origin. */
+                Origin: string;
+                /** @description Synchronizer token bound to this session. */
+                "X-CSRF-Token": string;
+                /** @description Stable request key for an identical retry. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    expectedVersion: number;
+                    providerAccountId: string;
+                    externalConversationId: string;
+                    approverExternalUserId?: string;
+                    replyAllowedExternalUserIds: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Request succeeded. Only redacted onboarding fields are returned. */
+            200: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        setupId?: string;
+                        setupVersion?: number;
+                        agentId?: string;
+                        providerAccountId?: string;
+                        conversationId?: string;
+                        installationId?: string;
+                        verificationId?: string;
+                        /** Format: date-time */
+                        expiresAt?: string;
+                    };
+                };
+            };
+            /** @description Invalid request. Correct the indicated fields before retrying. */
+            400: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Sign in with a browser session. Bearer credentials are rejected. */
+            401: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Administrator access, canonical Origin, synchronizer CSRF and recent reauthentication are required for mutations. */
+            403: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description The setup changed or the request key conflicts. Reload status before retrying. */
+            409: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Onboarding could not complete this request. No upstream response body or secret is returned. */
+            500: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    createOnboardingChallenge: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Deployment canonical browser origin. */
+                Origin: string;
+                /** @description Synchronizer token bound to this session. */
+                "X-CSRF-Token": string;
+                /** @description Stable request key for an identical retry. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    expectedVersion: number;
+                    reissue: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Request succeeded. Only redacted onboarding fields are returned. */
+            200: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        setupId?: string;
+                        setupVersion?: number;
+                        agentId?: string;
+                        providerAccountId?: string;
+                        conversationId?: string;
+                        installationId?: string;
+                        verificationId?: string;
+                        /** Format: date-time */
+                        expiresAt?: string;
+                        challenge: string;
+                    };
+                };
+            };
+            /** @description Invalid request. Correct the indicated fields before retrying. */
+            400: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Sign in with a browser session. Bearer credentials are rejected. */
+            401: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Administrator access, canonical Origin, synchronizer CSRF and recent reauthentication are required for mutations. */
+            403: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description The setup changed or the request key conflicts. Reload status before retrying. */
+            409: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Onboarding could not complete this request. No upstream response body or secret is returned. */
+            500: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    getOnboardingVerification: {
+        parameters: {
+            query?: {
+                verificationId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Request succeeded. Only redacted onboarding fields are returned. */
+            200: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        /** @enum {string} */
+                        status: "pending" | "inbound_received" | "satisfied" | "completed" | "expired" | "invalidated";
+                        /** @enum {string} */
+                        projectionStatus: "pending" | "failed" | "applied";
+                        /** Format: date-time */
+                        expiresAt: string;
+                    };
+                };
+            };
+            /** @description Invalid request. Correct the indicated fields before retrying. */
+            400: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Sign in with a browser session. Bearer credentials are rejected. */
+            401: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Administrator access, canonical Origin, synchronizer CSRF and recent reauthentication are required for mutations. */
+            403: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description The setup changed or the request key conflicts. Reload status before retrying. */
+            409: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Onboarding could not complete this request. No upstream response body or secret is returned. */
+            500: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    projectOnboardingVerification: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Deployment canonical browser origin. */
+                Origin: string;
+                /** @description Synchronizer token bound to this session. */
+                "X-CSRF-Token": string;
+                /** @description Stable request key for an identical retry. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    expectedVersion: number;
+                    verificationId: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Request succeeded. Only redacted onboarding fields are returned. */
+            200: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        setupId?: string;
+                        setupVersion?: number;
+                        agentId?: string;
+                        providerAccountId?: string;
+                        conversationId?: string;
+                        installationId?: string;
+                        verificationId?: string;
+                        /** Format: date-time */
+                        expiresAt?: string;
+                    };
+                };
+            };
+            /** @description Invalid request. Correct the indicated fields before retrying. */
+            400: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Sign in with a browser session. Bearer credentials are rejected. */
+            401: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Administrator access, canonical Origin, synchronizer CSRF and recent reauthentication are required for mutations. */
+            403: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description The setup changed or the request key conflicts. Reload status before retrying. */
+            409: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Onboarding could not complete this request. No upstream response body or secret is returned. */
+            500: {
+                headers: {
+                    /** @description Onboarding responses must never be cached. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    getBrowserAgentWorkflowMap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Relationships grouped by kind, then label and id. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        relationships: Record<string, never>[];
+                    };
+                };
+            };
+            /** @description Sign in is required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Administrator and same-origin access are required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Employee not found in this app. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    getBrowserAgentAudit: {
+        parameters: {
+            query?: {
+                page?: number;
+            };
+            header?: never;
+            path: {
+                agentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Audit page with page, pageSize and hasNext. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        events: Record<string, never>[];
+                        page: number;
+                        /** @constant */
+                        pageSize: 50;
+                        hasNext: boolean;
+                    };
+                };
+            };
+            /** @description Page must be a positive whole number within the supported range. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Sign in is required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Administrator and same-origin access are required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Employee not found in this app. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    joinBrowserChannelConversation: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                providerAccountId: string;
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The provider confirms membership. No membership copy is persisted. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        conversation: {
+                            id: string;
+                            providerAccountId: string;
+                            kind: string;
+                            title?: string;
+                            status: string;
+                            /** Format: date-time */
+                            createdAt: string;
+                            /** Format: date-time */
+                            updatedAt: string;
+                            /** @constant */
+                            joined: true;
+                        };
+                    };
                 };
             };
             400: components["responses"]["BadRequest"];

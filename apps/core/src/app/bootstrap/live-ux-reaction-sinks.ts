@@ -3,6 +3,7 @@ import type { ChannelWiring } from './channel-wiring-types.js';
 /** Reaction sinks forwarded to the runtime, kept out of the composition root. */
 export function liveUxReactionSinks(channelWiring: ChannelWiring) {
   return {
+    messageReceived: channelWiring.messageReceived,
     addReaction: (
       ...args: Parameters<ChannelWiring['addReaction']>
     ): ReturnType<ChannelWiring['addReaction']> =>

@@ -22,6 +22,7 @@ import {
 } from './live-turn-command-pump.js';
 import {
   routeLiveCloseStdin,
+  type LiveContinuationRouteResult,
   routeLiveContinuation,
   routeLiveStop,
 } from './live-turn-routing.js';
@@ -348,10 +349,7 @@ export class LiveTurnAuthority {
     });
   }
 
-  /**
-   * Inbound follow-up message for an active scope. Returns true when the
-   * message was durably queued to the owner (local or remote).
-   */
+  /** Route a follow-up and distinguish a new command from a replay. */
   async routeMessage(input: {
     scope: LiveTurnScope;
     queueJid: string;
@@ -362,13 +360,14 @@ export class LiveTurnAuthority {
     message?: import('../shared/steering-protocol.js').SteeringMessage;
     expectedTurnId?: string;
     admissionItemId?: string;
-  }): Promise<'queued_to_owner' | 'no_active_turn' | 'sender_not_allowed'> {
+  }): Promise<LiveContinuationRouteResult['outcome'] | 'already_queued'> {
+    const commandId = input.commandId ?? globalThis.crypto.randomUUID();
     const result = await routeLiveContinuation({
       liveTurns: this.deps.leaseDeps.liveTurns,
       scope: input.scope,
       text: input.text,
       senderUserIds: input.senderUserIds,
-      commandId: input.commandId ?? globalThis.crypto.randomUUID(),
+      commandId,
       message: input.message,
       expectedTurnId: input.expectedTurnId,
       admissionItemId: input.admissionItemId,
@@ -377,6 +376,10 @@ export class LiveTurnAuthority {
     });
     if (result.outcome === 'queued_to_owner') {
       void this.drainQueue(input.queueJid);
+      // Two workers can peek the same input. Only the winning command owns
+      // the receipt, even though both workers see a successful route.
+      if (input.admissionItemId && result.command.id !== commandId)
+        return 'already_queued';
     }
     return result.outcome;
   }
