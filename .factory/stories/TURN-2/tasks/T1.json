@@ -1,5 +1,12 @@
 {
   "branch": "task/TURN-2-T1",
+  "chat": {
+    "approval": "a930c0de53d2dba1e5b8491aba7b6ccf1fa14b9964d6ec3a25956b1f0782d558",
+    "claude": null,
+    "conversation": "01a26ef5-337d-7930-a834-2bfa20438e31",
+    "head": null,
+    "start": "d585e352b09d263d751b87250ccb184d50894d04"
+  },
   "human_touches": 0,
   "round": 1,
   "status": "working",
