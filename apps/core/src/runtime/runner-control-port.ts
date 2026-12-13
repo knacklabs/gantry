@@ -1,3 +1,14 @@
+import type {
+  SteeringCloseReason,
+  SteeringMessage,
+} from '../shared/steering-protocol.js';
+
+export type {
+  SteeringCloseReason,
+  SteeringInput,
+  SteeringMessage,
+} from '../shared/steering-protocol.js';
+
 export type RunnerControlRequestLane =
   | 'messages'
   | 'tasks'
@@ -31,6 +42,8 @@ export interface IpcRootLockRecovery {
 }
 
 export interface RunnerControlContinuationInput {
+  messages?: readonly SteeringMessage[];
+  renderedText?: string;
   commandId?: string;
   commitInput?: () => Promise<void>;
   workspaceFolder: string;
@@ -80,6 +93,7 @@ export interface RunnerControlPort {
   ): boolean;
   writeContinuationInput(input: RunnerControlContinuationInput): void;
   writeCloseSignal(input: {
+    reason?: SteeringCloseReason;
     workspaceFolder: string;
     threadId?: string | null;
   }): void;

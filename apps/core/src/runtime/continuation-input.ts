@@ -3,6 +3,10 @@ import fs from 'fs';
 import path from 'path';
 
 import { DATA_DIR } from '../config/index.js';
+import type {
+  SteeringCloseReason,
+  SteeringMessage,
+} from './runner-control-port.js';
 import { normalizeThreadQueueId } from '../shared/thread-queue-key.js';
 import { nowMs as currentTimeMs } from '../shared/time/datetime.js';
 
@@ -64,12 +68,16 @@ export function writeContinuationInput(
   sequence: number | string,
   threadId?: string | null,
   commandId?: string,
+  messages?: readonly SteeringMessage[],
+  renderedText?: string,
 ): void {
   writeContinuationFile(getContinuationInputDir(workspaceFolder, threadId), {
     text,
     sequence,
     threadId,
     commandId,
+    messages,
+    renderedText,
   });
 }
 
@@ -80,9 +88,11 @@ export function writeContinuationFile(
     sequence: number | string;
     threadId?: string | null;
     commandId?: string;
+    messages?: readonly SteeringMessage[];
+    renderedText?: string;
   },
 ): void {
-  const { text, sequence, threadId, commandId } = input;
+  const { text, sequence, threadId, commandId, messages, renderedText } = input;
   fs.mkdirSync(inputDir, { recursive: true });
   const filename = `${currentTimeMs()}-${String(sequence).padStart(12, '0')}.json`;
   const filepath = path.join(inputDir, filename);
@@ -93,6 +103,8 @@ export function writeContinuationFile(
       type: 'message',
       text,
       commandId,
+      messages,
+      renderedText,
       ...(threadId ? { threadId } : {}),
     }),
   );
@@ -102,8 +114,18 @@ export function writeContinuationFile(
 export function writeCloseSignal(
   workspaceFolder: string,
   threadId?: string | null,
+  reason: SteeringCloseReason = 'end',
 ): void {
   const inputDir = getContinuationInputDir(workspaceFolder, threadId);
+  writeCloseFile(inputDir, reason);
+}
+
+export function writeCloseFile(
+  inputDir: string,
+  reason: SteeringCloseReason,
+): void {
   fs.mkdirSync(inputDir, { recursive: true });
-  fs.writeFileSync(path.join(inputDir, '_close'), '');
+  const file = path.join(inputDir, '_close');
+  fs.writeFileSync(`${file}.tmp`, JSON.stringify({ reason }));
+  fs.renameSync(`${file}.tmp`, file);
 }

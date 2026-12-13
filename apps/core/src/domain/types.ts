@@ -489,6 +489,8 @@ export interface JobPermissionCardRetiredRow {
 }
 
 export interface MessageSendOptions {
+  /** Native provider message reference to reply to on the first message. */
+  replyTo?: import('../shared/steering-protocol.js').SteeringMessage;
   requireProviderReceipt?: boolean;
   runId?: string;
   hostNotice?: boolean;
