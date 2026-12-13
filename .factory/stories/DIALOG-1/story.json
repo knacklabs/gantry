@@ -8,11 +8,15 @@
   },
   "doc": "plans/DIALOG-1.md",
   "human_touches": 0,
-  "status": "planning",
+  "status": "read",
   "steps": [
     {
       "at": "2026-12-13T15:02:49.812483+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-13T16:04:29.858003+00:00",
+      "step": "read"
     }
   ],
   "title": "Make console dialogs fit their content",
