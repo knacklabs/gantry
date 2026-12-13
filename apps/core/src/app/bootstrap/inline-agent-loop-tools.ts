@@ -24,7 +24,6 @@ import type { InlineAgentLoopLaneInput } from '../../runtime/agent-inline.js';
 import { resolveWorkspaceFolderPath } from '../../platform/workspace-folder.js';
 import { memoryAgentIdForWorkspaceFolder } from '../../memory/app-memory-boundaries.js';
 import {
-  PERMISSION_CLASSIFIER_MAX_STRING_LENGTH as CLASSIFIER_MAX,
   consultPermissionClassifierBeforePrompt,
   permissionPromotionHintCount,
   recordHumanPermissionPromotionSignal,
@@ -44,10 +43,8 @@ import {
   permissionDecisionName,
   permissionTelemetryContext,
 } from '../../runtime/ipc-permission-telemetry.js';
-import {
-  sanitizeIpcToolInput,
-  toolInputMaxDepthForTool,
-} from '../../runtime/ipc-tool-input-sanitization.js';
+import { permissionInputViews } from '../../runtime/ipc-tool-input-sanitization.js';
+import { capturePermissionInvocationAction } from '../../runtime/permission-invocation-id.js';
 import {
   coordinatePermissionDecision,
   findPermissionRoute,
@@ -144,15 +141,12 @@ export function createInlineCoreTools(
   // The host gate's route check and safety judge, shared by remote MCP calls
   // and core tools so both lanes get the same answer as the IPC path.
   const consultInlineClassifier = (
-    request: PermissionApprovalRequest,
-    toolInput: unknown,
+    request: PermissionApprovalRequest & {
+      toolInputRedactedPaths?: string[];
+      toolInputTruncatedPaths?: string[];
+    },
     signal?: AbortSignal,
   ) => {
-    const classifierInput = sanitizeIpcToolInput(
-      toolInput,
-      CLASSIFIER_MAX,
-      toolInputMaxDepthForTool(request.toolName),
-    );
     const promotionRepository = deps.getPermissionPromotionRepository();
     return consultPermissionClassifierBeforePrompt({
       permissionMode: run.permissionMode,
@@ -169,9 +163,9 @@ export function createInlineCoreTools(
       intentSource: 'operator_message',
       turnIntentSummary: run.prompt,
       canonicalToolName: request.toolName,
-      toolInput: classifierInput.toolInput,
-      toolInputRedactedPaths: classifierInput.redactedPaths,
-      toolInputTruncatedPaths: classifierInput.truncatedPaths,
+      toolInput: request.classifierToolInput,
+      toolInputRedactedPaths: request.toolInputRedactedPaths,
+      toolInputTruncatedPaths: request.toolInputTruncatedPaths,
       policyDecisionReason:
         request.decisionReason ?? 'Human approval is required.',
       approvedCapabilityIds,
@@ -203,8 +197,7 @@ export function createInlineCoreTools(
         : missingPermissionRouteReason(toolName),
     ...(run.permissionMode !== 'ask'
       ? {
-          consultClassifier: (request: PermissionApprovalRequest) =>
-            consultInlineClassifier(request, request.toolInput),
+          consultClassifier: consultInlineClassifier,
         }
       : {}),
   };
@@ -374,25 +367,12 @@ export function createInlineCoreTools(
           ),
         ],
       });
-      const permissionRequestId = `permission-${randomUUID()}`;
-      const suggestions = synthesizeHostPermissionSuggestions(name, toolInput);
-      const displayToolInput = sanitizeIpcToolInput(
-        toolInput,
-        undefined,
-        toolInputMaxDepthForTool(name),
-      );
-      // The same full view the IPC request carries, so the rails and the
-      // judge see the whole action rather than the trimmed display copy.
-      const classifierView = sanitizeIpcToolInput(
-        toolInput,
-        CLASSIFIER_MAX,
-        toolInputMaxDepthForTool(name),
-      );
       const request: PermissionApprovalRequest & {
         toolInputRedactedPaths?: string[];
         toolInputTruncatedPaths?: string[];
       } = {
-        requestId: permissionRequestId,
+        requestId: `permission-${randomUUID()}`,
+        invocationId: context?.invocationId,
         requestFamily: 'tool',
         sourceAgentFolder: laneInput.group.folder,
         appId: run.appId,
@@ -413,19 +393,11 @@ export function createInlineCoreTools(
         ...permissionTurnIntent(run.prompt),
         decisionReason: decision.reason,
         closestRule: decision.closestRule,
-        toolInput: toolInput as Record<string, unknown>,
-        toolInputSanitized: displayToolInput.altered,
-        toolInputSanitizedPaths: displayToolInput.alteredPaths,
-        classifierToolInput: classifierView.toolInput,
-        ...(classifierView.redactedPaths.length > 0
-          ? { toolInputRedactedPaths: classifierView.redactedPaths }
-          : {}),
-        ...(classifierView.truncatedPaths.length > 0
-          ? { toolInputTruncatedPaths: classifierView.truncatedPaths }
-          : {}),
-        suggestions,
+        ...permissionInputViews(name, toolInput),
+        suggestions: synthesizeHostPermissionSuggestions(name, toolInput),
       };
       const promotionRepository = deps.getPermissionPromotionRepository();
+      capturePermissionInvocationAction(request, toolInput);
       const coordinatedDecision = await coordinatePermissionDecision({
         request,
         routeRefusal: () => permissionGate.routeRefusal(name),
@@ -441,7 +413,7 @@ export function createInlineCoreTools(
         ...(run.permissionMode !== 'ask'
           ? {
               consultClassifier: () =>
-                consultInlineClassifier(request, toolInput, context?.signal),
+                consultInlineClassifier(request, context?.signal),
             }
           : {}),
         tail: async (permissionTailContext) => {

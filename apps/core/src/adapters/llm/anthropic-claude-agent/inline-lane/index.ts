@@ -3,16 +3,11 @@ import path from 'node:path';
 
 import {
   SYSTEM_PROMPT_DYNAMIC_BOUNDARY,
-  createSdkMcpServer,
   query,
-  tool as createSdkTool,
   type McpServerConfig,
   type McpServerToolPolicy,
   type HookCallback,
-  type SdkMcpToolDefinition,
 } from '@anthropic-ai/claude-agent-sdk';
-import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import { z, type ZodRawShape } from 'zod';
 
 import { applyNeutralCaTrustAliases } from '../../../../shared/neutral-ca-trust-env.js';
 import { mcpToolNameAllowedBySourceScope } from '../../../../shared/mcp-tool-scope.js';
@@ -45,7 +40,11 @@ import {
 import { SteeringDeliveryGate } from '../runner/steering-delivery-gate.js';
 import { createPinnedClaudeMcpProxies } from './remote-mcp-proxy.js';
 
-const CORE_MCP_SERVER_NAME = 'gantry';
+import {
+  CORE_MCP_SERVER_NAME,
+  createCoreSdkMcpServer,
+  type PreparedCalls,
+} from './core-mcp-server.js';
 const SDK_HOST_ENV_KEYS = [
   'PATH',
   'HOME',
@@ -114,6 +113,7 @@ export const runClaudeInlineAgentLoopLane: ProviderInlineAgentLoopLane = async (
   });
   if (input.input.isScheduledJob) prompt.end();
   const toolActivity = createInlineToolActivity(input);
+  const preparedCalls: PreparedCalls = new Map();
 
   let remoteMcp:
     | Awaited<ReturnType<typeof createPinnedClaudeMcpProxies>>
@@ -155,12 +155,8 @@ export const runClaudeInlineAgentLoopLane: ProviderInlineAgentLoopLane = async (
         skills: [],
         settingSources: [],
         tools: [],
-        allowedTools: toolsDisabled
-          ? []
-          : input.coreTools.tools.map(
-              ({ name }) => `mcp__${CORE_MCP_SERVER_NAME}__${name}`,
-            ),
-        permissionMode: 'dontAsk',
+        allowedTools: [],
+        permissionMode: 'default',
         hooks: remoteMcpAuditHooks(input, toolActivity),
         canUseTool: async (toolName, toolInput, options) => {
           if (toolsDisabled) {
@@ -171,23 +167,40 @@ export const runClaudeInlineAgentLoopLane: ProviderInlineAgentLoopLane = async (
               toolUseID: options.toolUseID,
             };
           }
-          const isCoreTool = input.coreTools.tools.some(
+          const coreTool = input.coreTools.tools.find(
             ({ name }) => toolName === `mcp__${CORE_MCP_SERVER_NAME}__${name}`,
           );
           const isRemoteMcpTool = remoteMcpTool(input, toolName)?.allowed;
-          if (isCoreTool) {
-            const bindingToken = toolActivity.bindProviderInvocation(
-              options.toolUseID,
+          if (coreTool) {
+            const prepared = await input.coreTools.prepare(
+              coreTool.name,
+              toolInput,
+              {
+                signal: input.signal,
+                invocationId: options.toolUseID,
+              },
             );
+            if (!('execute' in prepared)) {
+              await toolActivity.finish(options.toolUseID, toolName, 'failure');
+              return {
+                behavior: 'deny',
+                message: prepared.content[0]?.text ?? 'Permission denied.',
+                toolUseID: options.toolUseID,
+              };
+            }
+            const bindingToken = toolActivity.bindProviderInvocation(
+              options.toolUseID?.trim() || randomUUID(),
+            )!;
+            preparedCalls.set(bindingToken, {
+              name: coreTool.name,
+              args: structuredClone(toolInput),
+              execute: prepared.execute,
+            });
             return {
               behavior: 'allow',
               updatedInput: {
                 ...toolInput,
-                ...(bindingToken
-                  ? {
-                      [INLINE_PROVIDER_INVOCATION_BINDING_KEY]: bindingToken,
-                    }
-                  : {}),
+                [INLINE_PROVIDER_INVOCATION_BINDING_KEY]: bindingToken,
               },
               toolUseID: options.toolUseID,
             };
@@ -204,7 +217,7 @@ export const runClaudeInlineAgentLoopLane: ProviderInlineAgentLoopLane = async (
             await input.coreTools.authorizeThirdPartyMcpTool(
               toolName,
               toolInput,
-              { signal: options.signal },
+              { signal: options.signal, invocationId: options.toolUseID },
             );
           if (!authorization.allowed) {
             await toolActivity.finish(options.toolUseID, toolName, 'failure');
@@ -229,6 +242,7 @@ export const runClaudeInlineAgentLoopLane: ProviderInlineAgentLoopLane = async (
               [CORE_MCP_SERVER_NAME]: createCoreSdkMcpServer(
                 input,
                 toolActivity,
+                preparedCalls,
               ),
               ...Object.fromEntries(
                 (remoteMcp?.servers ?? []).map((server) => [
@@ -393,53 +407,6 @@ export const runClaudeInlineAgentLoopLane: ProviderInlineAgentLoopLane = async (
     await remoteMcp?.close();
   }
 };
-
-function createCoreSdkMcpServer(
-  input: Parameters<ProviderInlineAgentLoopLane>[0],
-  toolActivity: InlineToolActivity,
-): McpServerConfig {
-  return createSdkMcpServer({
-    name: CORE_MCP_SERVER_NAME,
-    version: '1.0.0',
-    tools: input.coreTools.tools.map((definition) => {
-      const shape = (
-        definition.inputSchema as unknown as { shape?: ZodRawShape }
-      ).shape;
-      if (!shape) {
-        throw new Error(`Core tool ${definition.name} is missing a Zod shape.`);
-      }
-      return createSdkTool(
-        definition.name,
-        definition.description,
-        {
-          ...shape,
-          [INLINE_PROVIDER_INVOCATION_BINDING_KEY]: z.string().optional(),
-        },
-        async (args) => {
-          const {
-            [INLINE_PROVIDER_INVOCATION_BINDING_KEY]: bindingToken,
-            ...toolInput
-          } = args as Record<string, unknown>;
-          const invocationId =
-            typeof bindingToken === 'string'
-              ? toolActivity.takeProviderInvocation(bindingToken)
-              : undefined;
-          return toolActivity.run(
-            definition.name,
-            async (boundInvocationId) =>
-              (await input.coreTools.execute(definition.name, toolInput, {
-                signal: input.signal,
-                invocationId: boundInvocationId,
-              })) as CallToolResult,
-            invocationId,
-            'gantry',
-          );
-        },
-      ) as SdkMcpToolDefinition<any>;
-    }),
-    alwaysLoad: true,
-  });
-}
 
 function remoteSdkMcpConfig(input: {
   type: 'http' | 'sse';

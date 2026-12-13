@@ -1,7 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto';
 
 import { gantryNativeCanonicalToolName } from '../application/permissions/gantry-tool-risk.js';
-import type { PermissionApprovalRequest } from '../domain/types.js';
+import type {
+  PermissionApprovalRequest,
+  PermissionApprovalDecision,
+} from '../domain/types.js';
 import { canonicalJson } from '../shared/canonical-json.js';
 
 export const INVOCATION_REUSED_REASON =
@@ -10,10 +13,26 @@ export const INVOCATION_REUSED_REASON =
 const ENGINE_INVOCATION_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,255}$/;
 // shortcut: in-process bindings; use the waiting record if they must survive a restart.
 const MAX_INVOCATION_BINDINGS = 10_000;
-const invocationBindings = new Map<
-  string,
-  { action: string; runKey: string; sourceAgentFolder: string }
->();
+interface InvocationBinding {
+  action: string;
+  runKey: string;
+  sourceAgentFolder: string;
+  pending?: Promise<PermissionApprovalDecision>;
+}
+const invocationBindings = new Map<string, InvocationBinding>();
+const pinned = new WeakMap<PermissionApprovalRequest, InvocationBinding>();
+
+/** Share only a waiting question. Every caller still checks its own route and rules. */
+export function askForPermissionInvocation(
+  request: PermissionApprovalRequest,
+  ask: () => Promise<PermissionApprovalDecision>,
+) {
+  const binding = pinned.get(request);
+  if (!binding) return ask();
+  return (binding.pending ??= ask().finally(() => {
+    delete binding.pending;
+  }));
+}
 const completeActionHashes = new WeakMap<PermissionApprovalRequest, string>();
 
 /** Keep the action digest before IPC redacts or truncates either input view. */
@@ -38,7 +57,8 @@ export function pinPermissionInvocationId(
   request: PermissionApprovalRequest,
   runKey: string | undefined,
 ): string | undefined {
-  const engineId = request.invocationId?.trim();
+  pinned.delete(request);
+  const engineId = request.invocationId;
   if (!engineId || !ENGINE_INVOCATION_ID.test(engineId) || !runKey) {
     request.invocationId = `host:${randomUUID()}`;
     return undefined;
@@ -56,16 +76,20 @@ export function pinPermissionInvocationId(
     permissionActionHash(request.toolName, request.toolInput);
   const bound = invocationBindings.get(scope);
   if (bound !== undefined) {
-    return bound.action === action ? undefined : INVOCATION_REUSED_REASON;
+    if (bound.action !== action) return INVOCATION_REUSED_REASON;
+    pinned.set(request, bound);
+    return undefined;
   }
   if (invocationBindings.size >= MAX_INVOCATION_BINDINGS) {
     return 'Active runs have reached the tool call limit. Let a run finish, then retry.';
   }
-  invocationBindings.set(scope, {
+  const binding = {
     action,
     runKey,
     sourceAgentFolder: request.sourceAgentFolder,
-  });
+  };
+  invocationBindings.set(scope, binding);
+  pinned.set(request, binding);
   return undefined;
 }
 

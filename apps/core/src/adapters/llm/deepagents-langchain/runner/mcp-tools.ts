@@ -234,6 +234,14 @@ export async function connectGantryAndThirdPartyMcpTools(
       }
       return tool;
     });
+  const gatedGantryTools = wrapThirdPartyMcpToolsWithGate(
+    gantryTools,
+    GANTRY_SERVER_NAME,
+    {
+      ...input.gate,
+      configuredAllowedTools: input.configuredAllowedTools,
+    },
+  );
   const delegateTaskTool = gantryTools.find(
     (tool) => tool.name === 'delegate_task',
   );
@@ -283,13 +291,13 @@ export async function connectGantryAndThirdPartyMcpTools(
   const shellTools = projectGantryShellTool(input);
   // Preserve registration ownership separately from the streamed tool name.
   const gantryOwnedToolNames = completeGantryToolNames([
-    ...gantryTools.map((tool) => tool.name),
+    ...gatedGantryTools.map((tool) => tool.name),
     ...facadeTools.map((tool) => tool.name),
     ...shellTools.map((tool) => tool.name),
   ]);
 
   const toolEntries: DeclarativeToolEntry[] = [
-    ...gantryTools.map((tool) => ({
+    ...gatedGantryTools.map((tool) => ({
       tool,
       canonicalName: () =>
         canonicalGantryToolRuleName(tool.name, {
@@ -377,7 +385,10 @@ function wrapWithDeclarativeToolRules(
               error: denial.error,
             };
           }
-          const innerConfig = { ...config };
+          const innerConfig: ToolRunnableConfig & { invocationId?: string } = {
+            ...config,
+            ...(invocationId ? { invocationId } : {}),
+          };
           delete innerConfig.toolCall;
           const result = await underlying.invoke(input as never, innerConfig);
           if (!toolResultIsError(result)) {

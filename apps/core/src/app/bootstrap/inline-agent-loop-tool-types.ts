@@ -140,7 +140,7 @@ export type InlineCoreTools = ReturnType<typeof createCoreToolRegistry> & {
   authorizeThirdPartyMcpTool(
     name: string,
     input: unknown,
-    context?: { signal?: AbortSignal },
+    context?: { signal?: AbortSignal; invocationId?: string },
   ): Promise<{ allowed: boolean; reason?: string }>;
   recordThirdPartyMcpToolActivity(
     input: ThirdPartyMcpToolActivity,

@@ -130,6 +130,7 @@ function createOneFacadeTool(
           targetJid: config.permissionEnv.chatJid || undefined,
           toolName,
           toolInput: input,
+          ...(invocationId ? { invocationId } : {}),
           threadId: config.gateContext.threadId,
           ...(config.signal ? { signal: config.signal } : {}),
         },

@@ -1,3 +1,4 @@
+import { engineCases, inlineEngineHost } from './engine-permission-cases.js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { hashSkillBundle } from '@core/shared/skill-artifact-helpers.js';
@@ -237,6 +238,46 @@ beforeEach(() => {
 });
 
 describe('DeepAgents inline lane', () => {
+  it.each(engineCases)(
+    'permission decision $mode job=$job $action',
+    async (scenario) => {
+      const { input, verify } = inlineEngineHost(scenario, laneInput());
+      let outcome: string | undefined;
+      deep.streamEvents.mockImplementation(() => ({
+        async *[Symbol.asyncIterator]() {
+          const name =
+            scenario.action === 'remote' ? scenario.name : 'send_message';
+          const tool = deep.createAgent.mock.calls[0][0].tools.find(
+            (tool) => tool.name === name,
+          );
+          const result = await tool.invoke({
+            type: 'tool_call',
+            name,
+            id: scenario.invocationId,
+            args: scenario.args,
+          });
+          outcome = result.content;
+          yield streamEvent('done');
+        },
+      }));
+      const lane = createDeepAgentsInlineAgentLoopLane({
+        databaseUrl: 'postgres://gantry:test@localhost:5432/gantry',
+        schema: 'gantry_deepagents',
+      });
+      await expect(lane(input)).resolves.toMatchObject({ status: 'success' });
+      expect(remote.invoke).not.toHaveBeenCalled();
+      expect(outcome).toContain(
+        scenario.action === 'remote'
+          ? 'Denied by the owner.'
+          : scenario.action === 'removed route'
+            ? 'Reconnect this conversation'
+            : scenario.job
+              ? 'Scheduled job message suppressed.'
+              : 'Message sent.',
+      );
+      verify();
+    },
+  );
   it('consumes the compiled capability catalog in the system prompt', async () => {
     deep.streamEvents.mockImplementation(() => ({
       async *[Symbol.asyncIterator]() {
@@ -759,11 +800,13 @@ Always mention the migration impact.
   it('returns a terminal error when structured output violates the schema', async () => {
     deep.streamEvents.mockImplementation(() => ({
       async *[Symbol.asyncIterator]() {
-        throw Object.assign(
-          new Error('Failed to parse structured output: answer is required'),
-          {
-            errors: ['answer is required'],
-          },
+        yield Promise.reject(
+          Object.assign(
+            new Error('Failed to parse structured output: answer is required'),
+            {
+              errors: ['answer is required'],
+            },
+          ),
         );
       },
     }));
