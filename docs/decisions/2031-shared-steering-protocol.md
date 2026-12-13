@@ -20,7 +20,7 @@ and `renderedText` for the whole batch. Each identity has `messageId` and
 `providerRef`. A null provider reference means the channel has no native reply
 reference. The inbox never changes `renderedText`.
 
-`SteeringInbox.takeForStep()` moves pending items to one in-flight batch.
+`SteeringInbox.takeForStep()` moves queued items to one in-flight batch.
 Each item's text gets one wrapper from `STEERING_FRAMING`.
 `confirmStep()` marks the commands delivered only after the model step starts.
 `delivered()` returns confirmed command ids. No second durable read record exists.
@@ -31,7 +31,7 @@ command as `followupReplyTarget`. These items stay in flight until confirmation.
 The output frame carries that target. `MessageSendOptions.replyTo` uses the same
 identity shape. The channel applies it to the first message of the fallback reply.
 
-`close(reason)` returns pending and in-flight items in arrival order and refuses
+`close(reason)` returns queued and in-flight items in arrival order and refuses
 new input. Both the file sentinel and the inline callback carry
 `{reason: 'stop' | 'end'}`. The host keeps unread stopped items as history and
 releases unread ended items for the next turn. The inbox does not own storage.
@@ -44,9 +44,10 @@ confirmation, and exclusion of subagents and scheduled runs.
 ## Consequences
 
 This part adds no engine hook or channel send path. The later parts adopt the
-protocol and remove the Claude gate. Until that adoption, the existing transport
+protocol and remove the Claude gate. Until that adoption, the current transport
 text field remains in use. The new metadata fields are optional on the shared
 transport envelope so the intermediate commit compiles with those callers.
 The inbox requires the complete new shape and has no text fallback.
+
 The host part must forward `messages` and `renderedText` through its queue and
 write `stop` for a requested stop. Other closes use `end`.

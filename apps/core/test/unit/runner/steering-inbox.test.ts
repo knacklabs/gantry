@@ -50,12 +50,13 @@ describe('shared steering protocol', () => {
   });
 
   it.each(['stop', 'end'] as const)(
-    'close(%s) returns in-flight then pending input without false delivery',
+    'close(%s) returns unread input after stop or crash before confirmation',
     (reason) => {
       const inbox = new SteeringInbox();
       inbox.accept(first);
       expect(inbox.takeForStep()?.items).toEqual([first]);
       inbox.accept(next);
+      // Crash cleanup must return the taken item too: no model step confirmed it.
       expect(inbox.close(reason)).toEqual([first, next]);
       expect(inbox.delivered()).toEqual([]);
       expect(inbox.confirmStep()).toEqual([]);
@@ -65,18 +66,6 @@ describe('shared steering protocol', () => {
       expect(inbox.close(reason)).toEqual([]);
     },
   );
-
-  it('leaves a taken command unread after a crash before confirmation', () => {
-    const crashed = new SteeringInbox();
-    crashed.accept(first);
-    expect(crashed.takeForStep()?.items).toEqual([first]);
-    expect(crashed.delivered()).toEqual([]);
-    // The host still owns the unconfirmed TURN-1 claim and supplies it again.
-    const recovered = new SteeringInbox();
-    recovered.accept(first);
-    expect(recovered.takeForStep()?.items).toEqual([first]);
-    expect(recovered.confirmStep()).toEqual(['first']);
-  });
 
   it('confirms only the taken batch while later input waits for a separate step', () => {
     const inbox = new SteeringInbox();
