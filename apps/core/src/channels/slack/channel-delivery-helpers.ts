@@ -15,6 +15,7 @@ import {
 import {
   ActiveProgressState,
   ActiveStreamState,
+  slackStreamMessageIds,
   PendingUserQuestionState,
 } from './channel-state.js';
 import {
@@ -156,6 +157,7 @@ export async function sendSlackMessage(input: {
   const warnings: string[] = [];
   if (parts.length > 1) warnings.push(`slack.message.chunked:${parts.length}`);
   const threadTs = slackThreadTsFromThreadId(input.options.threadId);
+  const replyTs = slackThreadTsFromThreadId(input.options.replyTo?.providerRef);
 
   const externalMessageIds: string[] = [];
   // prettier-ignore
@@ -163,6 +165,7 @@ export async function sendSlackMessage(input: {
   let deliveredParts = 0;
   for (let partIndex = 0; partIndex < parts.length; partIndex += 1) {
     const part = parts[partIndex];
+    const partThread = partIndex === 0 ? (replyTs ?? threadTs) : threadTs;
     const actionBlocks =
       partIndex === parts.length - 1
         ? slackActionBlocks(part, input.options)
@@ -173,7 +176,7 @@ export async function sendSlackMessage(input: {
         {
           channel: input.channelId,
           text: part,
-          ...(threadTs ? { thread_ts: threadTs } : {}),
+          ...(partThread ? { thread_ts: partThread } : {}),
           ...(actionBlocks ? { blocks: actionBlocks } : {}),
         },
         { jid: input.jid, part: partIndex + 1, totalParts: parts.length },
@@ -187,7 +190,7 @@ export async function sendSlackMessage(input: {
         const fallback = await input.sendSnippetFallback({
           channelId: input.channelId,
           text: formatted,
-          threadId: threadTs,
+          threadId: partThread,
           reason: 'payload_too_large',
         });
         if (fallback) {
@@ -206,6 +209,7 @@ export async function sendSlackMessage(input: {
         try {
           await deliverOversizedSlackPart({
             ...oversizedCtx,
+            replyTs,
             part,
             partIndex,
             totalParts: parts.length,
@@ -291,14 +295,6 @@ export async function sendSlackFallbackStreamParts(input: {
   if (!input.app) throw new Error('Slack app not initialized');
   const threadTs = slackThreadTsFromThreadId(input.state.threadId);
   let deliveredParts = 0;
-  const visibleFallbackMessageIds = () =>
-    [
-      ...new Set([
-        input.state.nativeStreamTs,
-        input.state.messageTs,
-        ...input.state.fallbackMessageTs,
-      ]),
-    ].filter((id): id is string => Boolean(id));
   const retryTailFromFallbackParts = () => {
     const tail = input.fallbackParts.slice(deliveredParts).join('');
     if (deliveredParts > 0 || !tail) return tail;
@@ -331,12 +327,13 @@ export async function sendSlackFallbackStreamParts(input: {
         deliveredParts += 1;
         continue;
       }
+      const partThread = input.state.replyTs ?? threadTs;
       const posted = await postSlackMessageWithRetry(
         input.app,
         {
           channel: input.state.channelId,
           text: part,
-          ...(threadTs ? { thread_ts: threadTs } : {}),
+          ...(partThread ? { thread_ts: partThread } : {}),
         },
         {
           jid: input.jid,
@@ -346,10 +343,11 @@ export async function sendSlackFallbackStreamParts(input: {
         [],
         input.log,
       );
+      input.state.replyTs = undefined;
       if (posted.ts) input.state.fallbackMessageTs[partIndex] = posted.ts;
       deliveredParts += 1;
     } catch (err) {
-      const externalMessageIds = visibleFallbackMessageIds();
+      const externalMessageIds = slackStreamMessageIds(input.state);
       const visibleDeliveredChunks = Math.max(
         deliveredParts,
         externalMessageIds.length > 0 ? 1 : 0,

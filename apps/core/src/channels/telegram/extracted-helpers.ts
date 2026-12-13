@@ -49,6 +49,7 @@ export async function sendTelegramDeliveryChunks(input: {
   jid: string;
   options: MessageSendOptions;
   sendOptions: TelegramSendMessageOptions;
+  replyParameters?: TelegramSendMessageOptions['reply_parameters'];
   text: string;
 }): Promise<MessageDeliveryResult> {
   // Split after escaping so each outbound envelope already matches the
@@ -89,9 +90,13 @@ export async function sendTelegramDeliveryChunks(input: {
         input.chatId,
         chunk.escapedText,
         {
-          sendOptions: (replyMarkup
-            ? { ...input.sendOptions, reply_markup: replyMarkup }
-            : input.sendOptions) as NonNullable<
+          sendOptions: {
+            ...input.sendOptions,
+            ...(chunkIndex === 0 && input.replyParameters
+              ? { reply_parameters: input.replyParameters }
+              : {}),
+            ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
+          } as NonNullable<
             Parameters<typeof sendTelegramPlannedChunk>[3]
           >['sendOptions'],
           plainText: chunk.canonicalText,

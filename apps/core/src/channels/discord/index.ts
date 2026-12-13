@@ -30,6 +30,7 @@ import { noticeManualGroupInstall } from '../group-install-bootstrap.js';
 import {
   formatDiscordAgentTodo,
   discordJobNotificationEmbed,
+  discordReplyReference,
   postDiscordMessageParts,
   splitDiscordText,
 } from './delivery.js';
@@ -87,6 +88,7 @@ export class DiscordChannel implements ChannelAdapter {
     {
       channelId: string;
       messageId?: string;
+      replyMessageId?: string | null;
       rawBuffer: string;
       lastFlushAt: number;
     }
@@ -211,6 +213,7 @@ export class DiscordChannel implements ChannelAdapter {
       return singleMessageDeliveryResult(options.replaceMessageId);
     }
     return postDiscordMessageParts({
+      replyMessageId: options.replyTo?.providerRef,
       channelId,
       parts,
       components,
@@ -325,7 +328,12 @@ export class DiscordChannel implements ChannelAdapter {
     const streamEpoch = this.streamResetEpochs.current(key);
     let state = this.activeStreams.get(key);
     if (!state) {
-      state = { channelId, rawBuffer: '', lastFlushAt: 0 };
+      state = {
+        channelId,
+        replyMessageId: options.replyTo?.providerRef,
+        rawBuffer: '',
+        lastFlushAt: 0,
+      };
       this.activeStreams.set(key, state);
     }
     const stream = state;
@@ -360,7 +368,10 @@ export class DiscordChannel implements ChannelAdapter {
           body,
         );
       } else {
-        const posted = await this.postMessage(state.channelId, body);
+        const posted = await this.postMessage(state.channelId, {
+          ...body,
+          ...discordReplyReference(state.replyMessageId),
+        });
         state.messageId = posted.id;
       }
       if (!this.streamResetEpochs.isCurrent(key, streamEpoch)) return receipt();

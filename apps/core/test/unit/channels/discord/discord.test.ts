@@ -461,6 +461,7 @@ describe('DiscordChannel', () => {
       String(fetchMock.mock.calls[1]?.[1]?.body),
     ) as Record<string, unknown>;
     expect(plainPayload.content).toBe('plain fallback text');
+    expect(plainPayload).not.toHaveProperty('message_reference');
     expect(plainPayload).not.toHaveProperty('embeds');
     fetchMock.mockRestore();
   });
@@ -898,6 +899,7 @@ describe('DiscordChannel', () => {
 
     await expect(
       channel.sendMessage('dc:channel-1', 'x'.repeat(2001), {
+        replyTo: { messageId: 'late', providerRef: '312' },
         actionAffordances: [
           { kind: 'scheduler_pause_job', label: 'Pause', jobId: 'job-1' },
         ],
@@ -916,6 +918,11 @@ describe('DiscordChannel', () => {
       String(fetchMock.mock.calls[1]?.[1]?.body || '{}'),
     );
     expect(firstBody.content).toHaveLength(2000);
+    expect(firstBody.message_reference).toMatchObject({
+      message_id: '312',
+      fail_if_not_exists: false,
+    });
+    expect(secondBody.message_reference).toBeUndefined();
     expect(firstBody.components).toBeUndefined();
     expect(secondBody.content).toHaveLength(1);
     expect(secondBody.components).toEqual([
@@ -1378,7 +1385,9 @@ describe('DiscordChannel', () => {
 
     try {
       await expect(
-        channel.sendStreamingChunk('dc:channel-1', 'Hello'),
+        channel.sendStreamingChunk('dc:channel-1', 'Hello', {
+          replyTo: { messageId: 'late', providerRef: '312' },
+        }),
       ).resolves.toEqual({ externalMessageIds: ['stream-1'] });
       await expect(
         channel.sendStreamingChunk('dc:channel-1', ' world'),
@@ -1390,6 +1399,12 @@ describe('DiscordChannel', () => {
       await channel.sendStreamingChunk('dc:channel-1', '', { done: true });
 
       expect(fetchMock).toHaveBeenCalledTimes(3);
+      expect(
+        fetchMock.mock.calls.map(
+          ([, init]) =>
+            JSON.parse(String(init?.body)).message_reference?.message_id,
+        ),
+      ).toEqual(['312', undefined, undefined]);
       expect(fetchMock).toHaveBeenNthCalledWith(
         1,
         'https://discord.com/api/v10/channels/channel-1/messages',

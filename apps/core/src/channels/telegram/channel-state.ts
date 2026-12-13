@@ -22,6 +22,7 @@ import {
   PendingUserQuestionState,
   TelegramUserQuestionCallbackTarget,
   formatTelegramStreamingText,
+  telegramReplyParameters,
   sendTelegramMessageWithResult,
   editTelegramMessage,
   sanitizeTelegramErrorMessage,
@@ -248,6 +249,7 @@ export abstract class TelegramChannelState implements ChannelAdapter {
     if (!state) {
       state = {
         chatId: numericId,
+        replyTo: options.replyTo,
         threadId: Number.isFinite(parsedThreadId) ? parsedThreadId : undefined,
         generation: options.generation,
         rawBuffer: '',
@@ -353,9 +355,13 @@ export abstract class TelegramChannelState implements ChannelAdapter {
     try {
       if (shouldFlush) {
         if (!state.messageId) {
-          const sendOptions = state.threadId
-            ? { message_thread_id: state.threadId }
-            : {};
+          const replyParameters = telegramReplyParameters(
+            state.replyTo?.providerRef,
+          );
+          const sendOptions = {
+            ...(state.threadId ? { message_thread_id: state.threadId } : {}),
+            ...(replyParameters ? { reply_parameters: replyParameters } : {}),
+          };
           if (options.done) {
             const messageId = await this.withTelegramGroupRateLimitRetry(
               jid,
@@ -496,6 +502,7 @@ export abstract class TelegramChannelState implements ChannelAdapter {
         }
         if (isCurrentState()) {
           const sent = await this.sendMessage(jid, renderedBuffer, {
+            replyTo: state.replyTo,
             threadId: options.threadId,
           });
           sentIds.push(

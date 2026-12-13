@@ -46,6 +46,7 @@ export interface LiveTurnLocalRunnerHooks {
   /** Return whether the continuation reached the local runner's IPC input. */
   applyContinuation: (input: {
     text: string;
+    message?: import('../shared/steering-protocol.js').SteeringMessage;
     commandId: string;
     sequence: number;
     threadId: string | null;
@@ -358,6 +359,7 @@ export class LiveTurnAuthority {
     senderUserIds?: readonly string[] | null;
     idempotencyKey: string;
     commandId?: string;
+    message?: import('../shared/steering-protocol.js').SteeringMessage;
     expectedTurnId?: string;
     admissionItemId?: string;
   }): Promise<'queued_to_owner' | 'no_active_turn' | 'sender_not_allowed'> {
@@ -367,6 +369,7 @@ export class LiveTurnAuthority {
       text: input.text,
       senderUserIds: input.senderUserIds,
       commandId: input.commandId ?? globalThis.crypto.randomUUID(),
+      message: input.message,
       expectedTurnId: input.expectedTurnId,
       admissionItemId: input.admissionItemId,
       idempotencyKey: input.idempotencyKey,

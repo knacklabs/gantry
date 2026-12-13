@@ -96,6 +96,7 @@ export function sanitizeTelegramErrorMessage(
 
 export type TelegramContext = Context;
 export type ActiveGroupStreamState = {
+  replyTo?: import('../../domain/types.js').MessageSendOptions['replyTo'];
   chatId: string;
   threadId?: number;
   generation?: number;
@@ -274,6 +275,14 @@ export function splitTelegramDeliveryText(
 export function truncateText(text: string, maxLen: number): string {
   if (text.length <= maxLen) return text;
   return `${text.slice(0, maxLen)}...`;
+}
+
+export function telegramReplyParameters(ref?: string | null) {
+  if (!ref || !/^\d+$/.test(ref)) return undefined;
+  const id = Number(ref);
+  return Number.isSafeInteger(id) && id > 0
+    ? { message_id: id, allow_sending_without_reply: true }
+    : undefined;
 }
 
 export function telegramThreadOptionsFromString(threadId?: string): {
