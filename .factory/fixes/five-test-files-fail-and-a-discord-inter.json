@@ -6,6 +6,7 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
+  "round": 1,
   "scope": [
     "apps/core/src/channels/discord/interaction-helpers.ts",
     "apps/core/test/unit/app/start-runtime-preflight.test.ts",
@@ -15,13 +16,25 @@
     "apps/core/test/unit/cli/status.test.ts",
     "apps/core/test/unit/storage/postgres-raw-sql-allowlist.test.ts"
   ],
-  "status": "started",
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-13T06:52:26.298296+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-13T07:05:43.709405+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
+  "stuck": {
+    "close": null,
+    "head": "cba892460771b9e2d2efc620af5bd08e67c2ca3f",
+    "keys": {},
+    "round": null
+  },
   "touch_tracking": true,
-  "why": "Five test files fail and a Discord interaction rejection escapes during the full test run on main."
+  "why": "Five test files fail and a Discord interaction rejection escapes during the full test run on main.",
+  "worker": "codex"
 }
