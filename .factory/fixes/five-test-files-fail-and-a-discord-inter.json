@@ -1,0 +1,27 @@
+{
+  "base": "723ef96cee8c56a90b811e37eaa6edccf4d0c606",
+  "branch": "fix/five-test-files-fail-and-a-discord-inter",
+  "done_when": "The full test suite passes on main, with tests reflecting current behaviour and any confirmed defects fixed.",
+  "fix_kind": "backend",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "scope": [
+    "apps/core/src/channels/discord/interaction-helpers.ts",
+    "apps/core/test/unit/app/start-runtime-preflight.test.ts",
+    "apps/core/test/unit/application/jobperm-edges.test.ts",
+    "apps/core/test/unit/bootstrap/channel-wiring.test.ts",
+    "apps/core/test/unit/channels/discord/discord.test.ts",
+    "apps/core/test/unit/cli/status.test.ts",
+    "apps/core/test/unit/storage/postgres-raw-sql-allowlist.test.ts"
+  ],
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-13T06:52:26.298296+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true,
+  "why": "Five test files fail and a Discord interaction rejection escapes during the full test run on main."
+}
