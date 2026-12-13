@@ -5926,8 +5926,7 @@ describe('DiscordChannel', () => {
       return jsonResponse({});
     });
     const durable = {
-      requestId: 'batch:permission-1:2',
-      batchCallbackId: 'batch:permission-1:2',
+      requestId: 'permission-1',
       sourceAgentFolder: 'main_agent',
       targetJid: 'dc:parent-1',
       approvalContextJid: 'dc:parent-1',
@@ -5942,11 +5941,11 @@ describe('DiscordChannel', () => {
         toolName: 'Bash',
       },
       claim: {
-        id: 'review-each-expired',
+        id: 'permission-claim',
         scope: {
           appId: 'default',
           sourceAgentFolder: 'main_agent',
-          interactionId: 'batch:permission-1:2',
+          interactionId: 'permission-1',
         },
         intent: {
           mode: 'cancel',
@@ -5954,9 +5953,9 @@ describe('DiscordChannel', () => {
           decidedAt: '2026-07-19T00:00:00.000Z',
         },
         match: {
-          kind: 'batch',
-          canonicalId: 'batch:permission-1:2',
-          providerAliases: ['alias-batch'],
+          kind: 'individual',
+          canonicalId: 'permission-1',
+          providerAliases: ['permission-alias'],
         },
       },
     } as any;
@@ -5968,10 +5967,10 @@ describe('DiscordChannel', () => {
           kind: 'message',
           appId: 'default',
           provider: 'discord',
-          conversationId: 'parent-1',
+          conversationId: 'thread-1',
           externalMessageId: 'message-1',
           threadId: 'thread-1',
-          providerAlias: 'alias-batch',
+          providerAlias: 'permission-alias',
         });
         expect(hooks.surfaceJid).toBe('dc:parent-1');
         await expect(hooks.authorize(durable)).resolves.toBe(true);
@@ -6018,12 +6017,20 @@ describe('DiscordChannel', () => {
         channel_id: 'thread-1',
         message: { id: 'message-1' },
         data: {
-          custom_id: permissionCustomId('alias-batch', 'allow_persistent_rule'),
+          custom_id: permissionCustomId(
+            'permission-alias',
+            'allow_persistent_rule',
+          ),
         },
         member: { user: { id: 'user-1', username: 'Ravi' } },
       },
     });
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await vi.waitFor(() =>
+      expect(globalThis.fetch).toHaveBeenCalledWith(
+        'https://discord.com/api/v10/webhooks/app-id/token-1/messages/@original',
+        expect.objectContaining({ method: 'PATCH' }),
+      ),
+    );
 
     expect(
       durabilityMocks.recoverDurablePermissionDecision,

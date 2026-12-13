@@ -8043,9 +8043,15 @@ describe('Slack channel', () => {
   });
 
   it('scopes Slack permission details to this account approvers', async () => {
+    const isControlApproverAllowed = vi.fn(
+      async (input: { providerAccountId?: string; userId: string }) =>
+        input.providerAccountId === 'slack_default' &&
+        input.userId === 'U_THIS_ACCOUNT',
+    );
     const base = createOpts({ default: [], agents: {} });
     const channel = new SlackChannel('xoxb-token', 'xapp-token', {
       ...base,
+      isControlApproverAllowed,
       runtimeSettings: vi.fn(() => {
         const settings = base.runtimeSettings();
         return {
@@ -8114,6 +8120,17 @@ describe('Slack channel', () => {
       },
       action: { value: fullViewAction.value },
     });
+    for (const userId of ['U_OTHER_ACCOUNT', 'U_THIS_ACCOUNT']) {
+      expect(isControlApproverAllowed).toHaveBeenCalledWith(
+        expect.objectContaining({
+          providerId: 'slack',
+          providerAccountId: 'slack_default',
+          conversationJid: 'sl:C123',
+          sourceAgentFolder: 'slack_main',
+          userId,
+        }),
+      );
+    }
     expect(appRef.current.client.views.open).toHaveBeenCalledWith(
       expect.objectContaining({
         trigger_id: 'trigger-right-account',
