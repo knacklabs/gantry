@@ -3929,14 +3929,22 @@ describe('TelegramChannel', () => {
       await channel.connect();
 
       const longText = 'x'.repeat(5000);
-      const result = await channel.sendMessage('tg:100200300', longText);
+      const result = await channel.sendMessage('tg:100200300', longText, {
+        replyTo: { messageId: 'late', providerRef: '312' },
+      });
 
       expect(currentBot().api.sendMessage).toHaveBeenCalledTimes(2);
       expect(currentBot().api.sendMessage).toHaveBeenNthCalledWith(
         1,
         '100200300',
         'x'.repeat(3500),
-        { parse_mode: 'MarkdownV2' },
+        {
+          parse_mode: 'MarkdownV2',
+          reply_parameters: {
+            message_id: 312,
+            allow_sending_without_reply: true,
+          },
+        },
       );
       expect(currentBot().api.sendMessage).toHaveBeenNthCalledWith(
         2,
@@ -4266,28 +4274,42 @@ describe('TelegramChannel', () => {
   });
 
   describe('sendStreamingChunk', () => {
-    it('streams in groups via send+edit fallback', async () => {
-      const opts = createTestOpts();
-      const channel = new TelegramChannel('test-token', opts);
-      await channel.connect();
+    it.each([undefined, { messageId: 'late', providerRef: '312' }])(
+      'streams in groups via send+edit fallback with target %j',
+      async (replyTo) => {
+        const opts = createTestOpts();
+        const channel = new TelegramChannel('test-token', opts);
+        await channel.connect();
 
-      await expect(
-        channel.sendStreamingChunk('tg:-1001234567890', 'group update'),
-      ).resolves.toEqual({ externalMessageIds: ['987'] });
-      await channel.sendStreamingChunk('tg:-1001234567890', '', { done: true });
+        await expect(
+          channel.sendStreamingChunk('tg:-1001234567890', 'group update', {
+            replyTo,
+          }),
+        ).resolves.toEqual({ externalMessageIds: ['987'] });
+        await channel.sendStreamingChunk('tg:-1001234567890', '', {
+          done: true,
+        });
 
-      expect(currentBot().api.sendMessage).toHaveBeenCalledWith(
-        '-1001234567890',
-        'group update',
-        {},
-      );
-      expect(currentBot().api.editMessageText).toHaveBeenCalledWith(
-        '-1001234567890',
-        987,
-        'group update',
-        expect.objectContaining({ parse_mode: 'MarkdownV2' }),
-      );
-    });
+        expect(currentBot().api.sendMessage).toHaveBeenCalledWith(
+          '-1001234567890',
+          'group update',
+          replyTo
+            ? {
+                reply_parameters: {
+                  message_id: 312,
+                  allow_sending_without_reply: true,
+                },
+              }
+            : {},
+        );
+        expect(currentBot().api.editMessageText).toHaveBeenCalledWith(
+          '-1001234567890',
+          987,
+          'group update',
+          expect.objectContaining({ parse_mode: 'MarkdownV2' }),
+        );
+      },
+    );
 
     it('retries Telegram group edits after retry_after rate limits', async () => {
       vi.useFakeTimers();

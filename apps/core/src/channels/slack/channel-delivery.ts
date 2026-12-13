@@ -1,4 +1,5 @@
 import type { StreamingChunkResult } from '../../domain/messages/streaming-chunk-result.js';
+import { slackThreadTsFromThreadId } from './thread-ts.js';
 import { slackStreamChunkResult } from './channel-state.js';
 import { PERMISSION_APPROVAL_TIMEOUT_MS } from '../../config/index.js';
 import type { LiveUxOperationOptions } from '../../domain/channel-live-ux.js';
@@ -238,6 +239,7 @@ export abstract class SlackChannelDelivery extends SlackChannelInteractions {
       state = {
         channelId: parsed.channelId,
         threadId: options.threadId,
+        replyTs: slackThreadTsFromThreadId(options.replyTo?.providerRef),
         rawBuffer: '',
         lastSentText: '',
         lastNativeText: '',
@@ -283,7 +285,7 @@ export abstract class SlackChannelDelivery extends SlackChannelInteractions {
       if (state.nativeEnabled && !state.nativeStreamTs && nextText) {
         const nativeStreamTs = await this.tryNativeStreamStart(
           state.channelId,
-          state.threadId,
+          state.replyTs ?? state.threadId,
           nextText,
         );
         if (!this.streamResetEpochs.isCurrent(key, streamEpoch)) {
@@ -294,6 +296,7 @@ export abstract class SlackChannelDelivery extends SlackChannelInteractions {
         }
         state.nativeStreamTs = nativeStreamTs;
         if (state.nativeStreamTs) {
+          state.replyTs = undefined;
           state.lastNativeText = nextText;
           state.lastSentText = nextText;
           startedNativeThisFlush = true;
@@ -357,7 +360,7 @@ export abstract class SlackChannelDelivery extends SlackChannelInteractions {
           const fallback = await this.sendSnippetFallback({
             channelId: state.channelId,
             text: fallbackTextRaw,
-            threadId: state.threadId,
+            threadId: state.replyTs ?? state.threadId,
             reason: 'stream_output_too_large',
           });
           if (fallback) {
@@ -405,7 +408,7 @@ export abstract class SlackChannelDelivery extends SlackChannelInteractions {
               const fallback = await this.sendSnippetFallback({
                 channelId: state.channelId,
                 text: fallbackTextRaw,
-                threadId: state.threadId,
+                threadId: state.replyTs ?? state.threadId,
                 reason: 'stream_output_too_large',
               });
               if (fallback) {

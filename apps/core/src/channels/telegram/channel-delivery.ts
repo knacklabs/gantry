@@ -9,6 +9,7 @@ import {
   createPendingTelegramUserQuestion,
   sendTelegramMessageWithResult,
   telegramThreadOptionsFromString,
+  telegramReplyParameters,
   telegramQuestionCallbackId,
   readTelegramQuestionReply,
 } from './channel-shared.js';
@@ -277,6 +278,7 @@ export abstract class TelegramChannelDelivery extends TelegramChannelReactions {
         jid,
         options,
         sendOptions,
+        replyParameters: telegramReplyParameters(options.replyTo?.providerRef),
         text,
       });
     } catch (err) {

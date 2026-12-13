@@ -36,6 +36,7 @@ export async function routeLiveContinuation(input: {
   text: string;
   senderUserIds?: readonly string[] | null;
   commandId: string;
+  message?: import('../shared/steering-protocol.js').SteeringMessage;
   admissionItemId?: string;
   expectedTurnId?: string;
   idempotencyKey: string;
@@ -62,6 +63,7 @@ export async function routeLiveContinuation(input: {
     idempotencyKey: input.idempotencyKey,
     payload: {
       text: input.text,
+      ...input.message,
       threadId: input.scope.threadId ?? null,
       ...(input.admissionItemId
         ? { admissionItemId: input.admissionItemId }

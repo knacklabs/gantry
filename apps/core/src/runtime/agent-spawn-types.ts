@@ -127,6 +127,9 @@ export interface AgentOutput {
   // Standalone delivery receipt. This does not end the turn.
   deliveredCommandIds?: string[];
   continuedByFollowup?: boolean;
+  followupReplyTarget?:
+    | import('../shared/steering-protocol.js').SteeringMessage
+    | null;
   // This text starts a new assistant segment after a tool call, so earlier
   // text of the run was a working note.
   newTextSegment?: boolean;

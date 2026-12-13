@@ -41,6 +41,8 @@ export const localContinuationRunnerControlPort: ContinuationRunnerControlPort =
       sequence,
       threadId,
       commandId,
+      messages,
+      renderedText,
     }) =>
       writeContinuationInput(
         workspaceFolder,
@@ -48,6 +50,8 @@ export const localContinuationRunnerControlPort: ContinuationRunnerControlPort =
         sequence,
         threadId,
         commandId,
+        messages,
+        renderedText,
       ),
     writeCloseSignal: ({ workspaceFolder, threadId }) =>
       writeCloseSignal(workspaceFolder, threadId),

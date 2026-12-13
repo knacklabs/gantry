@@ -27,7 +27,7 @@ export function isRunnerCompletionEvidenceFrame(output: AgentOutput): boolean {
 export function isAgentTurnCompleteMarker(result: AgentOutput): boolean {
   return (
     result.status === 'success' &&
-    !result.result &&
+    (!result.result || result.continuedByFollowup === true) &&
     result.deliveredCommandIds === undefined &&
     !result.sessionInit &&
     !result.runtimeEventOnly &&

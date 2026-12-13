@@ -5391,6 +5391,56 @@ describe('createGroupProcessor', () => {
     });
 
     // A fallback now starts its own visible reply. Only steering shares progress.
+    it.each(['buffered', 'undelivered stream'])(
+      'threads only the next answer after the fallback marker (%s)',
+      async (mode) => {
+        const { deps } = setupHappyPath();
+        let firstGeneration: number | undefined;
+        const channel =
+          mode === 'buffered'
+            ? makeChannel()
+            : makeChannel({
+                sendStreamingChunk: async (_jid, _text, options) => {
+                  firstGeneration ??= options?.generation;
+                  return options?.generation === firstGeneration;
+                },
+              });
+        deps.channelRuntime = channel;
+        const target = { messageId: 'late', providerRef: '312' };
+        mockSpawnAgent.mockImplementation(
+          async (
+            _group: ConversationRoute,
+            _input: unknown,
+            _onProc: unknown,
+            onOutput?: (output: AgentOutput) => Promise<void>,
+          ) => {
+            await onOutput?.({
+              status: 'success',
+              result: 'First answer',
+              continuedByFollowup: true,
+              followupReplyTarget: target,
+            });
+            await onOutput?.({ status: 'success', result: 'Corrected answer' });
+            await onOutput?.({ status: 'success', result: null });
+            return { status: 'success', result: null } as AgentOutput;
+          },
+        );
+        await createGroupProcessor(deps).processGroupMessages('group1@g.us');
+        expect(
+          vi
+            .mocked(channel.sendMessage)
+            .mock.calls.map(([, text, options]) => [text, options?.replyTo]),
+        ).toEqual(
+          mode === 'buffered'
+            ? [
+                ['First answer', undefined],
+                ['Corrected answer', target],
+              ]
+            : [['Corrected answer', target]],
+        );
+      },
+    );
+
     it('finishes the first reply and starts a second one at the fallback marker', async () => {
       const streamingChannel = makeChannel({
         sendStreamingChunk: vi.fn().mockResolvedValue(true),

@@ -9,6 +9,7 @@ import {
 
 import {
   drainIpcInput as drainMessages,
+  readCloseReason,
   type RunnerIpcInputMessage,
 } from '../../../../runner/runner-ipc-input.js';
 
@@ -21,16 +22,8 @@ export function prepareInteractiveIpcInputDir(): void {
   }
 }
 
-export function shouldClose(): boolean {
-  if (fs.existsSync(IPC_INPUT_CLOSE_SENTINEL)) {
-    try {
-      fs.unlinkSync(IPC_INPUT_CLOSE_SENTINEL);
-    } catch {
-      /* ignore */
-    }
-    return true;
-  }
-  return false;
+export function shouldClose() {
+  return readCloseReason(IPC_INPUT_DIR);
 }
 
 export function drainIpcInput(): RunnerIpcInputMessage[] {

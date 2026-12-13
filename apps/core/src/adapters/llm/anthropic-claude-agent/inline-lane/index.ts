@@ -18,7 +18,6 @@ import {
   DEFAULT_INLINE_AGENT_MAX_TURNS,
   inlineAgentMaxTurnsError,
   type ProviderInlineAgentLoopLane,
-  type InlineContinuation,
 } from '../../inline-lane-dispatcher.js';
 import {
   createInlineToolActivity,
@@ -31,14 +30,13 @@ import {
   SDK_NATIVE_SKILL_OVERRIDES,
 } from '../native-sdk-skills.js';
 import { readContextUsage } from '../runner/context-usage.js';
-import { MessageStream } from '../runner/message-stream.js';
+import { canSteer, MessageStream } from '../runner/message-stream.js';
 import { resolveConfiguredAgentControlOptions } from '../runner/model-config.js';
 import { usageEventIdForMessage } from '../runner/query-usage-event-id.js';
 import {
   sdkResultFailureMessage,
   topLevelAssistantText,
 } from '../runner/sdk-message-output.js';
-import { SteeringDeliveryGate } from '../runner/steering-delivery-gate.js';
 import { createPinnedClaudeMcpProxies } from './remote-mcp-proxy.js';
 
 import {
@@ -88,28 +86,27 @@ export const runClaudeInlineAgentLoopLane: ProviderInlineAgentLoopLane = async (
   const prompt = new MessageStream();
   const queryRunId = randomUUID();
   prompt.pushInitialPrompt(input.input.prompt, input.input.memoryContextBlock);
-  const steeringGate = new SteeringDeliveryGate<InlineContinuation>(
-    ({ text, commitInput }) => prompt.pushContent(text, commitInput),
-  );
+  const commits = new Map<string, () => Promise<void>>();
   const abortController = new AbortController();
   let closeRequested = false;
   let newSessionId = input.input.sessionId;
   let lastTerminal: RunnerOutputFrame | undefined;
   const onAbort = () => {
     abortController.abort(input.signal.reason);
-    steeringGate.close();
-    prompt.end();
+    prompt.end('stop');
   };
   input.signal.addEventListener('abort', onAbort, { once: true });
   const unsubscribe = input.controlPort.subscribe({
     onContinuation(continuation) {
-      steeringGate.accept(continuation);
+      if (!canSteer(input.input)) return;
+      prompt.accept(continuation);
+      if (continuation.commandId && continuation.commitInput)
+        commits.set(continuation.commandId, continuation.commitInput);
     },
-    onClose() {
+    onClose({ reason }) {
       closeRequested = true;
       abortController.abort();
-      steeringGate.close();
-      prompt.end();
+      prompt.end(reason);
     },
   });
   if (input.input.isScheduledJob) prompt.end();
@@ -158,7 +155,10 @@ export const runClaudeInlineAgentLoopLane: ProviderInlineAgentLoopLane = async (
         tools: [],
         allowedTools: [],
         permissionMode: 'default',
-        hooks: remoteMcpAuditHooks(input, toolActivity),
+        hooks: {
+          ...remoteMcpAuditHooks(input, toolActivity),
+          PostToolBatch: [{ hooks: [prompt.postToolBatch()] }],
+        },
         canUseTool: async (toolName, toolInput, options) => {
           if (toolsDisabled) {
             await toolActivity.finish(options.toolUseID, toolName, 'failure');
@@ -253,7 +253,7 @@ export const runClaudeInlineAgentLoopLane: ProviderInlineAgentLoopLane = async (
               ),
             },
       },
-    }) as AsyncIterable<unknown>;
+    });
 
     let sawMessage = false;
     let sawPartialText = false;
@@ -262,6 +262,18 @@ export const runClaudeInlineAgentLoopLane: ProviderInlineAgentLoopLane = async (
     try {
       for await (const message of sdkQuery) {
         sawMessage = true;
+        const deliveredCommandIds = prompt.confirm(message);
+        if (deliveredCommandIds.length) {
+          for (const id of deliveredCommandIds) {
+            await commits.get(id)?.();
+            commits.delete(id);
+          }
+          await input.emitOutput({
+            status: 'success',
+            result: null,
+            deliveredCommandIds,
+          });
+        }
         const record = objectRecord(message);
         if (record?.type === 'system' && record.subtype === 'init') {
           const sessionId = stringValue(record.session_id);
@@ -372,19 +384,17 @@ export const runClaudeInlineAgentLoopLane: ProviderInlineAgentLoopLane = async (
           break;
         }
         const contextUsage = await readContextUsage(sdkQuery);
-        const continuedByFollowup = steeringGate.pendingCount() > 0;
         lastTerminal = {
           status: 'success',
           result:
             structuredResult ??
             (sawPartialText ? null : resultText || assistantText || null),
           newSessionId,
-          ...(continuedByFollowup ? { continuedByFollowup: true } : {}),
+          ...prompt.finishTurn(),
           ...resultUsage,
           ...(contextUsage ? { contextUsage } : {}),
         };
         await input.emitOutput(lastTerminal);
-        steeringGate.markTurnBoundary();
         sawPartialText = false;
         assistantText = '';
       }
@@ -402,7 +412,6 @@ export const runClaudeInlineAgentLoopLane: ProviderInlineAgentLoopLane = async (
   } finally {
     unsubscribe();
     input.signal.removeEventListener('abort', onAbort);
-    steeringGate.close();
     toolActivity.close();
     prompt.end();
     await remoteMcp?.close();
