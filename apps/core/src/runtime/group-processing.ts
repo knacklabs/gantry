@@ -371,13 +371,16 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
             sentTurnDoneProgressGeneration = generation;
           }
         };
-        const startUserVisibleTurn = async () => {
-          liveness.resetStallEpoch();
+        const startNextStreamingMessage = () => {
           progressGeneration =
             streamGeneration =
             streamingGenerationCounter +=
               1;
           activeGenerationHasOutput = false;
+        };
+        let preserveStream = false;
+        const startUserVisibleTurn = () => {
+          startNextStreamingMessage();
           sentAnyTurnDoneProgress = false;
           sentTurnDoneProgressGeneration = null;
           liveness.resume();
@@ -391,8 +394,9 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
           sendProgressToChannel,
         });
         const unregisterContinuationHandler =
-          deps.queue.registerContinuationHandler?.(queueJid, () => {
-            void startUserVisibleTurn();
+          deps.queue.registerContinuationHandler?.(queueJid, (wasIdle) => {
+            if (wasIdle) startUserVisibleTurn();
+            else preserveStream = true;
           });
         cancelTurnUiTimers = async () => {
           clearBackgroundDemoteTimer();
@@ -425,13 +429,6 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
           chatJid,
           channelAccount,
         );
-        const startNextStreamingMessage = () => {
-          progressGeneration =
-            streamGeneration =
-            streamingGenerationCounter +=
-              1;
-          activeGenerationHasOutput = false;
-        };
         const startNextContentStream = () => {
           streamGeneration = streamingGenerationCounter += 1;
           activeGenerationHasOutput = false;
@@ -592,7 +589,7 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
             sawRawOutput = true;
             pendingIdleBoundary = true;
             await outputBuffer.appendRawOutput(raw, {
-              newTextSegment: result.newTextSegment === true,
+              newTextSegment: !preserveStream && result.newTextSegment === true,
             });
             resetIdleTimer();
           }
@@ -607,17 +604,16 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
             resetIdleTimer();
           }
           if (isTurnCompleteMarker) {
+            preserveStream = false;
             const markerGeneration = progressGeneration;
             const markerActiveGenerationHasOutput = activeGenerationHasOutput;
             const markerSentAnyTurnDoneProgress = sentAnyTurnDoneProgress;
             const markerDoneGeneration = sentTurnDoneProgressGeneration;
             await finalizeStreamingOutput('success-marker');
-            if (result.continuedByFollowup) {
-              startNextContentStream();
-              resetIdleTimer();
-              return;
-            }
-            if (progressGeneration === markerGeneration)
+            if (
+              !result.continuedByFollowup &&
+              progressGeneration === markerGeneration
+            )
               liveness.pauseForTurnComplete();
             const markerProgressState = resolveGroupTurnFinalProgressState({
               output: 'success',
@@ -643,7 +639,12 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
               );
             }
             if (progressGeneration === markerGeneration) {
-              startNextStreamingMessage();
+              if (result.continuedByFollowup) {
+                startUserVisibleTurn();
+              } else {
+                startNextStreamingMessage();
+                notifyTurnIdle();
+              }
             }
             resetIdleTimer();
           }

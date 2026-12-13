@@ -874,10 +874,13 @@ Always mention the migration impact.
       '<gantry_approved_skill_context>approved skill</gantry_approved_skill_context>',
     ].join('\n\n');
     let releaseFirst: (() => void) | undefined;
+    const startSecond = Promise.withResolvers<void>();
     deep.streamEvents.mockImplementation((_input, options) => {
       const turn = deep.streamEvents.mock.calls.length;
       return {
         async *[Symbol.asyncIterator]() {
+          if (turn === 2) await startSecond.promise;
+          yield { event: 'on_chat_model_start', data: {} };
           yield streamEvent(turn === 1 ? 'first' : 'second');
           if (turn === 1) {
             await new Promise<void>((resolve) => {
@@ -906,13 +909,20 @@ Always mention the migration impact.
     input.controlPort.writeContinuationInput({
       workspaceFolder: 'main_agent',
       text: 'follow up',
+      commandId: 'follow-up',
       commitInput,
       sequence: 2,
     });
     releaseFirst?.();
 
+    await vi.waitFor(() => expect(deep.streamEvents).toHaveBeenCalledTimes(2));
+    expect(commitInput).not.toHaveBeenCalled();
+    startSecond.resolve();
     await vi.waitFor(() => expect(commitInput).toHaveBeenCalledOnce());
-    expect(deep.streamEvents).toHaveBeenCalledOnce();
+    // The claim commits when the second model starts. Its output waits for the commit.
+    expect(input.emitOutput).not.toHaveBeenCalledWith(
+      expect.objectContaining({ result: 'second' }),
+    );
     commit.resolve();
     await expect(result).resolves.toMatchObject({
       status: 'success',
@@ -969,6 +979,9 @@ Always mention the migration impact.
     ]);
     expect(followupMessages.map((message) => message.content)).not.toContain(
       preparedMemoryContext,
+    );
+    expect(input.emitOutput).toHaveBeenCalledWith(
+      expect.objectContaining({ result: 'second' }),
     );
     expect(input.emitOutput).toHaveBeenCalledWith(
       expect.objectContaining({ continuedByFollowup: true }),
