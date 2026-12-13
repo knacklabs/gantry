@@ -71,9 +71,7 @@ export function pinPermissionInvocationId(
     runKey,
     engineId,
   ].join('\u0000');
-  const action =
-    completeActionHashes.get(request) ??
-    permissionActionHash(request.toolName, request.toolInput);
+  const action = permissionInvocationActionHash(request);
   const bound = invocationBindings.get(scope);
   if (bound !== undefined) {
     if (bound.action !== action) return INVOCATION_REUSED_REASON;
@@ -91,6 +89,15 @@ export function pinPermissionInvocationId(
   invocationBindings.set(scope, binding);
   pinned.set(request, binding);
   return undefined;
+}
+
+export function permissionInvocationActionHash(
+  request: PermissionApprovalRequest,
+): string {
+  return (
+    completeActionHashes.get(request) ??
+    permissionActionHash(request.toolName, request.toolInput)
+  );
 }
 
 export function retirePermissionInvocationBindings(input: {

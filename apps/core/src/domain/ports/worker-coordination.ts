@@ -134,7 +134,6 @@ export type PermissionPromptSettlementState =
   | 'open'
   | 'claimed'
   | 'settled'
-  | 'review_each_expired'
   | 'superseded'
   | 'expired'
   | 'cancelled';
@@ -147,7 +146,7 @@ export interface PermissionPrompt {
   setupFingerprint: string | null;
   sourceAgentFolder: string;
   interactionId: string;
-  matchKind: 'individual' | 'batch';
+  matchKind: 'individual';
   memberCount: number;
   envelope: PermissionRecoveryEnvelope;
   fullView: Record<string, unknown> | null;
@@ -389,7 +388,7 @@ export interface PendingInteractionRepository {
     interactionId: string;
     jobId?: string | null;
     setupFingerprint?: string | null;
-    matchKind: 'individual' | 'batch';
+    matchKind: 'individual';
     members: Array<{
       idempotencyKey: string;
       requestId: string;
@@ -413,10 +412,6 @@ export interface PendingInteractionRepository {
   settlePendingPermissionCallback(input: {
     claim: PermissionCallbackClaimReference;
   }): Promise<boolean>;
-  expirePendingPermissionReviewEach(input: {
-    claim: PermissionCallbackClaimReference;
-    now?: string;
-  }): Promise<PermissionPromptGroup | null>;
   findPendingPermissionPrompt(input: {
     scope: PermissionCallbackScope;
     now?: string;
@@ -432,6 +427,7 @@ export interface PendingInteractionRepository {
     appId: string;
     provider: string;
     conversationId: string;
+    providerAlias?: string;
     externalMessageId: string;
     threadId?: string | null;
     now?: string;

@@ -19,8 +19,8 @@ import {
   type DurablePermissionPromptMessageContext,
 } from './pending-interaction-prompt-binding.js';
 
-const INACTIVE_FEEDBACK = 'This permission request is no longer active.';
 const RETRY_FEEDBACK = 'Could not record the decision. Please retry.';
+const ALREADY_ANSWERED = 'This request was already answered.';
 
 export type DurablePermissionRecoveryLocator =
   | {
@@ -79,7 +79,6 @@ export async function recoverDurablePermissionDecision(
   const located = await locateDurablePermission(hooks.locator);
   if (!located) {
     await terminalizeExpired(hooks);
-    await feedback(hooks, INACTIVE_FEEDBACK);
     return 'inactive';
   }
   const { durable, prompt } = located;
@@ -112,8 +111,6 @@ export async function recoverDurablePermissionDecision(
     (hooks.locator.kind === 'scope'
       ? hooks.locator.matchKind
       : prompt!.matchKind);
-  const expiringReviewEach =
-    matchKind === 'batch' && effectiveMode === 'allow_persistent_rule';
   const claimed = await claimPermissionInteractionCallback({
     scope: durable.scope,
     mode: hooks.incomingMode,
@@ -123,37 +120,21 @@ export async function recoverDurablePermissionDecision(
     ...(recoveredClaim ? { recoveredClaim } : {}),
   });
   if (claimed.status === 'already_decided') {
-    // Settlement completes BEFORE the provider card terminalizes, and
-    // terminalization can fail retryably - a later tap must finish the
-    // card with the SETTLED outcome instead of stranding it active. The
-    // settled intent lives on the persisted claim; a review-each expiry
-    // (batch claim settled as allow_persistent_rule) terminalizes as the
-    // system cancel, everything else replays its recorded decision.
-    const settledMode =
-      expiringReviewEach || durable.reviewEachExpired
-        ? 'cancel'
-        : recoveredClaim?.intent.mode;
-    if (!settledMode) {
-      // No recoverable outcome (card already terminalized or claim gone).
-      await feedback(hooks, 'This permission request was already decided.');
+    const mode = recoveredClaim?.intent.mode;
+    if (!mode) {
+      await terminalizeExpired(hooks);
       return 'already_decided';
     }
-    const settled = effectivePermissionDecisionCode(
-      durable.request,
-      settledMode,
-    );
+    const settled = effectivePermissionDecisionCode(durable.request, mode);
     if (!settled) {
       await feedback(hooks, 'This approval option is no longer available.');
       return 'option_unavailable';
     }
-    const settledDecision = {
+    const decision = {
       ...decisionForMode(
         durable.request,
         settled.mode,
-        expiringReviewEach || durable.reviewEachExpired
-          ? 'system'
-          : (recoveredClaim?.intent.approverRef ?? 'system'),
-        matchKind,
+        recoveredClaim?.intent.approverRef ?? 'system',
       ),
       ...(recoveredClaim
         ? {
@@ -168,22 +149,15 @@ export async function recoverDurablePermissionDecision(
         : {}),
     };
     try {
-      if (
-        !(await hooks.terminalize({
-          status: 'resolved',
-          request: durable.request,
-          decision: settledDecision,
-          context: durable,
-        }))
-      ) {
-        await feedback(hooks, RETRY_FEEDBACK);
-        return 'retryable';
-      }
+      await hooks.terminalize({
+        status: 'resolved',
+        request: durable.request,
+        decision,
+        context: durable,
+      });
     } catch {
-      await feedback(hooks, RETRY_FEEDBACK);
-      return 'retryable';
+      // The durable decision remains applied if editing its prompt fails.
     }
-    await feedback(hooks, 'Decision recorded.');
     return 'resolved';
   }
   if (claimed.status === 'retryable') {
@@ -191,20 +165,17 @@ export async function recoverDurablePermissionDecision(
     return 'retryable';
   }
   const persistedIntent = claimed.persistedClaim ?? recoveredClaim;
-  const mode = expiringReviewEach
-    ? 'cancel'
-    : (persistedIntent?.intent.mode ?? effectiveMode);
+  const mode = persistedIntent?.intent.mode ?? effectiveMode;
   const decoded = effectivePermissionDecisionCode(durable.request, mode);
   if (!decoded) {
     await feedback(hooks, 'This approval option is no longer available.');
     return 'option_unavailable';
   }
-  const approverRef = expiringReviewEach
-    ? 'system'
-    : (persistedIntent?.intent.approverRef ?? hooks.incomingApprover);
+  const approverRef =
+    persistedIntent?.intent.approverRef ?? hooks.incomingApprover;
   const request = durable.request;
   const decision = {
-    ...decisionForMode(request, decoded.mode, approverRef, matchKind),
+    ...decisionForMode(request, decoded.mode, approverRef),
     permissionCallbackClaim: {
       ...claimed.claim,
       ...(decoded.effectiveRememberCode
@@ -220,22 +191,15 @@ export async function recoverDurablePermissionDecision(
     return 'retryable';
   }
   try {
-    if (
-      !(await hooks.terminalize({
-        status: 'resolved',
-        request,
-        decision,
-        context: durable,
-      }))
-    ) {
-      await feedback(hooks, RETRY_FEEDBACK);
-      return 'retryable';
-    }
+    await hooks.terminalize({
+      status: 'resolved',
+      request,
+      decision,
+      context: durable,
+    });
   } catch {
-    await feedback(hooks, RETRY_FEEDBACK);
-    return 'retryable';
+    // The durable decision remains applied if editing its prompt fails.
   }
-  await feedback(hooks, 'Decision recorded.');
   return 'resolved';
 }
 
@@ -243,18 +207,7 @@ function decisionForMode(
   request: PermissionApprovalRequest,
   mode: PermissionApprovalDecisionMode,
   decidedBy: string,
-  matchKind: PermissionCallbackClaim['match']['kind'],
 ): PermissionApprovalDecision {
-  if (matchKind === 'batch' && mode === 'allow_persistent_rule') {
-    return {
-      approved: true,
-      mode,
-      decidedBy,
-      reason: 'review each',
-      decisionClassification: 'user_temporary',
-      batchDecision: 'review_each',
-    };
-  }
   return domainDecisionForMode(request, mode, decidedBy);
 }
 
@@ -323,10 +276,10 @@ async function terminalizeExpired(
         decidedBy: 'system',
         reason: 'expired',
       },
-      text: INACTIVE_FEEDBACK,
+      text: ALREADY_ANSWERED,
     });
   } catch {
-    // Feedback remains the visible terminal outcome when prompt editing fails.
+    // The prompt remains unchanged when the provider cannot edit it.
   }
 }
 

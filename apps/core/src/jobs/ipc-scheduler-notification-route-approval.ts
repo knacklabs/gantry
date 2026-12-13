@@ -77,17 +77,6 @@ export function jobNotificationRouteApproval(
       }
 
       const { decision } = result;
-      const resolved = await resolveDurablePermissionInteraction({
-        request,
-        sourceAgentFolder: context.sourceAgentFolder,
-        decision,
-      });
-      if (!resolved) {
-        throw new ApplicationError(
-          'FORBIDDEN',
-          'Gantry could not confirm the approval. Request the destination change again.',
-        );
-      }
       if (
         !decision.approved ||
         decision.mode !== 'allow_once' ||

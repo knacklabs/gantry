@@ -418,7 +418,7 @@ function configureSlackPermissionRequest(request: PermissionApprovalRequest) {
       appId: string;
       sourceAgentFolder: string;
       interactionId: string;
-      matchKind: 'individual' | 'batch';
+      matchKind: 'individual';
       memberCount: number;
       envelope: any;
       fullView: Record<string, unknown> | null;
@@ -428,12 +428,7 @@ function configureSlackPermissionRequest(request: PermissionApprovalRequest) {
       externalPromptThreadId: string | null;
       providerAliases: string[];
       claim: PermissionCallbackClaim | null;
-      settlementState:
-        | 'open'
-        | 'claimed'
-        | 'settled'
-        | 'review_each_expired'
-        | 'superseded';
+      settlementState: 'open' | 'claimed' | 'settled' | 'superseded';
       settledAt: string | null;
       createdAt: string;
       updatedAt: string;
@@ -626,30 +621,6 @@ function configureSlackPermissionRequest(request: PermissionApprovalRequest) {
         group.prompt.settlementState = 'settled';
         group.prompt.settledAt = new Date().toISOString();
         return true;
-      },
-    ),
-    expirePendingPermissionReviewEach: vi.fn(
-      async ({
-        claim,
-        now,
-      }: {
-        claim: PermissionCallbackClaimReference;
-        now: string;
-      }) => {
-        const group = groupForScope(claim.scope, true);
-        const stored = group?.prompt.claim;
-        if (
-          !group ||
-          stored?.id !== claim.id ||
-          stored.match.kind !== 'batch' ||
-          stored.intent.mode !== 'allow_persistent_rule'
-        ) {
-          return null;
-        }
-        group.prompt.settlementState = 'review_each_expired';
-        group.prompt.settledAt = now;
-        group.prompt.updatedAt = now;
-        return group;
       },
     ),
     resolvePendingInteraction: vi.fn(async (input: any) => {
@@ -6831,9 +6802,7 @@ describe('Slack channel', () => {
     expect(unoffered.decision.permissionCallbackClaim).not.toHaveProperty(
       'effectiveRememberCode',
     );
-    expect(unoffered.receipt).toBe(
-      'Approved for this run only: Command (git log).',
-    );
+    expect(unoffered.receipt).toBe('Approved for this run only: this request.');
 
     const onMessageAction = vi.fn(async () => ({
       state: 'applied' as const,
@@ -6995,7 +6964,7 @@ describe('Slack channel', () => {
     });
   });
 
-  it('includes Bash command summary in Slack permission prompts', async () => {
+  it('keeps Slack permission details in the private full-view modal', async () => {
     defaultSlackPermissionApproverIds.add('U_APPROVER');
     const channel = new SlackChannel(
       'xoxb-token',
@@ -7015,17 +6984,7 @@ describe('Slack channel', () => {
       },
     });
     await flushSlackPromptRegistration();
-    const privateDetailsCall = vi
-      .mocked(appRef.current.client.chat.postEphemeral)
-      .mock.calls.at(-1)?.[0];
-    expect(privateDetailsCall?.user).toBe('U_APPROVER');
-    expect(privateDetailsCall?.thread_ts).toBe('1711111111.000100');
-    expect(privateDetailsCall?.text).toContain(
-      'Approval applies to the parent conversation.',
-    );
-    expect(JSON.stringify(privateDetailsCall?.blocks || [])).not.toContain(
-      'git status --short',
-    );
+    expect(appRef.current.client.chat.postEphemeral).not.toHaveBeenCalled();
     const postCall = vi
       .mocked(appRef.current.client.chat.postMessage)
       .mock.calls.at(-1)?.[0];
@@ -7033,6 +6992,7 @@ describe('Slack channel', () => {
     expect(JSON.stringify(postCall?.blocks || [])).not.toContain(
       'git status --short',
     );
+    expect(appRef.current.client.chat.postMessage).toHaveBeenCalledTimes(1);
     const actionsBlock = postCall?.blocks?.find(
       (block: any) => block.type === 'actions',
     ) as { elements?: Array<{ action_id?: string }> } | undefined;
@@ -7098,11 +7058,14 @@ describe('Slack channel', () => {
     await expect(approvalPromise).resolves.toEqual(
       expect.objectContaining({ approved: true }),
     );
-    expect(respond).toHaveBeenCalledWith({ delete_original: true });
-    expect(appRef.current.client.chat.update).not.toHaveBeenCalled();
-    expect(appRef.current.client.chat.postMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ channel: 'C123' }),
+    expect(respond).toHaveBeenCalledWith(
+      expect.objectContaining({
+        replace_original: true,
+        text: expect.stringContaining('Approved for this run only:'),
+      }),
     );
+    expect(appRef.current.client.chat.update).not.toHaveBeenCalled();
+    expect(appRef.current.client.chat.postMessage).toHaveBeenCalledTimes(1);
   });
 
   it('opens durable Slack permission full-view payloads after channel restart', async () => {
@@ -7173,7 +7136,7 @@ describe('Slack channel', () => {
     );
   });
 
-  it('replaces an approved Slack permission card through response_url when removal fails', async () => {
+  it('applies approval when the Slack prompt edit fails', async () => {
     const channel = new SlackChannel(
       'xoxb-token',
       'xapp-token',
@@ -7182,11 +7145,10 @@ describe('Slack channel', () => {
     await channel.connect();
     const respond = vi
       .fn()
-      .mockRejectedValueOnce(new Error('delete_original failed'))
-      .mockResolvedValueOnce({});
+      .mockRejectedValueOnce(new Error('Slack edit failed'));
 
     const approvalPromise = requestSlackPermissionApproval(channel, 'sl:C123', {
-      requestId: 'perm-delete-fallback',
+      requestId: 'perm-edit-fallback',
       sourceAgentFolder: 'slack_main',
       toolName: 'Bash',
     });
@@ -7198,7 +7160,7 @@ describe('Slack channel', () => {
       respond,
       body: {
         channel: { id: 'C123' },
-        response_url: 'https://hooks.slack.test/actions/perm-delete-fallback',
+        response_url: 'https://hooks.slack.test/actions/perm-edit-fallback',
         user: { id: 'U_APPROVER', name: 'Approver' },
       },
       action: {
@@ -7209,17 +7171,20 @@ describe('Slack channel', () => {
     });
 
     await expect(approvalPromise).resolves.toMatchObject({ approved: true });
-    expect(respond).toHaveBeenNthCalledWith(1, { delete_original: true });
-    expect(respond).toHaveBeenNthCalledWith(
-      2,
+    expect(respond).toHaveBeenCalledTimes(1);
+    expect(respond).toHaveBeenCalledWith(
       expect.objectContaining({
         replace_original: true,
         text: expect.stringContaining('Approved for this run only:'),
       }),
     );
-    expect(appRef.current.client.chat.postMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ channel: 'C123' }),
+    expect(appRef.current.client.chat.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        channel: 'C123',
+        text: expect.stringContaining('Approved for this run only:'),
+      }),
     );
+    expect(appRef.current.client.chat.postMessage).toHaveBeenCalledTimes(1);
   });
 
   it('resolves every Slack permission waiter on disconnect after a retryable durable claim', async () => {
@@ -7481,7 +7446,9 @@ describe('Slack channel', () => {
       },
     });
     await vi.waitFor(() =>
-      expect(firstRespond).toHaveBeenCalledWith({ delete_original: true }),
+      expect(firstRespond).toHaveBeenCalledWith(
+        expect.objectContaining({ replace_original: true }),
+      ),
     );
 
     const secondRespond = vi.fn().mockResolvedValue({});
@@ -7499,10 +7466,12 @@ describe('Slack channel', () => {
       },
     });
 
-    expect(secondRespond).toHaveBeenCalledWith({
-      replace_original: true,
-      text: 'This permission request was already decided.',
-    });
+    expect(secondRespond).toHaveBeenCalledWith(
+      expect.objectContaining({
+        replace_original: true,
+        text: 'This request was already answered.',
+      }),
+    );
     expect(resolved).not.toHaveBeenCalled();
     finishTerminalization();
     await firstClick;
@@ -7634,7 +7603,9 @@ describe('Slack channel', () => {
       },
     });
     await vi.waitFor(() =>
-      expect(respond).toHaveBeenCalledWith({ delete_original: true }),
+      expect(respond).toHaveBeenCalledWith(
+        expect.objectContaining({ replace_original: true }),
+      ),
     );
 
     await vi.advanceTimersByTimeAsync(300_000);
@@ -7701,7 +7672,7 @@ describe('Slack channel', () => {
     });
   });
 
-  it('leaves a Slack permission card stale without response_url and posts no receipt', async () => {
+  it('edits the original Slack card without a response URL and keeps command details private', async () => {
     const channel = new SlackChannel(
       'xoxb-token',
       'xapp-token',
@@ -7732,30 +7703,18 @@ describe('Slack channel', () => {
       },
     });
 
-    let settled = false;
-    void approvalPromise.then(() => {
-      settled = true;
-    });
-    await Promise.resolve();
-    expect(settled).toBe(false);
     expect(respond).not.toHaveBeenCalled();
     expect(appRef.current.client.chat.delete).not.toHaveBeenCalled();
-    expect(appRef.current.client.chat.update).not.toHaveBeenCalled();
-    expect(appRef.current.client.chat.postMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ channel: 'C123' }),
+    expect(appRef.current.client.chat.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        channel: 'C123',
+        text: 'Canceled: this request. Nothing changed.',
+      }),
     );
-
-    const retryRespond = vi.fn().mockResolvedValue({});
-    await appRef.current.actionHandlers.get('gantry_perm_decision_cancel')?.({
-      ack: vi.fn().mockResolvedValue(undefined),
-      respond: retryRespond,
-      body: {
-        channel: { id: 'C123' },
-        response_url: 'https://hooks.slack.test/actions/retry',
-        user: { id: 'U_APPROVER', name: 'Approver' },
-      },
-      action: { value: JSON.stringify(actionValue) },
-    });
+    expect(
+      JSON.stringify(appRef.current.client.chat.update.mock.calls),
+    ).not.toContain('/private/customer.txt');
+    expect(appRef.current.client.chat.postMessage).toHaveBeenCalledOnce();
     await expect(approvalPromise).resolves.toMatchObject({
       approved: false,
       mode: 'cancel',
@@ -7889,7 +7848,7 @@ describe('Slack channel', () => {
     await expect(secondApproval).resolves.toMatchObject({ approved: false });
   });
 
-  it('posts a durable, neutral Slack approval card and private details to approvers', async () => {
+  it('posts one neutral Slack card and opens permission details on demand', async () => {
     defaultSlackPermissionApproverIds.add('U_APPROVER');
     const channel = new SlackChannel(
       'xoxb-token',
@@ -7901,12 +7860,11 @@ describe('Slack channel', () => {
       requestId: 'perm-channel-prompt',
       sourceAgentFolder: 'slack_main',
       toolName: 'Bash',
+      toolInput: { command: 'git status --short' },
     });
     await flushSlackPromptRegistration();
 
-    expect(appRef.current.client.chat.postEphemeral).toHaveBeenCalledWith(
-      expect.objectContaining({ channel: 'C123', user: 'U_APPROVER' }),
-    );
+    expect(appRef.current.client.chat.postEphemeral).not.toHaveBeenCalled();
     expect(appRef.current.client.chat.postMessage).toHaveBeenCalledWith(
       expect.objectContaining({
         channel: 'C123',
@@ -7914,6 +7872,38 @@ describe('Slack channel', () => {
         blocks: expect.arrayContaining([
           expect.objectContaining({ type: 'actions' }),
         ]),
+      }),
+    );
+    expect(appRef.current.client.chat.postMessage).toHaveBeenCalledTimes(1);
+    const visibleCard =
+      appRef.current.client.chat.postMessage.mock.calls[0]?.[0];
+    expect(JSON.stringify(visibleCard?.blocks)).not.toContain(
+      'git status --short',
+    );
+    const fullViewAction = visibleCard?.blocks
+      .flatMap((block: any) => block.elements ?? [])
+      .find((element: any) => element.action_id === 'gantry_perm_full_view');
+    expect(fullViewAction).toBeDefined();
+    await appRef.current.actionHandlers.get('gantry_perm_full_view')?.({
+      ack: vi.fn().mockResolvedValue(undefined),
+      body: {
+        channel: { id: 'C123' },
+        trigger_id: 'trigger-private-prompt',
+        user: { id: 'U_APPROVER' },
+      },
+      action: { value: fullViewAction.value },
+    });
+    expect(appRef.current.client.views.open).toHaveBeenCalledWith(
+      expect.objectContaining({
+        view: expect.objectContaining({
+          blocks: expect.arrayContaining([
+            expect.objectContaining({
+              text: expect.objectContaining({
+                text: expect.stringContaining('git status --short'),
+              }),
+            }),
+          ]),
+        }),
       }),
     );
     const actionHandler = appRef.current.actionHandlers.get(
@@ -8039,7 +8029,7 @@ describe('Slack channel', () => {
     );
   });
 
-  it('scopes Slack private permission details to this account approvers', async () => {
+  it('scopes Slack permission details to this account approvers', async () => {
     const base = createOpts({ default: [], agents: {} });
     const channel = new SlackChannel('xoxb-token', 'xapp-token', {
       ...base,
@@ -8075,17 +8065,55 @@ describe('Slack channel', () => {
       requestId: 'perm-provider-account-scope',
       sourceAgentFolder: 'slack_main',
       toolName: 'Bash',
+      toolInput: { command: 'git status --short' },
     });
     await flushSlackPromptRegistration();
 
-    expect(appRef.current.client.chat.postEphemeral).toHaveBeenCalledWith(
-      expect.objectContaining({ channel: 'C123', user: 'U_THIS_ACCOUNT' }),
+    expect(appRef.current.client.chat.postEphemeral).not.toHaveBeenCalled();
+    const visibleCard =
+      appRef.current.client.chat.postMessage.mock.calls[0]?.[0];
+    expect(JSON.stringify(visibleCard?.blocks)).not.toContain(
+      'git status --short',
     );
-    expect(appRef.current.client.chat.postEphemeral).not.toHaveBeenCalledWith(
-      expect.objectContaining({ user: 'U_OTHER_ACCOUNT' }),
+    const fullViewAction = visibleCard?.blocks
+      .flatMap((block: any) => block.elements ?? [])
+      .find((element: any) => element.action_id === 'gantry_perm_full_view');
+    expect(fullViewAction).toBeDefined();
+    const openFullView = appRef.current.actionHandlers.get(
+      'gantry_perm_full_view',
     );
-    expect(appRef.current.client.chat.postMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ channel: 'C123' }),
+    await openFullView?.({
+      ack: vi.fn().mockResolvedValue(undefined),
+      body: {
+        channel: { id: 'C123' },
+        trigger_id: 'trigger-wrong-account',
+        user: { id: 'U_OTHER_ACCOUNT' },
+      },
+      action: { value: fullViewAction.value },
+    });
+    expect(appRef.current.client.views.open).not.toHaveBeenCalled();
+    await openFullView?.({
+      ack: vi.fn().mockResolvedValue(undefined),
+      body: {
+        channel: { id: 'C123' },
+        trigger_id: 'trigger-right-account',
+        user: { id: 'U_THIS_ACCOUNT' },
+      },
+      action: { value: fullViewAction.value },
+    });
+    expect(appRef.current.client.views.open).toHaveBeenCalledWith(
+      expect.objectContaining({
+        trigger_id: 'trigger-right-account',
+        view: expect.objectContaining({
+          blocks: expect.arrayContaining([
+            expect.objectContaining({
+              text: expect.objectContaining({
+                text: expect.stringContaining('git status --short'),
+              }),
+            }),
+          ]),
+        }),
+      }),
     );
 
     await channel.disconnect();
@@ -8258,8 +8286,9 @@ describe('Slack channel', () => {
         userId: 'U_CHANNEL_ADMIN',
       }),
     );
-    expect(appRef.current.client.chat.postEphemeral).toHaveBeenCalledWith(
-      expect.objectContaining({ user: 'U_CHANNEL_ADMIN' }),
+    expect(appRef.current.client.chat.postEphemeral).not.toHaveBeenCalled();
+    expect(respond).toHaveBeenCalledWith(
+      expect.objectContaining({ replace_original: true }),
     );
   });
 
@@ -10002,7 +10031,7 @@ describe('Slack channel', () => {
     ]);
   });
 
-  it('resolves an ephemeral Slack permission prompt on timeout without message mutation', async () => {
+  it('resolves the Slack timeout internally without sending another message', async () => {
     vi.useFakeTimers();
     vi.stubEnv('GANTRY_PERMISSION_TIMEOUT_MS', '300000');
     const channel = new SlackChannel(

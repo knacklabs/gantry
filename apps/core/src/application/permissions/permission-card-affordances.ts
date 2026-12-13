@@ -188,12 +188,7 @@ function sanitizePermissionCardText(
 function isPermissionRememberCodeValue(
   value: unknown,
 ): value is PermissionRememberCode {
-  return (
-    value === 'remember_allow_exact' ||
-    value === 'remember_allow_kind' ||
-    value === 'remember_allow_place' ||
-    value === 'remember_deny_exact'
-  );
+  return value === 'remember_allow_exact';
 }
 
 function isPostTapLines(

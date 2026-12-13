@@ -1,3 +1,7 @@
+import {
+  pinPermissionInvocationId,
+  permissionInvocationActionHash,
+} from './permission-invocation-id.js';
 import fs from 'fs';
 import type {
   PermissionApprovalDecision,
@@ -7,13 +11,11 @@ import type {
 } from '../domain/types.js';
 import { RUNTIME_EVENT_TYPES } from '../domain/events/runtime-event-types.js';
 import { PermissionManagementService } from '../application/permissions/permission-management-service.js';
-import type { PausedJobCapabilityRecheckResult } from '../application/jobs/job-permission-recovery.js';
 import { formatDurableAccessRuleForEvent } from '../shared/durable-access-policy.js';
 import {
   permissionUpdateAllowedToolRules,
   persistentPermissionUpdates,
 } from '../shared/permission-tool-rules.js';
-import { redactSensitiveText } from '../shared/sensitive-material.js';
 import { incrementOperationalError } from '../shared/operational-error-counters.js';
 import { archiveIpcErrorFile } from './ipc-filesystem.js';
 import {
@@ -119,6 +121,7 @@ export async function processPermissionInteractionIpc(input: {
   claimedPath: string;
   logger: IpcInteractionLogger;
 }): Promise<void> {
+  const transportRequestId = input.request.requestId;
   let decision: PermissionApprovalDecision | undefined;
   let authorityApplicationStarted = false;
   const runRestriction = input.request.responseKeyId
@@ -183,6 +186,16 @@ export async function processPermissionInteractionIpc(input: {
       );
       return;
     }
+    const invocationRun = runRestriction
+      ? `ipc:${input.request.responseKeyId}`
+      : undefined;
+    if (invocationRun && input.request.invocationId) {
+      const refusal = pinPermissionInvocationId(input.request, invocationRun);
+      if (refusal) {
+        refusePermissionInteraction(input, refusal);
+        return;
+      }
+    }
     const requestedContext = permissionTelemetryContext(input.request, {
       sourceAgentFolder: input.sourceAgentFolder,
       decision: 'requested',
@@ -191,6 +204,8 @@ export async function processPermissionInteractionIpc(input: {
     // Durable pending record first: the prompt may only render once the
     // interaction can survive a provider/control-plane restart.
     await beginDurablePermissionInteraction({
+      invocationRun,
+      actionHash: permissionInvocationActionHash(input.request),
       request: input.request,
       sourceAgentFolder: input.sourceAgentFolder,
       payload: {
@@ -310,7 +325,7 @@ export async function processPermissionInteractionIpc(input: {
         getBrowserStatus: input.deps.getBrowserStatus,
         publishRuntimeEvent: input.deps.publishRuntimeEvent,
       },
-      onPersistentGrantApplied: async (recovery) => {
+      onPersistentGrantApplied: async () => {
         const persistentScopeRequest = persistentPermissionScopeRequest(
           input.request,
         );
@@ -333,12 +348,6 @@ export async function processPermissionInteractionIpc(input: {
             payload: persistedContext,
           },
         );
-        const outcomeMessage = formatPersistentPermissionOutcome(recovery);
-        if (outcomeMessage) {
-          await sendPermissionOutcomeMessage(input.deps, input.request, {
-            text: outcomeMessage,
-          });
-        }
       },
     });
     if (!applied) {
@@ -449,7 +458,7 @@ export async function processPermissionInteractionIpc(input: {
       input.ipcBaseDir,
       input.sourceAgentFolder,
       {
-        requestId: input.request.requestId,
+        requestId: transportRequestId,
         responseNonce: input.request.responseNonce,
         approved: decision.approved,
         mode: decision.mode,
@@ -505,7 +514,7 @@ export async function processPermissionInteractionIpc(input: {
     writePermissionInteractionFailure({
       ipcBaseDir: input.ipcBaseDir,
       sourceAgentFolder: input.sourceAgentFolder,
-      requestId: input.request.requestId,
+      requestId: transportRequestId,
       responseNonce: input.request.responseNonce,
       threadId: input.request.threadId,
       responseKeyId: input.request.responseKeyId,
@@ -529,9 +538,6 @@ export async function processPermissionInteractionIpc(input: {
         decision: 'failed',
         error: err instanceof Error ? err.message : String(err),
       }),
-    });
-    await sendPermissionOutcomeMessage(input.deps, input.request, {
-      text: `Permission request failed: ${err instanceof Error ? redactSensitiveText(err.message) : 'processing failed'}. No persistent permission was applied.`,
     });
     archiveIpcErrorFile(
       input.ipcBaseDir,
@@ -557,32 +563,6 @@ function persistentPermissionScopeRequest(
   if (!request.threadId) return request;
   const { threadId: _routingThreadId, ...parentConversationRequest } = request;
   return parentConversationRequest;
-}
-
-function formatPersistentPermissionOutcome(
-  recovery: PausedJobCapabilityRecheckResult,
-): string | undefined {
-  const blocker = recovery.stillBlocked[0];
-  if (!blocker) return undefined;
-  const nextAction = blocker.nextAction ?? 'review job setup';
-  const punctuation = /[.!?]$/.test(nextAction) ? '' : '.';
-  return `Still needs setup: ${nextAction}${punctuation}`;
-}
-
-async function sendPermissionOutcomeMessage(
-  deps: IpcDeps,
-  request: PermissionApprovalRequest,
-  input: { text: string },
-): Promise<void> {
-  if (!request.targetJid) return;
-  try {
-    await deps.sendMessage(request.targetJid, input.text, {
-      ...(request.threadId ? { threadId: request.threadId } : {}),
-    });
-  } catch {
-    // Permission IPC response delivery and events are the authoritative path;
-    // user-visible follow-up messages are best effort.
-  }
 }
 
 async function assertActiveScheduledPermissionLease(input: {

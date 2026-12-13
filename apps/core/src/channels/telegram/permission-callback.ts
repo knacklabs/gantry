@@ -4,11 +4,12 @@ import {
   type DurablePermissionInteractionContext,
 } from '../../application/interactions/pending-interaction-durability.js';
 import type { PermissionApprovalDecisionMode } from '../../domain/types.js';
+import type { PendingPermission } from './channel-permission-cancellation.js';
+import { logger } from '../../infrastructure/logging/logger.js';
 import { formatPermissionReceiptText } from '../permission-interaction.js';
 import { escapeTelegramHtml } from './html-render.js';
-import { telegramThreadOptionsFromString } from './channel-shared.js';
 
-interface TelegramPermissionCallbackContext {
+export interface TelegramPermissionCallbackContext {
   callbackQuery?: {
     from?: {
       id?: number | string;
@@ -16,6 +17,7 @@ interface TelegramPermissionCallbackContext {
       username?: string;
     };
     message?: {
+      document?: unknown;
       message_id?: number;
       message_thread_id?: number;
       chat?: { id?: number | string };
@@ -28,15 +30,14 @@ interface TelegramPermissionCallbackContext {
     username?: string;
   };
   api: {
-    deleteMessage(chatId: string, messageId: number): Promise<unknown>;
+    editMessageCaption(
+      chatId: string,
+      messageId: number,
+      options: Record<string, unknown>,
+    ): Promise<unknown>;
     editMessageText(
       chatId: string,
       messageId: number,
-      text: string,
-      options: Record<string, unknown>,
-    ): Promise<unknown>;
-    sendMessage(
-      chatId: string,
       text: string,
       options: Record<string, unknown>,
     ): Promise<unknown>;
@@ -53,6 +54,7 @@ export async function resolveDurableTelegramPermissionCallback(input: {
   providerAlias: string;
   mode: PermissionApprovalDecisionMode;
   sanitizeErrorMessage: (err: unknown) => string;
+  pendingPrompts: Map<string, PendingPermission>;
   isAuthorized: (
     approvalContextJid: string,
     userId: string,
@@ -72,7 +74,7 @@ export async function resolveDurableTelegramPermissionCallback(input: {
     await inactive(input.context);
     return;
   }
-  await recoverDurablePermissionDecision({
+  const outcome = await recoverDurablePermissionDecision({
     locator: {
       kind: 'message',
       appId: input.appId,
@@ -91,78 +93,103 @@ export async function resolveDurableTelegramPermissionCallback(input: {
       durable.approvalContextJid
         ? input.isAuthorized(durable.approvalContextJid, userId, durable)
         : Promise.resolve(false),
-    terminalize: (receipt) =>
-      terminalizeTelegramPermissionPrompt({
+    terminalize: async (receipt) => {
+      const updated = await terminalizeTelegramPermissionPrompt({
         context: input.context,
         chatId: callbackChatId,
         messageId,
-        threadId:
-          receipt.status === 'resolved'
-            ? (receipt.context.threadId ?? undefined)
-            : message?.message_thread_id?.toString(),
         receipt,
         sanitizeErrorMessage: input.sanitizeErrorMessage,
-      }),
+      });
+      if (receipt.status === 'resolved') {
+        finishLiveTelegramPermissionWaiter(input.pendingPrompts, receipt);
+      }
+      return updated;
+    },
     feedback: async (text) => {
       await input.context.answerCallbackQuery({
         text,
-        show_alert: text !== 'Decision recorded.',
+        show_alert: true,
       });
     },
   });
+  if (
+    outcome === 'resolved' ||
+    outcome === 'inactive' ||
+    outcome === 'already_decided'
+  )
+    await input.context.answerCallbackQuery({ text: '', show_alert: false });
+}
+
+function finishLiveTelegramPermissionWaiter(
+  pendingPrompts: Map<string, PendingPermission>,
+  receipt: Extract<DurablePermissionRecoveryReceipt, { status: 'resolved' }>,
+): void {
+  const scope = receipt.context.scope;
+  for (const [alias, pending] of pendingPrompts) {
+    if (
+      pending.callback.scope.appId === scope.appId &&
+      pending.callback.scope.sourceAgentFolder === scope.sourceAgentFolder &&
+      pending.callback.scope.interactionId === scope.interactionId
+    ) {
+      clearTimeout(pending.timer);
+      pendingPrompts.delete(alias);
+      // Recovery already applied this claim. Free the resend waiter without
+      // asking it to apply the same decision a second time.
+      pending.resolve({
+        ...receipt.decision,
+        permissionCallbackClaim: undefined,
+      });
+      return;
+    }
+  }
 }
 
 async function terminalizeTelegramPermissionPrompt(input: {
   context: TelegramPermissionCallbackContext;
   chatId: string;
   messageId: number;
-  threadId?: string;
   receipt: DurablePermissionRecoveryReceipt;
   sanitizeErrorMessage: (err: unknown) => string;
 }): Promise<boolean> {
-  const approved =
-    input.receipt.status === 'resolved' &&
-    input.receipt.decision.approved &&
-    input.receipt.decision.mode !== 'cancel';
-  if (approved) {
-    try {
-      await input.context.api.deleteMessage(input.chatId, input.messageId);
-      return true;
-    } catch {
-      // Fall through to the visible receipt replacement.
-    }
-  }
-  const text = escapeTelegramHtml(
+  const text =
     input.receipt.status === 'expired' || !input.receipt.request
-      ? (input.receipt.text ?? 'Permission resolved.')
+      ? (input.receipt.text ?? 'This request was already answered.')
       : formatPermissionReceiptText(
           input.receipt.request.requestId,
           input.receipt.request,
           input.receipt.decision,
-        ),
-  );
+        );
   try {
-    await input.context.api.editMessageText(
-      input.chatId,
-      input.messageId,
-      text,
+    if (input.context.callbackQuery?.message?.document)
+      await input.context.api.editMessageCaption(
+        input.chatId,
+        input.messageId,
+        { caption: text.slice(0, 1024), reply_markup: { inline_keyboard: [] } },
+      );
+    else
+      await input.context.api.editMessageText(
+        input.chatId,
+        input.messageId,
+        escapeTelegramHtml(text),
+        {
+          parse_mode: 'HTML',
+          reply_markup: { inline_keyboard: [] },
+        },
+      );
+    return true;
+  } catch (err) {
+    logger.debug(
       {
-        parse_mode: 'HTML',
-        reply_markup: { inline_keyboard: [] },
+        requestId:
+          input.receipt.status === 'resolved'
+            ? input.receipt.context.requestId
+            : undefined,
+        err: input.sanitizeErrorMessage(err),
       },
+      'Failed to update Telegram permission prompt message',
     );
     return true;
-  } catch {
-    try {
-      await input.context.api.sendMessage(input.chatId, text, {
-        parse_mode: 'HTML',
-        ...telegramThreadOptionsFromString(input.threadId),
-      });
-      return true;
-    } catch (err) {
-      input.sanitizeErrorMessage(err);
-      return false;
-    }
   }
 }
 

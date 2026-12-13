@@ -18,9 +18,9 @@ import { cancelPendingDiscordQuestion } from './question-cancellation.js';
 import {
   buildPermissionPromptParts,
   decisionForMode,
-  formatPermissionPromptPartsText,
   permissionButtonLabel,
 } from '../permission-interaction.js';
+import { buildBoundedPermissionCard } from '../permission-card.js';
 import { permissionDecisionOptions } from '../permission-card-affordances.js';
 import { type ChannelOpts } from '../channel-provider.js';
 import {
@@ -149,11 +149,15 @@ export class DiscordInteractionHandler {
     };
     const modes = permissionDecisionOptions(request);
     const parts = buildPermissionPromptParts(request);
+    const card = buildBoundedPermissionCard({
+      request,
+      providerAlias: callback.providerAlias,
+    });
     const buttons = [
-      ...(parts.fullView
+      ...(card.parts.fullView
         ? [
             {
-              label: parts.fullView.label,
+              label: card.parts.fullView.label,
               style: 2,
               custom_id: discordPermissionFullViewCustomId(
                 callback.providerAlias,
@@ -182,6 +186,8 @@ export class DiscordInteractionHandler {
         request,
         conversationId,
         callback.providerAlias,
+        undefined,
+        parts.fullView,
       ))
     ) {
       return deliveryNotSent(
@@ -191,14 +197,19 @@ export class DiscordInteractionHandler {
     }
     let sent: MessageDeliveryResult;
     try {
-      sent = await this.sendDiscordPrompt(
-        jid,
-        formatPermissionPromptPartsText(parts),
-        {
-          threadId: request.threadId,
-          components: buttonRows(buttons),
-        },
-      );
+      const posted = await this.input.postMessage(conversationId, {
+        content: card.text,
+        components: buttonRows(buttons),
+        allowed_mentions: { parse: [] },
+      });
+      sent = posted.id
+        ? {
+            externalMessageId: posted.id,
+            externalMessageIds: [posted.id],
+            deliveredParts: 1,
+            totalParts: 1,
+          }
+        : { deliveredParts: 1, totalParts: 1 };
     } catch (err) {
       if (err instanceof DurableInteractionPersistenceError) throw err;
       return deliveryUnknown('Failed to send approval prompt to Discord');
@@ -243,7 +254,6 @@ export class DiscordInteractionHandler {
           conversationId,
           callback.providerAlias,
           sent.externalMessageIds?.at(-1) ?? sent.externalMessageId,
-          parts.fullView,
         );
         if (!bound)
           throw new Error('Discord permission message binding failed');

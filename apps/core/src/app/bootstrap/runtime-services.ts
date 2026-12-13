@@ -1133,6 +1133,7 @@ export async function startRuntimeServices(
   };
   activeLiveExecutionServices = startLiveExecutionServices({
     recoverInboundMessages: channelWiring.recoverInboundMessages,
+    requestPermissionApproval: channelWiring.requestPermissionApproval,
     appId: channelWiring.getRuntimeAppId(),
     processRole,
     app,

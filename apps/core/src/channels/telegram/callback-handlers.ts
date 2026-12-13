@@ -26,7 +26,10 @@ import {
   telegramObserverDigestMessage,
   truncateTelegramCallbackAnswer,
 } from './observer-digest-message.js';
-import { resolveDurableTelegramPermissionCallback } from './permission-callback.js';
+import {
+  type TelegramPermissionCallbackContext,
+  resolveDurableTelegramPermissionCallback,
+} from './permission-callback.js';
 import { handleTelegramSchedulerCallback } from './scheduler-callback.js';
 import {
   TELEGRAM_DEAD_LETTER_ACTION_CALLBACK_PATTERN,
@@ -70,14 +73,7 @@ interface TelegramCallbackRawContext {
     first_name?: string;
     username?: string;
   };
-  api: {
-    deleteMessage(chatId: string, messageId: number): Promise<unknown>;
-    editMessageText(
-      chatId: string,
-      messageId: number,
-      text: string,
-      options: Record<string, unknown>,
-    ): Promise<unknown>;
+  api: TelegramPermissionCallbackContext['api'] & {
     sendMessage(
       chatId: string,
       text: string,
@@ -754,6 +750,7 @@ async function handleTelegramPermissionCallback(
       providerAlias: callbackId,
       mode: mode as NonNullable<PermissionApprovalDecision['mode']>,
       sanitizeErrorMessage: channel.sanitizeErrorMessage,
+      pendingPrompts: channel.pendingPermissionPrompts,
       isAuthorized: (approvalContextJid, userId, recovered) =>
         channel.isTelegramApproverAuthorized(
           approvalContextJid.replace(/^tg:/, ''),

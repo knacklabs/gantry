@@ -295,17 +295,23 @@ maybeDescribe('MCP capability authoring (Postgres)', () => {
       conversationBindings: {},
       sourceAgentFolderJids: ['tg:mcp-capability-authoring'],
     });
-    // The capability review is fire-and-forget: it awaits a Postgres
-    // insertPending before it builds semanticCapabilityDefinitions and invokes
-    // the approval mock. In-scope proposals must therefore WAIT for the mock
-    // rather than read it eagerly (the old conditional guard returned before the
-    // review had run against real Postgres, leaving `request` undefined).
+    // Review runs asynchronously. The prompt now holds the receipt, so wait
+    // for this request's stored decision instead of a follow-up message.
     if (input.expectPrompt ?? true) {
-      await vi.waitFor(() =>
-        expect(requestPermissionApproval).toHaveBeenCalledTimes(1),
-      );
-      await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(1));
+      const access = pgSchema.pendingAccessRequestsPostgres;
+      await vi.waitFor(async () => {
+        if (!request) throw new Error('Waiting for the capability prompt');
+        const rows = await runtime.service.db
+          .select({ status: access.status })
+          .from(access)
+          .where(eq(access.id, request.requestId));
+        expect(rows).toEqual([
+          { status: input.mode === 'cancel' ? 'denied' : 'approved' },
+        ]);
+      });
+      expect(requestPermissionApproval).toHaveBeenCalledTimes(1);
+      expect(sendMessage).not.toHaveBeenCalled();
     }
-    return { request, requestPermissionApproval, sendMessage };
+    return { request, requestPermissionApproval };
   }
 });

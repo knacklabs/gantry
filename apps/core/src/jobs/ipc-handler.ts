@@ -31,6 +31,7 @@ import { RUNTIME_EVENT_TYPES } from '../domain/events/runtime-event-types.js';
 import { incrementOperationalError } from '../shared/operational-error-counters.js';
 import {
   beginDurablePermissionInteraction,
+  resolveDurablePermissionInteraction,
   durablePermissionRequestSnapshot,
 } from '../application/interactions/durable-interaction-handler.js';
 import { permissionTurnIntent } from '../application/interactions/pending-interaction-permission-envelope.js';
@@ -61,7 +62,21 @@ export async function requestDurableTaskPermissionApproval(
     },
     callbackRoute: null,
   });
-  return prompt(request);
+  const result = await prompt(request);
+  if (result.kind === 'decision') {
+    // Task handlers apply their own effects. Close the question once here.
+    const resolved = await resolveDurablePermissionInteraction({
+      request,
+      sourceAgentFolder: request.sourceAgentFolder,
+      decision: result.decision,
+      updatedPermissions: result.decision.updatedPermissions,
+    });
+    if (!resolved)
+      throw new Error(
+        'Could not confirm the permission answer. Please try again.',
+      );
+  }
+  return result;
 }
 
 async function denyLockedIpcTask(

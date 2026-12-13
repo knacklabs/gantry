@@ -133,8 +133,8 @@ export function formatPermissionReceiptText(
   _requestId: string,
   request: PermissionApprovalRequest | undefined,
   decision: PermissionApprovalDecision,
+  summary = formatPermissionReceiptActionSummary(request),
 ): string {
-  const summary = formatPermissionReceiptActionSummary(request); // Existing-prompt settlement, not a new chat receipt.
   const amendmentReceipt = amendmentReceiptText(request, decision);
   if (amendmentReceipt) return amendmentReceipt;
   const rememberedReceipt =
@@ -146,7 +146,14 @@ export function formatPermissionReceiptText(
     );
   if (rememberedReceipt) return limitPermissionMessage(rememberedReceipt);
   if (!decision.approved || decision.mode === 'cancel') {
-    return limitPermissionMessage(`Canceled: ${summary}. Nothing changed.`);
+    const retry =
+      request?.toolName === 'request_skill_install' ||
+      request?.toolName === 'request_skill_proposal'
+        ? ' To try again, ask me again and an approver can allow it.'
+        : '';
+    return limitPermissionMessage(
+      `Canceled: ${summary}. Nothing changed.${retry}`,
+    );
   }
   // Strict field read, no mode fallback: decisionForMode always stamps
   // provenance (owner-directed no-legacy policy).

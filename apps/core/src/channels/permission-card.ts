@@ -110,7 +110,7 @@ export function permissionCardCallback(view: PermissionCardMessageView): {
     sourceAgentFolder: string;
     interactionId: string;
   };
-  matchKind: 'individual' | 'batch';
+  matchKind: 'individual';
 } {
   return {
     providerAlias: view.providerAlias,

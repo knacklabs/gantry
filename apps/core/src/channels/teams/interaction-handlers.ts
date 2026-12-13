@@ -9,6 +9,7 @@ import type {
 } from '../../domain/types.js';
 import {
   claimPermissionInteractionCallback,
+  findDurablePermissionInteractionByRequestId,
   DurableInteractionPersistenceError,
   recoverDurablePermissionDecision,
   recordDurableQuestionAnswerProgress,
@@ -30,7 +31,6 @@ import {
   formatTeamsUserQuestionReceipt,
   mapTeamsUserQuestionAnswers,
   readTeamsUserQuestionSubmit,
-  type TeamsUserQuestionSubmit,
 } from './user-question.js';
 import { readTeamsPermissionDecision } from './permission-submit.js';
 import {
@@ -237,9 +237,18 @@ export async function handleTeamsPermissionDecision(input: {
 }): Promise<boolean> {
   const decisionPayload = readTeamsPermissionDecision(input.message.value);
   if (!decisionPayload) return false;
-  const pending = input.context.pendingPermissionPrompts.get(
-    decisionPayload.callback.providerAlias,
+  const callback = decisionPayload.callback;
+  let pending = input.context.pendingPermissionPrompts.get(
+    callback.providerAlias,
   );
+  // After recovery either card may be tapped. Only join a live waiter
+  // when both callback aliases belong to the same stored question.
+  if (!pending && input.context.pendingPermissionPrompts.size) {
+    const durable = await findDurablePermissionInteractionByRequestId(callback);
+    pending = durable?.providerAliases
+      .map((alias) => input.context.pendingPermissionPrompts.get(alias))
+      .find(Boolean);
+  }
   const mode = decisionPayload.decision;
   if (!pending) {
     await recoverDurablePermissionDecision({
@@ -272,8 +281,8 @@ export async function handleTeamsPermissionDecision(input: {
                 : teamsConversationIdFromJid(input.jid)!,
             messageId:
               receipt.status === 'resolved'
-                ? (receipt.context.externalPromptMessageId ??
-                  input.message.replyToId ??
+                ? (input.message.replyToId ??
+                  receipt.context.externalPromptMessageId ??
                   input.message.id)
                 : (input.message.replyToId ?? input.message.id),
             threadId:
@@ -296,19 +305,14 @@ export async function handleTeamsPermissionDecision(input: {
     });
     return true;
   }
-  if (pending.settled) {
-    await sendDeniedTeamsDecisionFeedback(
-      input.context,
-      pending.conversationId,
-      'This permission request was already decided.',
-    );
-    return true;
-  }
   if (
-    !samePermissionCallbackLocator(pending.callback, decisionPayload.callback)
-  ) {
+    pending.settled ||
+    !samePermissionCallbackLocator(pending.callback, {
+      ...callback,
+      providerAlias: pending.callback.providerAlias,
+    })
+  )
     return true;
-  }
   const conversationId = teamsConversationIdFromJid(input.jid);
   if (!conversationId || conversationId !== pending.conversationId) {
     logger.warn(
@@ -359,15 +363,21 @@ export async function handleTeamsPermissionDecision(input: {
   }
   const result = await settlePendingTeamsPermission(
     input.context,
-    decisionPayload.callback.providerAlias,
+    pending.callback.providerAlias,
     mode,
     input.userId,
+    undefined,
+    input.message.replyToId,
   );
-  if (result === 'already_decided' || result === 'ownerless') {
-    await sendDeniedTeamsDecisionFeedback(
+  if (
+    (result === 'already_decided' || result === 'ownerless') &&
+    callback.providerAlias !== pending.callback.providerAlias
+  ) {
+    await terminalizeTeamsPermissionPrompt(
       input.context,
-      conversationId,
-      'This permission request was already decided.',
+      { ...pending, messageId: input.message.replyToId },
+      { approved: false, mode: 'cancel' },
+      'This request was already answered.',
     );
   }
   return true;
@@ -377,12 +387,15 @@ export async function resolveTeamsPermissionPrompt(
   context: TeamsInteractionContext,
   providerAlias: string,
   decision: PermissionApprovalDecision,
+  messageId?: string,
 ): Promise<boolean> {
   const pending = context.pendingPermissionPrompts.get(providerAlias);
   if (!pending || pending.settled) return false;
-  if (!(await terminalizeTeamsPermissionPrompt(context, pending, decision))) {
-    return false;
-  }
+  await terminalizeTeamsPermissionPrompt(
+    context,
+    { ...pending, messageId: messageId ?? pending.messageId },
+    decision,
+  );
   pending.settled = true;
   context.pendingPermissionPrompts.delete(providerAlias);
   clearTimeout(pending.timer);
@@ -396,6 +409,7 @@ export async function settlePendingTeamsPermission(
   mode: PermissionApprovalDecisionMode | PermissionRememberCode,
   approverRef: string,
   reason?: string,
+  messageId?: string,
 ): Promise<'settled' | 'already_decided' | 'ownerless' | 'retryable'> {
   const pending = context.pendingPermissionPrompts.get(providerAlias);
   if (!pending || pending.settled) return 'already_decided';
@@ -424,7 +438,14 @@ export async function settlePendingTeamsPermission(
         : {}),
     },
   };
-  if (await resolveTeamsPermissionPrompt(context, providerAlias, decision)) {
+  if (
+    await resolveTeamsPermissionPrompt(
+      context,
+      providerAlias,
+      decision,
+      messageId,
+    )
+  ) {
     return 'settled';
   }
   await releasePermissionInteractionCallback({ claim: claimed.claim });
@@ -453,45 +474,29 @@ async function terminalizeTeamsPermissionPrompt(
       : decision.approved
         ? 'Permission allowed.'
         : 'Permission cancelled.');
-  let updated = false;
   if (context.sdkClient.updateAdaptiveCard && prompt.messageId) {
     try {
       await context.sdkClient.updateAdaptiveCard({
         conversationId: prompt.conversationId,
         messageId: prompt.messageId,
         card: buildTeamsMessageCard({
-          text:
-            decision.approved && decision.mode !== 'cancel'
-              ? '\u200B'
-              : resolvedReceiptText,
+          text: resolvedReceiptText,
           targetJid: `teams:${prompt.conversationId}`,
           threadId: prompt.threadId,
         }),
         ...(prompt.threadId ? { threadId: prompt.threadId } : {}),
       });
-      updated = true;
     } catch (err) {
-      logger.debug(
+      logger.warn(
         { requestId, err },
-        'Failed to update Teams permission prompt; sending receipt fallback',
+        'Failed to update Teams permission prompt',
       );
     }
-  }
-  if (!updated) {
-    try {
-      await context.sdkClient.sendMessage({
-        conversationId: prompt.conversationId,
-        text: resolvedReceiptText,
-        ...(prompt.threadId ? { threadId: prompt.threadId } : {}),
-      });
-      return true;
-    } catch (err) {
-      logger.debug(
-        { requestId, err },
-        'Failed to send Teams permission receipt',
-      );
-      return false;
-    }
+  } else {
+    logger.warn(
+      { requestId },
+      'Cannot edit the Teams permission prompt without a message or edit support',
+    );
   }
   return true;
 }

@@ -261,7 +261,8 @@ export function createPermissionApprovalRequester(input: {
     request,
     onPromptDelivered,
   ) => {
-    if (!request.runId) return dispatchSingle(request, onPromptDelivered);
+    if (!request.runId && !request.invocationId)
+      return dispatchSingle(request, onPromptDelivered);
     const key = permissionRequestScopeKey(request);
     const existing = pendingRequests.get(key);
     if (existing) return existing;

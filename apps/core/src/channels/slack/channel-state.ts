@@ -97,7 +97,7 @@ export interface PendingPermissionPrompt {
   callback: {
     providerAlias: string;
     scope: PermissionCallbackScope;
-    matchKind: 'individual' | 'batch';
+    matchKind: 'individual';
   };
   channelId: string;
   sourceAgentFolder: string;

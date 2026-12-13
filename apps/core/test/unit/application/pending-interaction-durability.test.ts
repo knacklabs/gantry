@@ -15,7 +15,6 @@ import {
   resolvePendingInteractionRecord,
   resolvePendingInteractionRecordOutcome,
   recordRunScopedTransientGrant,
-  replayPersistedPermissionDecisionForRequest,
 } from '@core/application/interactions/pending-interaction-durability.js';
 import { configurePendingInteractionPermissionCallbacks } from '@core/application/interactions/pending-interaction-permission-callback.js';
 import {
@@ -25,10 +24,7 @@ import {
   finishDurableQuestionInteraction,
   runDurableQuestionInteraction,
 } from '@core/application/interactions/durable-interaction-handler.js';
-import {
-  parsePermissionRememberContext,
-  type PermissionRememberContext,
-} from '@core/application/permissions/human-decision-learning.js';
+import type { PermissionRememberContext } from '@core/application/permissions/human-decision-learning.js';
 import { PermissionLane } from '@core/domain/permission-lane.js';
 import type { PermissionCardAffordances } from '@core/domain/permission-card-affordances.js';
 
@@ -37,7 +33,6 @@ function permissionRow(input: {
   agent: string;
   requestId: string;
   alias?: string;
-  batchId?: string;
 }) {
   return {
     id: input.id,
@@ -79,7 +74,7 @@ function permissionRow(input: {
     expiresAt: '2099-07-17T00:00:00.000Z',
     resolvedAt: null,
     promptFixture: {
-      interactionId: input.batchId ?? input.requestId,
+      interactionId: input.requestId,
       providerAliases: input.alias ? [input.alias] : [],
     },
   } as any;
@@ -196,7 +191,6 @@ function permissionPromptRow(input: {
   requestId: string;
   messageId: string;
   payload?: Record<string, unknown>;
-  interactionId?: string;
   providerAliases?: string[];
   claim?: Record<string, unknown> | null;
   settlementState?: 'open' | 'claimed' | 'settled';
@@ -240,7 +234,7 @@ function permissionPromptRow(input: {
     expiresAt: '2026-07-17T00:00:00.000Z',
     resolvedAt: null,
     promptFixture: {
-      interactionId: input.interactionId ?? input.requestId,
+      interactionId: input.requestId,
       providerAliases: input.providerAliases ?? [],
       externalPromptProvider: payload.externalPromptProvider,
       externalPromptConversationId: payload.externalPromptConversationId,
@@ -253,10 +247,7 @@ function permissionPromptRow(input: {
   };
 }
 
-function permissionClaimRepository(
-  rows: any[],
-  options: { failMemberPayloadUpdate?: boolean } = {},
-) {
+function permissionClaimRepository(rows: any[]) {
   const initialGroups = new Map<string, any[]>();
   for (const row of rows) {
     row.sourceAgentFolder ??= row.payload.sourceAgentFolder;
@@ -276,7 +267,7 @@ function permissionClaimRepository(
       interactionId: row.requestId,
       providerAliases: [],
     };
-    const groupId = `${row.appId}:${row.sourceAgentFolder}:${row.promptFixture.interactionId}`;
+    const groupId = `${row.appId}:${row.sourceAgentFolder}:${row.id}`;
     const group = initialGroups.get(groupId) ?? [];
     group.push(row);
     initialGroups.set(groupId, group);
@@ -303,7 +294,7 @@ function permissionClaimRepository(
       appId: group[0]!.appId,
       sourceAgentFolder: group[0]!.sourceAgentFolder,
       interactionId,
-      matchKind: group.length > 1 ? 'batch' : 'individual',
+      matchKind: 'individual',
       memberCount: group.length,
       envelope: {
         version: 1,
@@ -375,6 +366,13 @@ function permissionClaimRepository(
     ...lookups,
     updatePendingInteractionPayload: payloadUpdater(rows),
     bindPendingPermissionPrompt: vi.fn(async (input: any) => {
+      if (
+        input.members.length !== 1 ||
+        input.members[0].index !== 0 ||
+        input.members[0].requestId !== input.interactionId
+      ) {
+        return null;
+      }
       const members = input.members.map((member: any) =>
         rows.find(
           (row) =>
@@ -402,66 +400,48 @@ function permissionClaimRepository(
           ),
         ),
       ];
-      if (
-        oldPrompts.some((prompt: any) =>
-          ['claimed', 'review_each_expired'].includes(prompt.settlementState),
-        )
-      ) {
-        return null;
-      }
-      const parentIds = [
-        ...new Set(
-          oldPrompts.flatMap((prompt: any) =>
-            input.matchKind === 'individual' &&
-            prompt.matchKind === 'batch' &&
-            prompt.settlementState === 'settled' &&
-            prompt.claim?.intent.mode === 'allow_persistent_rule'
-              ? [prompt.id]
-              : prompt.parentEnvelopeId
-                ? [prompt.parentEnvelopeId]
-                : [],
-          ),
-        ),
-      ];
-      if (parentIds.length > 1) return null;
-      const rememberContexts =
-        input.matchKind === 'batch'
-          ? members.map((member: any) =>
-              parsePermissionRememberContext(member.payload.rememberContext),
-            )
-          : [];
-      if (options.failMemberPayloadUpdate && rememberContexts.some(Boolean)) {
-        return null;
-      }
-      rememberContexts.forEach((context, index) => {
-        if (!context) return;
-        const cardAffordances = {
-          eligible: false,
-          offered: [],
-          destructive: false,
-          protected: false,
-          preTapLines: [],
-          postTapLines: {},
-        };
-        const request = members[index]!.payload.request;
-        members[index]!.payload = {
-          ...members[index]!.payload,
-          rememberContext: { ...context, eligible: false },
-          cardAffordances,
-          ...(request && typeof request === 'object' && !Array.isArray(request)
-            ? { request: { ...request, cardAffordances } }
-            : {}),
-        };
-      });
-      for (const oldPrompt of oldPrompts) {
-        if (oldPrompt.settlementState === 'open') {
-          oldPrompt.settlementState = 'superseded';
+      if (oldPrompts.length > 1) return null;
+      if (oldPrompts.length === 1) {
+        const prompt = oldPrompts[0];
+        const alias = input.providerAliases[0];
+        if (
+          prompt.settlementState !== 'open' ||
+          prompt.interactionId !== input.interactionId ||
+          prompt.externalPromptProvider !==
+            (input.externalPromptProvider ?? null) ||
+          prompt.externalPromptConversationId !==
+            (input.externalPromptConversationId ?? null) ||
+          prompt.externalPromptThreadId !==
+            (input.externalPromptThreadId ?? null) ||
+          prompt.envelope.targetJid !== input.envelope.targetJid ||
+          !alias ||
+          input.providerAliases.length !== 1
+        ) {
+          return null;
         }
+        if (input.externalPromptMessageId) {
+          if (
+            !prompt.providerAliases.includes(alias) ||
+            prompt.externalPromptMessageId
+          ) {
+            return null;
+          }
+          prompt.externalPromptMessageId = input.externalPromptMessageId;
+        } else if (
+          prompt.externalPromptMessageId ||
+          prompt.providerAliases.length !== 1 ||
+          prompt.providerAliases.includes(alias)
+        ) {
+          return null;
+        } else {
+          prompt.providerAliases.push(alias);
+        }
+        return groupForPrompt(prompt);
       }
       const now = input.now ?? '2026-07-16T00:00:00.000Z';
       const prompt = {
         id: input.id,
-        parentEnvelopeId: parentIds[0] ?? null,
+        parentEnvelopeId: null,
         appId: input.appId,
         sourceAgentFolder: input.sourceAgentFolder,
         interactionId: input.interactionId,
@@ -561,22 +541,6 @@ function permissionClaimRepository(
       prompt.settledAt = '2026-07-16T00:01:00.000Z';
       return true;
     }),
-    expirePendingPermissionReviewEach: vi.fn(async ({ claim, now }: any) => {
-      const prompt = findPrompt(claim.scope);
-      if (
-        !prompt ||
-        !['claimed', 'settled'].includes(prompt.settlementState) ||
-        prompt.claim?.id !== claim.id ||
-        prompt.matchKind !== 'batch' ||
-        prompt.claim.intent.mode !== 'allow_persistent_rule'
-      ) {
-        return null;
-      }
-      prompt.settlementState = 'review_each_expired';
-      prompt.settledAt = now;
-      prompt.updatedAt = now;
-      return groupForPrompt(prompt);
-    }),
     resolvePendingInteraction: vi.fn(async (input: any) => {
       const row = rows.find(
         (candidate) => candidate.idempotencyKey === input.idempotencyKey,
@@ -586,14 +550,10 @@ function permissionClaimRepository(
         (candidate) => candidate.id === row.envelopeId,
       );
       const claimMatches = input.permissionCallbackClaim
-        ? prompt?.settlementState === 'review_each_expired'
-          ? input.permissionCallbackClaim.id ===
-              `${prompt.claim?.id}:expired:${row.requestId}` &&
-            input.permissionCallbackClaim.scope.interactionId === row.requestId
-          : ['claimed', 'settled'].includes(prompt?.settlementState) &&
-            prompt?.claim?.id === input.permissionCallbackClaim.id &&
-            prompt.interactionId ===
-              input.permissionCallbackClaim.scope.interactionId
+        ? ['claimed', 'settled'].includes(prompt?.settlementState) &&
+          prompt?.claim?.id === input.permissionCallbackClaim.id &&
+          prompt.interactionId ===
+            input.permissionCallbackClaim.scope.interactionId
         : !prompt?.claim;
       if (!claimMatches) {
         return false;
@@ -641,18 +601,13 @@ describe('pending interaction durability', () => {
     };
     const cardAffordances: PermissionCardAffordances = {
       eligible: true,
-      offered: ['remember_allow_exact', 'remember_deny_exact'],
+      offered: ['remember_allow_exact'],
       destructive: false,
       protected: false,
-      preTapLines: [
-        'Allow will remember: this exact action',
-        'No will remember: this exact action.',
-      ],
+      preTapLines: ['Allow will remember: this exact action'],
       postTapLines: {
         remember_allow_exact:
           'Remembered: this exact action. Change it any time with /permissions.',
-        remember_deny_exact:
-          "I'll keep saying no to this exact action. Change it with /permissions.",
       },
     };
     const createPendingInteraction = vi.fn(async (input: any) => ({
@@ -1047,12 +1002,12 @@ describe('pending interaction durability', () => {
     );
   });
 
-  it('supersedes an open prompt when its provider callback alias changes', async () => {
+  it('reserves one fresh callback alias when a delivered prompt has no message locator', async () => {
     const row = permissionRow({
-      id: 'individual-after-batch',
+      id: 'resend-permission-prompt',
       agent: 'agent-a',
-      requestId: 'req-individual-after-batch',
-      alias: 'old-batch-alias',
+      requestId: 'req-resend-permission-prompt',
+      alias: 'original-alias',
     });
     const repository = permissionClaimRepository([row]);
     configurePendingInteractionDurability({ repository: repository as never });
@@ -1064,21 +1019,27 @@ describe('pending interaction durability', () => {
         callbackId: 'new-individual-alias',
       }),
     ).resolves.toBe(true);
-    expect(repository.prompts.at(-1)).toMatchObject({
-      interactionId: 'req-individual-after-batch',
+    expect(repository.prompts).toHaveLength(1);
+    expect(repository.prompts[0]).toMatchObject({
+      interactionId: 'req-resend-permission-prompt',
       matchKind: 'individual',
-      providerAliases: ['new-individual-alias'],
+      providerAliases: ['original-alias', 'new-individual-alias'],
     });
-    expect(repository.prompts.at(-2)).toMatchObject({
-      settlementState: 'superseded',
-    });
+
+    await expect(
+      bindPendingPermissionInteractionMessage({
+        request: row.payload.request,
+        decisionOptions: ['allow_once', 'cancel'],
+        callbackId: 'third-individual-alias',
+      }),
+    ).resolves.toBe(false);
 
     await expect(
       claimPermissionInteractionCallback({
         scope: {
           appId: 'default',
           sourceAgentFolder: 'agent-a',
-          interactionId: 'req-individual-after-batch',
+          interactionId: 'req-resend-permission-prompt',
         },
         mode: 'allow_once',
         approverRef: 'user:a',
@@ -1321,86 +1282,13 @@ describe('pending interaction durability', () => {
     ).resolves.toBeNull();
   });
 
-  it('fails closed when one prompt identity has inconsistent batch markers', async () => {
-    const rows = [
-      permissionPromptRow({
-        id: 'mixed-1',
-        agent: 'agent-a',
-        requestId: 'req-1',
-        messageId: 'mixed-message',
-        interactionId: 'batch:req-1:2',
-      }),
-      permissionPromptRow({
-        id: 'mixed-2',
-        agent: 'agent-a',
-        requestId: 'req-2',
-        messageId: 'mixed-message',
-        interactionId: 'batch:req-2:2',
-      }),
-    ];
-    const repository = permissionClaimRepository(rows);
-    configurePendingInteractionDurability({ repository: repository as never });
-
-    await expect(
-      findDurablePermissionInteractionByPromptMessage({
-        provider: 'slack',
-        conversationId: 'C123',
-        externalMessageId: 'mixed-message',
-        threadId: 'thread-1',
-      }),
-    ).resolves.toBeNull();
-  });
-
-  it('locates one active batch only by its shared actual marker', async () => {
-    const batchId = 'batch:req-1:2';
-    const rows = [
-      permissionPromptRow({
-        id: 'batch-1',
-        agent: 'agent-a',
-        requestId: 'req-1',
-        messageId: 'batch-message',
-        interactionId: batchId,
-        providerAliases: ['batch-alias'],
-      }),
-      permissionPromptRow({
-        id: 'batch-2',
-        agent: 'agent-a',
-        requestId: 'req-2',
-        messageId: 'batch-message',
-        interactionId: batchId,
-        providerAliases: ['batch-alias'],
-      }),
-    ];
-    const repository = permissionClaimRepository(rows);
-    configurePendingInteractionDurability({ repository: repository as never });
-
-    await expect(
-      findDurablePermissionInteractionByPromptMessage({
-        provider: 'slack',
-        conversationId: 'C123',
-        externalMessageId: 'batch-message',
-        threadId: 'thread-1',
-        providerAlias: 'batch-alias',
-      }),
-    ).resolves.toMatchObject({
-      scope: {
-        appId: 'default',
-        sourceAgentFolder: 'agent-a',
-        interactionId: batchId,
-      },
-      requestId: batchId,
-      matchKind: 'batch',
-      providerAlias: 'batch-alias',
-    });
-  });
-
-  it('returns one persisted claimed scope by prompt identity and exact provider alias', async () => {
+  it('returns the persisted individual claim by prompt identity and exact provider alias', async () => {
     const claim = {
-      id: 'claim-restart-batch',
+      id: 'claim-restart',
       scope: {
         appId: 'default',
         sourceAgentFolder: 'agent-a',
-        interactionId: 'batch:req-1:2',
+        interactionId: 'req-1',
       },
       intent: {
         mode: 'allow_once',
@@ -1408,40 +1296,20 @@ describe('pending interaction durability', () => {
         decidedAt: '2026-07-16T00:00:00.000Z',
       },
       match: {
-        kind: 'batch',
-        canonicalId: 'batch:req-1:2',
+        kind: 'individual',
+        canonicalId: 'req-1',
         providerAliases: ['claimed-alias'],
       },
     } as const;
-    const rows = [
-      permissionPromptRow({
-        id: 'claimed-1',
-        agent: 'agent-a',
-        requestId: 'req-1',
-        messageId: 'claimed-message',
-        claim,
-      }),
-      permissionPromptRow({
-        id: 'claimed-2',
-        agent: 'agent-a',
-        requestId: 'req-2',
-        messageId: 'claimed-message',
-        claim: {
-          ...claim,
-          match: {
-            ...claim.match,
-            providerAliases: ['claimed-alias-b'],
-          },
-        },
-      }),
-    ];
-    for (const [index, row] of rows.entries()) {
-      row.promptFixture.interactionId = claim.scope.interactionId;
-      row.promptFixture.providerAliases = [
-        index === 0 ? 'claimed-alias' : 'claimed-alias-b',
-      ];
-    }
-    const repository = permissionClaimRepository(rows);
+    const row = permissionPromptRow({
+      id: 'claimed-prompt',
+      agent: 'agent-a',
+      requestId: 'req-1',
+      messageId: 'claimed-message',
+      claim,
+      providerAliases: ['claimed-alias'],
+    });
+    const repository = permissionClaimRepository([row]);
     configurePendingInteractionDurability({ repository: repository as never });
     const locator = {
       provider: 'slack',
@@ -1454,13 +1322,13 @@ describe('pending interaction durability', () => {
       findDurablePermissionInteractionByPromptMessage(locator),
     ).resolves.toMatchObject({
       scope: claim.scope,
-      matchKind: 'batch',
+      matchKind: 'individual',
       providerAlias: 'claimed-alias',
       claim: {
         ...claim,
         match: {
           ...claim.match,
-          providerAliases: ['claimed-alias', 'claimed-alias-b'],
+          providerAliases: ['claimed-alias'],
         },
       },
     });
@@ -1784,95 +1652,12 @@ describe('pending interaction durability', () => {
         interactionId: 'req-1',
       },
       requestId: 'req-1',
-      batchCallbackId: null,
       sourceAgentFolder: 'agent-folder',
       targetJid: 'chat-1',
       threadId: null,
       decisionPolicy: 'same_channel',
       providerAliases: [],
     });
-  });
-
-  it('recovers alias-divergent sibling rows by scope and preserves the persisted intent', async () => {
-    const batchId = 'batch:alias-divergent:2';
-    const rows = [
-      permissionRow({
-        id: 'alias-divergent-1',
-        agent: 'agent-a',
-        requestId: 'alias-divergent-request-1',
-        alias: 'alias-one',
-        batchId,
-      }),
-      permissionRow({
-        id: 'alias-divergent-2',
-        agent: 'agent-a',
-        requestId: 'alias-divergent-request-2',
-        alias: 'alias-two',
-        batchId,
-      }),
-    ];
-    const repository = permissionClaimRepository(rows);
-    const applyDecision = vi.fn(async () => true);
-    configurePendingInteractionDurability({
-      repository: repository as never,
-    });
-    configurePendingInteractionPermissionCallbacks({
-      repository: repository as never,
-      applyDecision,
-      resolve: (input) =>
-        repository.resolvePendingInteraction({
-          idempotencyKey: `default:permission:agent-a:${input.requestId}`,
-          ...input,
-        }),
-    });
-    const scope = {
-      appId: 'default',
-      sourceAgentFolder: 'agent-a',
-      interactionId: batchId,
-    };
-    const original = await claimPermissionInteractionCallback({
-      scope,
-      mode: 'allow_once',
-      approverRef: 'user:original',
-      matchKind: 'batch',
-      providerAlias: 'alias-one',
-      claimedAt: '2026-07-19T00:00:00.000Z',
-      claimId: 'alias-divergent-claim',
-    });
-    expect(original.status).toBe('claimed');
-    const terminalize = vi.fn(async () => true);
-    const feedback = vi.fn(async () => {});
-
-    await expect(
-      recoverDurablePermissionDecision({
-        locator: {
-          kind: 'scope',
-          scope,
-          matchKind: 'batch',
-          providerAlias: 'alias-two',
-        },
-        surfaceJid: 'sl:C123',
-        incomingMode: 'allow_persistent_rule',
-        incomingApprover: 'user:later',
-        authorize: vi.fn(async () => true),
-        terminalize,
-        feedback,
-      }),
-    ).resolves.toBe('resolved');
-
-    expect(terminalize).toHaveBeenCalledWith(
-      expect.objectContaining({
-        status: 'resolved',
-        decision: expect.objectContaining({
-          approved: true,
-          mode: 'allow_once',
-          decidedBy: 'user:original',
-        }),
-      }),
-    );
-    expect(feedback).toHaveBeenCalledWith('Decision recorded.');
-    expect(applyDecision).toHaveBeenCalledTimes(2);
-    expect(rows.map((row) => row.status)).toEqual(['resolved', 'resolved']);
   });
 
   it('recovers a durable permission by provider message through transport hooks', async () => {
@@ -1971,7 +1756,7 @@ describe('pending interaction durability', () => {
     expect(repository.claimPendingPermissionCallback).not.toHaveBeenCalled();
   });
 
-  it('terminalizes a stale prompt when durable recovery misses', async () => {
+  it('updates stale prompt copies as already answered when recovery misses or finds a settled row', async () => {
     const repository = {
       findPendingPermissionPromptByMessage: vi.fn(async () => null),
     };
@@ -2003,12 +1788,50 @@ describe('pending interaction durability', () => {
     expect(terminalize).toHaveBeenCalledWith(
       expect.objectContaining({
         status: 'expired',
-        text: 'This permission request is no longer active.',
+        text: 'This request was already answered.',
       }),
     );
-    expect(feedback).toHaveBeenCalledWith(
-      'This permission request is no longer active.',
+    expect(feedback).not.toHaveBeenCalled();
+
+    const settledRow = permissionPromptRow({
+      id: 'settled-permission-copy',
+      agent: 'agent-a',
+      requestId: 'settled-permission-copy',
+      messageId: 'settled-message',
+      providerAliases: ['settled-alias'],
+      settlementState: 'settled',
+    });
+    const settledRepository = permissionClaimRepository([settledRow]);
+    configurePendingInteractionDurability({
+      repository: settledRepository as never,
+    });
+    terminalize.mockClear();
+    feedback.mockClear();
+    await expect(
+      recoverDurablePermissionDecision({
+        locator: {
+          kind: 'message',
+          appId: 'default',
+          provider: 'slack',
+          conversationId: 'C123',
+          externalMessageId: 'settled-message',
+          providerAlias: 'settled-alias',
+        },
+        surfaceJid: 'sl:C123',
+        incomingMode: 'allow_once',
+        incomingApprover: 'user:approver',
+        authorize: vi.fn(async () => true),
+        terminalize,
+        feedback,
+      }),
+    ).resolves.toBe('already_decided');
+    expect(terminalize).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: 'expired',
+        text: 'This request was already answered.',
+      }),
     );
+    expect(feedback).not.toHaveBeenCalled();
   });
 
   it.each(['provider_terminalization', 'apply_false'] as const)(
@@ -2393,83 +2216,6 @@ describe('pending interaction durability', () => {
     expect(row.status).toBe('resolved');
   });
 
-  it('preserves a batch claim when a later member fails settlement', async () => {
-    const rows = ['req-1', 'req-2'].map((requestId, index) =>
-      permissionRow({
-        id: `interaction-batch-${index + 1}`,
-        agent: 'agent-a',
-        requestId,
-        batchId: 'batch-1',
-      }),
-    );
-    const repository = permissionClaimRepository(rows);
-    const appliedDecisions: Array<Record<string, unknown>> = [];
-    let failSecondSettlement = true;
-    configurePendingInteractionPermissionCallbacks({
-      repository: repository as never,
-      applyDecision: vi.fn(async (input: any) => {
-        appliedDecisions.push({
-          requestId: input.requestId,
-          mode: input.decision.mode,
-          decidedBy: input.decision.decidedBy,
-        });
-        return true;
-      }),
-      resolve: vi.fn(async (input: any) => {
-        if (input.requestId === 'req-2' && failSecondSettlement) return false;
-        const row = rows.find(
-          (candidate) => candidate.payload.requestId === input.requestId,
-        );
-        return repository.resolvePendingInteraction({
-          idempotencyKey: row!.idempotencyKey,
-          ...input,
-        });
-      }),
-    });
-    const scope = {
-      appId: 'default',
-      sourceAgentFolder: 'agent-a',
-      interactionId: 'batch-1',
-    };
-    const claimed = await claimPermissionInteractionCallback({
-      scope,
-      mode: 'allow_once',
-      approverRef: 'user:a',
-      matchKind: 'batch',
-    });
-    expect(claimed.status).toBe('claimed');
-    if (claimed.status !== 'claimed') throw new Error('claim failed');
-
-    await expect(
-      resolveDurablePermissionInteractionByRequestId({ claim: claimed.claim }),
-    ).resolves.toBe(false);
-    expect(rows[0]!.status).toBe('resolved');
-    expect(repository.prompts[0].claim).toMatchObject({
-      id: claimed.claim.id,
-      intent: { mode: 'allow_once', approverRef: 'user:a' },
-    });
-    expect(repository.releasePendingPermissionCallback).not.toHaveBeenCalled();
-    await expect(
-      claimPermissionInteractionCallback({
-        scope,
-        mode: 'cancel',
-        approverRef: 'user:b',
-        matchKind: 'batch',
-      }),
-    ).resolves.toEqual({ status: 'already_decided' });
-
-    failSecondSettlement = false;
-    await expect(
-      resolveDurablePermissionInteractionByRequestId({ claim: claimed.claim }),
-    ).resolves.toBe(true);
-    expect(rows.every((row) => row.status === 'resolved')).toBe(true);
-    expect(appliedDecisions).toEqual([
-      { requestId: 'req-1', mode: 'allow_once', decidedBy: 'user:a' },
-      { requestId: 'req-2', mode: 'allow_once', decidedBy: 'user:a' },
-      { requestId: 'req-2', mode: 'allow_once', decidedBy: 'user:a' },
-    ]);
-  });
-
   it('scopes a colliding request id to exactly the authorized agent', async () => {
     const authorized = permissionRow({
       id: 'interaction-agent-a',
@@ -2628,466 +2374,6 @@ describe('pending interaction durability', () => {
       resolveDurablePermissionInteractionByRequestId({ claim: claimed.claim }),
     ).resolves.toBe(true);
     expect(repository.claimPendingPermissionCallback).toHaveBeenCalledOnce();
-  });
-
-  it('leaves a recovered Review-each batch unmutated until callback authorization', async () => {
-    const batchId = 'batch:review-each-authorization';
-    const rows = [
-      permissionRow({
-        id: 'review-each-authorization-1',
-        agent: 'agent-a',
-        requestId: 'req-1',
-        batchId,
-      }),
-      permissionRow({
-        id: 'review-each-authorization-2',
-        agent: 'agent-a',
-        requestId: 'req-2',
-        batchId,
-      }),
-    ];
-    const repository = permissionClaimRepository(rows);
-    configurePendingInteractionPermissionCallbacks({
-      repository: repository as never,
-      applyDecision: vi.fn(async () => true),
-      resolve: vi.fn(async () => true),
-    });
-    const claimed = await claimPermissionInteractionCallback({
-      scope: {
-        appId: 'default',
-        sourceAgentFolder: 'agent-a',
-        interactionId: batchId,
-      },
-      mode: 'allow_persistent_rule',
-      approverRef: 'user:a',
-      matchKind: 'batch',
-    });
-    if (claimed.status !== 'claimed') throw new Error('batch claim failed');
-
-    await expect(
-      findDurablePermissionInteractionByRequestId({
-        scope: claimed.claim.scope,
-      }),
-    ).resolves.toMatchObject({
-      claim: {
-        id: claimed.claim.id,
-        intent: {
-          mode: 'allow_persistent_rule',
-          approverRef: 'user:a',
-        },
-      },
-    });
-    expect(repository.expirePendingPermissionReviewEach).not.toHaveBeenCalled();
-    expect(repository.prompts[0]).toMatchObject({
-      settlementState: 'claimed',
-      claim: {
-        intent: {
-          mode: 'allow_persistent_rule',
-          approverRef: 'user:a',
-        },
-      },
-    });
-  });
-
-  it('expires recovered Review-each state only after terminalization succeeds', async () => {
-    const batchId = 'batch:review-each-terminalization';
-    const providerAlias = 'review-each-terminalization-alias';
-    const rows = ['req-1', 'req-2'].map((requestId, index) =>
-      permissionRow({
-        id: `review-each-terminalization-${index + 1}`,
-        agent: 'agent-a',
-        requestId,
-        alias: providerAlias,
-        batchId,
-      }),
-    );
-    const repository = permissionClaimRepository(rows);
-    configurePendingInteractionPermissionCallbacks({
-      repository: repository as never,
-      applyDecision: vi.fn(async () => true),
-      resolve: (input) =>
-        repository.resolvePendingInteraction({
-          idempotencyKey: `default:permission:agent-a:${input.requestId}`,
-          ...input,
-        }),
-    });
-    const scope = {
-      appId: 'default',
-      sourceAgentFolder: 'agent-a',
-      interactionId: batchId,
-    };
-    const claimed = await claimPermissionInteractionCallback({
-      scope,
-      mode: 'allow_persistent_rule',
-      approverRef: 'user:a',
-      matchKind: 'batch',
-      providerAlias,
-    });
-    if (claimed.status !== 'claimed') throw new Error('batch claim failed');
-    await repository.settlePendingPermissionCallback({ claim: claimed.claim });
-
-    const terminalize = vi.fn().mockResolvedValueOnce(false);
-    const hooks = {
-      locator: {
-        kind: 'scope' as const,
-        scope,
-        matchKind: 'batch' as const,
-        providerAlias,
-      },
-      surfaceJid: 'sl:C123',
-      incomingMode: 'cancel' as const,
-      incomingApprover: 'user:retrying',
-      authorize: vi.fn(async () => true),
-      terminalize,
-      feedback: vi.fn(async () => {}),
-    };
-    // Recovered-tap ordering (plan S3): FULL durable settlement (including
-    // Review-each expiry) completes BEFORE the provider card terminalizes;
-    // a failed terminalization stays retryable over the settled state.
-    await expect(recoverDurablePermissionDecision(hooks)).resolves.toBe(
-      'retryable',
-    );
-    expect(repository.expirePendingPermissionReviewEach).toHaveBeenCalledOnce();
-    expect(repository.prompts[0]).toMatchObject({
-      settlementState: 'review_each_expired',
-      claim: { id: claimed.claim.id },
-    });
-    expect(repository.releasePendingPermissionCallback).not.toHaveBeenCalled();
-    expect(rows.every((row) => row.status === 'cancelled')).toBe(true);
-
-    terminalize.mockResolvedValueOnce(true);
-    await expect(recoverDurablePermissionDecision(hooks)).resolves.toBe(
-      'resolved',
-    );
-    expect(terminalize).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        decision: expect.objectContaining({
-          approved: false,
-          mode: 'cancel',
-          decidedBy: 'system',
-        }),
-      }),
-    );
-  });
-
-  it('expires and cancels every recovered Review-each member from a batch callback', async () => {
-    const batchId = 'batch:review-each-cancel-all';
-    const rows = [
-      permissionRow({
-        id: 'review-each-cancel-all-1',
-        agent: 'agent-a',
-        requestId: 'req-1',
-        batchId,
-      }),
-      permissionRow({
-        id: 'review-each-cancel-all-2',
-        agent: 'agent-a',
-        requestId: 'req-2',
-        batchId,
-      }),
-    ];
-    const repository = permissionClaimRepository(rows);
-    const applied: Array<{
-      requestId: string;
-      mode: string | undefined;
-      decidedBy: string | undefined;
-    }> = [];
-    configurePendingInteractionPermissionCallbacks({
-      repository: repository as never,
-      applyDecision: vi.fn(async ({ requestId, decision }) => {
-        applied.push({
-          requestId,
-          mode: decision.mode,
-          decidedBy: decision.decidedBy,
-        });
-        return true;
-      }),
-      resolve: async (input) =>
-        repository.resolvePendingInteraction({
-          idempotencyKey: `default:permission:${input.sourceAgentFolder}:${input.requestId}`,
-          ...input,
-        }),
-    });
-    const claimed = await claimPermissionInteractionCallback({
-      scope: {
-        appId: 'default',
-        sourceAgentFolder: 'agent-a',
-        interactionId: batchId,
-      },
-      mode: 'allow_persistent_rule',
-      approverRef: 'user:a',
-      matchKind: 'batch',
-    });
-    if (claimed.status !== 'claimed') throw new Error('batch claim failed');
-    await repository.settlePendingPermissionCallback({ claim: claimed.claim });
-
-    const recovered = await findDurablePermissionInteractionByRequestId({
-      scope: claimed.claim.scope,
-    });
-    expect(recovered?.claim).toMatchObject({
-      id: claimed.claim.id,
-      intent: { mode: 'allow_persistent_rule', approverRef: 'user:a' },
-      match: { kind: 'batch', canonicalId: batchId },
-    });
-    const expired = await claimPermissionInteractionCallback({
-      scope: claimed.claim.scope,
-      mode: 'cancel',
-      approverRef: 'user:a',
-      matchKind: 'batch',
-      expireReviewEach: true,
-      recoveredClaim: recovered!.claim!,
-    });
-    expect(expired).toMatchObject({
-      status: 'claimed',
-      claim: claimed.claim,
-      persistedClaim: {
-        intent: { mode: 'cancel', approverRef: 'system' },
-      },
-    });
-    if (expired.status !== 'claimed') throw new Error('expiration failed');
-
-    await expect(
-      resolveDurablePermissionInteractionByRequestId({
-        claim: expired.claim,
-      }),
-    ).resolves.toBe(true);
-    expect(rows.every((row) => row.status === 'cancelled')).toBe(true);
-    expect(applied).toEqual([
-      { requestId: 'req-1', mode: 'cancel', decidedBy: 'system' },
-      { requestId: 'req-2', mode: 'cancel', decidedBy: 'system' },
-    ]);
-  });
-
-  it('treats a concurrent recovered Review-each expiration loser as already decided', async () => {
-    const batchId = 'batch:review-each-expiration-race';
-    const rows = [
-      permissionRow({
-        id: 'review-each-expiration-race-1',
-        agent: 'agent-a',
-        requestId: 'req-1',
-        batchId,
-      }),
-      permissionRow({
-        id: 'review-each-expiration-race-2',
-        agent: 'agent-a',
-        requestId: 'req-2',
-        batchId,
-      }),
-    ];
-    const repository = permissionClaimRepository(rows);
-    const warn = vi.fn();
-    configurePendingInteractionPermissionCallbacks({
-      repository: repository as never,
-      applyDecision: vi.fn(async () => true),
-      resolve: vi.fn(async () => true),
-      warn,
-    });
-    const claimed = await claimPermissionInteractionCallback({
-      scope: {
-        appId: 'default',
-        sourceAgentFolder: 'agent-a',
-        interactionId: batchId,
-      },
-      mode: 'allow_persistent_rule',
-      approverRef: 'user:a',
-      matchKind: 'batch',
-    });
-    if (claimed.status !== 'claimed') throw new Error('batch claim failed');
-    const recovered = await findDurablePermissionInteractionByRequestId({
-      scope: claimed.claim.scope,
-    });
-
-    const results = await Promise.all([
-      claimPermissionInteractionCallback({
-        scope: claimed.claim.scope,
-        mode: 'cancel',
-        approverRef: 'user:a',
-        matchKind: 'batch',
-        expireReviewEach: true,
-        recoveredClaim: recovered!.claim!,
-      }),
-      claimPermissionInteractionCallback({
-        scope: claimed.claim.scope,
-        mode: 'cancel',
-        approverRef: 'user:a',
-        matchKind: 'batch',
-        expireReviewEach: true,
-        recoveredClaim: recovered!.claim!,
-      }),
-    ]);
-
-    expect(results.map((result) => result.status).sort()).toEqual([
-      'already_decided',
-      'claimed',
-    ]);
-    expect(warn).not.toHaveBeenCalled();
-    expect(repository.prompts[0]).toMatchObject({
-      settlementState: 'review_each_expired',
-      claim: {
-        intent: {
-          mode: 'allow_persistent_rule',
-          approverRef: 'user:a',
-        },
-      },
-    });
-  });
-
-  it.each(['active', 'settled'] as const)(
-    'expires recovered %s Review-each state into system-cancel claims',
-    async (batchState) => {
-      const batchId = `batch:review-each-${batchState}`;
-      const rows = [
-        permissionRow({
-          id: `${batchState}-1`,
-          agent: 'agent-a',
-          requestId: 'req-1',
-          batchId,
-        }),
-        permissionRow({
-          id: `${batchState}-2`,
-          agent: 'agent-a',
-          requestId: 'req-2',
-          batchId,
-        }),
-      ];
-      const repository = permissionClaimRepository(rows);
-      configurePendingInteractionPermissionCallbacks({
-        repository: repository as never,
-        applyDecision: vi.fn(async () => true),
-        resolve: vi.fn(async () => true),
-      });
-      const batchClaim = await claimPermissionInteractionCallback({
-        scope: {
-          appId: 'default',
-          sourceAgentFolder: 'agent-a',
-          interactionId: batchId,
-        },
-        mode: 'allow_persistent_rule',
-        approverRef: 'user:a',
-        matchKind: 'batch',
-      });
-      if (batchClaim.status !== 'claimed') {
-        throw new Error('batch claim failed');
-      }
-      if (batchState === 'settled') {
-        await repository.settlePendingPermissionCallback({
-          claim: batchClaim.claim,
-        });
-      }
-
-      await expect(
-        replayPersistedPermissionDecisionForRequest({
-          sourceAgentFolder: 'agent-a',
-          requestId: 'req-1',
-        }),
-      ).resolves.toMatchObject({
-        approved: false,
-        mode: 'cancel',
-        decidedBy: 'system',
-        permissionCallbackClaim: {
-          scope: {
-            appId: 'default',
-            sourceAgentFolder: 'agent-a',
-            interactionId: 'req-1',
-          },
-        },
-      });
-      expect(repository.expirePendingPermissionReviewEach).toHaveBeenCalledWith(
-        {
-          claim: batchClaim.claim,
-          now: expect.any(String),
-        },
-      );
-      expect(repository.prompts[0]).toMatchObject({
-        settlementState: 'review_each_expired',
-        claim: {
-          id: batchClaim.claim.id,
-          intent: {
-            mode: 'allow_persistent_rule',
-            approverRef: 'user:a',
-          },
-        },
-      });
-    },
-  );
-
-  it('keeps an individual member claim ahead of an older settled Review-each batch', async () => {
-    const row = permissionRow({
-      id: 'settled-batch-rebound-individual',
-      agent: 'agent-a',
-      requestId: 'req-individual',
-    });
-    const settledBatchClaim = {
-      id: 'settled-batch-claim',
-      scope: {
-        appId: 'default',
-        sourceAgentFolder: 'agent-a',
-        interactionId: 'batch:old:2',
-      },
-      intent: {
-        mode: 'allow_persistent_rule',
-        approverRef: 'user:a',
-        decidedAt: '2026-07-16T00:00:00.000Z',
-      },
-      match: {
-        kind: 'batch',
-        canonicalId: 'batch:old:2',
-        providerAliases: [],
-      },
-    };
-    const individualClaim = {
-      id: 'individual-member-claim',
-      scope: {
-        appId: 'default',
-        sourceAgentFolder: 'agent-a',
-        interactionId: 'req-individual',
-      },
-      intent: {
-        mode: 'allow_once',
-        approverRef: 'user:member-approver',
-        decidedAt: '2026-07-16T00:01:00.000Z',
-      },
-      match: {
-        kind: 'individual',
-        canonicalId: 'req-individual',
-        providerAliases: [],
-      },
-    };
-    row.promptFixture.claim = individualClaim;
-    row.promptFixture.settlementState = 'settled';
-    const repository = permissionClaimRepository([row]);
-    repository.prompts[0].parentEnvelopeId = 'settled-batch-parent';
-    repository.prompts.unshift({
-      ...repository.prompts[0],
-      id: 'settled-batch-parent',
-      parentEnvelopeId: null,
-      interactionId: settledBatchClaim.scope.interactionId,
-      matchKind: 'batch',
-      memberCount: 2,
-      claim: settledBatchClaim,
-      settlementState: 'settled',
-    });
-    const applyDecision = vi.fn(async () => true);
-    const resolve = vi.fn(async () => true);
-    configurePendingInteractionPermissionCallbacks({
-      repository: repository as never,
-      applyDecision,
-      resolve,
-    });
-
-    await expect(
-      replayPersistedPermissionDecisionForRequest({
-        sourceAgentFolder: 'agent-a',
-        requestId: 'req-individual',
-      }),
-    ).resolves.toMatchObject({
-      approved: true,
-      mode: 'allow_once',
-      decidedBy: 'user:member-approver',
-    });
-    expect(repository.expirePendingPermissionReviewEach).not.toHaveBeenCalled();
-    expect(applyDecision).not.toHaveBeenCalled();
-    expect(resolve).not.toHaveBeenCalled();
   });
 
   it('records a colliding live question only in the requested agent scope', async () => {

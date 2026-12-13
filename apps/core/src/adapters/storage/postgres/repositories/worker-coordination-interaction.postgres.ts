@@ -20,7 +20,6 @@ import * as pgSchema from '../schema/schema.js';
 import type { CanonicalDb } from './canonical-graph-repository.postgres.js';
 import { appendLiveTurnCommandInTransaction } from './live-turn-command-row.postgres.js';
 import { activeRunLeaseTokenFence } from './run-lease-fence.postgres.js';
-import { isUniqueViolation } from './worker-coordination-lease.postgres.js';
 
 type PendingInteractionRow =
   typeof pgSchema.pendingInteractionsPostgres.$inferSelect;
@@ -123,40 +122,50 @@ export async function createPendingInteractionRow(
       .limit(1);
     return toPendingInteraction(existing[0]!);
   }
-  try {
-    const rows = await db.insert(table).values(values).returning();
-    return toPendingInteraction(rows[0]!);
-  } catch (err) {
-    if (!isUniqueViolation(err)) throw err;
-    const incomingPayload = JSON.stringify(input.payload);
-    const refreshed = await db
-      .update(table)
-      .set({
-        payloadJson: sql`${incomingPayload}::jsonb || ${table.payloadJson}`,
-        callbackRouteJson:
-          input.callbackRoute ?? sql`${table.callbackRouteJson}`,
-        sourceAgentFolder: input.sourceAgentFolder,
-        requestId: input.requestId,
-        runLeaseToken: input.runLeaseToken ?? null,
-        runLeaseFencingVersion: input.runLeaseFencingVersion ?? null,
-        expiresAt: input.expiresAt,
-      })
-      .where(
-        and(
-          eq(table.idempotencyKey, input.idempotencyKey),
-          eq(table.kind, 'permission'),
-          eq(table.status, 'pending'),
-        ),
-      )
-      .returning();
-    if (refreshed[0]) return toPendingInteraction(refreshed[0]);
-    const existing = await db
+  const [inserted] = await db
+    .insert(table)
+    .values(values)
+    .onConflictDoNothing()
+    .returning();
+  if (inserted) return toPendingInteraction(inserted);
+  if (input.payload.actionHash) {
+    const [invocation] = await db
       .select()
       .from(table)
-      .where(eq(table.idempotencyKey, input.idempotencyKey))
-      .limit(1);
-    return toPendingInteraction(existing[0]!);
+      .where(eq(table.id, input.id));
+    if (!invocation)
+      throw new Error(
+        'This permission request belongs to a different invocation.',
+      );
+    return toPendingInteraction(invocation);
   }
+  const incomingPayload = JSON.stringify(input.payload);
+  const refreshed = await db
+    .update(table)
+    .set({
+      payloadJson: sql`${incomingPayload}::jsonb || ${table.payloadJson}`,
+      callbackRouteJson: input.callbackRoute ?? sql`${table.callbackRouteJson}`,
+      sourceAgentFolder: input.sourceAgentFolder,
+      requestId: input.requestId,
+      runLeaseToken: input.runLeaseToken ?? null,
+      runLeaseFencingVersion: input.runLeaseFencingVersion ?? null,
+      expiresAt: input.expiresAt,
+    })
+    .where(
+      and(
+        eq(table.idempotencyKey, input.idempotencyKey),
+        eq(table.kind, 'permission'),
+        eq(table.status, 'pending'),
+      ),
+    )
+    .returning();
+  if (refreshed[0]) return toPendingInteraction(refreshed[0]);
+  const existing = await db
+    .select()
+    .from(table)
+    .where(eq(table.idempotencyKey, input.idempotencyKey))
+    .limit(1);
+  return toPendingInteraction(existing[0]!);
 }
 
 export async function resolvePendingInteractionRow(
@@ -190,11 +199,7 @@ export async function resolvePendingInteractionRow(
           .limit(1)
       : [];
     const claimMatches = input.permissionCallbackClaim
-      ? permissionResolutionClaimMatches(
-          member,
-          prompt,
-          input.permissionCallbackClaim,
-        )
+      ? permissionResolutionClaimMatches(prompt, input.permissionCallbackClaim)
       : !prompt?.claimId;
     if (!claimMatches) return { resolved: false, command: null };
     if (member.status !== 'pending') {
@@ -255,7 +260,6 @@ export async function resolvePendingInteractionRow(
 }
 
 function permissionResolutionClaimMatches(
-  member: PendingInteractionRow,
   prompt: PermissionPromptRow | undefined,
   claim: PermissionCallbackClaimReference,
 ): boolean {
@@ -268,12 +272,7 @@ function permissionResolutionClaimMatches(
   ) {
     return true;
   }
-  return (
-    prompt.settlementState === 'review_each_expired' &&
-    member.requestId !== null &&
-    claim.id === `${prompt.claimId}:expired:${member.requestId}` &&
-    claim.scope.interactionId === member.requestId
-  );
+  return false;
 }
 
 export async function cancelPendingQuestionInteractionIfRunLeaseInactiveRow(

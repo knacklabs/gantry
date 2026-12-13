@@ -501,10 +501,6 @@ maybeDescribe('job lifecycle (Postgres)', () => {
         }),
       );
 
-      let finish!: () => void;
-      const finished = new Promise<void>((resolve) => {
-        finish = resolve;
-      });
       const requestPermissionApproval = vi.fn(
         async (request: PermissionApprovalRequest) => {
           expect(request.interaction?.body).not.toMatch(
@@ -524,9 +520,7 @@ maybeDescribe('job lifecycle (Postgres)', () => {
           };
         },
       );
-      const sendMessage = vi.fn(async (_jid: string, text: string) => {
-        if (text.startsWith('Approved the fix')) finish();
-      });
+      const sendMessage = vi.fn(async () => undefined);
       startCapabilityTemplateAmendmentReview({
         deps: {
           requestPermissionApproval,
@@ -542,7 +536,14 @@ maybeDescribe('job lifecycle (Postgres)', () => {
         repository: runtime.repositories.capabilityTemplateAmendments,
         review: recorded.review,
       });
-      await finished;
+      await vi.waitFor(async () => {
+        expect(
+          await runtime.repositories.capabilityTemplateAmendments.getById(
+            recorded.review!.proposal.id,
+          ),
+        ).toMatchObject({ status: 'approved' });
+      });
+      expect(sendMessage).not.toHaveBeenCalled();
       expect(requestPermissionApproval).toHaveBeenCalledTimes(1);
 
       const updatedTool = await runtime.repositories.tools.getTool(toolId);
@@ -708,10 +709,6 @@ maybeDescribe('job lifecycle (Postgres)', () => {
       if (!denied.review) {
         throw new Error('Expected a denyable amendment review.');
       }
-      let deniedFinish!: () => void;
-      const deniedFinished = new Promise<void>((resolve) => {
-        deniedFinish = resolve;
-      });
       const deniedApproval = vi.fn(async () => ({
         kind: 'decision' as const,
         decision: {
@@ -725,14 +722,19 @@ maybeDescribe('job lifecycle (Postgres)', () => {
       startCapabilityTemplateAmendmentReview({
         deps: {
           requestPermissionApproval: deniedApproval,
-          sendMessage: vi.fn(async (_jid: string, text: string) => {
-            if (text.startsWith('Denied the fix')) deniedFinish();
-          }),
+          sendMessage,
         } as never,
         repository: runtime.repositories.capabilityTemplateAmendments,
         review: denied.review,
       });
-      await deniedFinished;
+      await vi.waitFor(async () => {
+        expect(
+          await runtime.repositories.capabilityTemplateAmendments.getById(
+            denied.review!.proposal.id,
+          ),
+        ).toMatchObject({ status: 'denied' });
+      });
+      expect(sendMessage).not.toHaveBeenCalled();
       const deniedAgain = await compileAndRecordHostCapabilityTemplateMismatch({
         appId: 'default',
         agentId,
