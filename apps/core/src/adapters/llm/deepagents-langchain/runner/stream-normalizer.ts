@@ -107,7 +107,7 @@ export interface StreamNormalizerInput {
   // lane has no prompt cache and cache tokens are reported as zero/unsupported.
   cacheProvider?: NormalizedCacheProvider;
   emit: (frame: RunnerOutputFrame) => void;
-  onModelStart?: () => void;
+  onModelStart?: () => void | Promise<void>;
   onFirstEvent?: (eventName: string) => void;
   onFirstVisibleText?: () => void;
   // Called with the tool name when a tool invocation starts. The scheduled-job
@@ -222,7 +222,7 @@ async function consumeDeepAgentStream(
       continue;
     }
     if (event.event === 'on_chat_model_start') {
-      input.onModelStart?.();
+      await input.onModelStart?.();
     }
     if (event.event === 'on_chat_model_end') {
       accumulateUsageFromChunk(event.data?.output, usage);
