@@ -1,13 +1,13 @@
 ---
 reader: claude (opus), a subagent of this Claude Code session because the reader is this session's tool
-read_at: 2026-12-13T16:04:29.835606+00:00
+read_at: 2026-12-13T16:05:17.780889+00:00
 seconds:
-read_hash: d8257069ab4a1fc1be04bbd4ea03ece19b877888
-round: 1
-passed: no
-doc_seen: d8257069ab4a1fc1be04bbd4ea03ece19b877888
+read_hash: 21eca1ab1fb0c7e0d27eff946d2e908673a7c618
+round: 2
+passed: yes
+doc_seen: 21eca1ab1fb0c7e0d27eff946d2e908673a7c618
 spec_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
-notes_seen: 512bfa31ed4e9d113d88b183a037e8d7e57b6203
+notes_seen: c0c3830daf4edce74676ba58d34367f58f61e3c9
 answers_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
 conversation:
 session:
@@ -67,3 +67,7 @@ Only a genuine trade-off goes to the human, as a question with options.
    - A base rule such as `max-h-[calc(100dvh-2rem)]` would shorten the menu. Size-variant classes with attribute selectors would also outrank its `max-w-none`. The one-line fix (adding `drawer`) is in `app-shell.tsx`, which is outside both Scopes. The phone navigation end-to-end test runs only nightly, so close would not catch it.
    Gain 4, Work 1, Harm 2
    Disposition: keep W1's Scope now includes app-shell.tsx, and the Notes say W1 passes drawer to phone navigation so it keeps its size.
+
+## Round 2
+
+No findings.
