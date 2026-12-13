@@ -1,6 +1,13 @@
 {
   "base": "5aa99de07e4f808d601379a058a3451187a681dd",
   "branch": "fix/uneven-spacing-widely-tracked-uppercase",
+  "chat": {
+    "approval": null,
+    "claude": null,
+    "conversation": "01a26f8f-37bf-7333-ae8f-c1b8cd766306",
+    "head": null,
+    "start": "4d35e27d1f62fcc8f71c386df699cb8a94f1aee8"
+  },
   "done_when": "Both screens use a 4px spacing grid and sentence case labels, name the sign-in context clearly, retain the existing design and 10-minute link, and have updated wording coverage and light and dark screenshots in the pull request.",
   "fix_kind": "ui",
   "fix_kind_explicit": true,
