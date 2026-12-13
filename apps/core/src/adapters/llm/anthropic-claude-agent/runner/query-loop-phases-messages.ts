@@ -12,7 +12,10 @@ import { runnerStartupTimingRuntimeEvent } from './runner-startup-diagnostic.js'
 import { taskRuntimeEvent } from './task-runtime-event.js';
 import { log } from './logging.js';
 import { writeOutput } from './output.js';
-import type { QueryLoopContext } from './query-loop-phases-setup.js';
+import {
+  processRuntimeSignalsDuringQuery,
+  type QueryLoopContext,
+} from './query-loop-phases-setup.js';
 
 type AssistantMessage = Extract<SDKMessage, { type: 'assistant' }>;
 type ResultMessage = Extract<SDKMessage, { type: 'result' }>;
@@ -55,6 +58,9 @@ export function beginQueryLoopMessage(
   context: QueryLoopContext,
   message: SDKMessage,
 ): void {
+  const deliveredCommandIds = context.stream.confirm(message);
+  if (deliveredCommandIds.length)
+    writeOutput({ status: 'success', result: null, deliveredCommandIds });
   context.messageCount++;
   context.heartbeat.markActivity();
   const msgType =
@@ -218,7 +224,7 @@ function writeResultOutput(
   message: ResultMessage,
   textResult: string | null | undefined,
   canUseResultFallback: boolean,
-  continuedByFollowup: boolean,
+  followup: ReturnType<QueryLoopContext['stream']['finishTurn']>,
   usage: ReturnType<typeof normalizeModelUsage>,
 ): void {
   writeOutput({
@@ -228,7 +234,7 @@ function writeResultOutput(
     ...(context.primeToolAttempts.length > 0
       ? { primeToolAttempts: context.primeToolAttempts }
       : {}),
-    ...(continuedByFollowup ? { continuedByFollowup: true } : {}),
+    ...followup,
     ...(usage
       ? {
           usage,
@@ -290,27 +296,30 @@ export async function handleResultMessage(
     );
     logUsage(message);
     const contextUsagePromise = readContextUsage(context.sdkQuery!);
+    processRuntimeSignalsDuringQuery(context);
     const nudgeDeliveredThisTurn =
       context.agentInput.isScheduledJob &&
       !context.nudgedScheduledRunToFinish &&
       !context.closedDuringQuery &&
       !/\bOutcome:/i.test(
         context.visibleTextSinceLastResult || textResult || '',
-      ) &&
-      context.steeringGate.accept({
-        text: 'You stopped before finishing. Continue the task now. When you are finished, your final message must begin with a line "Outcome: <one sentence>".',
-      }) !== 'closed';
+      );
     if (nudgeDeliveredThisTurn) {
+      context.stream.pushContent(
+        'You stopped before finishing. Continue the task now. When you are finished, your final message must begin with a line "Outcome: <one sentence>".',
+      );
       context.nudgedScheduledRunToFinish = true;
       log('Nudged scheduled run to finish: no Outcome line at turn end');
     }
-    const continuedByFollowup = context.steeringGate.pendingCount() > 0;
+
     writeResultOutput(
       context,
       message,
       textResult,
       canUseResultFallback,
-      continuedByFollowup,
+      nudgeDeliveredThisTurn
+        ? { continuedByFollowup: true }
+        : context.stream.finishTurn(),
       usage,
     );
     emitStartupTimingDiagnostic(context);
@@ -319,7 +328,6 @@ export async function handleResultMessage(
     context.sawStructuredTextSinceLastResult = false;
     context.visibleTextSinceLastResult = '';
     context.pendingStructuredToPartialBoundary = false;
-    context.steeringGate.markTurnBoundary();
     const scheduledOneShot = context.scheduledOneShot;
     const stream = context.stream;
     if (scheduledOneShot && !nudgeDeliveredThisTurn) stream.end();
