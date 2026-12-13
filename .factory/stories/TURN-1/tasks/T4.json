@@ -1,0 +1,12 @@
+{
+  "branch": "task/TURN-1-T4",
+  "human_touches": 0,
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-13T09:34:34.912132+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true
+}
