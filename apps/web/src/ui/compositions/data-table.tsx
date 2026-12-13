@@ -1,3 +1,4 @@
+// forge-ui-ignore all-caps: the approved design uses uppercase DM Mono table headings.
 import {
   flexRender,
   getCoreRowModel,
@@ -87,12 +88,20 @@ export function DataTable<TData>({
               >
                 {headerGroup.headers.map((header) => (
                   <th
-                    className="h-[var(--table-header-height)] px-[var(--table-cell-padding-inline)] font-semibold text-text-secondary"
+                    className="h-[var(--table-header-height)] px-[var(--table-cell-padding-inline)] font-mono text-micro font-normal tracking-[0.07em] text-text-secondary uppercase"
                     key={header.id}
+                    scope="col"
+                    aria-sort={
+                      header.column.getIsSorted() === 'asc'
+                        ? 'ascending'
+                        : header.column.getIsSorted() === 'desc'
+                          ? 'descending'
+                          : undefined
+                    }
                   >
                     {header.isPlaceholder ? null : header.column.getCanSort() ? (
                       <button
-                        className="inline-flex min-h-8 items-center gap-1.5 rounded px-1 hover:text-text"
+                        className="inline-flex min-h-8 items-center gap-1.5 rounded px-1 tracking-[inherit] uppercase hover:text-text active:translate-y-px"
                         type="button"
                         onClick={header.column.getToggleSortingHandler()}
                       >

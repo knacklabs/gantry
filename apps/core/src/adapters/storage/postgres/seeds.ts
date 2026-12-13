@@ -4,7 +4,10 @@ import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import * as pgSchema from './schema/schema.js';
 import {
   ADMIN_MCP_TOOL_FULL_NAMES,
+  NOTIFICATIONS_CAPABILITY_ID,
+  NOTIFICATIONS_CAPABILITY_RULE,
   SEEDED_SCHEDULER_MCP_TOOL_FULL_NAMES,
+  SEND_NOTIFICATION_RULE,
   adminMcpToolIdForFullName,
 } from '../../../shared/admin-mcp-tools.js';
 import {
@@ -12,6 +15,7 @@ import {
   GANTRY_FACADE_INPUT_SCHEMAS,
   type GantryFacadeExactToolName,
 } from '../../../shared/agent-tool-references.js';
+import { semanticCapabilityInputSchema } from '../../../shared/semantic-capabilities.js';
 
 export const DEFAULT_APP_ID = 'default';
 export const DEFAULT_AGENT_ID = 'agent:main_agent';
@@ -166,6 +170,31 @@ export async function seedDefaultRuntimeData(
 }
 
 export const DEFAULT_TOOL_CATALOG = [
+  {
+    id: `tool:${NOTIFICATIONS_CAPABILITY_RULE}`,
+    name: NOTIFICATIONS_CAPABILITY_RULE,
+    kind: 'host',
+    provider: 'gantry',
+    providerToolName: undefined,
+    displayName: 'Send notifications',
+    description:
+      'Post a notification to a channel where the employee is installed.',
+    category: 'channel',
+    risk: 'high',
+    inputSchema: semanticCapabilityInputSchema({
+      capabilityId: NOTIFICATIONS_CAPABILITY_ID,
+      version: 'v1',
+      displayName: 'Send notifications',
+      category: 'channel',
+      risk: 'write',
+      can: 'Post notifications to installed channels from live chat.',
+      cannot: 'Post to channels where the employee has no active installation.',
+      credentialSource: 'configured_access',
+      implementationBindings: [
+        { kind: 'tool_rule', rule: SEND_NOTIFICATION_RULE },
+      ],
+    }),
+  },
   {
     id: 'tool:Browser',
     name: 'Browser',

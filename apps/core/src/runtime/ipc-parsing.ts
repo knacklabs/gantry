@@ -23,6 +23,7 @@ import {
 } from './ipc-auth-validation.js';
 import { parseInteractionDescriptor } from './ipc-interaction-descriptor-parsing.js';
 import {
+  attachmentOpenIdsFact,
   parsePermissionCancellationIpcRequest,
   parsePermissionLifecycle,
   parseQuestionCancellationIpcRequest,
@@ -32,13 +33,15 @@ export {
   parseQuestionCancellationIpcRequest,
 };
 import { stripShellCommandEnvPrefix } from './ipc-shell-command-prefix.js';
-import { sanitizeIpcToolInput } from './ipc-tool-input-sanitization.js';
-import { PERMISSION_CLASSIFIER_MAX_STRING_LENGTH } from './permission-classifier-prompt.js';
+import {
+  permissionInputViews,
+  permissionTarget,
+} from './ipc-tool-input-sanitization.js';
+import { capturePermissionInvocationAction } from './permission-invocation-id.js';
 
 const IPC_REQUEST_ID_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/;
 const HOST_INJECTED_COMMAND_PREFIX_MAX_LENGTH = 65_536;
 export type ParsedPermissionIpcRequest = PermissionApprovalRequest & {
-  classifierToolInput?: Record<string, unknown>;
   toolInputRedactedPaths?: string[];
   toolInputTruncatedPaths?: string[];
 };
@@ -350,8 +353,10 @@ export function parsePermissionIpcRequest(
     throw new Error('Invalid permission IPC requestId');
   }
   const responseNonce = toTrimmedString(raw.responseNonce, { maxLen: 128 });
-  const toolName = toTrimmedString(raw.toolName, { maxLen: 120 });
-  if (!toolName) throw new Error('Permission IPC toolName is required');
+  const suppliedName = toTrimmedString(raw.toolName, { maxLen: 120 });
+  if (!suppliedName) throw new Error('Permission IPC toolName is required');
+  const target = permissionTarget(suppliedName, raw.toolInput);
+  const toolName = target?.name ?? suppliedName;
   const title = toTrimmedString(raw.title, { maxLen: 2000 });
   const displayName = toTrimmedString(raw.displayName, { maxLen: 200 });
   const description = toTrimmedString(raw.description, { maxLen: 4000 });
@@ -432,26 +437,14 @@ export function parsePermissionIpcRequest(
   // that byte-for-byte prefix; legacy producers and mismatches stay unchanged.
   const decisionToolInput = stripShellCommandEnvPrefix(
     toolName,
-    raw.toolInput,
+    target?.args ?? raw.toolInput,
     hostInjectedCommandPrefix,
   );
   const attachmentOpenIds = attachmentOpenIdsFact({
     toolName,
     toolInput: decisionToolInput,
   });
-  const {
-    toolInput,
-    altered: toolInputSanitized,
-    alteredPaths: toolInputSanitizedPaths,
-  } = sanitizeIpcToolInput(decisionToolInput);
-  const {
-    toolInput: classifierToolInput,
-    redactedPaths: toolInputRedactedPaths,
-    truncatedPaths: toolInputTruncatedPaths,
-  } = sanitizeIpcToolInput(
-    decisionToolInput,
-    PERMISSION_CLASSIFIER_MAX_STRING_LENGTH,
-  );
+  const views = permissionInputViews(toolName, decisionToolInput);
   const suggestions = parsePermissionApprovalUpdates(raw.suggestions);
   const semanticCapabilityDefinitions =
     parseSemanticCapabilityDefinitionsRecord(raw.semanticCapabilityDefinitions);
@@ -459,7 +452,7 @@ export function parsePermissionIpcRequest(
   const closestRule = parseClosestPermissionRule(raw.closestRule);
   const interaction = parseInteractionDescriptor(raw.interaction);
   const permissionLifecycle = parsePermissionLifecycle(raw);
-  return {
+  const request: ParsedPermissionIpcRequest = {
     requestId,
     appId,
     ...(agentId ? { agentId } : {}),
@@ -479,36 +472,31 @@ export function parsePermissionIpcRequest(
     ...(senderId ? { senderId } : {}),
     ...(intent ? { turnIntentSummary: intent } : {}),
     toolName,
+    ...(typeof raw.invocationId === 'string'
+      ? { invocationId: raw.invocationId }
+      : {}),
     ...(toolUseID ? { toolUseID } : {}),
     ...(agentID ? { agentID } : {}),
     ...(subagentType ? { subagentType } : {}),
-    ...(title ? { title } : {}),
-    ...(displayName ? { displayName } : {}),
-    ...(description ? { description } : {}),
+    ...(!target && title ? { title } : {}),
+    ...(!target && displayName ? { displayName } : {}),
+    ...(!target && description ? { description } : {}),
     ...(decisionReason ? { decisionReason } : {}),
-    ...(closestRule ? { closestRule } : {}),
+    ...(!target && closestRule ? { closestRule } : {}),
     ...(blockedPath ? { blockedPath } : {}),
-    ...(toolInput ? { toolInput } : {}),
+    ...views,
     ...(attachmentOpenIds ? { attachmentOpenIds } : {}),
     ...(hostInjectedCommandPrefix ? { hostInjectedCommandPrefix } : {}),
-    ...(toolInputSanitized ? { toolInputSanitized: true } : {}),
-    ...(toolInputSanitizedPaths.length > 0 ? { toolInputSanitizedPaths } : {}),
-    ...(classifierToolInput ? { classifierToolInput } : {}),
-    ...(toolInputRedactedPaths.length > 0 ? { toolInputRedactedPaths } : {}),
-    ...(toolInputTruncatedPaths.length > 0 ? { toolInputTruncatedPaths } : {}),
-    ...(semanticCapabilityDefinitions ? { semanticCapabilityDefinitions } : {}),
-    ...(suggestions ? { suggestions } : {}),
+    ...(!target && semanticCapabilityDefinitions
+      ? { semanticCapabilityDefinitions }
+      : {}),
+    ...(!target && suggestions ? { suggestions } : {}),
     ...(decisionOptions ? { decisionOptions } : {}),
-    ...(interaction ? { interaction } : {}),
+    ...(!target && interaction ? { interaction } : {}),
   };
+  return capturePermissionInvocationAction(request, decisionToolInput);
 }
 
-// prettier-ignore
-function attachmentOpenIdsFact(input: { toolName: string; toolInput: unknown }): PermissionApprovalRequest['attachmentOpenIds'] | undefined {
-  if (input.toolName !== 'mcp__gantry__attachment_open') return undefined;
-  const ids = isPlainObject(input.toolInput) ? input.toolInput.attachment_ids : undefined;
-  return { count: Array.isArray(ids) ? ids.length : 0, wellFormed: Array.isArray(ids) && ids.length >= 1 && ids.length <= 12 && ids.every((id) => toTrimmedString(id, { maxLen: 512 }) !== undefined) };
-}
 export function parseUserQuestionIpcRequest(
   raw: unknown,
   sourceAgentFolder: string,

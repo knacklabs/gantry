@@ -1,3 +1,4 @@
+import { grantConsoleMcpAttachments } from '../../../adapters/storage/postgres/repositories/mcp-attachment-capability.postgres.js';
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
@@ -26,6 +27,7 @@ import {
   requireBrowserMutationSession,
 } from './browser-auth.js';
 import {
+  isBrowserAgentsPath,
   agentView,
   assertAvailableAgentName,
   builtInRoles,
@@ -54,13 +56,7 @@ const AGENT_VERSIONS_PATH = /^\/ui\/api\/agents\/([^/]+)\/versions$/;
 const ROLE_PATH = /^\/ui\/api\/roles\/([^/]+)$/;
 const AGENT_MODELS_PATH = '/ui/api/agent-models';
 
-export function isBrowserAgentsPath(pathname: string): boolean {
-  return (
-    pathname.startsWith('/ui/api/agents') ||
-    pathname.startsWith('/ui/api/roles') ||
-    pathname === AGENT_MODELS_PATH
-  );
-}
+export { isBrowserAgentsPath } from './browser-agents-helpers.js';
 
 export async function handleBrowserAgentRoutes(
   req: IncomingMessage,
@@ -210,6 +206,8 @@ export async function handleBrowserAgentRoutes(
     }
     if (
       await handleBrowserAgentObservabilityRoutes({
+        req,
+        canonicalOrigin: settings.authentication.canonicalOrigin,
         res,
         pathname,
         url,
@@ -598,6 +596,11 @@ export async function handleBrowserAgentRoutes(
         sources: body.sources as Parameters<
           AgentCapabilityAdministrationService['replaceSources']
         >[0]['sources'],
+      });
+      await grantConsoleMcpAttachments(storage.service.db, {
+        appId,
+        agentId,
+        serverIds: sources.sources.mcpServers.map((server) => server.id),
       });
       await ctx.syncSettingsFromProjection(appId);
       sendJson(res, 200, { sources });

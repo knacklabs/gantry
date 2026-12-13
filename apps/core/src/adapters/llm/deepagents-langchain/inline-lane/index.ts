@@ -488,17 +488,19 @@ function buildCoreLangChainTools(
 ): StructuredToolInterface[] {
   return input.coreTools.tools.map((definition) =>
     createLangChainTool(
-      (args, config) =>
-        toolActivity.run(
+      (args, config) => {
+        const invocationId = runnableToolInvocationId(config);
+        return toolActivity.run(
           definition.name,
-          (invocationId) =>
+          (activityId) =>
             input.coreTools.execute(definition.name, args, {
               signal: config?.signal ?? input.signal,
-              invocationId,
+              invocationId: invocationId ?? activityId,
             }),
-          runnableToolInvocationId(config),
+          invocationId,
           'gantry',
-        ),
+        );
+      },
       {
         name: definition.name,
         description: definition.description,

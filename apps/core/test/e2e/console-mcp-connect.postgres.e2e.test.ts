@@ -1,0 +1,323 @@
+import { randomBytes } from 'node:crypto';
+import path from 'node:path';
+
+import {
+  chromium,
+  type Browser,
+  type BrowserContext,
+  type Page,
+} from 'playwright-core';
+import { createServer, type ViteDevServer } from 'vite';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+
+import { checkScreen } from '../../../../.forge/design/render-check.mjs';
+import {
+  reserveControlPort,
+  startTestControlServer,
+} from '../harness/control-http-server.js';
+import {
+  createPostgresIntegrationRuntime,
+  hasPostgresIntegrationDatabase,
+  type PostgresIntegrationRuntime,
+} from '../harness/postgres-integration-runtime.js';
+
+const inventoryPath = '/ui/api/mcp-servers';
+const employeeName = 'Release reviewer';
+
+function dialogScreen(page: Page, open: Page['goto']): Page {
+  return new Proxy(page, {
+    get(target, key) {
+      if (key === 'goto') return open;
+      const value = Reflect.get(target, key);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+}
+
+describe.skipIf(!hasPostgresIntegrationDatabase)(
+  'Console MCP connect (Postgres)',
+  () => {
+    let runtime: PostgresIntegrationRuntime;
+    let runtimeApp: ReturnType<
+      typeof import('@core/app/bootstrap/runtime-app.js').getDefaultRuntimeApp
+    >;
+    let api: Awaited<ReturnType<typeof startTestControlServer>>;
+    let web: ViteDevServer;
+    let browser: Browser;
+    let session: Awaited<ReturnType<BrowserContext['storageState']>>;
+    let origin: string;
+    let employeeId: string;
+
+    beforeAll(async () => {
+      vi.stubEnv('GANTRY_DATABASE_URL', process.env.GANTRY_TEST_DATABASE_URL!);
+      vi.stubEnv('SECRET_ENCRYPTION_KEY', randomBytes(32).toString('base64'));
+      vi.stubEnv('SECRET_ENCRYPTION_KEYRING_JSON', '');
+      runtime = await createPostgresIntegrationRuntime({
+        schemaPrefix: 'console_mcp_connect',
+      });
+      const { _setRuntimeStorageForTest } =
+        await import('@core/adapters/storage/postgres/runtime-store.js');
+      _setRuntimeStorageForTest(runtime.storageRuntime);
+      const { createDefaultRuntimeSettings, saveRuntimeSettings } =
+        await import('@core/config/settings/runtime-settings.js');
+      const port = await reserveControlPort();
+      origin = `http://127.0.0.1:${port}`;
+      const settings = createDefaultRuntimeSettings();
+      settings.authentication.canonicalOrigin = origin;
+      saveRuntimeSettings(process.env.GANTRY_HOME!, settings);
+      const { getDefaultRuntimeApp } =
+        await import('@core/app/bootstrap/runtime-app.js');
+      runtimeApp = getDefaultRuntimeApp();
+      api = await startTestControlServer({
+        token: 'console-mcp-connect-test',
+        appId: 'default',
+        scopes: ['mcp:read'],
+        runtimeApp,
+      });
+      vi.stubEnv('GANTRY_LOCAL_CORE_ORIGIN', api.baseUrl);
+      web = await createServer({
+        configFile: path.resolve('apps/web/vite.config.ts'),
+        root: path.resolve('apps/web'),
+        server: { host: '127.0.0.1', port, strictPort: true },
+      });
+      await web.listen();
+      browser = await chromium.launch({ headless: true });
+      const setup = await browser.newPage();
+      try {
+        const { createLocalAuthorizationUrl } =
+          await import('@core/control/server/routes/browser-auth.js');
+        await setup.goto(
+          await createLocalAuthorizationUrl({ canonicalOrigin: origin }),
+        );
+        await setup.waitForURL(`${origin}/ui`);
+        const csrf = (await setup.context().cookies()).find(
+          (cookie) => cookie.name === 'gantry_csrf',
+        );
+        expect(csrf, 'The Console sign-in sets a CSRF cookie').toBeDefined();
+        const created = await setup.request.post(`${origin}/ui/api/agents`, {
+          headers: { origin, 'x-csrf-token': csrf!.value },
+          data: { name: employeeName },
+        });
+        expect(created.status(), await created.text()).toBe(201);
+        employeeId = (await created.json()).agent.id;
+        session = await setup.context().storageState();
+      } finally {
+        await setup.close();
+      }
+    }, 60_000);
+
+    afterAll(async () => {
+      await browser?.close();
+      await web?.close();
+      await api?.close();
+      await runtimeApp?.queue.shutdown(0);
+      await runtime?.cleanup();
+      vi.unstubAllEnvs();
+    }, 60_000);
+
+    it.each([
+      { scenario: 'attach', sourceName: 'release-tools' },
+      { scenario: 'refused', sourceName: 'review-tools' },
+      { scenario: 'lost', sourceName: 'report-tools' },
+      { scenario: 'skip', sourceName: 'lookup-tools' },
+    ])(
+      'item 5 keeps one connected server with the confirmed attachments ($scenario)',
+      async ({ scenario, sourceName }) => {
+        const page = await browser.newPage({ storageState: session });
+        page.setDefaultTimeout(8_000);
+        try {
+          const listUrl = `${origin}/ui/mcp-servers`;
+          const connect = page.getByRole('button', {
+            name: 'Connect MCP server',
+          });
+          const form = page.getByRole('dialog', { name: 'Connect MCP server' });
+          const picker = page.getByRole('dialog', {
+            name: 'Attach AI employees',
+          });
+          const row = picker.getByRole('row').filter({ hasText: employeeName });
+          const search = picker.getByRole('textbox', {
+            name: 'Search AI employees',
+          });
+          const attachmentRequests: string[][] = [];
+          let connections = 0;
+          page.on('request', (request) => {
+            const pathname = new URL(request.url()).pathname;
+            if (request.method() === 'POST' && pathname === inventoryPath) {
+              connections++;
+            }
+            if (
+              request.method() === 'PUT' &&
+              pathname.startsWith(`${inventoryPath}/`) &&
+              pathname.endsWith('/agents')
+            ) {
+              attachmentRequests.push(request.postDataJSON().agentIds);
+            }
+          });
+
+          const openForm: Page['goto'] = async (url) => {
+            const response = await page.goto(url);
+            await connect.press('Enter');
+            await form.waitFor();
+            return response;
+          };
+          if (scenario === 'attach') {
+            await checkScreen(dialogScreen(page, openForm), {
+              name: 'console-mcp-connect',
+              path: listUrl,
+            });
+          } else {
+            await openForm(listUrl);
+          }
+          await form.getByLabel('Source name').fill(sourceName);
+          await form.getByLabel('Server URL').fill('https://1.1.1.1/mcp');
+          if (scenario !== 'skip') {
+            await form.getByText('Advanced', { exact: true }).click();
+            await form
+              .getByLabel('Allowed tool names (optional)')
+              .fill('read_*');
+          }
+          const create = page.waitForResponse(
+            (response) =>
+              response.request().method() === 'POST' &&
+              new URL(response.url()).pathname === inventoryPath,
+          );
+          await form.getByRole('button', { name: 'Connect server' }).click();
+          const created = await create;
+          expect(created.status(), await created.text()).toBe(201);
+          const { server } = (await created.json()) as {
+            server: { id: string };
+          };
+          await picker.waitFor();
+          await form.waitFor({ state: 'hidden' });
+          await expect
+            .poll(() =>
+              search.evaluate((input) => input === document.activeElement),
+            )
+            .toBe(true);
+          await row.getByText('Eligible', { exact: true }).waitFor();
+          if (scenario === 'attach') {
+            // Step two is reachable only after the server has been created.
+            await checkScreen(
+              dialogScreen(page, async () => null),
+              {
+                name: 'console-mcp-connect-attach',
+                path: listUrl,
+              },
+            );
+          }
+
+          if (scenario === 'skip') {
+            await picker.getByText(/tool access stays off/i).waitFor();
+            await page.keyboard.press('Escape');
+          } else {
+            await picker.getByText(/read_\*/).waitFor();
+            const attachmentUrl = `${origin}${inventoryPath}/${encodeURIComponent(server.id)}/agents`;
+            if (scenario === 'refused' || scenario === 'lost') {
+              await page.route(
+                attachmentUrl,
+                async (route) => {
+                  if (scenario === 'refused') {
+                    await route.fulfill({ status: 503, json: {} });
+                  } else {
+                    const committed = await route.fetch();
+                    expect(committed.ok(), await committed.text()).toBe(true);
+                    await route.abort('failed');
+                  }
+                },
+                { times: 1 },
+              );
+            }
+            await row
+              .getByRole('checkbox', { name: `Select ${employeeName}` })
+              .press('Space');
+            const reconcile =
+              scenario === 'refused' || scenario === 'lost'
+                ? page.waitForResponse(
+                    (response) =>
+                      response.request().method() === 'GET' &&
+                      new URL(response.url()).pathname === inventoryPath,
+                  )
+                : undefined;
+            await picker
+              .getByRole('button', { name: 'Attach 1 AI employee' })
+              .click();
+            if (reconcile) {
+              const inventory = await reconcile;
+              expect(inventory.status(), await inventory.text()).toBe(200);
+              const { servers } = await inventory.json();
+              expect(servers).toContainEqual(
+                expect.objectContaining({
+                  id: server.id,
+                  bindings:
+                    scenario === 'lost'
+                      ? [expect.objectContaining({ agentId: employeeId })]
+                      : [],
+                }),
+              );
+            }
+            const retry = picker.getByRole('button', {
+              name: 'Retry',
+              exact: true,
+            });
+            if (scenario === 'refused') {
+              await picker
+                .getByRole('alert')
+                .filter({ hasText: /Select Retry/ })
+                .waitFor();
+              await row.getByText('Eligible', { exact: true }).waitFor();
+              await retry.click();
+            }
+            if (scenario === 'lost') {
+              await picker
+                .getByRole('status')
+                .filter({ hasText: 'The selected AI employees are attached.' })
+                .waitFor();
+              await row.getByText('Attached', { exact: true }).waitFor();
+              expect(await retry.isVisible()).toBe(false);
+              await page.keyboard.press('Escape');
+            }
+          }
+          await picker.waitFor({ state: 'hidden' });
+          await page
+            .getByRole('link', { name: `Manage ${sourceName}` })
+            .waitFor();
+          const receipt = page.getByRole('status').filter({
+            hasText: `${sourceName} connected.`,
+          });
+          await receipt.waitFor();
+          await expect
+            .poll(() =>
+              receipt.evaluate((status) => status === document.activeElement),
+            )
+            .toBe(true);
+          const inventory = await page.request.get(`${origin}${inventoryPath}`);
+          expect(inventory.status(), await inventory.text()).toBe(200);
+          const { servers } = await inventory.json();
+          expect(
+            servers.filter((row: { name: string }) => row.name === sourceName),
+          ).toEqual([
+            expect.objectContaining({
+              id: server.id,
+              status: 'active',
+              bindings:
+                scenario === 'skip'
+                  ? []
+                  : [expect.objectContaining({ agentId: employeeId })],
+            }),
+          ]);
+          expect(connections).toBe(1);
+          expect(attachmentRequests).toEqual(
+            scenario === 'skip'
+              ? []
+              : scenario === 'refused'
+                ? [[employeeId], [employeeId]]
+                : [[employeeId]],
+          );
+        } finally {
+          await page.close();
+        }
+      },
+      60_000,
+    );
+  },
+);

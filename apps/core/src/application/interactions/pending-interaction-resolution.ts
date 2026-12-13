@@ -86,21 +86,10 @@ export async function persistPendingInteractionResolution(
       permissionCallbackClaim: input.permissionCallbackClaim ?? null,
       ...(liveTurnDelivery
         ? {
-            liveTurnCommand: {
-              id: globalThis.crypto.randomUUID(),
-              liveTurnId: liveTurnDelivery.turnId,
-              commandType: 'interaction_resolved',
-              idempotencyKey: `interaction_resolved:${input.idempotencyKey}`,
-              payload: {
-                kind: input.kind,
-                requestId: input.requestId,
-                sourceAgentFolder: input.sourceAgentFolder,
-                status: input.status,
-                resolution: input.resolution,
-                callbackRoute: liveTurnDelivery.callbackRoute,
-                approverRef: input.approverRef ?? null,
-              },
-            },
+            liveTurnCommand: interactionResolutionCommand(
+              input,
+              liveTurnDelivery,
+            ),
           }
         : {}),
     });
@@ -113,4 +102,25 @@ export async function persistPendingInteractionResolution(
     return 'retryable_error';
   }
   return 'resolved';
+}
+
+export function interactionResolutionCommand(
+  input: PendingInteractionResolutionInput,
+  liveTurnDelivery: { turnId: string; callbackRoute: Record<string, unknown> },
+): import('../../domain/ports/live-turns.js').LiveTurnCommandAppendInput {
+  return {
+    id: globalThis.crypto.randomUUID(),
+    liveTurnId: liveTurnDelivery.turnId,
+    commandType: 'interaction_resolved',
+    idempotencyKey: `interaction_resolved:${input.idempotencyKey}`,
+    payload: {
+      kind: input.kind,
+      requestId: input.requestId,
+      sourceAgentFolder: input.sourceAgentFolder,
+      status: input.status,
+      resolution: input.resolution,
+      callbackRoute: liveTurnDelivery.callbackRoute,
+      approverRef: input.approverRef ?? null,
+    },
+  };
 }

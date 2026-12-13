@@ -1,3 +1,5 @@
+import type { InboundOrigin } from './inbound-events.js';
+
 /**
  * Durable live interactive turn contract. A live turn is the cross-worker
  * ownership record for one interactive conversation turn; commands are the
@@ -134,6 +136,7 @@ export interface LiveAdmissionWorkItem {
   messageId: string;
   messageCursor: string;
   receiveOrder: number | null;
+  inboundOrigin?: Omit<InboundOrigin, 'claimToken' | 'deadlineAt'> | null;
   consumedAt: string | null;
   consumedBy: string | null;
   senderUserId: string | null;
@@ -255,6 +258,7 @@ export interface LiveAdmissionWorkItemRepository {
     triggerDecision?: Record<string, unknown>;
     /** Quiet window before the turn may start; omitted or 0 means due now. */
     quietWindowMs?: number;
+    inboundOrigin?: InboundOrigin;
     now?: string;
   }): Promise<LiveAdmissionWorkItemEnqueueResult>;
   /**

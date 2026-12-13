@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/core/src/application/agents/agent-workflow-map.ts\tExclude cleared-approver markers from workflow relationships\tCONSOLE-1/B1",
+      "kind": "bug",
+      "path": "apps/core/src/application/agents/agent-workflow-map.ts",
+      "line": 157,
+      "text": "Exclude cleared-approver markers from workflow relationships",
+      "from": "blocking",
+      "item": "CONSOLE-1/B1",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

@@ -21,18 +21,27 @@ export async function downloadSlackAttachmentToFolder(input: {
   filename: string;
   url: string;
   groupDir: string;
+  signal?: AbortSignal;
 }): Promise<SlackAttachmentDownloadResult> {
   const storageRef = createInboundAttachmentStorageRef(input.filename);
   try {
+    input.signal?.throwIfAborted();
     const attachDir = path.join(input.groupDir, 'attachments');
     ensurePrivateDirSync(attachDir);
     const destPath = path.join(input.groupDir, ...storageRef.split('/'));
     const resp = await fetch(input.url, {
+      signal: input.signal,
       headers: {
         authorization: `Bearer ${input.botToken}`,
       },
     });
+    input.signal?.throwIfAborted();
     if (!resp.ok) {
+      if (
+        input.signal &&
+        (resp.status === 408 || resp.status === 429 || resp.status >= 500)
+      )
+        throw new Error('Slack file download temporarily failed');
       logger.warn(
         { jid: input.jid, status: resp.status, filename: input.filename },
         'Failed to download Slack attachment',
@@ -70,7 +79,7 @@ export async function downloadSlackAttachmentToFolder(input: {
       download: { filePath: destPath, storageRef },
     };
   } catch (err) {
-    if (isFileExistsError(err)) throw err;
+    if (input.signal || isFileExistsError(err)) throw err;
     logger.warn(
       { jid: input.jid, err, filename: input.filename },
       'Slack attachment download failed',

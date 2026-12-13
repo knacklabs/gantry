@@ -1,4 +1,5 @@
 export const RUNTIME_EVENT_TYPES = {
+  ONBOARDING_SETUP_CREATED: 'onboarding.setup.created',
   SESSION_MESSAGE_INBOUND: 'session.message.inbound',
   SESSION_MESSAGE_OUTBOUND: 'session.message.outbound',
   SESSION_MESSAGE_STREAMING: 'session.message.streaming',
@@ -29,6 +30,7 @@ export const RUNTIME_EVENT_TYPES = {
   JOB_SETUP_REQUIRED: 'job.setup_required',
   JOB_SETUP_CARD_DELIVERY: 'job.setup_card_delivery',
   JOB_TOOL_DENIED: 'job.tool_denied',
+  CAPABILITY_TEMPLATE_MISMATCH: 'capability.template_mismatch',
   TOOL_ACTIVITY: 'tool.activity',
   TASK_STARTED: 'task.started',
   TASK_PROGRESS: 'task.progress',

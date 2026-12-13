@@ -18,8 +18,9 @@ import {
 } from '../../../ui/primitives/dialog';
 import { Input } from '../../../ui/primitives/input';
 import { Textarea } from '../../../ui/primitives/textarea';
-import { mcpServerQuery, type McpServer } from '../operations-queries';
 import { navigationSummaryQuery } from '../../navigation/navigation-summary-query';
+import { mcpServerQuery, type McpServer } from '../operations-queries';
+import { McpAgentAttachmentsDialog } from './mcp-agent-attachments-dialog';
 
 const splitLines = (value: string) =>
   value
@@ -43,6 +44,7 @@ export function ConnectMcpServerDialog({
   const client = useQueryClient();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string>();
+  const [connectedServer, setConnectedServer] = useState<McpServer>();
   const [kind, setKind] = useState<'remote' | 'local'>(
     replacement?.transport === 'stdio_template' ? 'local' : 'remote',
   );
@@ -57,6 +59,7 @@ export function ConnectMcpServerDialog({
   );
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (saving) return;
     setError(undefined);
     if (credentialRefs.some((ref) => !ref.name || !ref.key)) {
       setError('Complete or remove each credential mapping.');
@@ -97,27 +100,74 @@ export function ConnectMcpServerDialog({
         .json()
         .catch(() => null)) as BrowserResponse | null;
       if (!response.ok || !data?.server) {
-        setError(data?.error?.message ?? 'MCP server could not be connected.');
+        setError(
+          data?.error?.message ??
+            'The server could not be connected. Check its settings and try again.',
+        );
         return;
       }
       await Promise.all([
         client.invalidateQueries({ queryKey: mcpServerQuery.queryKey }),
         client.invalidateQueries({ queryKey: navigationSummaryQuery.queryKey }),
       ]);
-      onConnected(data.server);
-      onOpenChange(false);
+      if (replacement) {
+        onConnected(data.server);
+      } else {
+        setConnectedServer(data.server);
+      }
     } catch (error) {
       if (!(error instanceof Error)) throw error;
       setError(
-        'MCP server could not be connected. Check the Gantry service and try again.',
+        'The server could not be connected. Check your connection and try again.',
       );
     } finally {
       setSaving(false);
     }
   }
+
+  if (connectedServer) {
+    const { id, name, displayName, allowedToolPatterns } = connectedServer;
+    return (
+      <McpAgentAttachmentsDialog
+        onAttached={() =>
+          client.invalidateQueries({ queryKey: mcpServerQuery.queryKey })
+        }
+        onCloseAutoFocus={(event) => event.preventDefault()}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) onConnected(connectedServer);
+        }}
+        open={open}
+        serverId={id}
+      >
+        <div className="mb-4 grid gap-1 text-meta wrap-anywhere text-text-secondary">
+          <p className="m-0">
+            {displayName ?? name} is connected. You can attach AI employees now
+            or later.
+          </p>
+          <p className="m-0">
+            {allowedToolPatterns.length
+              ? `Attaching grants access to ${allowedToolPatterns.join(', ')}.`
+              : 'Tool access stays off because this server has no allowed tool names.'}
+          </p>
+        </div>
+      </McpAgentAttachmentsDialog>
+    );
+  }
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+    <Dialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!saving) onOpenChange(nextOpen);
+      }}
+    >
+      <DialogContent
+        className="max-h-[90dvh] overflow-y-auto sm:max-w-[540px]"
+        onCloseAutoFocus={(event) => {
+          if (!replacement) event.preventDefault();
+        }}
+        showCloseButton={!saving}
+      >
         <DialogHeader>
           <DialogTitle>
             {replacement ? 'Replace MCP configuration' : 'Connect MCP server'}
@@ -125,12 +175,13 @@ export function ConnectMcpServerDialog({
           <DialogDescription>
             {replacement
               ? 'Connect a new reviewed source. The old source remains unchanged and no bindings are copied.'
-              : 'Connect a reviewed source. This does not grant an AI employee authority to execute its tools.'}
+              : 'Connect a reviewed source, then choose which AI employees can use it.'}
           </DialogDescription>
         </DialogHeader>
         <form className="grid gap-4" onSubmit={submit}>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button
+              aria-pressed={kind === 'remote'}
               onClick={() => setKind('remote')}
               type="button"
               variant={kind === 'remote' ? 'default' : 'secondary'}
@@ -138,6 +189,7 @@ export function ConnectMcpServerDialog({
               HTTP/SSE endpoint
             </Button>
             <Button
+              aria-pressed={kind === 'local'}
               onClick={() => {
                 setKind('local');
                 setCredentialRefs(
@@ -184,9 +236,11 @@ export function ConnectMcpServerDialog({
                   }
                   placeholder="https://example.com/mcp"
                   hint={
-                    replacement?.endpointHasParameters
-                      ? 'This endpoint has private URL parameters. Re-enter them to replace it.'
-                      : 'Public endpoints require HTTPS. HTTP is allowed only for a local loopback endpoint.'
+                    <span className="text-text-secondary">
+                      {replacement?.endpointHasParameters
+                        ? 'This endpoint has private URL parameters. Re-enter them to replace it.'
+                        : 'Public endpoints require HTTPS. HTTP is allowed only for a local loopback endpoint.'}
+                    </span>
                   }
                 />
               </>
@@ -199,7 +253,11 @@ export function ConnectMcpServerDialog({
                   required
                   defaultValue={replacement?.args?.[0]}
                   placeholder="@modelcontextprotocol/server-github"
-                  hint="Only a safe registry package name is accepted."
+                  hint={
+                    <span className="text-text-secondary">
+                      Enter a registry package name.
+                    </span>
+                  }
                 />
                 <TextField
                   id="mcp-sandbox"
@@ -208,7 +266,11 @@ export function ConnectMcpServerDialog({
                   required
                   defaultValue={replacement?.sandboxProfileId}
                   placeholder="mcp-stdio"
-                  hint="Local-process sources run only with worker agents."
+                  hint={
+                    <span className="text-text-secondary">
+                      Local-process sources run only with worker agents.
+                    </span>
+                  }
                 />
               </>
             )}
@@ -218,15 +280,16 @@ export function ConnectMcpServerDialog({
               Advanced
             </summary>
             <div className="mt-4 grid gap-4">
-              <label className="grid gap-1.5 text-xs font-semibold">
+              <label className="grid gap-1.5 text-xs font-medium">
                 Allowed tool names (optional)
                 <Textarea
                   defaultValue={replacement?.allowedToolPatterns.join('\n')}
                   name="tools"
                   placeholder={'read_*\nsearch'}
                 />
-                <span className="font-normal text-text-muted">
-                  Limits source visibility; it never grants execution authority.
+                <span className="font-normal text-text-secondary">
+                  AI employees you attach can use these tools. Leave blank to
+                  keep tool access off.
                 </span>
               </label>
               <CredentialMappings
@@ -244,7 +307,7 @@ export function ConnectMcpServerDialog({
                   { value: 'high', label: 'High' },
                 ]}
               />
-              <label className="grid gap-1.5 text-xs font-semibold">
+              <label className="grid gap-1.5 text-xs font-medium">
                 Expected network destinations (optional)
                 <Textarea
                   defaultValue={
@@ -255,7 +318,7 @@ export function ConnectMcpServerDialog({
                   name="networkHosts"
                   placeholder="api.example.com:443"
                 />
-                <span className="font-normal text-text-muted">
+                <span className="font-normal text-text-secondary">
                   Review metadata, not an allowlist. The global egress denylist
                   applies.
                 </span>
@@ -267,7 +330,7 @@ export function ConnectMcpServerDialog({
               {error}
             </p>
           ) : null}
-          <DialogFooter showCloseButton>
+          <DialogFooter showCloseButton={!saving}>
             <Button disabled={saving} type="submit">
               {saving ? 'Connecting…' : 'Connect server'}
             </Button>
@@ -296,7 +359,7 @@ function CredentialMappings({
   return (
     <div className="grid gap-2">
       <div className="flex items-center justify-between gap-3">
-        <p className="m-0 text-xs font-semibold">Credentials (optional)</p>
+        <p className="m-0 text-xs font-medium">Credentials (optional)</p>
         <Button
           onClick={() =>
             setRefs([...refs, { name: '', target: 'env', key: '' }])
@@ -352,7 +415,7 @@ function CredentialMappings({
           </Button>
         </div>
       ))}
-      <p className="m-0 text-xs text-text-muted">
+      <p className="m-0 text-xs text-text-secondary">
         Enter an existing credential name; secret values are never entered here.
       </p>
     </div>

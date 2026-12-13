@@ -280,7 +280,7 @@ Each phase has: **goal**, **scope**, **exit criteria**, **deletion target**, **a
 | Partial-delivery durable recovery handling           | `apps/core/src/app/bootstrap/runtime-services.ts`                   | 627–640          | 3     |
 | Partial-delivery delivery status handling            | `apps/core/src/jobs/delivery.ts`                                    | 57–82            | 3     |
 | Group streaming overflow/truncation path             | `apps/core/src/channels/telegram/channel-state.ts`                  | 317–395          | 3     |
-| Permission callback (file IPC, blocks)               | `apps/core/src/adapters/llm/anthropic-claude-agent/runner/permission-callback.ts`                | 72–177           | 1, 2  |
+| Permission callback (file IPC, blocks)               | `apps/core/src/runner/permission-ipc-client.ts`                | 72–177           | 1, 2  |
 | Permission timeout default 5min                      | `apps/core/src/adapters/llm/anthropic-claude-agent/runner/runtime-env.ts`                        | 27–35            | 1     |
 | Job timeout and lease budget setup                   | `apps/core/src/jobs/execution.ts`                                   | 99–124           | 2     |
 | Job runner callback path                             | `apps/core/src/jobs/execution.ts`                                   | 380–395          | 2     |

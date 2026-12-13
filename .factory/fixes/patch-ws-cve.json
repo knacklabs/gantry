@@ -1,0 +1,31 @@
+{
+  "base": "8dd30b2fd692634ef10b5cd03967c2aa179f9f1d",
+  "branch": "fix/patch-ws-cve",
+  "done_when": "The root package.json ws override and package-lock.json resolve ws to 8.23.0, no other dependency changes, and the Trivy image scan reports no critical or high findings",
+  "flagged": [],
+  "kind": "fix",
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "0012879a0aeed8ab19aa110a664d1701ad18274ba1376b0b4dbe4d60a34e20c2",
+    "changed": "dc906eda54795a983ef3337d9188eb06658f29a044c5c9aace59a3188564b5d9",
+    "commit": "4f41edf2e3115ffb8a7501df1c0d7ba2a8559d8b",
+    "dismissals": [],
+    "findings": [],
+    "id": "0ced0a00-f33d-4945-ad6d-257a26651cb3",
+    "status": "clean"
+  },
+  "round": 1,
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-02T09:00:00+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-02T09:05:40+00:00",
+      "step": "review"
+    }
+  ],
+  "why": "Patch the high-severity ws memory-exhaustion CVE that fails the image scan on every pull request",
+  "worker": "codex"
+}

@@ -1,3 +1,4 @@
+import { canonicalGantryToolRuleName } from '../../../../shared/gantry-tool-facades.js';
 import { tool } from '@langchain/core/tools';
 import type { StructuredToolInterface } from '@langchain/core/tools';
 
@@ -18,19 +19,8 @@ import {
 } from '../../../../shared/job-setup-action.js';
 import { runnableToolInvocationId } from './tool-invocation-id.js';
 
-// Wraps each selected third-party (configured) MCP tool with the provider-neutral
-// runner tool gate before the underlying tool can execute. The decision order
-// mirrors the Anthropic lane (tool-permission-gate.ts):
-//   1. protected-capability / memory-boundary hard denials,
-//   2. tool-execution policy evaluation against the agent's selected rules,
-//   3. interactive-required -> requestPermissionApprovalViaIpc, which writes the
-//      signed permission-request file the host turns into a durable
-//      pending_interactions row BEFORE the prompt renders,
-//   4. denial returns the structured tool-error result to the model instead of
-//      invoking the underlying tool.
-// Tool name/description/schema are preserved so DeepAgents tool events and the
-// model-visible tool surface are unchanged; only execution is gated.
-
+// Gantry and external MCP tools share the host decision. The runner keeps
+// local prechecks and forwards the original call only after approval.
 export interface ThirdPartyMcpGateConfig {
   workspaceFolder: string;
   memoryBlock: string;
@@ -136,21 +126,26 @@ function wrapOne(
   const gatedFunc = async (
     input: unknown,
     runnableConfig?: unknown,
+    originalInput: unknown = input,
   ): Promise<unknown> => {
     config.signal?.throwIfAborted();
     const invocationId = runnableToolInvocationId(runnableConfig);
-    const toolName = canonicalThirdPartyMcpToolName(
+    const namespaced = canonicalThirdPartyMcpToolName(
       serverName,
       underlying.name,
     );
 
+    const toolName =
+      canonicalGantryToolRuleName(namespaced) === 'AgentDelegation'
+        ? 'AgentDelegation'
+        : namespaced;
     const preChecks = evaluateNeutralToolPreChecks({
       toolName,
       toolInput: input,
       memoryBlock: config.memoryBlock,
       // The model sees the raw MCP name, while the gate uses the canonical
       // mcp__server__tool name. Keep the explicit MCP signal as defense in depth.
-      isThirdPartyMcpTool: true,
+      isThirdPartyMcpTool: serverName !== 'gantry',
       yoloMode: config.gateContext.yoloMode,
     });
     if (preChecks) {
@@ -166,13 +161,14 @@ function wrapOne(
         targetJid: config.permissionEnv.chatJid || undefined,
         toolName,
         toolInput: input,
+        ...(invocationId ? { invocationId } : {}),
         threadId: config.gateContext.threadId,
         ...(config.signal ? { signal: config.signal } : {}),
       },
     );
     if (approval.approved) {
       config.signal?.throwIfAborted();
-      return invokeUnderlying(underlying, input, runnableConfig);
+      return invokeUnderlying(underlying, originalInput, runnableConfig);
     }
     const reason = approval.reason || 'Denied by operator';
     if (config.onPermissionDenied) {
@@ -189,10 +185,31 @@ function wrapOne(
     return denyMessage(`Permission denied: ${reason}`);
   };
 
+  // Preserve the MCP adapter's ToolMessage, artifact and timeout handling.
+  // The delegation facade uses the original transport after its own gate.
+  if (serverName === 'gantry') {
+    const gated: StructuredToolInterface = Object.create(underlying);
+    gated.invoke = ((input: unknown, options?: unknown) => {
+      if (
+        input &&
+        typeof input === 'object' &&
+        'type' in input &&
+        input.type === 'tool_call' &&
+        'args' in input
+      ) {
+        return gatedFunc(
+          input.args,
+          { ...(options as object), toolCall: input },
+          input,
+        );
+      }
+      return gatedFunc(input, options);
+    }) as StructuredToolInterface['invoke'];
+    return gated;
+  }
   return tool(gatedFunc, {
     name: underlying.name,
     description: underlying.description,
-    // @langchain/core tool() accepts the underlying zod/JSON schema directly.
     schema: underlying.schema as never,
   }) as unknown as StructuredToolInterface;
 }

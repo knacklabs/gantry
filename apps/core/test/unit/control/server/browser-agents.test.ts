@@ -80,7 +80,7 @@ it('paginates app-scoped directory results and rejects cross-app access', () => 
   expect(agentRouteSource).toContain(
     'Offboarded AI employees cannot be changed.',
   );
-  expect(agentRouteSource).toMatch(/agentId,\s+limit: 100,/);
+  // Audit paging is proved through HTTP and Postgres in console-agent-reads.
   expect(agentRouteSource).toContain("groupBy: 'day'");
   expect(agentRouteSource).not.toContain('payload: event.payload');
   expect(agentRouteSource).toContain('replaceSources({');

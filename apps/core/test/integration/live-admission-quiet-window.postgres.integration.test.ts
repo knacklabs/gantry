@@ -8,7 +8,6 @@ import {
   DEFAULT_AGENT_ID,
   DEFAULT_APP_ID,
 } from '@core/adapters/storage/postgres/seeds.js';
-import { AsyncTaskQueue } from '@core/app/bootstrap/async-task-queue.js';
 import { createChannelPersistenceHandlers } from '@core/app/bootstrap/channel-persistence-handlers.js';
 import type { ChannelWiringDeps } from '@core/app/bootstrap/channel-wiring-types.js';
 import {
@@ -519,7 +518,6 @@ maybeDescribe('quiet window before a turn starts (Postgres)', () => {
         getTriggerPattern,
       } as unknown as ChannelWiringDeps,
       ops: () => runtime.ops,
-      persistenceQueue: new AsyncTaskQueue(1, 4),
       runtimeSettings: () => ({}) as never,
     });
     const forms: Array<[string, string | undefined, string]> = [
@@ -533,7 +531,7 @@ maybeDescribe('quiet window before a turn starts (Postgres)', () => {
       ['hello there', 'topic-7', 'deferred'],
     ];
     for (const [index, [content, threadId]] of forms.entries()) {
-      await handlers.onMessage(chatJid, {
+      await handlers.inboundPersistence.onMessage(chatJid, {
         id: `form-${index}`,
         chat_jid: chatJid,
         provider: 'telegram',

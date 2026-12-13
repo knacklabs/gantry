@@ -1,6 +1,5 @@
 import { AvailableGroup, spawnAgent } from './agent-spawn.js';
 import {
-  PermissionApprovalDecision,
   PermissionApprovalCancellation,
   PermissionApprovalRequest,
   PermissionApprovalResult,
@@ -50,6 +49,12 @@ import type { PermissionPromotionRepository } from '../domain/ports/permission-p
 import type { PermissionDecisionMemoryRepository } from '../domain/ports/permission-decision-memory.js';
 import type { AttachmentOpenResult } from '../application/attachments/attachment-resolver.js';
 import type { PrincipalRef } from '../domain/identity/principal-ref.js';
+import type { AgentId } from '../domain/agent/agent.js';
+import type { AppId } from '../domain/app/app.js';
+import type {
+  SendNotificationInput,
+  SendNotificationResult,
+} from '../application/core-tools/send-notification.js';
 
 export interface IpcDeps {
   jobPermissionDurability?: {
@@ -63,6 +68,16 @@ export interface IpcDeps {
     text: string,
     options?: MessageSendOptions,
   ) => Promise<void>;
+  sendNotification?: (
+    notification: SendNotificationInput,
+    origin: {
+      appId: AppId;
+      agentId: AgentId;
+      runId: string;
+      chatJid: string;
+      providerAccountId?: string;
+    },
+  ) => Promise<SendNotificationResult>;
   conversationRoutes: () => Record<string, ConversationRoute>;
   registerGroup: (
     jid: string,

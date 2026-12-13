@@ -11,7 +11,6 @@ import {
   type SectionHandleRecord,
   type SlackCanvasFileLike,
   asCanvasReadError,
-  boundCanvasIdFromConversationInfo,
   parseSlackConversationJid,
   isSlackFileUrl,
   CHANNEL_SCOPE_ERROR,
@@ -61,6 +60,7 @@ export class SlackCanvasService implements ContentCanvasSurface {
   async captureSharedCanvases(
     conversationJid: string,
     files: readonly SlackCanvasFileLike[],
+    signal?: AbortSignal,
   ): Promise<{ lines: string[]; canvasFileIds: Set<string> }> {
     const lines: string[] = [];
     const canvasFileIds = new Set<string>();
@@ -68,6 +68,7 @@ export class SlackCanvasService implements ContentCanvasSurface {
     // Whole-pass budget: hydration is on the inbound path; never stall chat.
     const hydrateDeadlineAt = Date.now() + SLACK_STUB_HYDRATION_BUDGET_MS;
     for (let file of files) {
+      signal?.throwIfAborted();
       const fileId = file.id;
       if (!fileId) continue;
       // Slack Connect access-check stubs lack mimetype; hydrate (bounded).
@@ -86,10 +87,17 @@ export class SlackCanvasService implements ContentCanvasSurface {
             'files.info',
             { file: fileId },
             Math.min(10_000, hydrateDeadlineAt - Date.now()),
+            signal,
           );
           const resolved = (info.file ?? {}) as SlackCanvasFileLike;
           file = { ...file, ...resolved, id: fileId };
-        } catch {
+        } catch (error) {
+          signal?.throwIfAborted();
+          if (
+            signal &&
+            (!(error instanceof SlackCanvasProviderError) || error.retryable)
+          )
+            throw error;
           continue;
         }
       }
@@ -158,9 +166,8 @@ export class SlackCanvasService implements ContentCanvasSurface {
     const deadlineAt = Date.now() + SLACK_CANVAS_READ_DEADLINE_MS;
     const remaining = () => remainingTimeoutMs(deadlineAt);
     let info: Record<string, unknown>;
-    let sections: Array<Record<string, unknown>>;
     try {
-      [info, sections] = await Promise.all([
+      [info] = await Promise.all([
         this.fileInfo(canvasId, true, remaining()),
         this.lookupSections(
           canvasId,
@@ -520,6 +527,7 @@ export class SlackCanvasService implements ContentCanvasSurface {
     method: string,
     body: Record<string, unknown>,
     timeoutMs = SLACK_CANVAS_FETCH_TIMEOUT_MS,
+    signal?: AbortSignal,
   ): Promise<Record<string, unknown>> {
     const response = await this.fetchImpl(`https://slack.com/api/${method}`, {
       method: 'POST',
@@ -528,7 +536,9 @@ export class SlackCanvasService implements ContentCanvasSurface {
         'content-type': 'application/json; charset=utf-8',
       },
       // Below the 120s MCP deadline so a stall cannot hold serializeEdit.
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: signal
+        ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)])
+        : AbortSignal.timeout(timeoutMs),
       body: JSON.stringify(body),
     });
     if (!response.ok) {

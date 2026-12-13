@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/core/src/jobs/ipc-scheduler-create-handlers.ts\tThe create response describes the request topic even when a job saves a different notice topic.",
+      "kind": "bug",
+      "path": "apps/core/src/jobs/ipc-scheduler-create-handlers.ts",
+      "line": 188,
+      "text": "The create response describes the request topic even when a job saves a different notice topic.",
+      "from": "worker",
+      "item": "JOBROUTE-1/T1",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

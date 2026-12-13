@@ -1,0 +1,55 @@
+{
+  "branch": "task/ONBOARD-2-B11",
+  "flagged": [
+    "apps/core/src/adapters/storage/postgres/repositories/onboarding/verification-store.postgres.ts"
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "a890a9c54dc30249ab586f2db2953322a5bd22eb4d12826de457f896765cd0e4",
+    "changed": "c3c310f896333f0856fd030602bdc09bed335fcbfba8ad38003bd6fa1a82d1f9",
+    "commit": "e7b27251b33e7c6e000d8f045fb28262c59c702b",
+    "dismissals": [],
+    "findings": [
+      {
+        "body": "`apps/core/test/e2e/onboarding-verification.postgres.e2e.test.ts` is still absent. The HTTP issuance test and Postgres recovery tests do not exercise browser reload, projection retry, or Console gating. `plans/ONBOARD-2.md:263` assigns this proof to W8, so the previous follow-up remains open without blocking B11.",
+        "file": "apps/core/test/integration/onboarding-verification.postgres.integration.test.ts",
+        "line": 225,
+        "priority": "P2",
+        "title": "Later: W8 must supply the browser verification and Console-gate proof"
+      }
+    ],
+    "id": "42c53702-0baa-462e-9f6b-8a7a7104f0b6",
+    "status": "clean"
+  },
+  "round": 3,
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-09T15:37:44+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-09T17:44:39+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-09T18:47:02+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-09T19:26:08+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-09T19:57:03+00:00",
+      "step": "review"
+    }
+  ],
+  "stop": {
+    "choice": "split",
+    "file": "apps/core/src/adapters/storage/postgres/repositories/onboarding/verification-store.postgres.ts",
+    "reason": "The owner approved separate employee reply provenance and confirmed delivery expiry fixes, preserving both verification requirements before Console handoff.",
+    "round": 4
+  },
+  "worker": "codex"
+}

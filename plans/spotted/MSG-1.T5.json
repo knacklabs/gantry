@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "key": "bug\t.github/workflows/forge-nightly-fallback.yml\tThe generated workflow has no workflow-level contents permission, so the existing CI isolation check fails on both this branch and the default branch.",
+      "kind": "bug",
+      "path": ".github/workflows/forge-nightly-fallback.yml",
+      "line": 3,
+      "text": "The generated workflow has no workflow-level contents permission, so the existing CI isolation check fails on both this branch and the default branch.",
+      "from": "worker",
+      "item": "MSG-1/T5",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

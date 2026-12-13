@@ -7,10 +7,9 @@ import { fileArtifactTaskHandlers } from './ipc-file-artifact-handlers.js';
 import { agentTaskLifecycleHandlers } from './ipc-agent-task-lifecycle-handlers.js';
 import { attachmentOpenTaskHandlers } from './ipc-attachment-open-handler.js';
 import { canvasTaskHandlers } from './ipc-canvas-handlers.js';
-import {
-  capabilityRunTaskHandlers,
-  configureCapabilityTemplateMismatchHost,
-} from './ipc-capability-run-handler.js';
+import { sendNotificationTaskHandler } from './ipc-send-notification-handler.js';
+import { SEND_NOTIFICATION_TOOL } from '../shared/admin-mcp-tools.js';
+import { capabilityRunTaskHandlers } from './ipc-capability-run-handler.js';
 import { schedulerCreateTaskHandlers } from './ipc-scheduler-create-handlers.js';
 import { schedulerMutateTaskHandlers } from './ipc-scheduler-mutate-handlers.js';
 import { schedulerQueryTaskHandlers } from './ipc-scheduler-query-handlers.js';
@@ -34,18 +33,13 @@ import {
   beginDurablePermissionInteraction,
   durablePermissionRequestSnapshot,
 } from '../application/interactions/durable-interaction-handler.js';
+import { permissionTurnIntent } from '../application/interactions/pending-interaction-permission-envelope.js';
 import type {
-  PermissionApprovalDecision,
   PermissionApprovalRequest,
   PermissionApprovalResult,
 } from '../domain/types.js';
 
 const DENIED_BY_PROFILE_REASON = 'denied_by_profile';
-
-configureCapabilityTemplateMismatchHost({
-  getProposalRepository: () =>
-    getRuntimeStorage().repositories.capabilityTemplateAmendments,
-});
 
 export async function requestDurableTaskPermissionApproval(
   request: PermissionApprovalRequest,
@@ -134,6 +128,7 @@ const taskHandlers: Record<string, TaskHandler> = {
   ...attachmentOpenTaskHandlers,
   ...canvasTaskHandlers,
   ...capabilityRunTaskHandlers,
+  [SEND_NOTIFICATION_TOOL]: sendNotificationTaskHandler,
 };
 
 export type { TaskIpcData } from './ipc-types.js';
@@ -194,7 +189,7 @@ export async function processTaskIpc(
     ...deps,
     requestPermissionApproval: (request: PermissionApprovalRequest) =>
       requestDurableTaskPermissionApproval(
-        request,
+        { ...permissionTurnIntent(data.turnIntentSummary), ...request },
         deps.requestPermissionApproval,
       ),
     opsRepository: deps.opsRepository ?? getRuntimeRepositories(),

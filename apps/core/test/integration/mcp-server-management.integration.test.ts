@@ -11,6 +11,7 @@ import type {
   McpServerId,
 } from '@core/domain/mcp/mcp-servers.js';
 import type { McpServerRepository } from '@core/domain/ports/repositories.js';
+import type { ToolCatalogItem } from '@core/domain/tools/tools.js';
 import { syncRuntimeSettingsFromProjection } from '@core/config/index.js';
 import { createClient } from '../../../../packages/sdk/src/index.js';
 import { startTestControlServer } from '../harness/control-http-server.js';
@@ -209,6 +210,7 @@ class InMemoryMcpServerRepository implements McpServerRepository {
 
 const state = vi.hoisted(() => ({
   mcpServers: undefined as unknown as InMemoryMcpServerRepository,
+  tools: new Map<string, ToolCatalogItem>(),
 }));
 
 vi.mock('@core/config/index.js', () => ({
@@ -283,7 +285,21 @@ vi.mock('@core/adapters/storage/postgres/runtime-store.js', () => {
         agents,
         mcpServers: state.mcpServers,
         tools: {
-          listTools: vi.fn(async () => []),
+          getTool: vi.fn(async (id: string) => state.tools.get(id) ?? null),
+          listTools: vi.fn(
+            async (input: {
+              appId: string;
+              statuses?: ToolCatalogItem['status'][];
+            }) =>
+              [...state.tools.values()].filter(
+                (tool) =>
+                  tool.appId === input.appId &&
+                  (!input.statuses || input.statuses.includes(tool.status)),
+              ),
+          ),
+          saveTool: vi.fn(async (tool: ToolCatalogItem) => {
+            state.tools.set(String(tool.id), tool);
+          }),
           listAgentToolBindingsForAgents: vi.fn(async () => []),
         },
         skills: {
@@ -305,6 +321,7 @@ vi.mock('@core/adapters/storage/postgres/runtime-store.js', () => {
 
 beforeEach(() => {
   state.mcpServers = new InMemoryMcpServerRepository();
+  state.tools.clear();
   vi.clearAllMocks();
 });
 

@@ -365,6 +365,7 @@ describe('SettingsRevisionListener', () => {
     expect(maxActiveApplies).toBe(1);
     expect(leaseState.tryAcquire).toHaveBeenCalledWith(
       'settings-projector:default',
+      { dedicatedConnection: true },
     );
   });
 

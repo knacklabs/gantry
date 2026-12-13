@@ -18,6 +18,7 @@ import {
 } from '../../../../domain/identity/principal-ref.js';
 import * as pgSchema from '../schema/schema.js';
 import { lockAgentMcpBindingSet } from './mcp-binding-authority-fence.postgres.js';
+import { syncMcpAttachmentCapabilities } from './mcp-attachment-capability.postgres.js';
 import { saveMcpAgentBindingsBatch } from './mcp-server-agent-bindings.postgres.js';
 
 function encodeJson(value: unknown): string {
@@ -364,6 +365,7 @@ export class PostgresMcpServerRepository implements McpServerRepository {
           ),
         )
         .returning();
+      await syncMcpAttachmentCapabilities(tx, input);
       return row ? this.mapBinding(row) : null;
     });
   }

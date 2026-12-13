@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'fs';
+import { EventEmitter } from 'node:events';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -50,21 +51,13 @@ const socketReceiverRef = vi.hoisted(() => ({ current: null as any }));
 
 vi.mock('@slack/bolt', () => ({
   SocketModeReceiver: class MockSocketModeReceiver {
-    private listeners = new Map<string, Array<() => void>>();
-    client = {
-      on: (event: string, listener: () => void) => {
-        const listeners = this.listeners.get(event) ?? [];
-        listeners.push(listener);
-        this.listeners.set(event, listeners);
-      },
-    };
-
+    client = new EventEmitter();
     constructor(_options: unknown) {
+      this.client.on('slack_event', vi.fn());
       socketReceiverRef.current = this;
     }
-
     emit(event: string) {
-      for (const listener of this.listeners.get(event) ?? []) listener();
+      this.client.emit(event);
     }
   },
   App: class MockSlackApp {
@@ -187,7 +180,6 @@ import {
 import { logger } from '@core/infrastructure/logging/logger.js';
 import { slackRateLimitRetryDelayMs } from '@core/channels/slack/channel-retry-delay.js';
 import { makeAgentThreadQueueKey } from '@core/shared/thread-queue-key.js';
-import { createPermissionBatchRequest } from '@core/channels/permission-batch-coalescer.js';
 import {
   buildPermissionPromptContentBlocks,
   buildPermissionReceiptBlocks,
@@ -225,6 +217,9 @@ function createOpts(
 ) {
   currentControlAllowlist.current = controlAllowlist;
   return {
+    appId: 'default',
+    inboundConnectionId: 'shared',
+    saveInboundEvent: vi.fn(async (event) => ({ outcome: 'saved', event })),
     onMessage: vi.fn(),
     onChatMetadata: vi.fn(),
     providerAccountId: 'slack_default',
@@ -285,6 +280,45 @@ function createOpts(
       },
     },
   };
+}
+
+// Supported events now return a message to the inbox worker. Observe that
+// result separately from the direct callbacks Bolt still owns.
+function savedSlackInput(
+  channel: SlackChannel,
+  opts: ReturnType<typeof createOpts>,
+) {
+  const decoded = vi.fn();
+  const receive = async ({
+    command,
+    event,
+    ack = vi.fn(),
+  }: {
+    command?: object;
+    event?: object;
+    ack?: () => void;
+  }) => {
+    const body = command
+      ? { command: '/gantry', ...command }
+      : { event: { type: 'app_mention', ...event } };
+    const [listener] =
+      socketReceiverRef.current.client.listeners('slack_event');
+    opts.saveInboundEvent.mockClear();
+    await listener({ body, ack, envelope_id: 'envelope' });
+    const saved = opts.saveInboundEvent.mock.calls.at(-1)![0];
+    const result = await channel.inboundCodec.unpack(
+      { ...saved, receivedAt: new Date().toISOString() },
+      {
+        signal: new AbortController().signal,
+        remainingMs: () => 20000,
+        origin: {} as any,
+      },
+    );
+    if (result.outcome === 'message')
+      decoded(result.value.chatJid, result.value.message);
+    expect(opts.onMessage).not.toHaveBeenCalled();
+  };
+  return { receive, decoded };
 }
 
 function createOptsWithApproverHook(
@@ -349,7 +383,7 @@ async function updatePendingInteractionPayload(
 
 function configureSlackPermissionRequest(request: PermissionApprovalRequest) {
   const appId = request.appId || 'default';
-  const requestIds = request.permissionBatch?.requestIds || [request.requestId];
+  const requestIds = [request.requestId];
   const interactions = requestIds.map((requestId) => ({
     id: `pending-${request.sourceAgentFolder}-${requestId}`,
     appId,
@@ -768,6 +802,111 @@ describe('Slack channel', () => {
     fs.rmSync(slackWorkspace.root, { recursive: true, force: true });
   });
 
+  it('retries saved Slack lookups and respects the attempt budget for threaded files', async () => {
+    const opts = createOpts();
+    opts.conversationRoutes.mockReturnValue({
+      [makeAgentThreadQueueKey('sl:C123', null, null, 'slack_default')]: {
+        folder: 'slack_ops',
+        name: 'Ops',
+      },
+    });
+    const download = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValue(new Response('file'));
+    vi.stubGlobal('fetch', download);
+    const channel = new SlackChannel('xoxb-token', 'xapp-token', opts as any);
+    await channel.connect();
+    const scope = { appId: 'app', providerId: 'slack', connectionId: 'shared' };
+    const event = {
+      type: 'message',
+      subtype: 'file_share',
+      channel: 'C123',
+      ts: '123.45',
+      thread_ts: '120.1',
+      user: 'U123',
+      files: [
+        {
+          id: 'F1',
+          name: 'file.txt',
+          url_private: 'https://files.slack.test/file',
+        },
+      ],
+    };
+    const unpack = (
+      body: unknown,
+      signal = new AbortController().signal,
+      remainingMs = 5000,
+    ) => {
+      const classified = channel.inboundCodec.classify(
+        { body, envelope_id: 'e' },
+        scope,
+      );
+      if (classified.outcome !== 'supported')
+        throw new Error('Expected supported Slack event');
+      return channel.inboundCodec.unpack(
+        { ...classified.event, receivedAt: '2026-01-01T00:00:00.000Z' } as any,
+        { signal, remainingMs: () => remainingMs, origin: {} as any },
+      );
+    };
+    const client = appRef.current.client;
+    await expect(unpack({ event }, AbortSignal.abort())).rejects.toThrow();
+    await expect(unpack({ event }, undefined, 0)).rejects.toThrow();
+    expect(client.conversations.info).not.toHaveBeenCalled();
+    client.conversations.info.mockRejectedValueOnce(
+      new Error('channel offline'),
+    );
+    await expect(unpack({ event })).rejects.toThrow('channel offline');
+    expect(download).not.toHaveBeenCalled();
+    await expect(unpack({ event })).rejects.toThrow();
+    expect(download).toHaveBeenCalledWith(
+      event.files[0].url_private,
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+    await expect(unpack({ event })).resolves.toMatchObject({
+      outcome: 'message',
+      value: {
+        chatJid: 'sl:C123',
+        message: {
+          thread_id: '120.1',
+          reply_to_message_id: '120.1',
+          attachments: [{ storageRef: expect.any(String) }],
+        },
+      },
+    });
+    await expect(
+      unpack({ event: { ...event, channel: 'C404' } }),
+    ).resolves.toEqual({ outcome: 'dropped' });
+    expect(opts.onChatMetadata).toHaveBeenCalledWith(
+      'sl:C404',
+      expect.any(String),
+      'ops',
+      'slack',
+      true,
+      { providerAccountId: 'slack_default' },
+    );
+    const command = {
+      command: '/gantry',
+      channel_id: 'C123',
+      trigger_id: 'run',
+      user_id: 'U2',
+      text: 'status',
+    };
+    client.users.info.mockRejectedValueOnce(new Error('user offline'));
+    await expect(unpack(command)).rejects.toThrow('user offline');
+    await expect(unpack(command)).resolves.toMatchObject({
+      outcome: 'message',
+      value: {
+        message: {
+          id: 'run',
+          content: '/gantry status',
+          timestamp: '2026-01-01T00:00:00.000Z',
+        },
+      },
+    });
+    expect(opts.onMessage).not.toHaveBeenCalled();
+  });
+
   it('createSlackChannel returns null when tokens are missing', async () => {
     const savedBot = process.env.SLACK_BOT_TOKEN;
     const savedApp = process.env.SLACK_APP_TOKEN;
@@ -919,32 +1058,16 @@ describe('Slack channel', () => {
     expect(order).toEqual(['inactive', 'distrust', 'distrust', 'active']);
   });
 
-  it('distrusts Slack history when Bolt swallows a rejected live dispatch', async () => {
+  it('distrusts Slack history when a direct Bolt handler fails', async () => {
     const distrustHistoryCoverage = vi.fn();
     const channel = new SlackChannel('xoxb-token', 'xapp-token', {
       ...createOpts(),
       providerAccountId: 'slack-one',
       distrustHistoryCoverage,
-      onMessage: vi.fn(async () => {
-        throw new Error('persistence rejected');
-      }),
     } as any);
     await channel.connect();
-    const handler = appRef.current.eventHandlers.get('message')?.[0];
-    expect(handler).toBeDefined();
 
-    try {
-      await handler!({
-        event: {
-          channel: 'D123',
-          ts: '1710000000.000100',
-          user: 'U123',
-          text: 'hello',
-        },
-      });
-    } catch (err) {
-      await appRef.current.errorHandler(err as Error);
-    }
+    await appRef.current.errorHandler(new Error('direct handler rejected'));
 
     expect(distrustHistoryCoverage).toHaveBeenCalledWith(['slack-one']);
   });
@@ -1274,8 +1397,8 @@ describe('Slack channel', () => {
     const channel = new SlackChannel('xoxb-token', 'xapp-token', opts as any);
     await channel.connect();
 
-    const handlers = appRef.current.eventHandlers.get('app_mention') || [];
-    await handlers[0]({
+    const { receive, decoded } = savedSlackInput(channel, opts);
+    await receive({
       event: {
         channel: 'C123',
         ts: '1710000000.000100',
@@ -1284,7 +1407,7 @@ describe('Slack channel', () => {
       },
     });
 
-    expect(opts.onMessage).toHaveBeenCalledWith(
+    expect(decoded).toHaveBeenCalledWith(
       'sl:C123',
       expect.objectContaining({
         chat_jid: 'sl:C123',
@@ -1313,8 +1436,8 @@ describe('Slack channel', () => {
     const channel = new SlackChannel('xoxb-token', 'xapp-token', opts as any);
     await channel.connect();
 
-    const handlers = appRef.current.eventHandlers.get('app_mention') || [];
-    await handlers[0]({
+    const { receive, decoded } = savedSlackInput(channel, opts);
+    await receive({
       event: {
         channel: 'C123',
         ts: '1710000000.000100',
@@ -1323,7 +1446,7 @@ describe('Slack channel', () => {
       },
     });
 
-    expect(opts.onMessage).toHaveBeenCalledWith(
+    expect(decoded).toHaveBeenCalledWith(
       'sl:C123',
       expect.objectContaining({ content: '@Ops list projects' }),
     );
@@ -1350,8 +1473,8 @@ describe('Slack channel', () => {
     const channel = new SlackChannel('xoxb-token', 'xapp-token', opts as any);
     await channel.connect();
 
-    const handlers = appRef.current.eventHandlers.get('app_mention') || [];
-    await handlers[0]({
+    const { receive, decoded } = savedSlackInput(channel, opts);
+    await receive({
       event: {
         channel: 'C123',
         ts: '1710000000.000100',
@@ -1360,7 +1483,7 @@ describe('Slack channel', () => {
       },
     });
 
-    expect(opts.onMessage).toHaveBeenCalledWith(
+    expect(decoded).toHaveBeenCalledWith(
       'sl:C123',
       expect.objectContaining({
         content: '@Ops list projects',
@@ -1387,8 +1510,8 @@ describe('Slack channel', () => {
     const channel = new SlackChannel('xoxb-token', 'xapp-token', opts as any);
     await channel.connect();
 
-    const handlers = appRef.current.eventHandlers.get('app_mention') || [];
-    await handlers[0]({
+    const { receive, decoded } = savedSlackInput(channel, opts);
+    await receive({
       event: {
         channel: 'C123',
         ts: '1710000000.000100',
@@ -1397,7 +1520,7 @@ describe('Slack channel', () => {
       },
     });
 
-    expect(opts.onMessage).toHaveBeenCalledWith(
+    expect(decoded).toHaveBeenCalledWith(
       'sl:C123',
       expect.objectContaining({
         content: '@Sales list projects',
@@ -1496,8 +1619,8 @@ describe('Slack channel', () => {
     const channel = new SlackChannel('xoxb-token', 'xapp-token', opts as any);
     await channel.connect();
 
-    const handlers = appRef.current.eventHandlers.get('app_mention') || [];
-    await handlers[0]({
+    const { receive, decoded } = savedSlackInput(channel, opts);
+    await receive({
       event: {
         channel: 'C123',
         ts: '1710000000.000100',
@@ -1506,7 +1629,7 @@ describe('Slack channel', () => {
       },
     });
 
-    expect(opts.onMessage).toHaveBeenCalledWith(
+    expect(decoded).toHaveBeenCalledWith(
       'sl:C123',
       expect.not.objectContaining({ providerAccountId: expect.any(String) }),
     );
@@ -1529,8 +1652,8 @@ describe('Slack channel', () => {
     const channel = new SlackChannel('xoxb-token', 'xapp-token', opts as any);
     await channel.connect();
 
-    const handlers = appRef.current.eventHandlers.get('app_mention') || [];
-    await handlers[0]({
+    const { receive, decoded } = savedSlackInput(channel, opts);
+    await receive({
       event: {
         channel: 'C123',
         ts: '1710000000.000100',
@@ -1539,7 +1662,7 @@ describe('Slack channel', () => {
       },
     });
 
-    expect(opts.onMessage).not.toHaveBeenCalled();
+    expect(decoded).not.toHaveBeenCalled();
   });
 
   it('delivers Slack thread messages for exact agent-qualified thread routes', async () => {
@@ -1727,8 +1850,8 @@ describe('Slack channel', () => {
     const channel = new SlackChannel('xoxb-token', 'xapp-token', opts as any);
     await channel.connect();
 
-    const handlers = appRef.current.eventHandlers.get('app_mention') || [];
-    await handlers[0]({
+    const { receive, decoded } = savedSlackInput(channel, opts);
+    await receive({
       event: {
         channel: 'C123',
         ts: '1710000000.000100',
@@ -1737,7 +1860,7 @@ describe('Slack channel', () => {
       },
     });
 
-    expect(opts.onMessage).toHaveBeenCalledWith(
+    expect(decoded).toHaveBeenCalledWith(
       'sl:C123',
       expect.objectContaining({
         chat_jid: 'sl:C123',
@@ -1758,10 +1881,9 @@ describe('Slack channel', () => {
     const channel = new SlackChannel('xoxb-token', 'xapp-token', opts as any);
     await channel.connect();
 
-    const handler = appRef.current.commandHandlers.get('/gantry');
-    expect(handler).toBeDefined();
+    const { receive, decoded } = savedSlackInput(channel, opts);
     const ack = vi.fn();
-    await handler({
+    await receive({
       ack,
       command: {
         channel_id: 'C123',
@@ -1773,7 +1895,7 @@ describe('Slack channel', () => {
     });
 
     expect(ack).toHaveBeenCalled();
-    expect(opts.onMessage).toHaveBeenCalledWith(
+    expect(decoded).toHaveBeenCalledWith(
       'sl:C123',
       expect.objectContaining({
         chat_jid: 'sl:C123',
@@ -1790,9 +1912,8 @@ describe('Slack channel', () => {
     const channel = new SlackChannel('xoxb-token', 'xapp-token', opts as any);
     await channel.connect();
 
-    const handler = appRef.current.commandHandlers.get('/gantry');
-    expect(handler).toBeDefined();
-    await handler!({
+    const { receive, decoded } = savedSlackInput(channel, opts);
+    await receive({
       ack: vi.fn(),
       command: {
         channel_id: 'C_UNROUTED',
@@ -1811,7 +1932,7 @@ describe('Slack channel', () => {
       true,
       { providerAccountId: 'slack_default' },
     );
-    expect(opts.onMessage).not.toHaveBeenCalled();
+    expect(decoded).not.toHaveBeenCalled();
   });
 
   it('delivers /gantry slash commands for a single agent-qualified route', async () => {
@@ -1826,8 +1947,8 @@ describe('Slack channel', () => {
     const channel = new SlackChannel('xoxb-token', 'xapp-token', opts as any);
     await channel.connect();
 
-    const handler = appRef.current.commandHandlers.get('/gantry');
-    await handler!({
+    const { receive, decoded } = savedSlackInput(channel, opts);
+    await receive({
       ack: vi.fn(),
       command: {
         channel_id: 'C123',
@@ -1838,7 +1959,7 @@ describe('Slack channel', () => {
       },
     });
 
-    expect(opts.onMessage).toHaveBeenCalledWith(
+    expect(decoded).toHaveBeenCalledWith(
       'sl:C123',
       expect.objectContaining({ content: '/gantry status' }),
     );
@@ -1861,8 +1982,8 @@ describe('Slack channel', () => {
     const channel = new SlackChannel('xoxb-token', 'xapp-token', opts as any);
     await channel.connect();
 
-    const handler = appRef.current.commandHandlers.get('/gantry');
-    await handler!({
+    const { receive, decoded } = savedSlackInput(channel, opts);
+    await receive({
       ack: vi.fn(),
       command: {
         channel_id: 'C123',
@@ -1873,7 +1994,7 @@ describe('Slack channel', () => {
       },
     });
 
-    expect(opts.onMessage).toHaveBeenCalledWith(
+    expect(decoded).toHaveBeenCalledWith(
       'sl:C123',
       expect.objectContaining({ content: '/gantry status' }),
     );
@@ -1900,8 +2021,8 @@ describe('Slack channel', () => {
     const channel = new SlackChannel('xoxb-token', 'xapp-token', opts as any);
     await channel.connect();
 
-    const handler = appRef.current.commandHandlers.get('/gantry');
-    await handler!({
+    const { receive, decoded } = savedSlackInput(channel, opts);
+    await receive({
       ack: vi.fn(),
       command: {
         channel_id: 'C123',
@@ -1912,7 +2033,7 @@ describe('Slack channel', () => {
       },
     });
 
-    expect(opts.onMessage).not.toHaveBeenCalled();
+    expect(decoded).not.toHaveBeenCalled();
   });
 
   it('delivers /gantry slash commands with an agent selector in multi-agent conversations', async () => {
@@ -1936,8 +2057,8 @@ describe('Slack channel', () => {
     const channel = new SlackChannel('xoxb-token', 'xapp-token', opts as any);
     await channel.connect();
 
-    const handler = appRef.current.commandHandlers.get('/gantry');
-    await handler!({
+    const { receive, decoded } = savedSlackInput(channel, opts);
+    await receive({
       ack: vi.fn(),
       command: {
         channel_id: 'C123',
@@ -1948,7 +2069,7 @@ describe('Slack channel', () => {
       },
     });
 
-    expect(opts.onMessage).toHaveBeenCalledWith(
+    expect(decoded).toHaveBeenCalledWith(
       'sl:C123',
       expect.objectContaining({ content: '@Ops /gantry status' }),
     );
@@ -1970,8 +2091,8 @@ describe('Slack channel', () => {
     const channel = new SlackChannel('xoxb-token', 'xapp-token', opts as any);
     await channel.connect();
 
-    const handler = appRef.current.commandHandlers.get('/gantry');
-    await handler!({
+    const { receive, decoded } = savedSlackInput(channel, opts);
+    await receive({
       ack: vi.fn(),
       command: {
         channel_id: 'C123',
@@ -1982,7 +2103,7 @@ describe('Slack channel', () => {
       },
     });
 
-    expect(opts.onMessage).not.toHaveBeenCalled();
+    expect(decoded).not.toHaveBeenCalled();
   });
 
   it('keeps top-level Slack channel messages in channel scope', async () => {
@@ -1996,8 +2117,8 @@ describe('Slack channel', () => {
     const channel = new SlackChannel('xoxb-token', 'xapp-token', opts as any);
     await channel.connect();
 
-    const handlers = appRef.current.eventHandlers.get('app_mention') || [];
-    await handlers[0]({
+    const { receive, decoded } = savedSlackInput(channel, opts);
+    await receive({
       event: {
         channel: 'C123',
         ts: '1710000000.000100',
@@ -2006,7 +2127,7 @@ describe('Slack channel', () => {
       },
     });
 
-    expect(opts.onMessage).toHaveBeenCalledWith(
+    expect(decoded).toHaveBeenCalledWith(
       'sl:C123',
       expect.objectContaining({
         external_message_id: '1710000000.000100',
@@ -2029,8 +2150,8 @@ describe('Slack channel', () => {
     const channel = new SlackChannel('xoxb-token', 'xapp-token', opts as any);
     await channel.connect();
 
-    const handlers = appRef.current.eventHandlers.get('app_mention') || [];
-    await handlers[0]({
+    const { receive, decoded } = savedSlackInput(channel, opts);
+    await receive({
       event: {
         channel: 'C123',
         ts: '1710000000.000100',
@@ -2038,7 +2159,7 @@ describe('Slack channel', () => {
         text: '<@U_BOT> !new',
       },
     });
-    await handlers[0]({
+    await receive({
       event: {
         channel: 'C123',
         ts: '1710000000.000200',
@@ -2047,12 +2168,12 @@ describe('Slack channel', () => {
       },
     });
 
-    expect(opts.onMessage).toHaveBeenNthCalledWith(
+    expect(decoded).toHaveBeenNthCalledWith(
       1,
       'sl:C123',
       expect.objectContaining({ content: '@Gantry !new' }),
     );
-    expect(opts.onMessage).toHaveBeenNthCalledWith(
+    expect(decoded).toHaveBeenNthCalledWith(
       2,
       'sl:C123',
       expect.objectContaining({ content: '<@U_OTHER> !new' }),
@@ -2071,8 +2192,8 @@ describe('Slack channel', () => {
     const channel = new SlackChannel('xoxb-token', 'xapp-token', opts as any);
     await channel.connect();
 
-    const handlers = appRef.current.eventHandlers.get('app_mention') || [];
-    await handlers[0]({
+    const { receive, decoded } = savedSlackInput(channel, opts);
+    await receive({
       event: {
         channel: 'C123',
         ts: '1710000000.000300',
@@ -2081,7 +2202,7 @@ describe('Slack channel', () => {
         text: 'yes <@U_BOT> you can request permission',
       },
     });
-    await handlers[0]({
+    await receive({
       event: {
         channel: 'C123',
         ts: '1710000000.000400',
@@ -2090,7 +2211,7 @@ describe('Slack channel', () => {
       },
     });
 
-    expect(opts.onMessage).toHaveBeenNthCalledWith(
+    expect(decoded).toHaveBeenNthCalledWith(
       1,
       'sl:C123',
       expect.objectContaining({
@@ -2098,7 +2219,7 @@ describe('Slack channel', () => {
         thread_id: '1710000000.000100',
       }),
     );
-    expect(opts.onMessage).toHaveBeenNthCalledWith(
+    expect(decoded).toHaveBeenNthCalledWith(
       2,
       'sl:C123',
       expect.objectContaining({ content: '@Gantry deploy  now' }),
@@ -7101,160 +7222,6 @@ describe('Slack channel', () => {
     );
   });
 
-  it('routes recovered Slack clicks through application orchestrator transport hooks', async () => {
-    const opts = createOptsWithApproverHook(['U_APPROVER']);
-    const runtimeSettings = opts.runtimeSettings;
-    opts.runtimeSettings = () => {
-      const settings = runtimeSettings();
-      settings.bindings.slack_long_test_binding = {
-        ...settings.bindings.slack_test_binding,
-        conversation: 'slack_long_test_conversation',
-      };
-      return settings;
-    };
-    const channel = new SlackChannel('xoxb-token', 'xapp-token', opts as any);
-    await channel.connect();
-    const requests: PermissionApprovalRequest[] = ['one', 'two'].map(
-      (suffix) => ({
-        requestId: `perm-recovered-${suffix}`,
-        sourceAgentFolder: 'slack_main',
-        targetJid: 'sl:C123',
-        toolName: 'Bash',
-        decisionOptions: ['allow_once', 'cancel'],
-      }),
-    );
-    const batch = createPermissionBatchRequest(requests, [
-      '1. Command',
-      '2. Command',
-    ]);
-    batch.approvalContextJid = 'sl:C1234567890';
-    const repository = configureSlackPermissionRequest(batch);
-    const providerAlias = 'slack-recovered-batch';
-    await bindPendingPermissionInteractionMessage({
-      request: batch,
-      decisionOptions: ['allow_persistent_rule', 'cancel'],
-      callbackId: providerAlias,
-    });
-    const respond = vi.fn().mockResolvedValue({});
-    const action = {
-      callback: {
-        providerAlias,
-        scope: {
-          appId: 'default',
-          sourceAgentFolder: 'slack_main',
-          interactionId: batch.requestId,
-        },
-        matchKind: 'batch',
-      },
-      decision: 'allow_once',
-    };
-
-    await appRef.current.actionHandlers.get(
-      'gantry_perm_decision_allow_once',
-    )?.({
-      ack: vi.fn().mockResolvedValue(undefined),
-      respond,
-      body: {
-        channel: { id: 'C123' },
-        user: { id: 'U_APPROVER', name: 'Approver' },
-      },
-      action: { value: JSON.stringify(action) },
-    });
-    expect(repository.claimPendingPermissionCallback).not.toHaveBeenCalled();
-
-    await appRef.current.actionHandlers.get(
-      'gantry_perm_decision_allow_persistent_rule',
-    )?.({
-      ack: vi.fn().mockResolvedValue(undefined),
-      respond,
-      body: {
-        channel: { id: 'C123' },
-        response_url: 'https://hooks.slack.test/actions/recovered-batch',
-        user: { id: 'U_APPROVER', name: 'Approver' },
-      },
-      action: {
-        value: JSON.stringify({
-          ...action,
-          decision: 'allow_persistent_rule',
-        }),
-      },
-    });
-
-    expect(respond).toHaveBeenCalledWith(
-      expect.objectContaining({
-        replace_original: true,
-        text: expect.stringMatching(/cancel|denied/i),
-      }),
-    );
-    expect(repository.claimPendingPermissionCallback).toHaveBeenCalledOnce();
-    expect(repository.expirePendingPermissionReviewEach).toHaveBeenCalledOnce();
-    expect(opts.isControlApproverAllowed).toHaveBeenCalledWith(
-      expect.objectContaining({ conversationJid: 'sl:C1234567890' }),
-    );
-  });
-
-  it('terminalizes a recovered Slack batch with the durable callback id', async () => {
-    const opts = createOptsWithApproverHook(['U_APPROVER']);
-    const channel = new SlackChannel('xoxb-token', 'xapp-token', opts as any);
-    await channel.connect();
-    const requests: PermissionApprovalRequest[] = ['one', 'two'].map(
-      (suffix) => ({
-        requestId: `perm-terminalize-${suffix}`,
-        sourceAgentFolder: 'slack_main',
-        targetJid: 'sl:C123',
-        toolName: 'Bash',
-        decisionOptions: ['allow_once', 'cancel'],
-      }),
-    );
-    const batch = createPermissionBatchRequest(requests, [
-      '1. Command',
-      '2. Command',
-    ]);
-    configureSlackPermissionRequest(batch);
-    const providerAlias = 'slack-terminalize-batch';
-    await bindPendingPermissionInteractionMessage({
-      request: batch,
-      decisionOptions: ['allow_persistent_rule', 'cancel'],
-      callbackId: providerAlias,
-    });
-    const terminalize = vi
-      .spyOn(channel as any, 'terminalizePermissionPrompt')
-      .mockResolvedValue(true);
-
-    await appRef.current.actionHandlers.get(
-      'gantry_perm_decision_allow_persistent_rule',
-    )?.({
-      ack: vi.fn().mockResolvedValue(undefined),
-      respond: vi.fn().mockResolvedValue({}),
-      body: {
-        channel: { id: 'C123' },
-        response_url: 'https://hooks.slack.test/actions/terminalize-batch',
-        user: { id: 'U_APPROVER', name: 'Approver' },
-      },
-      action: {
-        value: JSON.stringify({
-          callback: {
-            providerAlias,
-            scope: {
-              appId: 'default',
-              sourceAgentFolder: 'slack_main',
-              interactionId: batch.requestId,
-            },
-            matchKind: 'batch',
-          },
-          decision: 'allow_persistent_rule',
-        }),
-      },
-    });
-
-    expect(terminalize).toHaveBeenCalledWith(
-      batch.requestId,
-      expect.any(Object),
-      expect.any(String),
-      expect.any(Function),
-    );
-  });
-
   it('resolves every Slack permission waiter on disconnect after a retryable durable claim', async () => {
     const channel = new SlackChannel(
       'xoxb-token',
@@ -7998,136 +7965,15 @@ describe('Slack channel', () => {
     expect(appRef.current.client.chat.postMessage).not.toHaveBeenCalled();
   });
 
-  it('fails closed when a Slack permission batch cannot be bound durably', async () => {
-    vi.useFakeTimers();
-    configurePendingInteractionDurability({
-      repository: {
-        bindPendingPermissionPrompt: vi.fn(async () => null),
-      } as never,
-    });
-    const channel = new SlackChannel(
-      'xoxb-token',
-      'xapp-token',
-      createOptsWithApproverHook(['U_APPROVER']) as any,
-    );
-    await channel.connect();
-    const onPromptDelivered = vi.fn();
-    const batch = createPermissionBatchRequest(
-      [
-        {
-          requestId: 'perm-bind-1',
-          sourceAgentFolder: 'slack_main',
-          targetJid: 'sl:C123',
-          toolName: 'Bash',
-        },
-        {
-          requestId: 'perm-bind-2',
-          sourceAgentFolder: 'slack_main',
-          targetJid: 'sl:C123',
-          toolName: 'Write',
-        },
-      ],
-      ['1. Command', '2. File action'],
-    );
-
-    const approvalPromise = channel.requestPermissionApproval(
-      'sl:C123',
-      batch,
-      onPromptDelivered,
-    );
-    await flushSlackPromptRegistration();
-    await vi.runAllTimersAsync();
-
-    await expect(approvalPromise).resolves.toMatchObject({
-      kind: 'delivery_failure',
-      code: 'provider_failed',
-      retryable: true,
-      delivered: 'no',
-    });
-    expect(onPromptDelivered).not.toHaveBeenCalled();
-    expect(appRef.current.client.chat.postEphemeral).not.toHaveBeenCalled();
-    vi.useRealTimers();
-  });
-
-  it('clears a live Slack batch prompt when its post-send binding is already resolved', async () => {
-    const requests = ['perm-bind-1', 'perm-bind-2'].map((requestId) => ({
-      id: `pending-${requestId}`,
-      appId: 'default',
-      runId: 'run-1',
-      kind: 'permission' as const,
-      status: 'pending' as const,
-      payload: {
-        sourceAgentFolder: 'slack_main',
-        requestId,
-        request: {
-          requestId,
-          sourceAgentFolder: 'slack_main',
-          targetJid: 'sl:C123',
-          runId: 'run-1',
-          toolName: 'Bash',
-        },
-      },
-      callbackRoute: null,
-      idempotencyKey: `default:permission:slack_main:${requestId}`,
-      approverRef: null,
-      resolution: null,
-      createdAt: '2026-07-16T00:00:00.000Z',
-      expiresAt: '2099-07-17T00:00:00.000Z',
-      resolvedAt: null,
-    }));
-    const bindPendingPermissionPrompt = vi
-      .fn()
-      .mockResolvedValueOnce({})
-      .mockResolvedValueOnce(null);
-    configurePendingInteractionDurability({
-      repository: {
-        bindPendingPermissionPrompt,
-      } as never,
-    });
-    const channel = new SlackChannel(
-      'xoxb-token',
-      'xapp-token',
-      createOptsWithApproverHook(['U_APPROVER']) as any,
-    );
-    await channel.connect();
-    const onPromptDelivered = vi.fn();
-    const batch = createPermissionBatchRequest(
-      requests.map((entry) => ({
-        requestId: String(entry.payload.requestId),
-        sourceAgentFolder: 'slack_main',
-        targetJid: 'sl:C123',
-        runId: 'run-1',
-        toolName: 'Bash',
-      })),
-      ['1. Command', '2. File action'],
-    );
-
-    await expect(
-      channel.requestPermissionApproval('sl:C123', batch, onPromptDelivered),
-    ).resolves.toMatchObject({
-      kind: 'delivery_failure',
-      code: 'provider_failed',
-      retryable: false,
-      delivered: 'unknown',
-    });
-
-    expect(appRef.current.client.chat.postEphemeral).not.toHaveBeenCalled();
-    expect(appRef.current.client.chat.postMessage).toHaveBeenCalledOnce();
-    expect(bindPendingPermissionPrompt).toHaveBeenCalledTimes(2);
-    expect(onPromptDelivered).not.toHaveBeenCalled();
-    expect((channel as any).pendingPermissionPrompts.size).toBe(0);
-  });
-
   it('escapes permission metadata before rendering Slack mrkdwn blocks', () => {
     const blocks = buildPermissionPromptContentBlocks({
       title: 'Allow command?',
       bodyLines: [],
       contextLines: ['agent <@U123> & ops · scheduled job: <deploy>'],
-      replyInMinutes: 5,
     });
     const contextBlock = blocks.find((block: any) => block.type === 'context');
     expect((contextBlock as any).elements[0].text).toBe(
-      'agent &lt;@U123&gt; &amp; ops · scheduled job: &lt;deploy&gt;\nReply in 5m',
+      'agent &lt;@U123&gt; &amp; ops · scheduled job: &lt;deploy&gt;',
     );
 
     expect(buildPermissionReceiptBlocks('Allowed by <@U123> & ops')).toEqual([

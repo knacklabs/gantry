@@ -154,7 +154,7 @@ export async function openDiscordRichFormInteraction(input: {
     await ackInteraction('This form is no longer active.');
     return;
   }
-  await fetch(
+  const response = await fetch(
     `${apiRoot}/interactions/${encodeURIComponent(interaction.id || '')}/${encodeURIComponent(interaction.token || '')}/callback`,
     {
       method: 'POST',
@@ -164,5 +164,7 @@ export async function openDiscordRichFormInteraction(input: {
       ),
     },
   );
+  if (!response.ok)
+    throw new Error('Discord could not open the form. A replay gap remains.');
   richForms.delete(id);
 }

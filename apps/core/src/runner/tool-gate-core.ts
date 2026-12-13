@@ -5,11 +5,7 @@ import {
   evaluateProtectedCapabilityToolUse,
   type ToolPolicyDecision,
 } from '../shared/tool-execution-policy-service.js';
-import {
-  evaluateYoloModeDenylist,
-  yoloModeDenylistDenyReason,
-  type YoloModeSettings,
-} from '../shared/yolo-mode-policy.js';
+import { type YoloModeSettings } from '../shared/yolo-mode-policy.js';
 import { denyMemoryBoundaryToolUse } from '../shared/memory-boundary.js';
 
 export type DeclarativeToolRule =
@@ -163,18 +159,9 @@ function readDotPath(
   return { found: true, value };
 }
 
-// Provider-neutral runner-side tool gate decision core. Holds the order-sensitive
-// authority checks that every execution adapter shares:
-//   1. protected-capability denial (settings/MCP/skill/provider config writes),
-//   2. durable-memory-boundary denial (suppressed instruction-like memory +
-//      high-risk command/secret/policy pattern),
-//   3. locked-preset denial (agent runs with a provisioned-only access preset),
-//   4. tool-execution policy evaluation (selected-capability / autonomous rules).
-//
-// The functions return provider-neutral verdicts (string deny reasons or a
-// ToolPolicyDecision); each lane wraps them in its own provider-typed callback
-// shape (an SDK permission callback, or LangChain DynamicTool wrappers). No
-// provider SDK types are imported here — keep it that way so this stays reusable.
+// Provider-neutral runner checks protect suppressed memory and declarative
+// tool rules backed by the run's success ledger. Permission policy belongs to
+// the host. Each adapter wraps these verdicts in its provider's callback shape.
 
 export const LOCKED_ACCESS_PRESET_DENY_REASON =
   'capability not provisioned: this agent runs with a locked access preset and cannot request new tools, skills, MCP servers, or permissions. Provision the capability before the run.';
@@ -193,10 +180,7 @@ export interface NeutralToolGateContext {
   jobId?: string;
   threadId?: string;
   conversationId: string;
-  // Auto-approve (yolo) settings inherited from the host (settings.permissions
-  // .yolo_mode). The neutral gate enforces the settings-owned denylist before
-  // policy evaluation. The lane has no auto-approve surface today, but the
-  // backstop exists before one ships.
+  // Host-owned settings carried by adapter context; not evaluated here.
   yoloMode?: YoloModeSettings;
 }
 
@@ -208,9 +192,7 @@ export interface NeutralPreCheckInput {
   // tools reach the gate with bare names (no `mcp__` prefix), so the
   // memory-boundary guard needs this signal to scan them as mcp-equivalent.
   isThirdPartyMcpTool?: boolean;
-  // Host-inherited auto-approve settings; when present and enabled, the neutral
-  // gate enforces the denylist after protected-capability and memory-boundary
-  // checks and before policy evaluation.
+  // Host-owned settings; runner pre-checks do not evaluate them.
   yoloMode?: YoloModeSettings;
   toolRules?: readonly DeclarativeToolRule[];
   successLedger?: ToolSuccessLedger;
@@ -226,13 +208,6 @@ export function evaluateNeutralToolPreChecks(input: NeutralPreCheckInput):
     }
   | DeclarativeToolRuleDenial
   | null {
-  const protectedDenial = denyProtectedCapabilityToolUse(
-    input.toolName,
-    input.toolInput,
-  );
-  if (protectedDenial) {
-    return { decision: 'protected_capability', reason: protectedDenial };
-  }
   const memoryDenial = denyMemoryBoundaryToolUse(
     input.toolName,
     input.toolInput,
@@ -242,17 +217,6 @@ export function evaluateNeutralToolPreChecks(input: NeutralPreCheckInput):
   );
   if (memoryDenial) {
     return { decision: 'memory_boundary', reason: memoryDenial };
-  }
-  const yoloMatch = evaluateYoloModeDenylist({
-    settings: input.yoloMode,
-    toolName: input.toolName,
-    toolInput: input.toolInput,
-  });
-  if (yoloMatch) {
-    return {
-      decision: 'yolo_denylist',
-      reason: yoloModeDenylistDenyReason(yoloMatch),
-    };
   }
   return evaluateDeclarativeToolRules({
     toolName: input.toolName,
