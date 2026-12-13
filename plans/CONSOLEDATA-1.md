@@ -1,12 +1,14 @@
 # Connect console activity to real data
 
-<n> parts · Risks: ... · New moving parts: ...
+3 parts · Risks: none · New moving parts: none
 
 ## What changes for you
 
 - People can see and answer their waiting questions in the console.
 - People can see their jobs and open a job to see its runs.
 - People can see their conversations and open one to read its messages.
+
+Design: none (the existing lists, answer controls and detail pages keep the same flow)
 
 ## Why
 
@@ -20,49 +22,36 @@ The console shows built-in examples instead of actual waiting questions, jobs, r
 
 ## Risks
 
-<!-- Each one-way step: deleting data, a destructive migration, a new vendor. -->
-
 Risks: none
 
 ## For the builders
 
-<!-- Everything from here down is for the agents. The owner doesn't see it when approving, and
-tightening it needs no new approval. -->
-
 ### Done-when details
 
-<!-- Under each Done-when item's number: its evidence, edge cases and the tests that prove it.
-Workers and reviewers get the entries of the items they cover. An item with nothing to add has
-no entry. -->
-
-1. <Evidence, edge cases and the tests that prove item 1.>
+1. **Answer a waiting question.** Use the existing Waiting on you list, selection and decision area. Read pending questions for the signed-in app from the pending interaction repository. Use the stored question text, choices and saved progress. Show the same pending count on Overview. Keep permission decisions out of this flow. The session permission responder explicitly rejects questions and browser roles cannot use `approvals:write`.
+   - Add `GET /ui/api/questions` and `POST /ui/api/questions/{requestId}/answer`. Apply the existing session read and write role rules, including administrator access, Origin and CSRF checks for the write. Resolve the selected request within its app and source agent. Take the actor from the session. Validate against the stored question, preserve completed answers and respect single or multiple choices. Use the existing question recovery and completion functions, including `finishDurableQuestionInteraction`. Saving partial progress alone does not finish a request.
+   - In the browser test, seed a durable question with distinct choices and a second pending request. Select the target, answer it and verify the stored resolution contains the chosen answer. Reload and check only the other request remains. A rejected answer must show an error and refresh the list without claiming success.
+2. **Open a job and read its runs.** Add read-only `GET /ui/api/jobs` and `GET /ui/api/jobs/{jobId}` with `jobs:read`. Use the session app with `ctx.jobManagement.listJobs`, `getJob` and `listJobRuns`. Return the selected job and its runs together. Check visibility before returning detail. A missing job differs from a job with no runs.
+   - Keep list search, filters, links and run selection. Load detail by the route parameter even after reload. Show stored schedule, status and run results where available. Remove example runs, timelines and receipts. Leave scheduling and run actions outside this change.
+   - Seed two jobs with distinct runs. Open one by name from Jobs, check both its run results and exclude the other job’s run. Reload the detail link and confirm the same job opens.
+3. **Open a conversation and read its messages.** Reuse `GET /ui/api/conversations` and its existing response, also used by setup. Add `GET /ui/api/conversations/{conversationId}/messages` to the browser channel account routes with `messages:read`. Use `ConversationControlService.listMessages` with the session app and selected conversation. Return only display fields. Keep message order and distinguish an empty conversation from an unavailable one.
+   - Keep list search, filters and links. Use the same list for Overview’s conversation count and recent links. Replace the detail page’s fixed threads with real sender, time and text in Recent messages. Omit invented metadata and sample people. Policy and approver editing stay outside this change.
+   - Seed two conversations with distinct messages. Open one by title from Conversations, check its messages in order and exclude the other conversation’s text. Follow the second link and check the messages change with the selection.
 
 ## Tasks
 
-<!-- One row per task. Covers: the Done-when numbers it delivers, at most three. Scope: the paths
-it may change. Before writing each Scope, search the code for the files the task needs. The plan
-check refuses two tasks whose Scope paths have the same prefix up to the first wildcard, unless
-one waits for the other through After, directly or through another task; it names both tasks.
-Paths with a segment named `tests`, `test`, `__tests__` or `spec` do not cause Scope overlaps
-and can be shared without an After link. Explicit After links still apply.
-When tasks need the same production file, put it in the first task's Scope with the shared names and stubs;
-tasks that need them wait for that task through After and then own only their files. Keep a file
-that a script can make at build time out of the repo and out of every Scope; when the repo keeps such
-a file on purpose, give its change to one part that the others wait for. Tests: the
-tests it adds or changes. After: the tasks it waits for. When two tasks share a function, field,
-file format or command, the first task pins it: it commits the shared names and stubs plus one
-test that crosses both sides, and the tasks that use it list it under After. Split tasks so each
-owns its files; shared lines (command table, guide list, registry) go to one task or a small last
-wiring task; After only when a task needs another task's code. The
-Developer column is optional: the lead fills or changes a GitHub username here, below For the
-builders, without another approval. Leave it blank for an unassigned part. Forge next uses
-the caller's GitHub login; another developer may start it with a warning. Existing tables
-without Developer still work. The moving-parts line stays last: "none", or each new dependency, service, datastore,
-queue, background job or abstraction layer, with the Done-when item that needs it. -->
-
 | ID | Name | What it delivers | Covers | Scope | Tests | After | User-facing | Developer |
 |---|---|---|---|---|---|---|---|---|
+| T1 | Answer a waiting question | Waiting on you lists real questions. An accepted answer stays saved after reload. | 1 | `apps/core/src/control/server/browser-route-dispatch.ts`, `apps/core/src/control/server/openapi.ts`, `apps/core/src/control/server/routes/browser-questions.ts`, `apps/web/src/features/operations/operations-queries.ts`, `apps/web/src/features/operations/operations-preview.ts`, `apps/web/src/features/operations/routes/interactions-route.tsx`, `apps/web/src/features/operations/routes/overview-route.tsx`, `apps/core/test/e2e/console-activity.postgres.e2e.test.ts` | “Waiting on you saves the selected answer and removes the answered question after reload” (1) | - | Yes | |
+| T2 | Read job history | Jobs lists real jobs. Opening a job shows only its runs. | 2 | `apps/core/src/control/server/browser-route-dispatch.ts`, `apps/core/src/control/server/openapi.ts`, `apps/core/src/control/server/routes/browser-jobs.ts`, `apps/web/src/features/runtime/runtime-queries.ts`, `apps/web/src/features/runtime/jobs-preview.ts`, `apps/web/src/features/runtime/routes/jobs-route.tsx`, `apps/web/src/features/runtime/routes/job-detail-route.tsx`, `apps/core/test/e2e/console-activity.postgres.e2e.test.ts` | “Jobs opens the selected job and shows only its runs” (2) | T1 | Yes | |
+| T3 | Read conversation history | Conversations lists real conversations. Opening one shows its messages in order. | 3 | `apps/core/src/control/server/openapi.ts`, `apps/core/src/control/server/routes/browser-channel-accounts.ts`, `apps/web/src/features/operations/operations-queries.ts`, `apps/web/src/features/operations/operations-preview.ts`, `apps/web/src/features/operations/routes/overview-route.tsx`, `apps/web/src/features/operations/routes/conversations-route.tsx`, `apps/web/src/features/operations/routes/conversation-detail-route.tsx`, `apps/core/test/e2e/console-activity.postgres.e2e.test.ts` | “Conversations opens the selected conversation and shows only its messages in order” (3) | T2 | Yes | |
 
 New moving parts: none
 
 ## Notes
+
+- Use the current browser routes, application services and React Query. Browser sessions cannot call the machine API under `/v1`. Register new paths in the browser dispatch checks and document each method, browser authentication, required scope and purpose in `openapi.ts` with its implementation. T3 extends the existing channel account path matcher. Use `browserFetch` and the existing CSRF header helper for answers. Key detail queries by the selected record. Use existing loading, error and empty states without substituting examples.
+- T1 owns the shared signed-in browser setup in the new suite and exercises it from browser to database. Follow `console-employee-tabs.postgres.e2e.test.ts` for Chromium, Vite, the real control server and an isolated Postgres runtime guarded by `hasPostgresIntegrationDatabase`. Configure and clear question durability as in `session-interaction-response.postgres.integration.test.ts`. Each case seeds its own records. T2 and T3 add one case each without copying setup or mocking browser responses.
+- The order keeps edits to the route registry, OpenAPI paths and test suite separate. T1 and T3 change only their own entries in the operations queries, examples and Overview. Keep unrelated metrics, diagnostics and other preview pages unchanged. No scoped path overlaps the supplied DIALOG-1/W2 or FULLTEST-1/T4 lists, including tests. No coordinator guide changes.
+- Each part has seven hand-edited production paths, including removal of the jobs example file in T2. Allow roughly 400–500 changed lines for T1, 400–500 for T2 including example deletions, and 350–450 for T3. Estimate 180, 80 and 85 new test lines respectively.
+- Keep `npm run lint:changed`, `npm run lint:web`, `npm run typecheck` and `npm run typecheck:web` as static checks. The nightly `npm run test:e2e:postgres` includes the suite by filename. Leave required change tests to pull request CI.
