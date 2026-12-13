@@ -238,11 +238,13 @@ describe('createChannelWiring', () => {
   });
 
   it('maps one provider-neutral deletion callback to one scoped repository call', async () => {
+    let inboundConnectionId: string | undefined;
     let onMessageAttachmentsDeleted: Parameters<
       Provider['create']
     >[0]['onMessageAttachmentsDeleted'];
     const channel = makeChannel({ name: 'slack' });
     const create = vi.fn<Provider['create']>(async (opts) => {
+      inboundConnectionId = opts.inboundConnectionId;
       onMessageAttachmentsDeleted = opts.onMessageAttachmentsDeleted;
       return channel;
     });
@@ -268,9 +270,12 @@ describe('createChannelWiring', () => {
       deletedAt: '2026-08-01T00:00:00.000Z',
     });
 
+    expect(inboundConnectionId).toEqual(expect.any(String));
     expect(setDeletedAtByMessageExternalIds).toHaveBeenCalledOnce();
     expect(setDeletedAtByMessageExternalIds).toHaveBeenCalledWith({
       appId: 'app-one',
+      inboundConnectionId,
+      guardHeldMessages: undefined,
       providerId: 'slack',
       providerAccountIds: ['slack_default'],
       channelId: 'C123',
@@ -1388,13 +1393,11 @@ describe('createChannelWiring', () => {
     });
 
     expect(storeMessage).toHaveBeenCalledWith({
-      agentId: 'agent:main_agent',
       chat_jid: 'tg:123',
       content: 'hello',
       id: 'm1',
       is_bot_message: false,
       is_from_me: false,
-      providerAccountId: 'telegram_default',
       sender: 'user-1',
       sender_name: 'User',
       timestamp: '2026-01-01T00:00:00.000Z',
@@ -1437,11 +1440,8 @@ describe('createChannelWiring', () => {
 
     await onMessage?.('tg:123', msg);
 
-    expect(storeMessage).toHaveBeenCalledWith({
-      ...msg,
-      agentId: 'agent:main_agent',
-      providerAccountId: 'telegram_default',
-    });
+    // Persist the incoming message unchanged. Admission owns agent routing.
+    expect(storeMessage).toHaveBeenCalledWith(msg);
   });
 
   it('stores inbound messages with durable live admission when supported', async () => {
@@ -1491,24 +1491,18 @@ describe('createChannelWiring', () => {
     await onMessage?.('tg:123', msg);
 
     expect(storeMessage).not.toHaveBeenCalled();
-    expect(storeMessageWithLiveAdmission).toHaveBeenCalledWith(
-      {
-        ...msg,
-        agentId: 'agent:main_agent',
-        providerAccountId: 'telegram_default',
+    // Message content stays canonical; destination ownership travels separately.
+    expect(storeMessageWithLiveAdmission).toHaveBeenCalledWith(msg, {
+      appId: 'app-one',
+      agentId: 'agent:main_agent',
+      providerAccountId: 'telegram_default',
+      triggerDecision: {
+        source: 'channel_persistence',
+        requiresTrigger: false,
+        conversationKind: 'channel',
       },
-      {
-        appId: 'app-one',
-        agentId: 'agent:main_agent',
-        providerAccountId: 'telegram_default',
-        triggerDecision: {
-          source: 'channel_persistence',
-          requiresTrigger: false,
-          conversationKind: 'channel',
-        },
-        sessionCommand: false,
-      },
-    );
+      sessionCommand: false,
+    });
   });
 
   it.each(['service sender', 'unreadable sender'] as const)(
@@ -1740,6 +1734,7 @@ describe('createChannelWiring', () => {
     await wiring.connectEnabledChannels(settings);
     await onMessage?.('sl:C123', {
       id: 'm-account',
+      providerAccountId: 'slack_alpha',
       chat_jid: 'sl:C123',
       sender: 'U1',
       sender_name: 'User',

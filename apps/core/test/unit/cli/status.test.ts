@@ -212,6 +212,7 @@ describe('status command formatting', () => {
       Async tasks: 2/4
       Host capacity: 2/8, CPU threads 8
       Live warm spare: available
+      Set-aside messages: unavailable
       Workspace: default
       Agents: 1/1
       Conversations: 1/1
