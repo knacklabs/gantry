@@ -72,6 +72,7 @@ maybeDescribe('agent-e2e haiku turn (real model, behavioral)', () => {
   let harness: RuntimeHarness | undefined;
   let api: AgentE2EApiClient;
   let evidence: EvidenceRun | undefined;
+  let agentId = '';
   let sessionId = '';
   let sawFailure = false;
 
@@ -201,7 +202,7 @@ maybeDescribe('agent-e2e haiku turn (real model, behavioral)', () => {
           { body: { appId: 'default', name: 'agent-e2e-haiku-turn' } },
         );
         expect(created.status).toBe(201);
-        const agentId = created.body.id;
+        agentId = created.body.id;
         expect(agentId).toMatch(/^agent:/);
 
         const ensured = await api.request<{ sessionId: string }>(
@@ -270,6 +271,50 @@ maybeDescribe('agent-e2e haiku turn (real model, behavioral)', () => {
           );
         }
         evidence.finishPhases();
+      }),
+  );
+
+  it(
+    'a mid-work message steers the current answer during tool use',
+    { timeout: TURN_TIMEOUT_MS },
+    async () =>
+      step(async () => {
+        const session = await api.request<{ sessionId: string }>(
+          'POST',
+          '/v1/sessions/ensure',
+          {
+            body: {
+              conversationId: 'haiku-steering',
+              agentId,
+              title: 'Mid-work correction',
+            },
+          },
+        );
+        expect(session.status).toBe(200);
+        const id = session.body.sessionId;
+        await api.postMessage(
+          id,
+          'Use the file listing tool to list this workspace, then in two separate steps list its Markdown files and its JSON files. Do not write anything. After all checks, reply only with the label AMBER-41.',
+        );
+        await api.waitForSessionEvent(
+          id,
+          (event) => event.eventType === 'tool.activity',
+          { timeoutMs: 60000, description: 'Claude using a tool' },
+        );
+        const correction = await api.postMessage(
+          id,
+          'Correction: replace the label with COBALT-87. Use only the new label.',
+        );
+        expect(correction.accepted).toBe(true);
+        // Check the first completed reply. A later correction cannot repair it.
+        const { reply, events } = await api.waitForDurableAssistantReply(id, {
+          timeoutMs: 90000,
+        });
+        expect(reply.text).toContain('COBALT-87');
+        expect(reply.text).not.toContain('AMBER-41');
+        expect(
+          events.filter((event) => event.eventType === 'run.started'),
+        ).toHaveLength(1);
       }),
   );
 });

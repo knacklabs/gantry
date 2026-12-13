@@ -176,6 +176,10 @@ function createRunnerFixture(): {
     filter: (src) => fs.lstatSync(src).isDirectory() || src.endsWith('.ts'),
   });
   fs.copyFileSync(
+    path.resolve('apps/core/src/runner/steering-inbox.ts'),
+    path.join(runnerDir, 'steering-inbox.ts'),
+  );
+  fs.copyFileSync(
     path.resolve('apps/core/src/runner/runner-ipc-input.ts'),
     path.join(runnerDir, 'runner-ipc-input.ts'),
   );
@@ -252,7 +256,7 @@ function writeInput(name, text) {
   fs.mkdirSync(inputDir, { recursive: true });
   fs.writeFileSync(
     path.join(inputDir, name),
-    JSON.stringify({ type: 'message', text, commandId: name }),
+    JSON.stringify({ type: 'message', text, renderedText: text, messages: [{ messageId: name, providerRef: null }], commandId: name }),
   );
 }
 
@@ -376,7 +380,7 @@ export async function* query({ prompt, options }) {
     appendRecord(call);
     if (process.env.TEST_EXIT_AFTER_QUERY === '1') {
       fs.mkdirSync(process.env.GANTRY_IPC_INPUT_DIR, { recursive: true });
-      fs.writeFileSync(path.join(process.env.GANTRY_IPC_INPUT_DIR, '_close'), '');
+      fs.writeFileSync(path.join(process.env.GANTRY_IPC_INPUT_DIR, '_close'), JSON.stringify({ reason: 'end' }));
     }
     return;
   }
@@ -660,19 +664,16 @@ export async function* query({ prompt, options }) {
     if (process.env.TEST_ACTIVE_INPUT_ORDER === '1') {
       writeInput('001-active-first.json', 'active follow-up first');
       writeInput('002-active-second.json', 'active follow-up second');
-      await delay(700);
       yield { type: 'result', subtype: 'success', result: 'runner-ok' };
-      for (let i = 0; i < 2; i += 1) {
-        const next = await nextWithTimeout(iterator, 1500);
-        if (next && !next.done) {
-          call.streamMessages.push(next.value.message.content);
-        }
-      }
+      // Late messages now share one prompt. Only the next assistant confirms it.
+      const next = await nextWithTimeout(iterator, 1500);
+      if (next && !next.done) call.streamMessages.push(next.value.message.content);
+      yield { type: 'assistant', parent_tool_use_id: null, message: { content: [] } };
       appendRecord(call);
       if (process.env.TEST_EXIT_AFTER_QUERY === '1') {
         setTimeout(() => {
           fs.mkdirSync(process.env.GANTRY_IPC_INPUT_DIR, { recursive: true });
-          fs.writeFileSync(path.join(process.env.GANTRY_IPC_INPUT_DIR, '_close'), '');
+          fs.writeFileSync(path.join(process.env.GANTRY_IPC_INPUT_DIR, '_close'), JSON.stringify({ reason: 'end' }));
         }, 20);
       }
       return;
@@ -714,7 +715,7 @@ export async function* query({ prompt, options }) {
     }
 
     if (process.env.TEST_CREATE_CLOSE_DURING_QUERY === '1') {
-      fs.writeFileSync(path.join(process.env.GANTRY_IPC_INPUT_DIR, '_close'), '');
+      fs.writeFileSync(path.join(process.env.GANTRY_IPC_INPUT_DIR, '_close'), JSON.stringify({ reason: 'end' }));
       const closed = await nextWithTimeout(iterator, 1500);
       call.streamEnded = Boolean(closed?.done);
     }
@@ -744,7 +745,7 @@ export async function* query({ prompt, options }) {
     if (process.env.TEST_EXIT_AFTER_QUERY === '1') {
       setTimeout(() => {
         fs.mkdirSync(process.env.GANTRY_IPC_INPUT_DIR, { recursive: true });
-        fs.writeFileSync(path.join(process.env.GANTRY_IPC_INPUT_DIR, '_close'), '');
+        fs.writeFileSync(path.join(process.env.GANTRY_IPC_INPUT_DIR, '_close'), JSON.stringify({ reason: 'end' }));
       }, 20);
     }
     return;
@@ -780,7 +781,7 @@ export async function* query({ prompt, options }) {
     if (process.env.TEST_EXIT_AFTER_QUERY === '1') {
       setTimeout(() => {
         fs.mkdirSync(process.env.GANTRY_IPC_INPUT_DIR, { recursive: true });
-        fs.writeFileSync(path.join(process.env.GANTRY_IPC_INPUT_DIR, '_close'), '');
+        fs.writeFileSync(path.join(process.env.GANTRY_IPC_INPUT_DIR, '_close'), JSON.stringify({ reason: 'end' }));
       }, 20);
     }
     return;
@@ -856,7 +857,7 @@ export async function* query({ prompt, options }) {
   if (process.env.TEST_EXIT_AFTER_QUERY === '1') {
     setTimeout(() => {
       fs.mkdirSync(process.env.GANTRY_IPC_INPUT_DIR, { recursive: true });
-      fs.writeFileSync(path.join(process.env.GANTRY_IPC_INPUT_DIR, '_close'), '');
+      fs.writeFileSync(path.join(process.env.GANTRY_IPC_INPUT_DIR, '_close'), JSON.stringify({ reason: 'end' }));
     }, 20);
   }
 }
@@ -1877,7 +1878,10 @@ describe('agent-runner IPC lifecycle', () => {
     async () => {
       const fixture = createRunnerFixture();
       fs.mkdirSync(fixture.inputDir, { recursive: true });
-      fs.writeFileSync(path.join(fixture.inputDir, '_close'), '');
+      fs.writeFileSync(
+        path.join(fixture.inputDir, '_close'),
+        JSON.stringify({ reason: 'end' }),
+      );
 
       const result = await runRunner(fixture, baseInput(), {
         TEST_EXIT_AFTER_QUERY: '1',
@@ -1896,7 +1900,10 @@ describe('agent-runner IPC lifecycle', () => {
     async () => {
       const fixture = createRunnerFixture();
       fs.mkdirSync(fixture.inputDir, { recursive: true });
-      fs.writeFileSync(path.join(fixture.inputDir, '_close'), '');
+      fs.writeFileSync(
+        path.join(fixture.inputDir, '_close'),
+        JSON.stringify({ reason: 'end' }),
+      );
       writeJson(path.join(fixture.inputDir, '001-pending.json'), {
         type: 'message',
         text: 'pending startup context after stale close',
@@ -2280,8 +2287,7 @@ describe('agent-runner IPC lifecycle', () => {
       const messages = readRecord(fixture.recordPath).calls[0]?.streamMessages;
       expect(messages).toEqual([
         'initial prompt',
-        'active follow-up first',
-        'active follow-up second',
+        'active follow-up first\nactive follow-up second',
       ]);
       expect(
         readRunnerOutputs(result.stdout).flatMap(

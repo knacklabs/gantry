@@ -1,3 +1,4 @@
+import { registerClaudeSteeringTests } from './claude-steering.js';
 import { engineCases, inlineEngineHost } from './engine-permission-cases.js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
@@ -129,6 +130,8 @@ beforeEach(() => {
     close: remoteProxy.close,
   });
 });
+
+registerClaudeSteeringTests(sdk.query, laneInput);
 
 describe('Claude inline lane', () => {
   it.each(engineCases)(
@@ -435,6 +438,13 @@ describe('Claude inline lane', () => {
         });
         yield resultMessage('result-1', 'first');
         prompts.push((await iterator.next()).value);
+        // Reading the prompt is no longer delivery. Wait for Claude to answer.
+        expect(commitInput).not.toHaveBeenCalled();
+        yield {
+          type: 'assistant',
+          parent_tool_use_id: null,
+          message: { content: [] },
+        };
         yield resultMessage('result-2', 'second');
       },
     }));
@@ -454,12 +464,15 @@ describe('Claude inline lane', () => {
     input.controlPort.writeContinuationInput({
       workspaceFolder: 'main_agent',
       text: 'follow up',
+      renderedText: 'follow up',
+      messages: [{ messageId: 'second', providerRef: null }],
+      commandId: 'command-2',
       commitInput,
       sequence: 2,
     });
     releaseFirstResult?.();
     await vi.waitFor(() => expect(commitInput).toHaveBeenCalledOnce());
-    expect(prompts).toHaveLength(1);
+    expect(prompts).toHaveLength(2);
     commit.resolve();
     await expect(result).resolves.toMatchObject({
       status: 'success',
@@ -684,6 +697,9 @@ describe('Claude inline lane', () => {
     input.controlPort.writeContinuationInput({
       workspaceFolder: 'main_agent',
       text: 'continue ticket-42',
+      renderedText: 'continue ticket-42',
+      messages: [{ messageId: 'second', providerRef: null }],
+      commandId: 'command-2',
       sequence: 2,
     });
     releasePostCompactTurn?.();

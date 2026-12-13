@@ -12,11 +12,9 @@ import { evaluateDeclarativeToolRules, RunScopedToolSuccessLedger } from '../../
 // prettier-ignore
 import { canonicalGantryToolRuleName, gantryOwnedToolActivityFamily } from '../../../../shared/gantry-tool-facades.js';
 import type { ToolActivityFamily } from '../../../../domain/events/tool-activity.js';
-import { MessageStream } from './message-stream.js';
+import { canSteer, MessageStream } from './message-stream.js';
 // prettier-ignore
 import { drainInteractionBoundaries, drainIpcInput, shouldClose } from './ipc-input.js';
-import type { RunnerIpcInputMessage } from '../../../../runner/runner-ipc-input.js';
-import { SteeringDeliveryGate } from './steering-delivery-gate.js';
 import { log } from './logging.js';
 import { writeOutput } from './output.js';
 // prettier-ignore
@@ -84,7 +82,6 @@ export interface QueryLoopContext {
   scheduledOneShot: boolean | undefined;
   ipcPolling: boolean;
   closedDuringQuery: boolean;
-  steeringGate: SteeringDeliveryGate<RunnerIpcInputMessage>;
   runtimeSignalPump: RuntimeSignalPump;
   lastAssistantUuid: string | undefined;
   messageCount: number;
@@ -146,30 +143,29 @@ function emitInteractionBoundary(context: QueryLoopContext): void {
   writeOutput({ status: 'success', result: null, newSessionId: context.newSessionId, interactionBoundary: 'user_interaction' });
 }
 
-function processRuntimeSignalsDuringQuery(context: QueryLoopContext): boolean {
+export function processRuntimeSignalsDuringQuery(
+  context: QueryLoopContext,
+): boolean {
   if (!context.ipcPolling) return false;
   const interactionBoundaries = drainInteractionBoundaries();
   for (let i = 0; i < interactionBoundaries; i += 1) {
     emitInteractionBoundary(context);
   }
-  if (shouldClose()) {
+  const reason = shouldClose();
+  if (reason) {
     log('Close sentinel detected during query, ending stream');
     context.closedDuringQuery = true;
-    context.steeringGate.close();
-    context.stream.end();
+    context.stream.end(reason);
+    if (reason === 'stop') {
+      void context.sdkQuery?.interrupt().catch((error: unknown) => {
+        log(`SDK interrupt failed: ${String(error)}`);
+      });
+    }
     context.ipcPolling = false;
     return false;
   }
-  if (context.enableIpcFollowups) {
-    const messages = drainIpcInput();
-    for (const message of messages) {
-      const delivery = context.steeringGate.accept(message);
-      if (delivery === 'buffered') {
-        log(
-          `Buffering IPC message until query turn boundary (${message.text.length} chars)`,
-        );
-      }
-    }
+  if (context.enableIpcFollowups && canSteer(context.agentInput)) {
+    for (const message of drainIpcInput()) context.stream.accept(message);
   }
   return true;
 }
@@ -191,16 +187,6 @@ export function createQueryLoopContext(
   const scheduledOneShot = agentInput.isScheduledJob && !enableIpcFollowups;
   stream.pushInitialPrompt(input.prompt, memoryBlock, input.initialCommandIds);
   if (!enableIpcFollowups && !agentInput.isScheduledJob) stream.end();
-  const steeringGate = new SteeringDeliveryGate<RunnerIpcInputMessage>(
-    (message) => {
-      log(`Piping IPC message at turn boundary (${message.text.length} chars)`);
-      stream.pushContent(
-        message.text,
-        undefined,
-        message.commandId ? [message.commandId] : undefined,
-      );
-    },
-  );
   const contextRef: { current?: QueryLoopContext } = {};
   // prettier-ignore
   const runtimeSignalPump = startRuntimeSignalPump({
@@ -233,7 +219,6 @@ export function createQueryLoopContext(
     scheduledOneShot,
     ipcPolling: true,
     closedDuringQuery: false,
-    steeringGate,
     runtimeSignalPump,
     lastAssistantUuid: undefined,
     messageCount: 0,
@@ -493,6 +478,15 @@ export function prepareSdkQuery(context: QueryLoopContext): Query {
             timeout: 5,
           },
         ],
+        PostToolBatch: [
+          {
+            hooks: [
+              context.stream.postToolBatch(() =>
+                processRuntimeSignalsDuringQuery(context),
+              ),
+            ],
+          },
+        ],
         PostToolUse: [{ hooks: [postToolUseHook] }],
         PostToolUseFailure: [{ hooks: [postToolUseHook] }],
       },
@@ -531,7 +525,7 @@ export function closeQueryLoop(context: QueryLoopContext): void {
   context.ipcPolling = false;
   context.runtimeSignalPump.stop();
   context.heartbeat.stop();
-  context.steeringGate.close();
+  context.stream.end();
 }
 
 export function finishQueryLoop(context: QueryLoopContext) {
