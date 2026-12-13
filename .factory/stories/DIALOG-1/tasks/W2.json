@@ -8,8 +8,50 @@
     "start": "1310a826025728645e84ef200f90fe2066733c7a"
   },
   "human_touches": 0,
+  "known": [
+    {
+      "area": "apps/web/src/features/operations/routes/provider-dialogs.tsx",
+      "file": "apps/web/src/features/operations/routes/provider-dialogs.tsx",
+      "gain": 4,
+      "harm": 1,
+      "line": 302,
+      "outcome": "open",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Not done: The pull request includes light and dark screenshots as attachments.",
+      "work": 1
+    }
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "ec650993698e99cda6143ba3d42d80fb6310567cbbc04948b6438f987e1b4125",
+    "changed": "9083941281ee8a090c119fdfcf4b17226eb62f3c83da477528dcfe6b54ab5e69",
+    "commit": "eb96edcbfc59b2f70929dea689754a845d1b1558",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {
+      "1": 1
+    },
+    "findings": [
+      {
+        "body": "Gain 4, Work 1, Harm 1\nRaise: Not done\nCase: normal use - a reviewer checks the finished operations dialogs in both themes.\nThe proof list and functional check explicitly state that the captures exist only locally and no pull request exists to attach them to. This leaves covered Done-when item 5 unmet, including the coordinator's requested provider-dialog captures. Attach the light and dark phone and desktop screenshots to the pull request and verify that the attachments open.",
+        "file": "apps/web/src/features/operations/routes/provider-dialogs.tsx",
+        "gain": 4,
+        "harm": 1,
+        "line": 302,
+        "priority": "P1",
+        "required_done_when": true,
+        "title": "Not done: The pull request includes light and dark screenshots as attachments.",
+        "work": 1
+      }
+    ],
+    "id": "523f9d1b-3af6-49f3-871c-24dfc0c1f947",
+    "last_finding_number": 1,
+    "status": "blocked"
+  },
   "round": 2,
-  "status": "working",
+  "status": "fixing",
   "steps": [
     {
       "at": "2026-12-13T16:46:09.746522+00:00",
@@ -24,6 +66,10 @@
       "at": "2026-12-13T16:54:12.436889+00:00",
       "round": 2,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-13T16:57:39.366100+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
