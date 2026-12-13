@@ -6,13 +6,26 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
-  "status": "started",
+  "round": 1,
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-13T21:35:50.714074+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-13T21:38:40.892612+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
+  "stuck": {
+    "close": null,
+    "head": "eda9a3650ffa03a93ce5ea65cf0c8d9764afd32b",
+    "keys": {},
+    "round": null
+  },
   "touch_tracking": true,
-  "why": "Model providers has no end-to-end browser test against a real database"
+  "why": "Model providers has no end-to-end browser test against a real database",
+  "worker": "codex"
 }
