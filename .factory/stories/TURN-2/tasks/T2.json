@@ -8,8 +8,49 @@
     "start": "a8ed1ec9acbb717b9c3b66ac13b0b7c5f1e93ab7"
   },
   "human_touches": 0,
+  "known": [
+    {
+      "area": "apps/core/test/agent-e2e/scenarios/haiku-turn.agent-e2e.test.ts",
+      "file": "apps/core/test/agent-e2e/scenarios/haiku-turn.agent-e2e.test.ts",
+      "gain": 4,
+      "harm": 3,
+      "line": 278,
+      "outcome": "open",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Gate: functional check",
+      "work": 2
+    }
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "770b519f60a6feefa0f2f5b62b20076e3ee182a169b9de1307dc3fb4eb335a57",
+    "changed": "7accf5f609f96b7e6d057d39c2821b9e5ed9c628259c6fc34a70e4fe2edd8cca",
+    "commit": "27101d2e0fb22485b4bd4e31b5a5d0df373c9118",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {
+      "1": 1
+    },
+    "findings": [
+      {
+        "body": "Gain 4, Work 2, Harm 3\nRaise: Gate - functional check.\nCase: normal use - a user corrects Claude during tool use or while its final answer is streaming.\nThe recorded functional check describes code tracing and an attempted inline run that stopped at the gateway requirement. It explicitly says no live correction was verified and records no exercised late-reply targeting or run-exclusion behavior. The added test does not supply those missing walkthrough results. Exercise the covered behaviors successfully and record what actually happened.",
+        "file": "apps/core/test/agent-e2e/scenarios/haiku-turn.agent-e2e.test.ts",
+        "gain": 4,
+        "harm": 3,
+        "line": 278,
+        "priority": "P1",
+        "title": "Gate: functional check",
+        "work": 2
+      }
+    ],
+    "id": "43293c61-adc4-40e1-b174-b0e48c280a2d",
+    "last_finding_number": 1,
+    "status": "blocked"
+  },
   "round": 1,
-  "status": "working",
+  "status": "fixing",
   "steps": [
     {
       "at": "2026-12-13T10:51:49.397068+00:00",
@@ -19,6 +60,10 @@
       "at": "2026-12-13T10:56:31.721082+00:00",
       "round": 1,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-13T11:15:28.026613+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
