@@ -1,6 +1,13 @@
 {
   "base": "723ef96cee8c56a90b811e37eaa6edccf4d0c606",
   "branch": "fix/five-test-files-fail-and-a-discord-inter",
+  "chat": {
+    "approval": null,
+    "claude": null,
+    "conversation": "01a26e38-cace-70e1-92f6-a6f96c8f336d",
+    "head": null,
+    "start": "acb693dd9d49a8ca0a163cdf7418070c29b4a076"
+  },
   "done_when": "The full test suite passes on main, with tests reflecting current behaviour and any confirmed defects fixed.",
   "fix_kind": "backend",
   "fix_kind_explicit": true,
