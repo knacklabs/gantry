@@ -259,7 +259,7 @@
     "last_finding_number": 3,
     "status": "blocked"
   },
-  "round": 6,
+  "round": 7,
   "status": "fixing",
   "steps": [
     {
@@ -311,6 +311,11 @@
       "choice": "more",
       "round": 6,
       "step": "owner decision"
+    },
+    {
+      "at": "2026-12-13T06:45:21.849275+00:00",
+      "round": 7,
+      "step": "resume"
     }
   ],
   "stop": {
@@ -323,10 +328,12 @@
     "worker_round": 6
   },
   "stuck": {
-    "close": "b25f1c59-1125-4e42-8198-4ebe138730e8",
-    "head": "321cf0d2c397a1cb5dbd158cea1a7bb31e0df2c2",
-    "keys": {},
-    "round": 5
+    "close": "14e49578-fc29-4f01-ba34-ef7b02ab55db",
+    "head": "f7d06dcc5fb70c90e50855f539d8fcf40d878223",
+    "keys": {
+      "the open P0 redact dotted credential keys in json configuration in apps/core/src/shared/sensitive-material.ts": 1
+    },
+    "round": 6
   },
   "touch_ids": [
     "218947cab73cab8b771260c6"
