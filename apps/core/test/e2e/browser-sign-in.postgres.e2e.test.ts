@@ -1,3 +1,4 @@
+// Fix: uneven-spacing-widely-tracked-uppercase
 // Fix: the-sign-in-screens-use-the-old-gold-acc
 import path from 'node:path';
 
@@ -79,15 +80,47 @@ describe('Browser sign-in (Postgres)', () => {
     vi.unstubAllEnvs();
   }, 60_000);
 
-  it('shows the Google label and green accents on both screens in both themes', async () => {
-    for (const [route, label] of [
-      ['sign-in', 'CONSOLE ACCESS'],
-      ['local', 'AUTHORIZE BROWSER'],
+  it('names each sign-in context with sentence case labels and green accents in both themes', async () => {
+    // Both screens identify the sign-in destination, including for first-time users.
+    for (const [route, label, heading, metadata, title] of [
+      [
+        'sign-in',
+        'Console access',
+        'Secure console access',
+        'Secure sign-in',
+        'Sign in to Gantry',
+      ],
+      [
+        'local',
+        'Local access',
+        'Secure local access',
+        'This computer only',
+        'Authorize this browser',
+      ],
     ] as const) {
       await checkScreen(page, {
         name: 'auth-' + route,
         path: origin + '/ui/auth/' + route,
       });
+      expect(await page.getByRole('heading', { level: 1 }).innerText()).toBe(
+        heading,
+      );
+      for (const text of [label, metadata, title]) {
+        expect(await page.getByText(text, { exact: true }).innerText()).toBe(
+          text,
+        );
+      }
+      const labelBox = await page
+        .getByText(label, { exact: true })
+        .boundingBox();
+      const titleBox = await page
+        .getByText(title, { exact: true })
+        .boundingBox();
+      if (!labelBox || !titleBox)
+        throw new Error('Sign-in label or title is hidden');
+      const gap = titleBox.y - labelBox.y - labelBox.height;
+      expect(gap).toBeGreaterThan(0);
+      expect(gap % 4).toBe(0);
       for (const [colorScheme, green] of [
         ['light', 'rgb(28, 92, 70)'],
         ['dark', 'rgb(95, 174, 140)'],
@@ -106,6 +139,7 @@ describe('Browser sign-in (Postgres)', () => {
           });
           expect(await button.innerText()).toBe('Sign in with Google');
         } else {
+          await page.getByText(/link expires after 10 minutes/).waitFor();
           await page
             .getByText(/link has expired.*gantry ui authorize/)
             .waitFor();
