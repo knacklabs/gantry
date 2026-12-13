@@ -101,7 +101,8 @@ async function main(): Promise<void> {
     prepareInteractiveIpcInputDir();
   }
 
-  const prompt = buildInitialPrompt(agentInput);
+  const initialPrompt = buildInitialPrompt(agentInput);
+  const prompt = initialPrompt.prompt;
   const compiledSystemPrompt = agentInput.compiledSystemPrompt?.trim();
   const sessionSlashCommand = parseSessionSlashCommand(prompt);
 
@@ -139,6 +140,7 @@ async function main(): Promise<void> {
 
   await runInteractiveQueryLoop({
     prompt,
+    initialCommandIds: initialPrompt.commandIds,
     mcpServerPath,
     agentInput,
     sdkEnv,
@@ -148,8 +150,12 @@ async function main(): Promise<void> {
   });
 }
 
-function buildInitialPrompt(agentInput: AgentRunnerInput): string {
+function buildInitialPrompt(agentInput: AgentRunnerInput): {
+  prompt: string;
+  commandIds: string[];
+} {
   let prompt = agentInput.prompt;
+  let commandIds: string[] = [];
   if (agentInput.isScheduledJob) {
     prompt = `${SCHEDULED_JOB_REPORT_INSTRUCTIONS}\n\n${AUTONOMOUS_TOOL_CONTRACT_INSTRUCTIONS}\n\n${autonomousToolContract(agentInput.allowedTools)}\n\n${toolAccessRequirementContract(agentInput.toolAccessRequirements)}\n\n${browserAccessRequirementContract(agentInput.toolAccessRequirements)}\n\n${prompt}`;
   }
@@ -159,10 +165,13 @@ function buildInitialPrompt(agentInput: AgentRunnerInput): string {
       log(
         `Draining ${pending.length} pending IPC messages into initial prompt`,
       );
-      prompt += '\n' + pending.join('\n');
+      prompt += '\n' + pending.map(({ text }) => text).join('\n');
+      commandIds = pending.flatMap(({ commandId }) =>
+        commandId ? [commandId] : [],
+      );
     }
   }
-  return prompt;
+  return { prompt, commandIds };
 }
 
 function autonomousToolContract(allowedTools?: readonly string[]): string {
@@ -261,6 +270,7 @@ async function runScheduledQuery(opts: {
 
 async function runInteractiveQueryLoop(opts: {
   prompt: string;
+  initialCommandIds: string[];
   mcpServerPath: string;
   agentInput: AgentRunnerInput;
   sdkEnv: Record<string, string | undefined>;
@@ -282,7 +292,11 @@ async function runInteractiveQueryLoop(opts: {
       opts.configuredModel,
       opts.configuredThinking,
       opts.configuredEffort,
-      { enableIpcFollowups: true, persistSdkSession: true },
+      {
+        enableIpcFollowups: true,
+        persistSdkSession: true,
+        initialCommandIds: opts.initialCommandIds,
+      },
     );
     if (queryResult.newSessionId) {
       diagnosticSessionId = queryResult.newSessionId;

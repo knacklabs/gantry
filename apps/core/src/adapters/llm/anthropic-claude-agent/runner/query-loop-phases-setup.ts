@@ -15,6 +15,7 @@ import type { ToolActivityFamily } from '../../../../domain/events/tool-activity
 import { MessageStream } from './message-stream.js';
 // prettier-ignore
 import { drainInteractionBoundaries, drainIpcInput, shouldClose } from './ipc-input.js';
+import type { RunnerIpcInputMessage } from '../../../../runner/runner-ipc-input.js';
 import { SteeringDeliveryGate } from './steering-delivery-gate.js';
 import { log } from './logging.js';
 import { writeOutput } from './output.js';
@@ -53,6 +54,7 @@ type QueryLoopInput = Pick<
   | 'queryEffort'
   | 'enableIpcFollowups'
   | 'persistSdkSession'
+  | 'initialCommandIds'
 >;
 
 export interface QueryLoopContext {
@@ -65,6 +67,7 @@ export interface QueryLoopContext {
   queryEffort: EffortLevel | undefined;
   enableIpcFollowups: boolean;
   persistSdkSession: boolean;
+  initialCommandIds?: string[];
   elapsedMs: () => number;
   stream: MessageStream;
   queryRunId: string;
@@ -81,7 +84,7 @@ export interface QueryLoopContext {
   scheduledOneShot: boolean | undefined;
   ipcPolling: boolean;
   closedDuringQuery: boolean;
-  steeringGate: SteeringDeliveryGate;
+  steeringGate: SteeringDeliveryGate<RunnerIpcInputMessage>;
   runtimeSignalPump: RuntimeSignalPump;
   lastAssistantUuid: string | undefined;
   messageCount: number;
@@ -159,11 +162,11 @@ function processRuntimeSignalsDuringQuery(context: QueryLoopContext): boolean {
   }
   if (context.enableIpcFollowups) {
     const messages = drainIpcInput();
-    for (const text of messages) {
-      const delivery = context.steeringGate.accept(text);
+    for (const message of messages) {
+      const delivery = context.steeringGate.accept(message);
       if (delivery === 'buffered') {
         log(
-          `Buffering IPC message until query turn boundary (${text.length} chars)`,
+          `Buffering IPC message until query turn boundary (${message.text.length} chars)`,
         );
       }
     }
@@ -177,19 +180,27 @@ export function createQueryLoopContext(
   const { agentInput, enableIpcFollowups } = input;
   const queryStartMs = currentTimeMs();
   const elapsedMs = () => Math.max(0, currentTimeMs() - queryStartMs);
-  const stream = new MessageStream();
+  const stream = new MessageStream((deliveredCommandIds) => {
+    writeOutput({ status: 'success', result: null, deliveredCommandIds });
+  });
   const memoryBlock = readMemoryContextBlock(agentInput);
   const toolSuccessLedger = agentInput.toolRules?.length
     ? new RunScopedToolSuccessLedger()
     : undefined;
   const permissionApprovalContext = createPermissionApprovalContextChannel();
   const scheduledOneShot = agentInput.isScheduledJob && !enableIpcFollowups;
-  stream.pushInitialPrompt(input.prompt, memoryBlock);
+  stream.pushInitialPrompt(input.prompt, memoryBlock, input.initialCommandIds);
   if (!enableIpcFollowups && !agentInput.isScheduledJob) stream.end();
-  const steeringGate = new SteeringDeliveryGate((text) => {
-    log(`Piping IPC message at turn boundary (${text.length} chars)`);
-    stream.pushContent(text);
-  });
+  const steeringGate = new SteeringDeliveryGate<RunnerIpcInputMessage>(
+    (message) => {
+      log(`Piping IPC message at turn boundary (${message.text.length} chars)`);
+      stream.pushContent(
+        message.text,
+        undefined,
+        message.commandId ? [message.commandId] : undefined,
+      );
+    },
+  );
   const contextRef: { current?: QueryLoopContext } = {};
   // prettier-ignore
   const runtimeSignalPump = startRuntimeSignalPump({

@@ -297,9 +297,9 @@ export async function handleResultMessage(
       !/\bOutcome:/i.test(
         context.visibleTextSinceLastResult || textResult || '',
       ) &&
-      context.steeringGate.accept(
-        'You stopped before finishing. Continue the task now. When you are finished, your final message must begin with a line "Outcome: <one sentence>".',
-      ) !== 'closed';
+      context.steeringGate.accept({
+        text: 'You stopped before finishing. Continue the task now. When you are finished, your final message must begin with a line "Outcome: <one sentence>".',
+      }) !== 'closed';
     if (nudgeDeliveredThisTurn) {
       context.nudgedScheduledRunToFinish = true;
       log('Nudged scheduled run to finish: no Outcome line at turn end');

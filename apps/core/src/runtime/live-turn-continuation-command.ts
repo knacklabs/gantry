@@ -47,6 +47,7 @@ export async function applyLiveContinuationCommand(
   if (
     !(await hooks.applyContinuation({
       text,
+      commandId: command.id,
       sequence: command.seq,
       threadId,
       ...(commitInput ? { commitInput } : {}),

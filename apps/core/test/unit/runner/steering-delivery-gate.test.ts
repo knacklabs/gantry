@@ -30,15 +30,18 @@ describe('SteeringDeliveryGate', () => {
     expect(deliver).toHaveBeenCalledWith('now');
   });
 
-  it('drops buffered and future steering after close', () => {
+  it('returns buffered steering when close ends the turn', () => {
     const deliver = vi.fn();
     const gate = new SteeringDeliveryGate(deliver);
+    const buffered = { text: 'buffered', commandId: 'command-1' };
 
-    expect(gate.accept('buffered')).toBe('buffered');
-    gate.close();
+    expect(gate.accept(buffered)).toBe('buffered');
+    expect(gate.close()).toEqual([buffered]);
 
     expect(gate.markTurnBoundary()).toBe(0);
-    expect(gate.accept('late')).toBe('closed');
+    expect(gate.accept({ text: 'late', commandId: 'command-2' })).toBe(
+      'closed',
+    );
     expect(deliver).not.toHaveBeenCalled();
   });
 });

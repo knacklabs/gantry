@@ -817,7 +817,10 @@ function makeLiveTempRuntime(folder: string): LiveTempRuntime {
  */
 function writeLiveDeterministicRunner(
   temp: LiveTempRuntime,
-  options: { stayAlive?: boolean } = {},
+  options: {
+    stayAlive?: boolean;
+    pauseAfterFirstFollowup?: boolean;
+  } = {},
 ): void {
   fs.writeFileSync(
     temp.runnerPath,
@@ -837,6 +840,9 @@ process.stdin.on('data', (chunk) => {
 });
 process.stdin.on('end', () => {
   const input = JSON.parse(stdin);
+  const priorSpawns = fs.existsSync(${JSON.stringify(spawnsPath(temp))})
+    ? fs.readFileSync(${JSON.stringify(spawnsPath(temp))}, 'utf-8').split('\\n').filter(Boolean).length
+    : 0;
   fs.appendFileSync(${JSON.stringify(spawnsPath(temp))}, 'spawn\\n');
   fs.writeFileSync(
     ${JSON.stringify(temp.recordPath)},
@@ -845,6 +851,7 @@ process.stdin.on('end', () => {
       env: {
         groupDir: process.env.GANTRY_WORKSPACE_GROUP_DIR,
         ipcDir: process.env.GANTRY_IPC_DIR,
+        inputDir: process.env.GANTRY_IPC_INPUT_DIR,
         authTokenPresent: Boolean(process.env.GANTRY_IPC_AUTH_TOKEN),
       },
     }, null, 2),
@@ -854,18 +861,30 @@ process.stdin.on('end', () => {
   emit({ status: 'success', result: null });
   const inputDir = process.env.GANTRY_IPC_INPUT_DIR;
   fs.mkdirSync(inputDir, { recursive: true });
+  let followupsRead = 0;
   const poll = setInterval(() => {
-    const files = fs.readdirSync(inputDir).filter((f) => f.endsWith('.json')).sort();
-    for (const file of files) {
-      const filePath = path.join(inputDir, file);
-      const data = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
-      fs.unlinkSync(filePath);
-      fs.appendFileSync(
-        ${JSON.stringify(continuationsPath(temp))},
-        JSON.stringify(data.text) + '\\n',
-      );
-      emit({ status: 'success', result: 'live e2e child saw: ' + data.text });
-      emit({ status: 'success', result: null });
+    const pauseAfterFirstFollowup = ${JSON.stringify(options.pauseAfterFirstFollowup === true)} && priorSpawns === 0;
+    if (!pauseAfterFirstFollowup || followupsRead === 0) {
+      const files = fs.readdirSync(inputDir).filter((f) => f.endsWith('.json')).sort();
+      for (const file of files) {
+        const filePath = path.join(inputDir, file);
+        const data = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+        fs.unlinkSync(filePath);
+        fs.appendFileSync(
+          ${JSON.stringify(continuationsPath(temp))},
+          JSON.stringify(data.text) + '\\n',
+        );
+        if (typeof data.commandId === 'string') {
+          emit({
+            status: 'success',
+            result: null,
+            deliveredCommandIds: [data.commandId],
+          });
+        }
+        emit({ status: 'success', result: 'live e2e child saw: ' + data.text });
+        followupsRead += 1;
+        emit({ status: 'success', result: null });
+      }
     }
     const closePath = path.join(inputDir, '_close');
     if (fs.existsSync(closePath)) {
@@ -1483,7 +1502,7 @@ maybeDescribe(
       }
     });
 
-    it('answers a thread follow-up only when its sender may trigger the agent (real runner)', async () => {
+    it('preserves authorized follow-ups when a live runner closes (real runner)', async () => {
       vi.resetModules();
       previousGantryHome = process.env.GANTRY_HOME;
       previousDatabaseUrl = process.env.GANTRY_DATABASE_URL;
@@ -1494,7 +1513,10 @@ maybeDescribe(
       const threadId = '4343';
       const providerAccountId = 'channel-providerAccount:default:telegram';
       const temp = makeLiveTempRuntime(folder);
-      writeLiveDeterministicRunner(temp, { stayAlive: true });
+      writeLiveDeterministicRunner(temp, {
+        stayAlive: true,
+        pauseAfterFirstFollowup: true,
+      });
       process.env.GANTRY_HOME = temp.runtimeHome;
       process.env.GANTRY_DATABASE_URL = process.env.GANTRY_TEST_DATABASE_URL;
       // The runner stays up until the test closes it, not until an idle timer.
@@ -1703,17 +1725,20 @@ maybeDescribe(
         );
       const spawns = () => readLines(spawnsPath(temp)).length;
       // How the runtime finished with a saved message: what consumed its input.
-      const consumedBy = async (id: string) => {
+      const workItem = async (id: string) => {
         const [item] = await runtime.service.db
           .select({
             consumedBy: pgSchema.liveAdmissionWorkItemsPostgres.consumedBy,
+            committedAt: pgSchema.liveAdmissionWorkItemsPostgres.committedAt,
           })
           .from(pgSchema.liveAdmissionWorkItemsPostgres)
           .where(
             like(pgSchema.liveAdmissionWorkItemsPostgres.messageId, `%:${id}`),
           );
-        return item?.consumedBy ?? null;
+        return item ?? null;
       };
+      const consumedBy = async (id: string) =>
+        (await workItem(id))?.consumedBy ?? null;
 
       try {
         // 1. Alice's mention starts the thread and gets one reply.
@@ -1763,6 +1788,15 @@ maybeDescribe(
           'reply to the allowed follow-up',
           20_000,
         );
+        await waitForLiveE2e(
+          async () =>
+            Boolean((await workItem('thread-alice-while-alive'))?.committedAt),
+          'the runner confirming the delivered follow-up',
+        );
+        const confirmedFollowupConsumer = (
+          await workItem('thread-alice-while-alive')
+        )?.consumedBy;
+        expect(confirmedFollowupConsumer).toEqual(expect.any(String));
         expect(continued()).toHaveLength(1);
         expect(continued()[0]).toContain('and add a summary');
         expect(continued()[0]).not.toContain('also do the other thing');
@@ -1773,11 +1807,73 @@ maybeDescribe(
         ).toBe(false);
         expect(owner.queue.isGroupActive(queueJid)).toBe(true);
 
-        // 4. Once the runner exits, Bob's follow-up still starts nothing.
+        // 4. An allowed follow-up written just before the running child exits
+        // remains available to the next turn because that child never confirms it.
+        expect(
+          await deliver(
+            'thread-alice-at-close',
+            'alice',
+            'Andy include a short timeline',
+          ),
+        ).toBe('stored');
+        const firstRunnerInputDir = (
+          JSON.parse(fs.readFileSync(temp.recordPath, 'utf-8')) as {
+            env: { inputDir: string };
+          }
+        ).env.inputDir;
+        await waitForLiveE2e(
+          () =>
+            fs
+              .readdirSync(firstRunnerInputDir)
+              .some((file) => file.endsWith('.json')),
+          'the follow-up waiting in the active runner input directory',
+          20_000,
+        );
+        const waitingFile = fs
+          .readdirSync(firstRunnerInputDir)
+          .find((file) => file.endsWith('.json'))!;
+        const waitingInput = JSON.parse(
+          fs.readFileSync(path.join(firstRunnerInputDir, waitingFile), 'utf-8'),
+        ) as { text: string; commandId?: string };
+        expect(waitingInput.text).toContain('Andy include a short timeline');
+        expect(waitingInput.commandId).toEqual(expect.any(String));
+        expect(
+          (await workItem('thread-alice-at-close'))?.committedAt,
+        ).toBeNull();
+
         owner.queue.closeStdin(queueJid);
         await waitForLiveE2e(
           () => !owner.queue.isGroupActive(queueJid),
           'the child runner exited',
+          20_000,
+        );
+        await waitForLiveE2e(
+          () => spawns() === 2 && replies().length === 3,
+          'the released follow-up answered in the next turn',
+          20_000,
+        );
+        const nextInput = replies()[2]!.split('<current_message')[1];
+        expect(nextInput).toContain('Andy include a short timeline');
+        expect(nextInput).not.toContain('and add a summary');
+        expect(continued()).toHaveLength(1);
+        await waitForLiveE2e(
+          async () =>
+            Boolean((await workItem('thread-alice-at-close'))?.committedAt),
+          'the next turn consuming the previously unconfirmed follow-up',
+        );
+        expect((await workItem('thread-alice-while-alive'))?.consumedBy).toBe(
+          confirmedFollowupConsumer,
+        );
+
+        // 5. Once the next turn's runner exits, Bob's follow-up still starts nothing.
+        for (const worker of workers) {
+          if (worker.queue.isGroupActive(queueJid))
+            worker.queue.closeStdin(queueJid);
+        }
+        await waitForLiveE2e(
+          () =>
+            workers.every((worker) => !worker.queue.isGroupActive(queueJid)),
+          'the next-turn child runner exited',
           20_000,
         );
         expect(
@@ -1792,9 +1888,9 @@ maybeDescribe(
           'the follow-up from bob handled after the runner exited',
           20_000,
         );
-        expect(spawns()).toBe(1);
+        expect(spawns()).toBe(2);
         expect(continued()).toHaveLength(1);
-        expect(replies()).toHaveLength(2);
+        expect(replies()).toHaveLength(3);
       } finally {
         for (const worker of workers) {
           worker.handle.stopAdmission();

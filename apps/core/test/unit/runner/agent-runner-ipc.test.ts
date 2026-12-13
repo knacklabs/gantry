@@ -176,6 +176,10 @@ function createRunnerFixture(): {
     filter: (src) => fs.lstatSync(src).isDirectory() || src.endsWith('.ts'),
   });
   fs.copyFileSync(
+    path.resolve('apps/core/src/runner/runner-ipc-input.ts'),
+    path.join(runnerDir, 'runner-ipc-input.ts'),
+  );
+  fs.copyFileSync(
     path.resolve('apps/core/src/runner/runtime-signal-pump.ts'),
     path.join(runnerDir, 'runtime-signal-pump.ts'),
   );
@@ -248,7 +252,7 @@ function writeInput(name, text) {
   fs.mkdirSync(inputDir, { recursive: true });
   fs.writeFileSync(
     path.join(inputDir, name),
-    JSON.stringify({ type: 'message', text }),
+    JSON.stringify({ type: 'message', text, commandId: name }),
   );
 }
 
@@ -1922,10 +1926,12 @@ describe('agent-runner IPC lifecycle', () => {
       writeJson(path.join(fixture.inputDir, '001-first.json'), {
         type: 'message',
         text: 'startup first',
+        commandId: 'startup-first',
       });
       writeJson(path.join(fixture.inputDir, '002-second.json'), {
         type: 'message',
         text: 'startup second',
+        commandId: 'startup-second',
       });
 
       const result = await runRunner(fixture, baseInput(), {
@@ -1936,6 +1942,13 @@ describe('agent-runner IPC lifecycle', () => {
       const firstMessage = readRecord(fixture.recordPath).calls[0]
         ?.streamMessages?.[0] as string | undefined;
       expect(firstMessage).toContain('initial prompt');
+      expect(readRunnerOutputs(result.stdout)).toContainEqual({
+        status: 'success',
+        result: null,
+        deliveredCommandIds: ['startup-first', 'startup-second'],
+      });
+      expect(firstMessage).toContain('startup first');
+      expect(firstMessage).toContain('startup second');
       expect(firstMessage?.indexOf('startup first')).toBeLessThan(
         firstMessage?.indexOf('startup second') ?? -1,
       );
@@ -2270,6 +2283,11 @@ describe('agent-runner IPC lifecycle', () => {
         'active follow-up first',
         'active follow-up second',
       ]);
+      expect(
+        readRunnerOutputs(result.stdout).flatMap(
+          (frame) => frame.deliveredCommandIds ?? [],
+        ),
+      ).toEqual(['001-active-first.json', '002-active-second.json']);
     },
     SLOW_RUNNER_IPC_TEST_TIMEOUT_MS,
   );

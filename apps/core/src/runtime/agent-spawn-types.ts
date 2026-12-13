@@ -124,6 +124,8 @@ export interface AgentOutput {
   runtimeEventOnly?: boolean;
   compactBoundary?: boolean;
   interactionBoundary?: 'user_interaction';
+  // Standalone delivery receipt. This does not end the turn.
+  deliveredCommandIds?: string[];
   continuedByFollowup?: boolean;
   // This text starts a new assistant segment after a tool call, so earlier
   // text of the run was a working note.

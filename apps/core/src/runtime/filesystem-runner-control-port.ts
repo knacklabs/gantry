@@ -1,7 +1,10 @@
 import fs from 'fs';
 import path from 'path';
 
-import { getContinuationInputNamespace } from './continuation-input.js';
+import {
+  getContinuationInputNamespace,
+  writeContinuationFile,
+} from './continuation-input.js';
 import {
   acquireIpcRootLock,
   archiveIpcErrorFile,
@@ -134,21 +137,7 @@ export class FilesystemRunnerControlPort implements RunnerControlPort {
       input.workspaceFolder,
       input.threadId,
     );
-    fs.mkdirSync(inputDir, { recursive: true });
-    const filepath = path.join(
-      inputDir,
-      `${Date.now()}-${String(input.sequence).padStart(12, '0')}.json`,
-    );
-    const tempPath = `${filepath}.tmp`;
-    fs.writeFileSync(
-      tempPath,
-      JSON.stringify({
-        type: 'message',
-        text: input.text,
-        ...(input.threadId ? { threadId: input.threadId } : {}),
-      }),
-    );
-    fs.renameSync(tempPath, filepath);
+    writeContinuationFile(inputDir, input);
   }
 
   writeCloseSignal(input: {

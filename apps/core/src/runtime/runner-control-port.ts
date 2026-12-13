@@ -31,6 +31,7 @@ export interface IpcRootLockRecovery {
 }
 
 export interface RunnerControlContinuationInput {
+  commandId?: string;
   commitInput?: () => Promise<void>;
   workspaceFolder: string;
   text: string;
