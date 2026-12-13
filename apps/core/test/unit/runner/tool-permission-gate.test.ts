@@ -473,12 +473,22 @@ describe('tool permission gate', () => {
           },
         } as never,
       });
+      const executedInput =
+        toolName === 'Bash'
+          ? { ...toolInput, command: `GODEBUG=netdns=go ${toolInput.command}` }
+          : toolInput;
       await expect(
         canUseTool(toolName, toolInput, makePermissionOptions() as never),
-      ).resolves.toMatchObject({ behavior: 'allow', updatedInput: toolInput });
+      ).resolves.toMatchObject({
+        behavior: 'allow',
+        updatedInput: executedInput,
+      });
       expect(permissionMock.requestPermissionApproval).toHaveBeenCalledWith(
         expect.objectContaining({
-          toolInput,
+          toolInput: executedInput,
+          ...(toolName === 'Bash'
+            ? { hostInjectedCommandPrefix: 'GODEBUG=netdns=go' }
+            : {}),
           invocationId: 'tool-use-1',
           toolUseID: 'tool-use-1',
         }),

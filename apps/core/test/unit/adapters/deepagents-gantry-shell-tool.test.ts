@@ -21,6 +21,7 @@ import {
   GANTRY_SHELL_TOOL_NAME,
 } from '@core/adapters/llm/deepagents-langchain/runner/gantry-shell-tool.js';
 import type { DeepAgentsPermissionDenial } from '@core/adapters/llm/deepagents-langchain/runner/third-party-mcp-gate.js';
+import { resolvePermissionIpcDecision } from '@core/runtime/ipc-permission-classifier-decision.js';
 import { buildToolNetworkEnv } from '@core/shared/tool-network-env.js';
 
 const PERMISSION_ENV: PermissionIpcRuntimeEnv = {
@@ -66,8 +67,18 @@ function makeTool(overrides?: {
 async function invoke(
   tool: ReturnType<typeof createGantryShellTool>,
   command: string,
+  invocationId?: string,
 ): Promise<string> {
-  const result = await tool.invoke({ command } as never);
+  const result = await tool.invoke(
+    (invocationId
+      ? {
+          type: 'tool_call',
+          name: 'RunCommand',
+          id: invocationId,
+          args: { command },
+        }
+      : { command }) as never,
+  );
   return typeof result === 'string' ? result : JSON.stringify(result);
 }
 
@@ -88,8 +99,16 @@ describe('Gantry DeepAgents shell tool', () => {
 
   it('executes when the host coordinator approves a scoped RunCommand rule', async () => {
     const tool = makeTool({ rules: ['RunCommand(echo *)'] });
-    const result = await invoke(tool, 'echo hello-gantry');
+    const result = await invoke(tool, 'echo hello-gantry', 'approved-command');
     expect(requestPermissionApprovalViaIpc).toHaveBeenCalledTimes(1);
+    expect(requestPermissionApprovalViaIpc).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        toolName: 'RunCommand',
+        invocationId: 'approved-command',
+        toolInput: { command: 'echo hello-gantry' },
+      }),
+    );
     expect(result).toContain('hello-gantry');
     expect(result).toContain('exited with code 0');
   });
@@ -181,39 +200,81 @@ describe('Gantry DeepAgents shell tool', () => {
     expect(result).not.toContain('exited with code');
   });
 
-  it('hard-denies a protected-capability mutation before any prompt (memory/settings boundary)', async () => {
-    // A command that mutates a protected capability path is denied by the
-    // pre-checks (protected-capability), never reaching the permission prompt.
-    const tool = makeTool({ rules: [] });
-    const result = await invoke(tool, 'echo pwned > ~/.gantry/settings.yaml');
-    expect(requestPermissionApprovalViaIpc).not.toHaveBeenCalled();
-    expect(result.toLowerCase()).toContain('protected');
-    expect(result).not.toContain('exited with code');
-  });
-
-  it('routes a scheduled-run protected-capability pre-check denial through the terminal handler', async () => {
-    // On a scheduled run (onPermissionDenied present) a pre-check denial must
-    // terminate the turn as a non-grantable instruction, not return an ordinary
-    // tool message the model could ignore and work around.
-    let captured: DeepAgentsPermissionDenial | undefined;
-    const tool = makeTool({
-      rules: [],
-      onPermissionDenied: (denial): never => {
-        captured = denial;
-        throw new Error('terminal');
-      },
-    });
-
-    await expect(
-      invoke(tool, 'echo pwned > ~/.gantry/settings.yaml'),
-    ).rejects.toThrow('terminal');
-    expect(requestPermissionApprovalViaIpc).not.toHaveBeenCalled();
-    expect(captured).toMatchObject({
-      toolName: 'RunCommand',
-      action: { kind: 'instruction' },
-    });
-    expect(captured?.reason.toLowerCase()).toContain('protected');
-  });
+  it.each([false, true])(
+    'enforces a host protected-write denial before execution (scheduled: %s)',
+    async (scheduled) => {
+      const root = fs.mkdtempSync(
+        path.join(os.tmpdir(), 'gantry-shell-denied-'),
+      );
+      const settings = path.join(root, '.gantry', 'settings.yaml');
+      fs.mkdirSync(path.dirname(settings));
+      const command = `echo changed > ${shellQuote(settings)}`;
+      const prompt = vi.fn(async () => {
+        throw new Error('Protected writes must not reach the approval prompt');
+      });
+      requestPermissionApprovalViaIpc.mockImplementation(
+        async (_env, request) =>
+          resolvePermissionIpcDecision({
+            request: {
+              requestId: 'protected-write',
+              sourceAgentFolder: 'group',
+              ...request,
+            },
+            sourceAgentFolder: 'group',
+            deps: {
+              conversationRoutes: () => ({
+                'tg:group': {
+                  folder: 'group',
+                  agentConfig: { permissionMode: 'ask' },
+                },
+              }),
+              requestPermissionApproval: prompt,
+            } as never,
+          }),
+      );
+      const reason = 'Denied by Gantry tool execution policy';
+      const onPermissionDenied = vi.fn(
+        (denial: DeepAgentsPermissionDenial): never => {
+          throw new Error(denial.reason);
+        },
+      );
+      const tool = makeTool({
+        ...(scheduled ? { onPermissionDenied } : {}),
+      });
+      try {
+        if (scheduled) {
+          await expect(invoke(tool, command, 'denied-command')).rejects.toThrow(
+            reason,
+          );
+          expect(onPermissionDenied).toHaveBeenCalledWith(
+            expect.objectContaining({
+              toolName: 'RunCommand',
+              invocationId: 'denied-command',
+              reason: expect.stringContaining(reason),
+              denialKind: 'permission_denied',
+              provenanceSeam: 'gate',
+            }),
+          );
+        } else {
+          const result = await invoke(tool, command, 'denied-command');
+          expect(result).toContain(reason);
+          expect(result).not.toContain('exited with code');
+        }
+        expect(requestPermissionApprovalViaIpc).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({
+            toolName: 'RunCommand',
+            invocationId: 'denied-command',
+            toolInput: { command },
+          }),
+        );
+        expect(prompt).not.toHaveBeenCalled();
+        expect(fs.existsSync(settings)).toBe(false);
+      } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+    },
+  );
 
   it('returns a structured error with unchanged output for a non-zero exit', async () => {
     // A multi-statement command needs operator approval (it is not coverable by a

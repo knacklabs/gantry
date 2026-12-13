@@ -859,94 +859,103 @@ maybeDescribe('permission decision durable IPC chain (Postgres)', () => {
     ).toEqual([]);
   }, 60_000);
 
-  it('converts a signed unattended YOLO denylist hit into terminal deny evidence without prompting or execution', async () => {
-    // Attended ask/event behavior is already covered by
-    // permission-classifier.test.ts:868-941; this covers only unattended IPC.
-    const sideEffectPath = path.join(ipcBaseDir, 'must-not-exist');
-    const command = `touch ${sideEffectPath}`;
-    const requestPermissionApproval = vi.fn(async () => ({
-      approved: false,
-      mode: 'cancel' as const,
-      decidedBy: APPROVER,
-      decisionClassification: 'user_reject' as const,
-    }));
-    const classifierConsult = vi.fn();
-    const permissionEnv = clientEnv({
-      permissionLane: 'autonomous',
-      permissionRequestTimeoutMs: 0,
-      permissionMode: 'auto',
-    });
-    const tool = createGantryShellTool({
-      workspaceFolder: AGENT_FOLDER,
-      memoryBlock: '',
-      configuredAllowedTools: [],
-      gateContext: { conversationId: TARGET_JID },
-      permissionEnv,
-      lockedAccessPreset: false,
-      cwd: ipcBaseDir,
-    });
-    const toolResultPromise = tool.invoke({ command } as never);
-    const result = await processNextSignedPermission({
-      requestPermissionApproval,
-      classifierConsult,
-      getPermissionRuntimeSettings: () =>
-        ({
-          agents: {
-            [AGENT_FOLDER]: {
-              permissionMode: 'auto',
-              capabilities: [],
-            },
-          },
-          permissions: {
-            autoMode: {},
-            yoloMode: {
-              enabled: true,
-              denylist: [command],
-              denylistPaths: [],
-            },
-          },
-          memory: { llm: { models: { extractor: 'haiku' } } },
-        }) as never,
-    });
-    const toolResult = await toolResultPromise;
-
-    expect(requestPermissionApproval).not.toHaveBeenCalled();
-    expect(classifierConsult).not.toHaveBeenCalled();
-    expect(fs.existsSync(sideEffectPath)).toBe(false);
-    expect(JSON.stringify(toolResult)).toContain('Permission denied');
-    expect(JSON.stringify(toolResult)).toContain(
-      'YOLO-mode denylist rule matched',
-    );
-
-    const pending = await interactionRow(result.request.requestId);
-    expect(pending).toMatchObject({
-      status: 'cancelled',
-      resolutionJson: {
+  it.each(['YOLO denylist', 'protected settings'] as const)(
+    'converts a signed unattended %s write into terminal deny evidence without prompting or execution',
+    async (boundary) => {
+      // Attended ask/event behavior is already covered by
+      // permission-classifier.test.ts:868-941; this covers only unattended IPC.
+      const sideEffectPath = path.join(
+        ipcBaseDir,
+        boundary === 'protected settings' ? 'settings.yaml' : 'must-not-exist',
+      );
+      const command = `touch ${sideEffectPath}`;
+      const requestPermissionApproval = vi.fn(async () => ({
         approved: false,
-        mode: 'cancel',
-      },
-    });
-    expect(await permissionDecisionRow(result.request.requestId)).toMatchObject(
-      {
+        mode: 'cancel' as const,
+        decidedBy: APPROVER,
+        decisionClassification: 'user_reject' as const,
+      }));
+      const classifierConsult = vi.fn();
+      const permissionEnv = clientEnv({
+        permissionLane: 'autonomous',
+        permissionRequestTimeoutMs: 0,
+        permissionMode: 'auto',
+      });
+      const tool = createGantryShellTool({
+        workspaceFolder: AGENT_FOLDER,
+        memoryBlock: '',
+        configuredAllowedTools: [],
+        gateContext: { conversationId: TARGET_JID },
+        permissionEnv,
+        lockedAccessPreset: false,
+        cwd: ipcBaseDir,
+      });
+      const toolResultPromise = tool.invoke({ command } as never);
+      const result = await processNextSignedPermission({
+        requestPermissionApproval,
+        classifierConsult,
+        getPermissionRuntimeSettings: () =>
+          ({
+            agents: {
+              [AGENT_FOLDER]: {
+                permissionMode: 'auto',
+                capabilities: [],
+              },
+            },
+            permissions: {
+              autoMode: {},
+              yoloMode: {
+                enabled: true,
+                denylist: boundary === 'YOLO denylist' ? [command] : [],
+                denylistPaths: [],
+              },
+            },
+            memory: { llm: { models: { extractor: 'haiku' } } },
+          }) as never,
+      });
+      const toolResult = await toolResultPromise;
+
+      expect(requestPermissionApproval).not.toHaveBeenCalled();
+      expect(classifierConsult).not.toHaveBeenCalled();
+      expect(fs.existsSync(sideEffectPath)).toBe(false);
+      expect(JSON.stringify(toolResult)).toContain('Permission denied');
+      expect(JSON.stringify(toolResult)).toContain(
+        boundary === 'YOLO denylist'
+          ? 'YOLO-mode denylist rule matched'
+          : 'Denied by Gantry tool execution policy',
+      );
+
+      const pending = await interactionRow(result.request.requestId);
+      expect(pending).toMatchObject({
+        status: 'cancelled',
+        resolutionJson: {
+          approved: false,
+          mode: 'cancel',
+        },
+      });
+      expect(
+        await permissionDecisionRow(result.request.requestId),
+      ).toMatchObject({
         effect: 'deny',
-      },
-    );
-    const events = await runtimeEvents(result.request.requestId);
-    expect(events.map((event) => event.eventType)).toEqual([
-      RUNTIME_EVENT_TYPES.INTERACTION_PENDING,
-      RUNTIME_EVENT_TYPES.PERMISSION_REQUESTED,
-      RUNTIME_EVENT_TYPES.PERMISSION_CANCELLED,
-      RUNTIME_EVENT_TYPES.PERMISSION_FINAL_OUTCOME,
-    ]);
-    expect(events[2]?.payload).toMatchObject({
-      decision: 'cancelled',
-      decidedBy: 'hard_deny',
-    });
-    expect(events.at(-1)?.payload).toMatchObject({ approved: false });
-    expect(events.map((event) => event.eventType)).not.toContain(
-      RUNTIME_EVENT_TYPES.PERMISSION_DENIED,
-    );
-  }, 60_000);
+      });
+      const events = await runtimeEvents(result.request.requestId);
+      expect(events.map((event) => event.eventType)).toEqual([
+        RUNTIME_EVENT_TYPES.INTERACTION_PENDING,
+        RUNTIME_EVENT_TYPES.PERMISSION_REQUESTED,
+        RUNTIME_EVENT_TYPES.PERMISSION_CANCELLED,
+        RUNTIME_EVENT_TYPES.PERMISSION_FINAL_OUTCOME,
+      ]);
+      expect(events[2]?.payload).toMatchObject({
+        decision: 'cancelled',
+        decidedBy: 'hard_deny',
+      });
+      expect(events.at(-1)?.payload).toMatchObject({ approved: false });
+      expect(events.map((event) => event.eventType)).not.toContain(
+        RUNTIME_EVENT_TYPES.PERMISSION_DENIED,
+      );
+    },
+    60_000,
+  );
 
   it('rejects a late approval after a claimed runner request is cancelled through the durable lane', async () => {
     let promptActive = false;
