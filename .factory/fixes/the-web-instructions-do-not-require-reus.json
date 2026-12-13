@@ -6,13 +6,26 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
-  "status": "started",
+  "round": 1,
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-13T08:06:13.237767+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-13T08:08:06.575036+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
+  "stuck": {
+    "close": null,
+    "head": "02bee670fa22524430e07f5b83deeebdffa09586",
+    "keys": {},
+    "round": null
+  },
   "touch_tracking": true,
-  "why": "The web instructions do not require reusable components, so shared markup and styling can be copied across screens."
+  "why": "The web instructions do not require reusable components, so shared markup and styling can be copied across screens.",
+  "worker": "codex"
 }
