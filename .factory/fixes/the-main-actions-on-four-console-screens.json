@@ -1,6 +1,13 @@
 {
   "base": "41945e883fa81c9049b7e92280f8c88cf75ea039",
   "branch": "fix/the-main-actions-on-four-console-screens",
+  "chat": {
+    "approval": null,
+    "claude": null,
+    "conversation": "01a27137-f55c-7d63-a764-942d89d44676",
+    "head": null,
+    "start": "873fa2b6330db1b586a22bf1305c9b4aa9ea1db8"
+  },
   "done_when": "Browser tests use a real database to answer a waiting question, add or edit a provider, open a job and see its runs, and open a conversation and read its messages.",
   "fix_kind": "mechanical",
   "fix_kind_explicit": true,
