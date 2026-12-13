@@ -138,15 +138,18 @@ export function redactSensitiveText(raw: string): string {
 /** Field names whose values are credentials: `KEY=value`, `key: value` and
  *  object fields. */
 export const SENSITIVE_KEY_PATTERN =
-  /(secret|token|password|passphrase|credential|api[_-]?key|key|authorization|bearer|cookie|session)/i;
+  /(?:secret|token|password|passphrase|credential|api[_-]?key|key|authorization|bearer|cookie|session)/i;
 const URL_USERINFO_PATTERN = /(:\/\/)[^\s/@:]+:[^\s/@]+@/g;
 const AUTH_VALUE_PATTERN = /\b(?:bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi;
 const SHORT_TOKEN_PATTERN =
   /\b(?:sk-[A-Za-z0-9_-]{8,}|gh[po]_[A-Za-z0-9_]{8,}|github_pat_[A-Za-z0-9_]{8,}|xox[abp]-[A-Za-z0-9-]{8,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{20,})\b/g;
 // `"password": "x"` (JSON) and `'token': 'x'`: the quote after the key keeps
-// KEY_VALUE_PATTERN from seeing the separator.
-const QUOTED_KEY_VALUE_PATTERN =
-  /(["'])([A-Za-z_][A-Za-z0-9_-]*)\1(\s*:\s*)("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^\s,;}\]]+)/g;
+// KEY_VALUE_PATTERN from seeing the separator. Match only credential keys so
+// a parent like "profiles":{...} cannot consume a nested credential.
+const QUOTED_KEY_VALUE_PATTERN = new RegExp(
+  String.raw`(["'])(?=[\w.-]*${SENSITIVE_KEY_PATTERN.source})([\w.-]+)\1(\s*:\s*)("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^\s,;}\]]+)`,
+  'gi',
+);
 const KEY_VALUE_PATTERN =
   /\b([A-Za-z_][A-Za-z0-9_-]*)(\s*(?:=|:)\s*)("(?:[^"\\]|\\.)*"|'[^']*'|[^\s,;}]+)/g;
 
@@ -162,8 +165,13 @@ export function redactCredentials(
     .replace(AUTH_VALUE_PATTERN, marker)
     .replace(
       QUOTED_KEY_VALUE_PATTERN,
-      (match, quote: string, key: string, separator: string, value: string) => {
-        if (!SENSITIVE_KEY_PATTERN.test(key)) return match;
+      (
+        _match,
+        quote: string,
+        key: string,
+        separator: string,
+        value: string,
+      ) => {
         const valueQuote = value[0] === '"' || value[0] === "'" ? value[0] : '';
         return `${quote}${key}${quote}${separator}${valueQuote}${marker}${valueQuote}`;
       },

@@ -77,6 +77,22 @@ const SHAPES: Array<{
     shows: '"user": "ravi"',
   },
   {
+    shape: 'dotted credentials in JSON configuration',
+    request: ask({
+      toolName: 'Write',
+      toolInput: {
+        file_path: '/workspace/config.json',
+        content: JSON.stringify({
+          'spring.datasource.username': 'ravi',
+          'spring.datasource.password': 'short-password',
+          profiles: { 'service.api-key': 'short-password' },
+        }),
+      },
+    }),
+    secret: 'short-password',
+    shows: '"spring.datasource.username":"ravi"',
+  },
+  {
     shape: 'a KEY=value credential in a command',
     request: ask({
       toolName: 'Bash',
