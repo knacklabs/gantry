@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "key": "improve\tapps/web/src/features/agents/detail/agent-status-dialog.tsx\tThe open confirmation gives no offline notice when the browser loses its connection.",
+      "kind": "improve",
+      "path": "apps/web/src/features/agents/detail/agent-status-dialog.tsx",
+      "line": 36,
+      "text": "The open confirmation gives no offline notice when the browser loses its connection.",
+      "from": "worker",
+      "item": "DIALOG-1/W1",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}
