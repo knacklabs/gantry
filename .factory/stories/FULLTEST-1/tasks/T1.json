@@ -1,12 +1,25 @@
 {
   "branch": "task/FULLTEST-1-T1",
   "human_touches": 0,
-  "status": "started",
+  "round": 1,
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-13T18:05:11.090242+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-13T18:05:32.182210+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
-  "touch_tracking": true
+  "stuck": {
+    "close": null,
+    "head": "7f01e24040bca8e777a404c126c0183ea535446d",
+    "keys": {},
+    "round": null
+  },
+  "touch_tracking": true,
+  "worker": "codex"
 }
