@@ -2,7 +2,11 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 
 import { Button } from '../../../ui/primitives/button';
-import { DialogDescription, DialogTitle } from '../../../ui/primitives/dialog';
+import {
+  DialogDescription,
+  DialogFooter,
+  DialogTitle,
+} from '../../../ui/primitives/dialog';
 import { agentQueryKeys } from '../../agents/agents-queries';
 import { navigationSummaryQuery } from '../../navigation/navigation-summary-query';
 import {
@@ -141,7 +145,7 @@ export function InstallAttachments({
           </>
         ) : null}
       </div>
-      <div className="flex flex-wrap justify-end gap-2 max-sm:[&_button]:min-h-[44px]">
+      <DialogFooter className="max-sm:[&_button]:min-h-[44px]">
         {!failed || pending.size > 0 || loadError ? (
           <Button
             disabled={busy}
@@ -165,7 +169,7 @@ export function InstallAttachments({
             {busy ? 'Saving…' : failed && pending.size > 0 ? 'Retry' : 'Done'}
           </Button>
         )}
-      </div>
+      </DialogFooter>
     </>
   );
 }

@@ -9,6 +9,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogTitle,
 } from '../../../ui/primitives/dialog';
 import {
@@ -263,7 +264,8 @@ export function SkillAttachmentsDialog({
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogContent
-        className="grid max-h-[calc(100dvh-32px)] w-[min(680px,calc(100vw-32px))] max-w-none grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden p-0 sm:max-w-none"
+        size="picker"
+        className="grid-rows-[auto_minmax(8rem,1fr)_auto] gap-0 p-0"
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           returnFocus(returnFocusRef);
@@ -334,16 +336,16 @@ export function SkillAttachmentsDialog({
           ) : null}
         </div>
 
-        <div className="flex flex-col gap-3 border-t border-border bg-surface-muted px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-          <div aria-live="polite" className="min-w-0 text-xs">
+        <DialogFooter layout="full">
+          <p aria-live="polite" className="m-0 min-w-0 text-xs">
             {success ? (
-              <p className="m-0 text-status-success">{success}</p>
+              <span className="text-status-success">{success}</span>
             ) : error ? (
-              <p className="m-0 text-danger" role="alert">
+              <span className="text-danger" role="alert">
                 {error}
-              </p>
+              </span>
             ) : (
-              <p className="m-0 text-text-secondary">
+              <span className="text-text-secondary">
                 {saving
                   ? 'Saving the complete attachment set…'
                   : `${selected.size} AI employee${selected.size === 1 ? '' : 's'} selected${
@@ -351,10 +353,10 @@ export function SkillAttachmentsDialog({
                         ? ` · Maximum ${MAX_SELECTED_AGENTS}`
                         : ''
                     }`}
-              </p>
+              </span>
             )}
-          </div>
-          <div className="flex flex-col-reverse gap-2 sm:flex-row">
+          </p>
+          <div>
             {!success ? (
               <Button
                 disabled={saving}
@@ -384,7 +386,7 @@ export function SkillAttachmentsDialog({
               </Button>
             )}
           </div>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

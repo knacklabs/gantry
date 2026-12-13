@@ -5,6 +5,7 @@ import {
   chromium,
   type Browser,
   type BrowserContext,
+  type Locator,
   type Page,
 } from 'playwright-core';
 import { createServer, type ViteDevServer } from 'vite';
@@ -32,6 +33,38 @@ function dialogScreen(page: Page, open: Page['goto']): Page {
       return typeof value === 'function' ? value.bind(target) : value;
     },
   });
+}
+
+async function checkWrappedActions(
+  panel: Locator,
+  first: Locator,
+  second: Locator,
+) {
+  await first.click({ trial: true });
+  await second.click({ trial: true });
+  const bounds = await panel.boundingBox();
+  const boxes = [];
+  for (const action of [first, second]) {
+    const box = await action.evaluate((button) => {
+      const rect = button.getBoundingClientRect();
+      return {
+        left: rect.left,
+        right: rect.right,
+        top: rect.top,
+        bottom: rect.bottom,
+        readable:
+          button.scrollWidth <= button.clientWidth &&
+          button.scrollHeight <= button.clientHeight,
+      };
+    });
+    expect(box.readable).toBe(true);
+    expect(box.left).toBeGreaterThanOrEqual(bounds!.x);
+    expect(box.right).toBeLessThanOrEqual(bounds!.x + bounds!.width);
+    expect(box.top).toBeGreaterThanOrEqual(bounds!.y);
+    expect(box.bottom).toBeLessThanOrEqual(bounds!.y + bounds!.height);
+    boxes.push(box);
+  }
+  expect(boxes[1].top).toBeGreaterThanOrEqual(boxes[0].bottom);
 }
 
 describe.skipIf(!hasPostgresIntegrationDatabase)(
@@ -121,7 +154,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       { scenario: 'lost', sourceName: 'report-tools' },
       { scenario: 'skip', sourceName: 'lookup-tools' },
     ])(
-      'item 5 keeps one connected server with the confirmed attachments ($scenario)',
+      'item 5 keeps one connected server with the confirmed attachments ($scenario). Advanced fields scroll and footer actions work',
       async ({ scenario, sourceName }) => {
         const page = await browser.newPage({ storageState: session });
         page.setDefaultTimeout(8_000);
@@ -165,6 +198,36 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
               name: 'console-mcp-connect',
               path: listUrl,
             });
+            await page.setViewportSize({ width: 720, height: 420 });
+            expect((await form.boundingBox())?.width).toBe(560);
+            await form.getByText('Advanced', { exact: true }).click();
+            await page.setViewportSize({ width: 230, height: 420 });
+            const lastField = form.getByLabel(/Expected network destinations/);
+            const pageTop = await page.evaluate(() => window.scrollY);
+            await form.evaluate((panel) => panel.scrollTo(0, 0));
+            await lastField.scrollIntoViewIfNeeded();
+            expect(
+              await form.evaluate((panel) => panel.scrollTop),
+            ).toBeGreaterThan(0);
+            await lastField.fill('api.example.com:443');
+            const submit = form.getByRole('button', { name: 'Connect server' });
+            const close = form
+              .locator('form')
+              .getByRole('button', { name: 'Close' });
+            for (const action of [submit, close]) {
+              await page.keyboard.press('Tab');
+              expect(
+                await action.evaluate(
+                  (button) => document.activeElement === button,
+                ),
+              ).toBe(true);
+            }
+            await checkWrappedActions(form, submit, close);
+            expect(await page.evaluate(() => window.scrollY)).toBe(pageTop);
+            await page.keyboard.press('Enter');
+            await form.waitFor({ state: 'hidden' });
+            await page.setViewportSize({ width: 375, height: 520 });
+            await connect.press('Enter');
           } else {
             await openForm(listUrl);
           }
@@ -238,9 +301,18 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
                       new URL(response.url()).pathname === inventoryPath,
                   )
                 : undefined;
-            await picker
-              .getByRole('button', { name: 'Attach 1 AI employee' })
-              .click();
+            const save = picker.getByRole('button', {
+              name: 'Attach 1 AI employee',
+            });
+            if (scenario === 'attach') {
+              await page.setViewportSize({ width: 250, height: 520 });
+              await checkWrappedActions(
+                picker,
+                picker.getByRole('button', { name: 'Cancel' }),
+                save,
+              );
+            }
+            await save.click();
             if (reconcile) {
               const inventory = await reconcile;
               expect(inventory.status(), await inventory.text()).toBe(200);

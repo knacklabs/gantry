@@ -162,7 +162,7 @@ export function ConnectMcpServerDialog({
       }}
     >
       <DialogContent
-        className="max-h-[90dvh] overflow-y-auto sm:max-w-[540px]"
+        size="form"
         onCloseAutoFocus={(event) => {
           if (!replacement) event.preventDefault();
         }}
@@ -178,7 +178,7 @@ export function ConnectMcpServerDialog({
               : 'Connect a reviewed source, then choose which AI employees can use it.'}
           </DialogDescription>
         </DialogHeader>
-        <form className="grid gap-4" onSubmit={submit}>
+        <form className="grid grid-cols-1 gap-4" onSubmit={submit}>
           <div className="flex flex-wrap gap-2">
             <Button
               aria-pressed={kind === 'remote'}
@@ -279,7 +279,7 @@ export function ConnectMcpServerDialog({
             <summary className="cursor-pointer text-sm font-medium">
               Advanced
             </summary>
-            <div className="mt-4 grid gap-4">
+            <div className="mt-4 grid grid-cols-1 gap-4">
               <label className="grid gap-1.5 text-xs font-medium">
                 Allowed tool names (optional)
                 <Textarea
@@ -358,7 +358,7 @@ function CredentialMappings({
     );
   return (
     <div className="grid gap-2">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="m-0 text-xs font-medium">Credentials (optional)</p>
         <Button
           onClick={() =>

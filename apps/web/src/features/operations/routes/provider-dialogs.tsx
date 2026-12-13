@@ -299,7 +299,7 @@ export function ProviderDialog({
   return (
     <>
       <Dialog open={Boolean(provider)} onOpenChange={onOpenChange}>
-        <DialogContent>
+        <DialogContent size="form">
           <DialogHeader>
             <DialogTitle>
               {provider?.health === 'ready'
@@ -316,7 +316,7 @@ export function ProviderDialog({
           </DialogHeader>
           {provider ? (
             <form
-              className="grid gap-4"
+              className="grid grid-cols-1 gap-4"
               key={`${provider.providerId}:${selectedModeId}`}
               onSubmit={submit}
             >
