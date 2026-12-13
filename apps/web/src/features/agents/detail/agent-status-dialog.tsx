@@ -1,5 +1,5 @@
 import { ArrowRight, Check, X } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 
 import {
   AlertDialog,
@@ -30,10 +30,17 @@ export function AgentStatusDialog({
   open: boolean;
   pending: boolean;
 }) {
+  const opener = useRef<HTMLElement | null>(null);
   const disabling = action === 'disable';
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent className="max-w-[min(860px,calc(100vw-32px))] gap-5 p-5 sm:max-w-[min(860px,calc(100vw-32px))]">
+      <AlertDialogContent
+        size="wide"
+        onOpenAutoFocus={() => {
+          opener.current = document.activeElement as HTMLElement;
+        }}
+        onCloseAutoFocus={() => opener.current?.focus()}
+      >
         <AlertDialogHeader className="items-start text-left">
           <p className="m-0 font-mono text-xs font-medium tracking-[0.14em] text-text-secondary">
             Availability change

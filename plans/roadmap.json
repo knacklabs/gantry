@@ -2619,6 +2619,11 @@
       "key": "SLACK-REPLAY-1",
       "title": "Recover Slack messages after reconnecting",
       "order": 167
+    },
+    {
+      "key": "DIALOG-1",
+      "title": "Make console dialogs fit their content",
+      "order": 168
     }
   ],
   "epics": [

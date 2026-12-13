@@ -11,6 +11,7 @@ import {
   DialogClose,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogTitle,
 } from '../../../ui/primitives/dialog';
 import { navigationSummaryQuery } from '../../navigation/navigation-summary-query';
@@ -140,8 +141,9 @@ function RoleAssignmentDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
+        size="editor"
         showCloseButton={false}
-        className="grid max-h-[calc(100dvh-46px)] w-[min(940px,calc(100vw-32px))] max-w-none grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 sm:max-w-none"
+        className="grid-rows-[auto_minmax(5rem,1fr)_auto] gap-0 p-0"
       >
         <header className="flex items-start justify-between gap-4 border-b border-border px-5 py-4">
           <div className="grid gap-1">
@@ -180,7 +182,7 @@ function RoleAssignmentDialog({
             onSaved={setSelectedRole}
           />
         </div>
-        <footer className="flex items-center justify-end gap-3 border-t border-border bg-surface-muted px-5 py-3">
+        <DialogFooter layout="full">
           <DialogClose asChild>
             <Button disabled={saveRole.isPending} variant="secondary">
               Cancel
@@ -196,7 +198,7 @@ function RoleAssignmentDialog({
                 ? 'Update role'
                 : 'Assign role'}
           </Button>
-        </footer>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );
