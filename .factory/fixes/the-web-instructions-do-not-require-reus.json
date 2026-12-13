@@ -1,0 +1,18 @@
+{
+  "base": "b444dfb84a8e02fcad2a2e3a76a27bdc6ab41ce9",
+  "branch": "fix/the-web-instructions-do-not-require-reus",
+  "done_when": "apps/web/AGENTS.md requires reuse or extension of existing primitives and compositions, shared components for patterns used by two or more screens, and no copied markup or styling between screens.",
+  "fix_kind": "mechanical",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-13T08:06:13.237767+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true,
+  "why": "The web instructions do not require reusable components, so shared markup and styling can be copied across screens."
+}
