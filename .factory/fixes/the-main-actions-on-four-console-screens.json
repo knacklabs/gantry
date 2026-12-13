@@ -9,6 +9,12 @@
     "start": "873fa2b6330db1b586a22bf1305c9b4aa9ea1db8"
   },
   "done_when": "Browser tests use a real database to answer a waiting question, add or edit a provider, open a job and see its runs, and open a conversation and read its messages.",
+  "drop": {
+    "at": "2026-12-13T21:35:41.767477+00:00",
+    "because": "Three of the four screens still show sample data; owner chose to test Model providers alone now and connect the other three in a story",
+    "by": "Ashirwad Shetye <ashirwad.shetye@caw.tech> 1797197741 +0530",
+    "status": "working"
+  },
   "fix_kind": "mechanical",
   "fix_kind_explicit": true,
   "human_touches": 0,
@@ -20,7 +26,7 @@
     "apps/core/test/e2e/console-model-providers.postgres.e2e.test.ts",
     "apps/core/test/e2e/console-waiting-on-you.postgres.e2e.test.ts"
   ],
-  "status": "working",
+  "status": "dropped",
   "steps": [
     {
       "at": "2026-12-13T21:01:53.022873+00:00",
@@ -30,6 +36,10 @@
       "at": "2026-12-13T21:03:41.440388+00:00",
       "round": 1,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-13T21:35:41.767805+00:00",
+      "step": "drop"
     }
   ],
   "stuck": {
