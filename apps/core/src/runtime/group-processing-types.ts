@@ -18,6 +18,7 @@ import type {
   RuntimeAgentSessionRepository,
   RuntimeMessageRepository,
 } from '../domain/repositories/ops-repo.js';
+import type { ContinuationHandler } from './group-queue-types.js';
 import type { AvailableGroup, spawnAgent } from './agent-spawn.js';
 import type { AgentCredentialBroker } from '../domain/ports/agent-credential-broker.js';
 import type { SkillArtifactStore } from '../domain/ports/skill-artifact-store.js';
@@ -211,7 +212,7 @@ export interface GroupProcessingDeps {
     ) => void;
     registerContinuationHandler?: (
       groupJid: string,
-      handler: () => void,
+      handler: ContinuationHandler,
     ) => () => void;
   };
   runAgent?: typeof spawnAgent;

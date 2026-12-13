@@ -10,6 +10,7 @@ import {
 } from './group-queue-policy.js';
 import { createLiveTurnLocalRunnerHooks } from './group-queue-live-turn-hooks.js';
 import {
+  acceptContinuation,
   isGroupStateIdle,
   localContinuationRunnerControlPort,
   type ContinuationHandler,
@@ -439,7 +440,6 @@ export class GroupQueue {
     ) {
       return false;
     }
-    state.idleWaiting = false; // Agent is about to receive work, no longer idle
     try {
       const port = runPort(state.process);
       (port ?? this.runnerControlPort).writeContinuationInput({
@@ -448,7 +448,7 @@ export class GroupQueue {
         sequence: this.continuationSequence++,
         threadId: incomingThreadId,
       });
-      state.continuationHandler?.();
+      acceptContinuation(state);
       return true;
     } catch {
       return false;

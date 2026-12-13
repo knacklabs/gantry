@@ -1,6 +1,9 @@
 import { normalizeThreadQueueId } from '../shared/thread-queue-key.js';
-import type { ContinuationHandler } from './group-queue-types.js';
-import type { ContinuationRunnerControlPort } from './group-queue-types.js';
+import {
+  acceptContinuation,
+  type ContinuationHandler,
+  type ContinuationRunnerControlPort,
+} from './group-queue-types.js';
 import type { LiveTurnLocalRunnerHooks } from './live-turn-authority.js';
 
 interface LiveTurnHookState {
@@ -33,7 +36,6 @@ export function createLiveTurnLocalRunnerHooks(input: {
         return false;
       const incomingThreadId = normalizeThreadQueueId(threadId) || null;
       if (state.threadId !== incomingThreadId) return false;
-      state.idleWaiting = false;
       input.runnerControlPort.writeContinuationInput({
         workspaceFolder: state.workspaceFolder,
         text,
@@ -42,7 +44,7 @@ export function createLiveTurnLocalRunnerHooks(input: {
         threadId: incomingThreadId,
         ...(commitInput ? { commitInput } : {}),
       });
-      state.continuationHandler?.();
+      acceptContinuation(state);
       return true;
     },
     applyCloseStdin: input.closeStdin,

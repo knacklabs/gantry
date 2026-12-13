@@ -1663,7 +1663,8 @@ describe('createGroupProcessor', () => {
       const processing = processGroupMessages('group1@g.us');
       await terminalMarkerHandled.promise;
 
-      expect(deps.queue.notifyIdle).not.toHaveBeenCalled();
+      // The runner can now accept an idle follow-up before the process exits.
+      expect(deps.queue.notifyIdle).toHaveBeenCalledWith('group1@g.us');
       expect(deps.queue.closeStdin).not.toHaveBeenCalled();
       expect(channel.sendProgressUpdate).toHaveBeenCalledWith(
         'group1@g.us',
@@ -1700,7 +1701,7 @@ describe('createGroupProcessor', () => {
       try {
         const liveRun = deferred<AgentOutput>();
         const markerHandled = deferred();
-        let continuationHandler: (() => void) | undefined;
+        let continuationHandler: ((wasIdle: boolean) => void) | undefined;
         const channel = makeChannel({
           sendProgressUpdate: vi.fn().mockResolvedValue(true),
         });
@@ -1740,7 +1741,7 @@ describe('createGroupProcessor', () => {
         );
 
         (channel.sendProgressUpdate as ReturnType<typeof vi.fn>).mockClear();
-        continuationHandler?.();
+        continuationHandler?.(true);
         await vi.advanceTimersByTimeAsync(0);
         expect(channel.setTyping).toHaveBeenLastCalledWith('group1@g.us', true);
 
@@ -4667,7 +4668,7 @@ describe('createGroupProcessor', () => {
     });
 
     it('does not emit host progress when a continuation starts a new visible turn', async () => {
-      let continuationHandler: (() => void) | undefined;
+      let continuationHandler: ((wasIdle: boolean) => void) | undefined;
       const run = deferred<AgentOutput>();
       const group = makeGroup({ requiresTrigger: false });
       const messages = [makeMessage()];
@@ -4694,7 +4695,7 @@ describe('createGroupProcessor', () => {
       await vi.advanceTimersByTimeAsync(20 * 60_000);
 
       (channel.sendProgressUpdate as ReturnType<typeof vi.fn>).mockClear();
-      continuationHandler?.();
+      continuationHandler?.(true);
       await vi.advanceTimersByTimeAsync(65_000);
 
       const progressCalls = (
@@ -5284,7 +5285,7 @@ describe('createGroupProcessor', () => {
       expect(progressCalls[0]?.[2]?.generation).toBe(firstGeneration);
       expect(progressCalls[1]?.[2]?.done).toBe(true);
       expect(progressCalls[1]?.[2]?.generation).toBe(secondGeneration);
-      expect(deps.queue.notifyIdle).toHaveBeenCalledTimes(1);
+      expect(deps.queue.notifyIdle).toHaveBeenCalledTimes(2);
     });
 
     it('streams follow-up output without host working progress', async () => {
@@ -5333,7 +5334,7 @@ describe('createGroupProcessor', () => {
     });
 
     it('streams continuation-triggered follow-up output without host working progress', async () => {
-      let continuationHandler: (() => void) | undefined;
+      let continuationHandler: ((wasIdle: boolean) => void) | undefined;
       const streamingChannel = makeChannel({
         sendStreamingChunk: vi.fn().mockResolvedValue(true),
         sendProgressUpdate: vi.fn().mockResolvedValue(undefined),
@@ -5364,7 +5365,7 @@ describe('createGroupProcessor', () => {
             streamingChannel.sendStreamingChunk as ReturnType<typeof vi.fn>
           ).mockClear();
 
-          continuationHandler?.();
+          continuationHandler?.(true);
           await onOutput?.({
             status: 'success',
             result: 'follow-up turn',
@@ -5389,7 +5390,8 @@ describe('createGroupProcessor', () => {
       await processGroupMessages('group1@g.us');
     });
 
-    it('keeps buffered follow-up work in one progress lifecycle', async () => {
+    // A fallback now starts its own visible reply. Only steering shares progress.
+    it('finishes the first reply and starts a second one at the fallback marker', async () => {
       const streamingChannel = makeChannel({
         sendStreamingChunk: vi.fn().mockResolvedValue(true),
         sendProgressUpdate: vi.fn().mockResolvedValue(undefined),
@@ -5424,6 +5426,12 @@ describe('createGroupProcessor', () => {
       ).mock.calls;
       const firstGeneration = streamCalls[0]?.[2]?.generation;
       const secondGeneration = streamCalls[2]?.[2]?.generation;
+      expect(streamCalls.map(([, text]) => text)).toEqual([
+        'first answer',
+        '',
+        'follow-up answer',
+        '',
+      ]);
       expect(secondGeneration).toBeGreaterThan(firstGeneration);
       expect(streamCalls[1]).toEqual([
         'group1@g.us',
@@ -5439,7 +5447,11 @@ describe('createGroupProcessor', () => {
       const doneProgressCalls = (
         streamingChannel.sendProgressUpdate as ReturnType<typeof vi.fn>
       ).mock.calls.filter((call) => call[1] === 'Done.');
-      expect(doneProgressCalls).toHaveLength(1);
+      expect(doneProgressCalls).toHaveLength(2);
+      expect(doneProgressCalls[1]?.[2]).toMatchObject({
+        done: true,
+        generation: secondGeneration,
+      });
       expect(doneProgressCalls[0]?.[2]?.done).toBe(true);
       expect(doneProgressCalls[0]?.[2]?.generation).toBe(firstGeneration);
       expect(deps.queue.notifyIdle).toHaveBeenCalledTimes(1);
@@ -5748,7 +5760,7 @@ describe('createGroupProcessor', () => {
       try {
         const liveRun = deferred<AgentOutput>();
         const boundaryHandled = deferred<void>();
-        let continuationHandler: (() => void) | undefined;
+        let continuationHandler: ((wasIdle: boolean) => void) | undefined;
         const channel = makeChannel({
           sendProgressUpdate: vi.fn().mockResolvedValue(true),
         });
@@ -5795,7 +5807,7 @@ describe('createGroupProcessor', () => {
           ?.generation;
         expect(demotedGeneration).toBeDefined();
 
-        continuationHandler?.();
+        continuationHandler?.(true);
         await vi.advanceTimersByTimeAsync(0);
         expect(channel.setTyping).toHaveBeenLastCalledWith('group1@g.us', true);
         liveRun.resolve({ status: 'success', result: null });

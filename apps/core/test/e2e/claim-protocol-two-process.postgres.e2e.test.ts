@@ -642,6 +642,133 @@ maybeDescribe(
       }
     }, 60_000);
 
+    it('only the main agent takes a mid-work correction and keeps one visible reply until idle', async () => {
+      setRuntimeStorageForTest(runtime.storageRuntime);
+      const jid = 'tg:visible-reply';
+      const folder = 'visible_reply';
+      const admission = await runtime.ops.storeMessageWithLiveAdmission(
+        {
+          id: 'message:visible-reply',
+          chat_jid: jid,
+          provider: 'telegram',
+          sender: 'person',
+          content: 'Check the build',
+          timestamp: nowIso(),
+          is_from_me: false,
+          is_bot_message: false,
+        },
+        { appId, agentId: agentIdForFolder(folder) },
+      );
+      if (!admission || admission.outcome === 'overloaded')
+        throw new Error('Expected a saved admission item');
+      const { queueJid, providerAccountId, id } = admission.item;
+      await runtime.service.pool.query(
+        `UPDATE ${quotePostgresIdentifier(runtime.schemaName)}.live_admission_work_items
+         SET defer_until = clock_timestamp() WHERE id = $1`,
+        [id],
+      );
+      const inputs: string[] = [];
+      const queue = new GroupQueue({
+        maxMessageRuns: 1,
+        maxJobRuns: 1,
+        maxRetries: 0,
+        baseRetryMs: 25,
+        runnerControlPort: {
+          writeContinuationInput: ({ text }) => inputs.push(text),
+          writeCloseSignal: () => undefined,
+        },
+      });
+      const channel = createFakeChannelRuntime(
+        (candidate) => candidate === jid,
+        {
+          supportsStreaming: true,
+        },
+      );
+      let typingBeforeSecondReply: boolean | undefined;
+      const proc = { pid: 0, kill: () => true } as unknown as ChildProcess;
+      const app = createRuntimeApp({
+        queue,
+        opsRepository: runtime.ops,
+        ensureCredentialBinding: async () => ({ created: false }),
+        runAgent: async (_group, _input, onProcess, onOutput) => {
+          onProcess(proc, 'interactive');
+          await onOutput?.({ status: 'success', result: 'Checked build.' });
+          await waitForLiveE2e(() => inputs.length === 1, 'mid-work input');
+          await onOutput?.({
+            status: 'success',
+            result: inputs[0] ?? null,
+            newTextSegment: true,
+          });
+          await onOutput?.({ status: 'success', result: null });
+          await waitForLiveE2e(() => inputs.length === 2, 'idle input');
+          typingBeforeSecondReply = channel.typing.at(-1)?.isTyping;
+          await onOutput?.({ status: 'success', result: inputs[1] ?? null });
+          return { status: 'success', result: null };
+        },
+      });
+      app.setChannelRuntime(channel.runtime);
+      await app.registerGroup(jid, {
+        name: 'Visible reply',
+        folder,
+        providerAccountId: providerAccountId ?? undefined,
+        trigger: 'Andy',
+        added_at: nowIso(),
+        requiresTrigger: false,
+        conversationKind: 'dm',
+        agentConfig: { model: 'opus' },
+      });
+      queue.setProcessMessagesFn((key) => app.processGroupMessages(key));
+      try {
+        let accepted: boolean | undefined;
+        queue.enqueueTask(queueJid, 'scheduled', async () => {
+          queue.registerProcess(queueJid, proc, 'scheduled', folder);
+          accepted = queue.sendMessage(queueJid, 'Private correction');
+        });
+        await waitForLiveE2e(() => accepted !== undefined, 'scheduled run');
+        expect(accepted).toBe(false);
+        expect(queue.enqueueMessageCheck(queueJid)).toBe(true);
+        await waitForLiveE2e(
+          () => channel.streaming.some((c) => c.text === 'Checked build.'),
+          'the first part of the answer',
+        );
+        expect(queue.sendMessage(queueJid, 'Check staging too.')).toBe(true);
+        await waitForLiveE2e(
+          () => channel.progress.some((p) => p.text === 'Done.'),
+          'the first completed reply',
+        );
+        expect(channel.typing.at(-1)?.isTyping).toBe(false);
+        expect(queue.sendMessage(queueJid, 'Show the logs.')).toBe(true);
+        await waitForLiveE2e(
+          () => !queue.isGroupActive(queueJid),
+          'the corrected reply and the next reply',
+        );
+        expect(inputs).toEqual(['Check staging too.', 'Show the logs.']);
+        const [first, second] = channel.streaming
+          .filter((c) => c.options?.done)
+          .map((c) => c.options?.generation);
+        expect(first).toEqual(expect.any(Number));
+        expect(second).toBeGreaterThan(first!);
+        expect(typingBeforeSecondReply).toBe(true);
+        expect(
+          channel.progress
+            .filter((p) => p.text === 'Done.')
+            .map((p) => p.options?.generation),
+        ).toEqual([first, second]);
+        expect(channel.streaming.some((c) => c.options?.replace)).toBe(false);
+        expect(
+          channel.streaming.map((c) => [c.text, c.options?.generation]),
+        ).toEqual([
+          ['Checked build.', first],
+          ['Check staging too.', first],
+          ['', first],
+          ['Show the logs.', second],
+          ['', second],
+        ]);
+      } finally {
+        await queue.shutdown(500);
+      }
+    }, 60_000);
+
     it('delivers complete replies to two threads of one chat answering at once', async () => {
       const { _setRuntimeStorageForTest } =
         await import('@core/adapters/storage/postgres/runtime-store.js');
