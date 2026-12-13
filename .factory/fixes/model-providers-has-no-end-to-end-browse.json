@@ -1,0 +1,18 @@
+{
+  "base": "41945e883fa81c9049b7e92280f8c88cf75ea039",
+  "branch": "fix/model-providers-has-no-end-to-end-browse",
+  "done_when": "A browser test against a real database adds a model provider and edits it on the Model providers screen",
+  "fix_kind": "mechanical",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-13T21:35:50.714074+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true,
+  "why": "Model providers has no end-to-end browser test against a real database"
+}
