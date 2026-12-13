@@ -18,6 +18,7 @@ const SUPPRESSED_MEMORY =
 describe('Anthropic scheduled denial guards', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    permissionMock.requestPermissionApproval.mockReset();
     vi.spyOn(console, 'log').mockImplementation(() => undefined);
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
   });

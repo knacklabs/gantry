@@ -288,7 +288,7 @@ describe('inline core tool bootstrap', () => {
       const result = await tools.execute('send_notification', notification);
       if (scenario.allowed) {
         expect(result.isError).not.toBe(true);
-        expect(result.content[0].text).toContain(
+        expect(result.content.map((part) => part.text).join('\n')).toContain(
           'Slack accepted the notification for #updates (C123)',
         );
         expect(sendNotification).toHaveBeenCalledWith(

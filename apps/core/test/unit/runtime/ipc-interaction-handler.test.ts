@@ -2549,8 +2549,8 @@ describe('ipc-interaction-handler', () => {
       expect(JSON.stringify(publishRuntimeEvent.mock.calls)).not.toContain(
         'sk-ant',
       );
-      // The ASK rail routes to the human tail: the request carries the
-      // rail/rule reason; the resolved allow carries the approver's reason.
+      // Requested events retain the incoming reason. Resolved events carry
+      // the host's credential-risk assessment and never the raw credential.
       expect(publishRuntimeEvent).toHaveBeenCalledWith(
         expect.objectContaining({
           eventType: 'permission.requested',
@@ -2563,9 +2563,8 @@ describe('ipc-interaction-handler', () => {
         expect.objectContaining({
           eventType: 'permission.allowed',
           payload: expect.objectContaining({
-            decisionReason: expect.stringContaining(
-              'environment assignments are not supported',
-            ),
+            decisionReason:
+              'Command references a credential, secret, or protected path.',
           }),
         }),
       );

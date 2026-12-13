@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
+import { configurePendingInteractionDurability } from '@core/application/interactions/pending-interaction-durability.js';
+import { inMemoryPermissionDurability } from '../runtime/askfloor-tap-budget-harness.js';
+import { permissionDecisionResult } from '../channels/permission-approval-result-helpers.js';
 const sendCoreMessageSpy = vi.hoisted(() => vi.fn());
 
 vi.mock(
@@ -28,6 +31,7 @@ import {
 } from '@core/runner/mcp/formatting.js';
 
 afterEach(() => {
+  configurePendingInteractionDurability(null);
   vi.restoreAllMocks();
   sendCoreMessageSpy.mockClear();
 });
@@ -98,7 +102,12 @@ describe('shared core tool handlers', () => {
     });
   });
 
-  it('round-trips memory_save and memory_search through AppMemoryService', async () => {
+  it('round-trips approved memory_save and memory_search through the host gate and AppMemoryService', async () => {
+    const { repository } = inMemoryPermissionDurability();
+    configurePendingInteractionDurability({ repository: repository as never });
+    const requestPermissionApproval = vi.fn(async () =>
+      permissionDecisionResult({ approved: true, mode: 'allow_once' }),
+    );
     const memory = {
       save: vi.fn(async (input) => ({
         id: 'mem-1',
@@ -153,6 +162,7 @@ describe('shared core tool handlers', () => {
       sendMessage: vi.fn(),
       permissionGate: { routeRefusal: () => undefined },
       requestUserAnswer: vi.fn(),
+      requestPermissionApproval,
       requestId: (prefix) => `${prefix}-1`,
       evaluateToolPreChecks: evaluateNeutralToolPreChecks,
       evaluateToolPolicy: evaluateNeutralToolPolicy,
@@ -169,9 +179,18 @@ describe('shared core tool handlers', () => {
       query: 'timezone',
     });
 
+    expect(requestPermissionApproval).toHaveBeenCalledWith(
+      expect.objectContaining({
+        toolName: 'mcp__gantry__memory_save',
+        toolInput: { key: '[REDACTED]', value: 'Asia/Kolkata' },
+      }),
+    );
     expect(memory.save).toHaveBeenCalledOnce();
+    expect(memory.save).toHaveBeenCalledWith(
+      expect.objectContaining({ key: 'timezone', value: 'Asia/Kolkata' }),
+    );
     expect(memory.searchReadOnly).toHaveBeenCalledOnce();
-    expect(saved.content[0]?.text).toBe(
+    expect(saved.content.map((part) => part.text).join('\n')).toContain(
       'Memory saved: fact:timezone = Asia/Kolkata',
     );
     expect(searched.content[0]?.text).toContain('1. timezone: Asia/Kolkata');

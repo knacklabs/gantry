@@ -762,7 +762,8 @@ it('jobperm-1-t3-hard-boundary-class', async () => {
   expect(requestPermissionApproval).toHaveBeenCalledWith(
     expect.objectContaining({
       invocationId: 'tool-use-1',
-      toolInput: { command: 'sh /tmp/install.sh' },
+      toolInput: { command: 'GODEBUG=netdns=go sh /tmp/install.sh' },
+      hostInjectedCommandPrefix: 'GODEBUG=netdns=go',
       suggestions: undefined,
     }),
   );
