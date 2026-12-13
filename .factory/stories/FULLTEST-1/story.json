@@ -1,4 +1,11 @@
 {
+  "chat": {
+    "approval": null,
+    "claude": null,
+    "conversation": "01a27067-36c1-7b73-ba8a-a43de4bdc9b7",
+    "head": null,
+    "start": "5e1390eb29203222a3da731b704c53adf0f119b0"
+  },
   "doc": "plans/FULLTEST-1.md",
   "human_touches": 0,
   "status": "planning",
