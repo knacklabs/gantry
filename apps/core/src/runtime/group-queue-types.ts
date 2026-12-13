@@ -18,7 +18,7 @@ export type ContinuationOptions = {
   senderUserIds?: readonly string[] | null;
 };
 
-export type ContinuationHandler = () => void;
+export type ContinuationHandler = (wasIdle: boolean) => void;
 
 export type GroupMessageRunResult = boolean | 'queued_capacity';
 
@@ -73,6 +73,15 @@ export interface GroupStateFields {
   threadId: string | null;
   requiredContinuationUserId: string | null;
   continuationHandler: ContinuationHandler | null;
+}
+
+// A successful write wakes an idle runner once. Further input steers that turn.
+export function acceptContinuation(
+  state: Pick<GroupStateFields, 'idleWaiting' | 'continuationHandler'>,
+): void {
+  const wasIdle = state.idleWaiting;
+  state.idleWaiting = false;
+  state.continuationHandler?.(wasIdle);
 }
 
 export function isGroupStateIdle(
