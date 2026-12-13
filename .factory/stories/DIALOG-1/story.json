@@ -1,0 +1,14 @@
+{
+  "doc": "plans/DIALOG-1.md",
+  "human_touches": 0,
+  "status": "planning",
+  "steps": [
+    {
+      "at": "2026-12-13T15:02:49.812483+00:00",
+      "step": "start"
+    }
+  ],
+  "title": "Make console dialogs fit their content",
+  "touch_tracking": true,
+  "touches": 0
+}
