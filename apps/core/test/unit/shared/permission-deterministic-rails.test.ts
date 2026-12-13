@@ -449,17 +449,20 @@ describe('permission deterministic rails', () => {
   });
 
   it.each([
-    ['an SSH private key', 'rm ~/.ssh/id_rsa'],
-    ['settings', 'rm settings.yaml'],
-  ])(
-    'asks a person for deleting protected %s without consulting the judge',
-    async (_label, command) => {
-      const result = await resolveWithLowBenignClassifier(command);
+    ['asks a person for deleting an SSH private key', 'rm ~/.ssh/id_rsa', true],
+    [
+      'denies deleting settings without asking a person',
+      'rm settings.yaml',
+      false,
+    ],
+  ])('%s without consulting the judge', async (_label, command, asksPerson) => {
+    const result = await resolveWithLowBenignClassifier(command);
 
-      expect(result.classifierConsult).not.toHaveBeenCalled();
+    expect(result.classifierConsult).not.toHaveBeenCalled();
+    expect(result.getClassifierVerdict).not.toHaveBeenCalled();
+    expect(result.putClassifierVerdict).not.toHaveBeenCalled();
+    if (asksPerson) {
       expect(result.requestPermissionApproval).toHaveBeenCalledOnce();
-      expect(result.getClassifierVerdict).not.toHaveBeenCalled();
-      expect(result.putClassifierVerdict).not.toHaveBeenCalled();
       expect(result.requestPermissionApproval.mock.calls[0]![0]).toMatchObject({
         decisionReason: 'Destructive command requires approval.',
         risk_level: 'high',
@@ -471,8 +474,17 @@ describe('permission deterministic rails', () => {
         risk_level: 'high',
         risk_category: 'secret',
       });
-    },
-  );
+    } else {
+      // Runtime settings are host-protected capability configuration. Unlike
+      // a credential-path ask, this denial cannot be overridden by a prompt.
+      expect(result.requestPermissionApproval).not.toHaveBeenCalled();
+      expect(result.decision).toMatchObject({
+        approved: false,
+        decidedBy: 'hard_deny',
+        reason: expect.stringContaining('protected capability target'),
+      });
+    }
+  });
 
   it('lets the judge allow an ordinary single-file delete; a rail ask neither reads nor writes the verdict cache', async () => {
     const result = await resolveWithLowBenignClassifier('rm report.txt');

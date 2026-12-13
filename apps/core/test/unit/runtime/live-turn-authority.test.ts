@@ -219,7 +219,7 @@ describe('LiveTurnAuthority', () => {
     expect(coordination.slotHolders(liveTurnSlotKey('w1'))).toEqual([]);
   });
 
-  it('returns routed continuations still pending at turn end to the next turn', async () => {
+  it('rejects undelivered continuations before completing their turn', async () => {
     const { authority, liveTurns } = makeAuthority();
     const admission = await authority.admit({
       queueJid: QUEUE_JID,
@@ -234,20 +234,19 @@ describe('LiveTurnAuthority', () => {
       text: 'pending follow-up',
       idempotencyKey: 'continuation:pending',
     });
-    const released: string[] = [];
-    Object.assign(liveTurns, {
-      releaseInput: async ({ consumedBy }: { consumedBy: string }) =>
-        released.push(consumedBy),
-    });
+    const rejectCommand = vi.spyOn(liveTurns, 'markLiveTurnCommandRejected');
+    const finalizeTurn = vi.spyOn(liveTurns, 'finalizeLiveTurnWithLease');
 
     await expect(authority.finalize(QUEUE_JID, 'completed')).resolves.toBe(
       true,
     );
     expect(liveTurns.turns.get('turn-1')?.state).toBe('completed');
     expect(liveTurns.commands[0]?.status).toBe('rejected');
-    expect(released).toEqual([
-      `turn:run-1/command:${liveTurns.commands[0]?.id}`,
-    ]);
+    expect(rejectCommand).toHaveBeenCalledOnce();
+    expect(finalizeTurn).toHaveBeenCalledOnce();
+    expect(rejectCommand.mock.invocationCallOrder[0]).toBeLessThan(
+      finalizeTurn.mock.invocationCallOrder[0]!,
+    );
     await authority.shutdown();
   });
 

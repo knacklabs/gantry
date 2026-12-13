@@ -1362,17 +1362,20 @@ maybeDescribe('multi-worker coordination acceptance gates', () => {
       providerAliases: [providerAlias],
     });
 
-    const claimAttempts = await Promise.all([
-      coordination.claimPendingPermissionCallback({ claim }),
-      coordination.claimPendingPermissionCallback({
-        claim: { ...claim, id: 'claim-individual-loser' },
-      }),
-    ]);
+    const contenders = [claim, { ...claim, id: 'claim-individual-2' }];
+    const claimAttempts = await Promise.all(
+      contenders.map((claim) =>
+        coordination.claimPendingPermissionCallback({ claim }),
+      ),
+    );
     expect(claimAttempts.filter((group) => group !== null)).toHaveLength(1);
+    const winningClaim =
+      contenders[claimAttempts.findIndex((group) => group !== null)]!;
+    const losingClaim = contenders.find(({ id }) => id !== winningClaim.id)!;
     const claimed = await coordination.findPendingPermissionPrompt({ scope });
     expect(claimed).toMatchObject({
       prompt: {
-        claim: storedPermissionClaim(claim),
+        claim: storedPermissionClaim(winningClaim),
         settlementState: 'claimed',
       },
       members: [{ requestId }],
@@ -1396,7 +1399,16 @@ maybeDescribe('multi-worker coordination acceptance gates', () => {
         status: 'resolved',
         resolution: { approved: true, mode: 'allow_once' },
         approverRef: 'user:approver',
-        permissionCallbackClaim: { id: claim.id, scope },
+        permissionCallbackClaim: { id: losingClaim.id, scope },
+      }),
+    ).resolves.toBe(false);
+    await expect(
+      coordination.resolvePendingInteraction({
+        idempotencyKey,
+        status: 'resolved',
+        resolution: { approved: true, mode: 'allow_once' },
+        approverRef: 'user:approver',
+        permissionCallbackClaim: { id: winningClaim.id, scope },
       }),
     ).resolves.toBe(true);
     await expect(
@@ -1405,7 +1417,7 @@ maybeDescribe('multi-worker coordination acceptance gates', () => {
         status: 'resolved',
         resolution: { approved: true, mode: 'allow_once' },
         approverRef: 'user:approver',
-        permissionCallbackClaim: { id: claim.id, scope },
+        permissionCallbackClaim: { id: winningClaim.id, scope },
       }),
     ).resolves.toBe(true);
     await expect(
@@ -1414,7 +1426,7 @@ maybeDescribe('multi-worker coordination acceptance gates', () => {
         status: 'resolved',
         resolution: { approved: false, mode: 'cancel' },
         approverRef: 'user:approver',
-        permissionCallbackClaim: { id: claim.id, scope },
+        permissionCallbackClaim: { id: winningClaim.id, scope },
       }),
     ).resolves.toBe(false);
   });
