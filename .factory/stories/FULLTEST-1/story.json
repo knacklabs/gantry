@@ -1,0 +1,14 @@
+{
+  "doc": "plans/FULLTEST-1.md",
+  "human_touches": 0,
+  "status": "planning",
+  "steps": [
+    {
+      "at": "2026-12-13T17:13:45.726237+00:00",
+      "step": "start"
+    }
+  ],
+  "title": "Restore the full test run",
+  "touch_tracking": true,
+  "touches": 0
+}

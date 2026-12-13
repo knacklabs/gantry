@@ -2624,6 +2624,11 @@
       "key": "DIALOG-1",
       "title": "Make console dialogs fit their content",
       "order": 168
+    },
+    {
+      "key": "FULLTEST-1",
+      "title": "Restore the full test run",
+      "order": 169
     }
   ],
   "epics": [
