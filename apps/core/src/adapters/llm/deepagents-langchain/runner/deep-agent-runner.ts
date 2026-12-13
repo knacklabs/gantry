@@ -29,6 +29,8 @@ import {
   composeDeepAgentSystemPrompt,
   readMemoryContextBlock,
 } from './system-prompt.js';
+import { createSteeringMiddleware } from './steering-middleware.js';
+import type { DeepAgentLiveControl } from './live-control.js';
 import { createBuiltinToolExclusionMiddleware } from './builtin-tool-exclusion.js';
 import { connectGantryAndThirdPartyMcpTools } from './mcp-tools.js';
 import { buildPermissionIpcRuntimeEnv } from './runtime-env.js';
@@ -118,6 +120,7 @@ export async function runDeepAgentTurn(input: {
   includeMemoryContext: boolean;
   toolSuccessLedger?: RunScopedToolSuccessLedger;
   emit: (frame: RunnerOutputFrame) => void;
+  steering?: DeepAgentLiveControl;
   onModelStart?: () => void;
   log?: (message: string) => void;
   // Marks tool activity (by name) on each tool-call start; the scheduled-job
@@ -334,6 +337,16 @@ export async function runDeepAgentTurn(input: {
             : READONLY_RESULTS_FILESYSTEM,
           tools: connected.tools as StructuredToolInterface[] as never,
           middleware: [
+            ...(input.steering &&
+            !input.agentInput.parentTaskId &&
+            !input.agentInput.isScheduledJob
+              ? [
+                  createSteeringMiddleware(
+                    input.steering.inbox,
+                    input.steering.drainNow,
+                  ),
+                ]
+              : []),
             createBuiltinToolExclusionMiddleware({
               exposeSkillReadTools: hasProjectedSkills,
               exposeToolResultReadTool: true,

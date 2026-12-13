@@ -1294,19 +1294,16 @@ maybeDescribe('DeepAgents (LangChain) runner boundary integration', () => {
         baseUrl: gateway.baseUrl,
         apiKey: 'gtw_integrationtoken',
         onSpawn: (child) => {
-          // The runner clears any pre-existing _close at startup
-          // (prepareInteractiveIpcInputDir). tsx cold start can be multiple
-          // seconds, so a fixed delay races prepare. Instead, write the sentinel
-          // only AFTER the runner emits its first stdout frame (the sessionInit
-          // frame), which is emitted after prepare ran and the run is under way
-          // — guaranteeing the sentinel survives and lands while the 8s gateway
-          // pause keeps the turn in flight.
+          // Wait for sessionInit so the close reaches a running turn.
           let closeWritten = false;
           child.stdout?.on('data', (chunk: Buffer) => {
             if (closeWritten) return;
             if (chunk.toString().includes('GANTRY_OUTPUT_START')) {
               closeWritten = true;
-              fs.writeFileSync(path.join(temp.inputDir, '_close'), '');
+              fs.writeFileSync(
+                path.join(temp.inputDir, '_close'),
+                JSON.stringify({ reason: 'end' }),
+              );
             }
           });
         },

@@ -20,7 +20,6 @@ import {
   DEFAULT_INLINE_AGENT_MAX_TURNS,
   inlineAgentMaxTurnsError,
   type ProviderInlineAgentLoopLane,
-  type InlineContinuation,
 } from '../../inline-lane-dispatcher.js';
 import {
   createInlineToolActivity,
@@ -34,7 +33,9 @@ import {
 import { resolveDeepAgentsPromptCache } from '../prompt-cache.js';
 import { createBuiltinToolExclusionMiddleware } from '../runner/builtin-tool-exclusion.js';
 import { applyCachePromptControl } from '../runner/cache-control.js';
-import { isAbortError } from '../runner/live-control.js';
+import { SteeringInbox } from '../../../../runner/steering-inbox.js';
+import { createSteeringMiddleware } from '../runner/steering-middleware.js';
+import { isAbortError, steeringInput } from '../runner/live-control.js';
 import {
   buildRunnerModel,
   type OpenRouterProviderPreferences,
@@ -113,14 +114,24 @@ export function createDeepAgentsInlineAgentLoopLane(input: {
       accessFingerprint: laneInput.input.providerSessionAccessFingerprint,
     });
     const stop = new AbortController();
-    const pendingFollowups: InlineContinuation[] = [];
-    let closeRequested = false;
+    const inbox = new SteeringInbox();
+    const interactive =
+      !laneInput.input.isScheduledJob && !laneInput.input.parentTaskId;
+    const commits = new Map<string, () => Promise<void>>();
     const unsubscribe = laneInput.controlPort.subscribe({
       onContinuation(continuation) {
-        pendingFollowups.push(continuation);
+        if (
+          laneInput.input.isScheduledJob ||
+          (!interactive && continuation.commandId)
+        )
+          return;
+        const item = steeringInput(continuation);
+        if (inbox.accept(item) === 'buffered' && continuation.commitInput) {
+          commits.set(item.commandId, continuation.commitInput);
+        }
       },
-      onClose() {
-        closeRequested = true;
+      onClose({ reason }) {
+        inbox.close(reason);
         stop.abort();
       },
     });
@@ -203,6 +214,7 @@ export function createDeepAgentsInlineAgentLoopLane(input: {
           : (tools as StructuredToolInterface[] as never),
         middleware: [
           memoryMiddleware,
+          ...(interactive ? [createSteeringMiddleware(inbox)] : []),
           ...(skillProjection
             ? [
                 createInlineSkillsMiddleware({
@@ -221,12 +233,8 @@ export function createDeepAgentsInlineAgentLoopLane(input: {
       let firstTurn = true;
       let turnNumber = 0;
       let emitChain = Promise.resolve();
+      let prompt = laneInput.input.prompt;
       for (;;) {
-        const followups = pendingFollowups.splice(0);
-        const queued = followups.map(({ text }) => text);
-        const prompt = firstTurn
-          ? [laneInput.input.prompt, ...queued].join('\n')
-          : queued.join('\n');
         if (!prompt) break;
         currentMemoryQuery = prompt;
         const messages = applyCachePromptControl(
@@ -242,7 +250,6 @@ export function createDeepAgentsInlineAgentLoopLane(input: {
         let structuredResponse: unknown;
         try {
           signal.throwIfAborted();
-          for (const followup of followups) await followup.commitInput?.();
           normalized = await normalizeDeepAgentStream({
             events: captureStructuredResponse(
               graph.streamEvents(
@@ -284,6 +291,24 @@ export function createDeepAgentsInlineAgentLoopLane(input: {
               threadId: laneInput.input.threadId,
               actor: 'deepagents',
               parentTaskId: laneInput.input.parentTaskId,
+            },
+            onModelStart: async () => {
+              if (signal.aborted) return;
+              const ids = inbox.confirmStep();
+              if (!ids.length) return;
+              await emitChain;
+              for (const id of ids) {
+                await commits.get(id)?.();
+                commits.delete(id);
+              }
+              const deliveredCommandIds = ids.filter(Boolean);
+              if (deliveredCommandIds.length) {
+                await laneInput.emitOutput({
+                  status: 'success',
+                  result: null,
+                  deliveredCommandIds,
+                });
+              }
             },
             emit: (output) => {
               if (laneInput.input.responseSchema && !output.runtimeEventOnly) {
@@ -334,7 +359,7 @@ export function createDeepAgentsInlineAgentLoopLane(input: {
           }
           throw error;
         }
-        if (signal.aborted || closeRequested) break;
+        if (signal.aborted) break;
 
         let terminalResult = normalized.terminalResult;
         if (laneInput.input.responseSchema) {
@@ -355,19 +380,36 @@ export function createDeepAgentsInlineAgentLoopLane(input: {
           }
         }
 
-        const continuedByFollowup = pendingFollowups.length > 0;
+        let fallback = inbox.takeForNextTurn();
         lastTerminal = {
           status: 'success',
           result: terminalResult,
           newSessionId: sessionId,
-          ...(continuedByFollowup ? { continuedByFollowup: true } : {}),
+          ...(fallback
+            ? {
+                continuedByFollowup: true,
+                followupReplyTarget: fallback.followupReplyTarget,
+              }
+            : {}),
           usage: normalized.terminalUsage,
           usageEventId: normalized.usageEventId,
           contextUsage: normalized.terminalContextUsage,
         };
         await laneInput.emitOutput(lastTerminal);
-        if (laneInput.input.isScheduledJob) break;
-        if (!continuedByFollowup && pendingFollowups.length === 0) break;
+        if (signal.aborted) break;
+        // Inline delivery can yield to a continuation while the terminal frame is sent.
+        if (!fallback) {
+          fallback = inbox.takeForNextTurn();
+          if (!fallback) break;
+          await laneInput.emitOutput({
+            status: 'success',
+            result: null,
+            newSessionId: sessionId,
+            continuedByFollowup: true,
+            followupReplyTarget: fallback.followupReplyTarget,
+          });
+        }
+        prompt = fallback.items.map((item) => item.renderedText).join('\n');
       }
 
       if (laneInput.signal.aborted) return abortedOutput(sessionId);
@@ -379,6 +421,7 @@ export function createDeepAgentsInlineAgentLoopLane(input: {
         }
       );
     } finally {
+      if (!stop.signal.aborted) inbox.close('end');
       unsubscribe();
       toolActivity.close();
       await remoteMcp?.close().catch(() => undefined);

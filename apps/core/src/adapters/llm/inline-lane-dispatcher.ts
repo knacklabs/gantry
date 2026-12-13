@@ -11,6 +11,10 @@ import type {
   AgentControlThinking,
   ConversationRoute,
 } from '../../domain/types.js';
+import type {
+  SteeringCloseReason,
+  SteeringInput,
+} from '../../shared/steering-protocol.js';
 import type { RunnerOutputFrame } from '../../runner/runner-frame.js';
 import type { AgentPersona } from '../../shared/agent-persona.js';
 import { DEFAULT_AGENT_ENGINE } from '../../shared/agent-engine.js';
@@ -75,7 +79,7 @@ export interface AdapterInlineAgentInput {
   hideAuthorityTools?: boolean;
 }
 
-export interface InlineContinuation {
+export interface InlineContinuation extends Partial<SteeringInput> {
   text: string;
   commitInput?: () => Promise<void>;
 }
@@ -83,7 +87,7 @@ export interface InlineContinuation {
 export interface AdapterInlineControlPort {
   subscribe(subscriber: {
     onContinuation(input: InlineContinuation): void;
-    onClose(): void;
+    onClose(signal: { reason: SteeringCloseReason }): void;
   }): () => void;
 }
 
