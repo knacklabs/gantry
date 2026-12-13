@@ -17,11 +17,8 @@ const telegramCardBot = vi.hoisted(() => {
 });
 vi.mock('@core/runner/permission-ipc-client.js', () => ({
   requestPermissionApprovalViaIpc,
+  requestPermissionApproval,
 }));
-vi.mock(
-  '@core/adapters/llm/anthropic-claude-agent/runner/permission-callback.js',
-  () => ({ requestPermissionApproval }),
-);
 vi.mock('@core/channels/telegram/bot-setup.js', () => ({
   createTelegramBotRuntime: () => telegramCardBot.bot,
   registerTelegramBotCommands: vi.fn(),
@@ -720,6 +717,12 @@ it('jobperm-1-t3-hard-boundary-class', async () => {
     }),
   ).toEqual({ reformulation });
 
+  // The host owns Claude's hard-boundary decision; the runner forwards it.
+  requestPermissionApproval.mockResolvedValueOnce({
+    approved: false,
+    mode: 'cancel',
+    reason: REMOTE_CONTENT_EXECUTION_REFORMULATION_MESSAGE,
+  });
   const anthropicCanUseTool = createCanUseToolCallback({
     agentInput: {
       runMode: 'execute',
@@ -753,10 +756,16 @@ it('jobperm-1-t3-hard-boundary-class', async () => {
     } as never),
   ).resolves.toEqual({
     behavior: 'deny',
-    message: REMOTE_CONTENT_EXECUTION_REFORMULATION_MESSAGE,
-    interrupt: false,
+    message: `Permission denied: ${REMOTE_CONTENT_EXECUTION_REFORMULATION_MESSAGE}`,
+    interrupt: true,
   });
-  expect(requestPermissionApproval).not.toHaveBeenCalled();
+  expect(requestPermissionApproval).toHaveBeenCalledWith(
+    expect.objectContaining({
+      invocationId: 'tool-use-1',
+      toolInput: { command: 'sh /tmp/install.sh' },
+      suggestions: undefined,
+    }),
+  );
 
   const deepAgentsTool = createGantryShellTool({
     workspaceFolder: 'group',

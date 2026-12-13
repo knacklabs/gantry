@@ -1035,12 +1035,12 @@ maybeDescribe('permission decision durable IPC chain (Postgres)', () => {
     process.env.GANTRY_INTERACTIVE_PERMISSION_TIMEOUT_MS = '0';
     vi.resetModules();
     const { requestPermissionApproval } =
-      await import('@core/adapters/llm/anthropic-claude-agent/runner/permission-callback.js');
+      await import('@core/runner/permission-ipc-client.js');
     const controller = new AbortController();
     const runnerDecision = requestPermissionApproval({
       appId: APP_ID,
       agentId: AGENT_ID,
-      workspaceFolder: AGENT_FOLDER,
+      agentFolder: AGENT_FOLDER,
       targetJid: TARGET_JID,
       toolName: 'Bash',
       toolInput: { command: 'git status --short' },

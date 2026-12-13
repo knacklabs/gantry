@@ -78,7 +78,7 @@ allow-or-deny-with-reason.
      third-party MCP authorizer's ask path.
 - **Unattended path (runner-side bounded wait)**: today
   `apps/core/src/runner/permission-ipc-client.ts` and
-  `apps/core/src/adapters/llm/anthropic-claude-agent/runner/permission-callback.ts`
+  `apps/core/src/runner/permission-ipc-client.ts`
   write the request file then immediately deny when the permission timeout is
   <= 0. New behavior: when the runner env carries the auto-mode flag, those
   zero-timeout paths instead poll for the host response for a bounded
