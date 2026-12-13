@@ -92,11 +92,11 @@ describe('GroupQueue', () => {
   });
 
   it('coalesces N wakeups queued during an active run', async () => {
-    const seen: Array<{ finalRetry: boolean }> = [];
+    const seen: string[] = [];
     let releaseFirst: () => void;
 
-    queue.setProcessMessagesFn(async (_groupJid, context) => {
-      seen.push(context);
+    queue.setProcessMessagesFn(async (groupJid) => {
+      seen.push(groupJid);
       if (seen.length === 1) {
         await new Promise<void>((resolve) => {
           releaseFirst = resolve;
@@ -115,10 +115,7 @@ describe('GroupQueue', () => {
     await vi.advanceTimersByTimeAsync(10);
     await vi.advanceTimersByTimeAsync(10);
 
-    expect(seen).toEqual([
-      { finalRetry: false, retryCount: 0, maxRetries: 5 },
-      { finalRetry: false, retryCount: 0, maxRetries: 5 },
-    ]);
+    expect(seen).toEqual(['group1@g.us', 'group1@g.us']);
   });
 
   it('registers live-turn runner hooks with routing metadata', async () => {
@@ -476,112 +473,38 @@ describe('GroupQueue', () => {
     expect(executionOrder[2]).toBe('messages');
   });
 
-  // --- Retry with backoff on failure ---
+  it.each(['returns false', 'throws'])(
+    'waits for an admission signal when processing %s',
+    async (failure) => {
+      queue = new GroupQueue({ baseRetryMs: 1, maxRetries: 2 });
+      const processed: string[] = [];
+      queue.setProcessMessagesFn(async (groupJid) => {
+        processed.push(groupJid);
+        if (failure === 'throws') throw new Error('processing crash');
+        return false;
+      });
 
-  it('retries with exponential backoff on failure', async () => {
-    let callCount = 0;
+      queue.enqueueMessageCheck('group1@g.us');
+      await vi.advanceTimersByTimeAsync(10);
+      expect(processed).toEqual(['group1@g.us']);
 
-    const processMessages = vi.fn(async () => {
-      callCount++;
-      return false; // failure
+      // The queue used to schedule failed turns itself. Durable admission now
+      // owns that retry, while capacity waits still use the queue's base delay.
+      await vi.runAllTimersAsync();
+      expect(processed).toEqual(['group1@g.us']);
+
+      queue.enqueueMessageCheck('group1@g.us');
+      await vi.advanceTimersByTimeAsync(10);
+      expect(processed).toEqual(['group1@g.us', 'group1@g.us']);
+    },
+  );
+
+  it('keeps retry limits and capacity delay available to live admission', () => {
+    queue = new GroupQueue({ baseRetryMs: 250, maxRetries: 2 });
+    expect(queue.getPolicy()).toMatchObject({
+      baseRetryMs: 250,
+      maxRetries: 2,
     });
-
-    queue.setProcessMessagesFn(processMessages);
-    queue.enqueueMessageCheck('group1@g.us');
-
-    // First call happens immediately
-    await vi.advanceTimersByTimeAsync(10);
-    expect(callCount).toBe(1);
-
-    // First retry after 5000ms (BASE_RETRY_MS * 2^0)
-    await vi.advanceTimersByTimeAsync(5000);
-    await vi.advanceTimersByTimeAsync(10);
-    expect(callCount).toBe(2);
-
-    // Second retry after 10000ms (BASE_RETRY_MS * 2^1)
-    await vi.advanceTimersByTimeAsync(10000);
-    await vi.advanceTimersByTimeAsync(10);
-    expect(callCount).toBe(3);
-  });
-
-  it('uses injected retry policy without production backoff', async () => {
-    queue = new GroupQueue({ baseRetryMs: 0, maxRetries: 2 });
-    let callCount = 0;
-
-    queue.setProcessMessagesFn(async () => {
-      callCount++;
-      return false;
-    });
-
-    queue.enqueueMessageCheck('group1@g.us');
-
-    await vi.advanceTimersByTimeAsync(10);
-    expect(callCount).toBe(3);
-
-    await vi.advanceTimersByTimeAsync(1000);
-    expect(callCount).toBe(3);
-    expect(queue.getPolicy()).toMatchObject({ baseRetryMs: 0, maxRetries: 2 });
-  });
-
-  it('marks the last configured retry as final for message processing', async () => {
-    queue = new GroupQueue({ baseRetryMs: 0, maxRetries: 2 });
-    const finalRetryValues: boolean[] = [];
-
-    queue.setProcessMessagesFn(async (_groupJid, context) => {
-      finalRetryValues.push(context.finalRetry);
-      return false;
-    });
-
-    queue.enqueueMessageCheck('group1@g.us');
-
-    await vi.advanceTimersByTimeAsync(10);
-    await vi.advanceTimersByTimeAsync(10);
-    await vi.advanceTimersByTimeAsync(10);
-    await vi.advanceTimersByTimeAsync(1000);
-
-    expect(finalRetryValues).toEqual([false, false, true]);
-  });
-
-  it('threads retry numbering and the configured maximum through every attempt', async () => {
-    queue = new GroupQueue({ baseRetryMs: 0, maxRetries: 2 });
-    const contexts: Array<{
-      finalRetry: boolean;
-      retryCount: number;
-      maxRetries: number;
-    }> = [];
-    queue.setProcessMessagesFn(async (_groupJid, context) => {
-      contexts.push(context);
-      return false;
-    });
-
-    queue.enqueueMessageCheck('group1@g.us');
-    await vi.advanceTimersByTimeAsync(30);
-
-    expect(contexts).toEqual([
-      { finalRetry: false, retryCount: 0, maxRetries: 2 },
-      { finalRetry: false, retryCount: 1, maxRetries: 2 },
-      { finalRetry: true, retryCount: 2, maxRetries: 2 },
-    ]);
-  });
-
-  it('marks the initial attempt final when maxRetries is zero', async () => {
-    queue = new GroupQueue({ baseRetryMs: 0, maxRetries: 0 });
-    const contexts: Array<{
-      finalRetry: boolean;
-      retryCount: number;
-      maxRetries: number;
-    }> = [];
-    queue.setProcessMessagesFn(async (_groupJid, context) => {
-      contexts.push(context);
-      return false;
-    });
-
-    queue.enqueueMessageCheck('group1@g.us');
-    await vi.advanceTimersByTimeAsync(10);
-
-    expect(contexts).toEqual([
-      { finalRetry: true, retryCount: 0, maxRetries: 0 },
-    ]);
   });
 
   // --- Shutdown prevents new enqueues ---
@@ -598,37 +521,6 @@ describe('GroupQueue', () => {
     await vi.advanceTimersByTimeAsync(100);
 
     expect(processMessages).not.toHaveBeenCalled();
-  });
-
-  // --- Max retries exceeded ---
-
-  it('stops retrying after MAX_RETRIES and resets', async () => {
-    let callCount = 0;
-
-    const processMessages = vi.fn(async () => {
-      callCount++;
-      return false; // always fail
-    });
-
-    queue.setProcessMessagesFn(processMessages);
-    queue.enqueueMessageCheck('group1@g.us');
-
-    // Run through all 5 retries (MAX_RETRIES = 5)
-    // Initial call
-    await vi.advanceTimersByTimeAsync(10);
-    expect(callCount).toBe(1);
-
-    // Retry 1: 5000ms, Retry 2: 10000ms, Retry 3: 20000ms, Retry 4: 40000ms, Retry 5: 80000ms
-    const retryDelays = [5000, 10000, 20000, 40000, 80000];
-    for (let i = 0; i < retryDelays.length; i++) {
-      await vi.advanceTimersByTimeAsync(retryDelays[i] + 10);
-      expect(callCount).toBe(i + 2);
-    }
-
-    // After 5 retries (6 total calls), should stop — no more retries
-    const countAfterMaxRetries = callCount;
-    await vi.advanceTimersByTimeAsync(200000); // Wait a long time
-    expect(callCount).toBe(countAfterMaxRetries);
   });
 
   // --- Waiting groups get drained when slots free up ---
@@ -1250,29 +1142,6 @@ describe('GroupQueue', () => {
     expect(secondTaskFn).toHaveBeenCalledTimes(1);
   });
 
-  // --- Coverage for runForGroup error handling in processMessagesFn ---
-
-  it('schedules retry when processMessagesFn throws', async () => {
-    let callCount = 0;
-
-    const processMessages = vi.fn(async () => {
-      callCount++;
-      if (callCount === 1) throw new Error('processing crash');
-      return true;
-    });
-
-    queue.setProcessMessagesFn(processMessages);
-    queue.enqueueMessageCheck('group1@g.us');
-
-    // First call throws
-    await vi.advanceTimersByTimeAsync(10);
-    expect(callCount).toBe(1);
-
-    // Retry should occur after BASE_RETRY_MS
-    await vi.advanceTimersByTimeAsync(5010);
-    expect(callCount).toBe(2);
-  });
-
   it('preempts when idle arrives with pending tasks', async () => {
     const fs = await import('fs');
     let resolveProcess: () => void;
@@ -1488,31 +1357,15 @@ describe('GroupQueue', () => {
     expect(dupFn).not.toHaveBeenCalled();
   });
 
-  // --- Coverage for retry timeout not firing after shutdown ---
-
-  it('retry timer does not fire after shutdown', async () => {
-    let callCount = 0;
-
-    const processMessages = vi.fn(async () => {
-      callCount++;
-      return false; // always fail
-    });
-
+  it('does not retry a capacity wait after shutdown', async () => {
+    const processMessages = vi.fn(async () => 'queued_capacity' as const);
     queue.setProcessMessagesFn(processMessages);
     queue.enqueueMessageCheck('group1@g.us');
-
-    // First call happens
-    await vi.advanceTimersByTimeAsync(10);
-    expect(callCount).toBe(1);
-
-    // Shutdown before retry fires
+    await vi.advanceTimersByTimeAsync(0);
+    expect(processMessages).toHaveBeenCalledOnce();
     await queue.shutdown(1000);
-
-    // Advance past retry delay
-    await vi.advanceTimersByTimeAsync(10000);
-
-    // Should not have retried after shutdown
-    expect(callCount).toBe(1);
+    await vi.runAllTimersAsync();
+    expect(processMessages).toHaveBeenCalledOnce();
   });
 
   // --- Coverage for enqueueTask at concurrency limit ---

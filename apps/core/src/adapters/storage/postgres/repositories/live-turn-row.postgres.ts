@@ -66,6 +66,8 @@ export function toLiveAdmissionWorkItem(
           },
     consumedAt: row.consumedAt,
     consumedBy: row.consumedBy,
+    committedAt: row.committedAt,
+    attemptCount: row.attemptCount,
     senderUserId: row.senderUserId,
     senderDisplayName: row.senderDisplayName,
     idempotencyKey: row.idempotencyKey,

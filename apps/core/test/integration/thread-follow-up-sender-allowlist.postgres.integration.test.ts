@@ -264,7 +264,8 @@ maybeDescribe('thread follow-up sender allowlist (Postgres)', () => {
         maxRetries: 0,
         baseRetryMs: 25,
         runnerControlPort: {
-          writeContinuationInput: ({ text }) => {
+          writeContinuationInput: async ({ text, commitInput }) => {
+            await commitInput?.();
             continued.push(text);
           },
           writeCloseSignal: () => undefined,
@@ -326,9 +327,7 @@ maybeDescribe('thread follow-up sender allowlist (Postgres)', () => {
         },
         warn: () => undefined,
       });
-      queue.setProcessMessagesFn((queueJid, context) =>
-        processor(queueJid, context),
-      );
+      queue.setProcessMessagesFn((queueJid) => processor(queueJid));
       const handle = startLiveExecutionServices({
         appId,
         app,

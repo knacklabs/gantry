@@ -75,9 +75,14 @@ export interface AdapterInlineAgentInput {
   hideAuthorityTools?: boolean;
 }
 
+export interface InlineContinuation {
+  text: string;
+  commitInput?: () => Promise<void>;
+}
+
 export interface AdapterInlineControlPort {
   subscribe(subscriber: {
-    onContinuation(input: { text: string }): void;
+    onContinuation(input: InlineContinuation): void;
     onClose(): void;
   }): () => void;
 }

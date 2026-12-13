@@ -514,6 +514,7 @@ export function createRuntimeApp(
       notifyIdle: (chatJid) => queue.notifyIdle(chatJid),
       stopGroup: (chatJid) => queue.stopGroup(chatJid),
       isShuttingDown: () => queue.isShuttingDown(),
+      getPolicy: () => queue.getPolicy(),
       registerProcess: (
         groupJid,
         proc,

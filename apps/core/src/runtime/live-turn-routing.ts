@@ -36,6 +36,7 @@ export async function routeLiveContinuation(input: {
   text: string;
   senderUserIds?: readonly string[] | null;
   commandId: string;
+  admissionItemId?: string;
   expectedTurnId?: string;
   idempotencyKey: string;
   createdByWorkerId?: string | null;
@@ -62,7 +63,13 @@ export async function routeLiveContinuation(input: {
     payload: {
       text: input.text,
       threadId: input.scope.threadId ?? null,
+      ...(input.admissionItemId
+        ? { admissionItemId: input.admissionItemId }
+        : {}),
     },
+    ...(input.admissionItemId
+      ? { admissionItemId: input.admissionItemId }
+      : {}),
     createdByWorkerId: input.createdByWorkerId,
     now: input.now,
   });

@@ -901,13 +901,19 @@ Always mention the migration impact.
       ),
     );
 
+    const commit = Promise.withResolvers<void>();
+    const commitInput = vi.fn(() => commit.promise);
     input.controlPort.writeContinuationInput({
       workspaceFolder: 'main_agent',
       text: 'follow up',
+      commitInput,
       sequence: 2,
     });
     releaseFirst?.();
 
+    await vi.waitFor(() => expect(commitInput).toHaveBeenCalledOnce());
+    expect(deep.streamEvents).toHaveBeenCalledOnce();
+    commit.resolve();
     await expect(result).resolves.toMatchObject({
       status: 'success',
       result: null,

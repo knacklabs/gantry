@@ -10,12 +10,8 @@ import type {
   AgentTodoCardStatus,
   AgentTodoRender,
 } from '../../domain/ports/task-lifecycle.js';
-import type {
-  GroupMessageRunContext,
-  GroupMessageRunResult,
-} from '../../runtime/group-queue-types.js';
+import type { GroupMessageRunResult } from '../../runtime/group-queue-types.js';
 import { createLiveReactionLifecycle } from './live-reaction-lifecycle.js';
-import { projectLiveRetryContext } from './live-retry-context.js';
 import type { GroupProcessOptions } from '../../runtime/group-processing-types.js';
 import type { RunLease } from '../../domain/ports/worker-coordination.js';
 import type { RuntimeLease } from '../../domain/ports/runtime-lease.js';
@@ -107,7 +103,7 @@ export function buildLiveAdmissionProcessor(input: {
   appId?: string;
   inputRepository?: Pick<
     LiveAdmissionWorkItemRepository,
-    'takeInput' | 'releaseInput' | 'consumeAll' | 'consumeInputItem'
+    'takeInput' | 'consumeInputItem'
   >;
   liveTurnAuthority: LiveTurnAuthority | undefined;
   app: AdmissionApp;
@@ -143,10 +139,7 @@ export function buildLiveAdmissionProcessor(input: {
   handleActiveControlCommand?: ActiveControlCommandHandler;
   /** The route-trigger pattern turn start parses session commands with. */
   getTriggerPattern: (trigger?: string) => RegExp;
-}): (
-  queueJid: string,
-  context?: GroupMessageRunContext,
-) => Promise<GroupMessageRunResult> {
+}): (queueJid: string) => Promise<GroupMessageRunResult> {
   const { liveTurnAuthority, app, opsRepository, executionAdapter } = input;
   const { messageFetchPageSize, timezone, warn } = input;
   const { finalizeAgentTodo, finalizeBrowserForLiveTurn } = input;
@@ -158,10 +151,18 @@ export function buildLiveAdmissionProcessor(input: {
     chatJid: string,
     threadId: string | null,
     route: ActiveControlRoute,
-  ): Promise<boolean> =>
+  ): Promise<GroupMessageRunResult> =>
     (async () => {
       const owner = await liveTurnAuthority!.getActiveLiveTurn(scope);
-      if (!owner?.runId) return false;
+      if (!owner?.runId) {
+        if (liveRunId)
+          await opsRepository.completeSessionAgentRun?.({
+            runId: liveRunId,
+            status: 'canceled',
+            errorSummary: 'The active turn ended before routing.',
+          });
+        return 'queued_capacity';
+      }
       return routeScopeActiveLiveTurnAdmissionFromInput({
         scope,
         queueJid,
@@ -189,15 +190,11 @@ export function buildLiveAdmissionProcessor(input: {
       });
     })();
 
-  return async (
-    queueJid: string,
-    context?: GroupMessageRunContext,
-  ): Promise<GroupMessageRunResult> => {
+  return async (queueJid: string): Promise<GroupMessageRunResult> => {
     if (!liveTurnAuthority) {
       return app.processGroupMessages(queueJid, {
         queued: true,
         admissionAppId: input.appId,
-        ...projectLiveRetryContext(context),
       });
     }
     const { chatJid, threadId, providerAccountId } =
@@ -297,15 +294,15 @@ export function buildLiveAdmissionProcessor(input: {
             route,
           );
         }
-        // No input was taken. Capacity waits must not spend failure retries;
-        // lease failures still follow the normal failure policy.
+        // No input was taken. Wait for capacity or a lease without
+        // spending a turn attempt.
         await opsRepository.completeSessionAgentRun?.({
           runId: liveRunId,
           status:
             admission.outcome === 'lease_unavailable' ? 'failed' : 'canceled',
           errorSummary: `Live-turn admission did not claim the run: ${admission.outcome}`,
         });
-        return admission.outcome === 'no_capacity' ? 'queued_capacity' : false;
+        return 'queued_capacity';
       }
       liveRunFence = admission.fence;
     }
@@ -314,7 +311,6 @@ export function buildLiveAdmissionProcessor(input: {
       const success = await app.processGroupMessages(queueJid, {
         queued: true,
         admissionAppId: input.appId,
-        ...projectLiveRetryContext(context),
         existingRunId: liveRunId,
         ...(liveRunFence
           ? {
@@ -588,7 +584,6 @@ export function startLiveExecutionServices(input: {
               lease,
               app,
               liveTurnAuthority,
-              liveTurnLeaseDeps,
               warn,
             }),
         });
@@ -641,11 +636,9 @@ async function resumeRecoveredTurn(input: {
     queue: { enqueueMessageCheck: (queueJid: string) => void };
   };
   liveTurnAuthority: LiveTurnAuthority;
-  liveTurnLeaseDeps: LiveTurnLeaseDeps;
   warn: WarnLog;
 }): Promise<void> {
-  const { turn, lease, app, liveTurnAuthority, liveTurnLeaseDeps, warn } =
-    input;
+  const { turn, lease, app, liveTurnAuthority, warn } = input;
   const pendingMessage =
     turn.pendingMessage &&
     typeof turn.pendingMessage === 'object' &&
@@ -677,20 +670,6 @@ async function resumeRecoveredTurn(input: {
       errorSummary: 'Recovered live turn had no replayable pending message.',
     });
     return;
-  }
-  if (turn.runId) {
-    const consumedBy = `turn:${turn.runId}`;
-    await liveTurnLeaseDeps.liveTurns.releaseInput({
-      consumedBy,
-      followUpsOnly: true,
-    });
-    if (
-      !(await liveTurnLeaseDeps.liveTurns.hasDeliveredOutputForRun({
-        runId: turn.runId,
-      }))
-    ) {
-      await liveTurnLeaseDeps.liveTurns.releaseInput({ consumedBy });
-    }
   }
   app.queue.enqueueMessageCheck(queueJid);
 }

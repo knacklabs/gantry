@@ -277,6 +277,7 @@ maybeDescribe('quiet window before a turn starts (Postgres)', () => {
     });
     return {
       loopDeps,
+      channel,
       app,
       chatJid,
       conversationId: session.canonicalConversationId,
@@ -357,6 +358,51 @@ maybeDescribe('quiet window before a turn starts (Postgres)', () => {
       `UPDATE ${table} SET defer_until = clock_timestamp() WHERE id = $1`,
       [item.id],
     );
+
+  it('does not repeat a stop that took effect before its reply failed', async () => {
+    const conversation = await appConversation('quiet-stop-failure');
+    commandAdmins.add('admin');
+    const waiting = await conversation.send('request', 'do this', 'admin');
+    const stop = await conversation.send('cancel', '/stop', 'admin');
+    await runtime.service.pool.query(
+      `UPDATE ${table} SET defer_until = clock_timestamp() + interval '1 day' WHERE id = $1`,
+      [waiting.id],
+    );
+    conversation.app.setChannelRuntime({
+      ...conversation.channel.runtime,
+      sendMessage: async () => {
+        throw new Error('stop receipt failed');
+      },
+    });
+    await expect(
+      conversation.app.processGroupMessages(stop.queueJid, {
+        existingRunId: 'run:stop-failure',
+      }),
+    ).rejects.toThrow('stop receipt failed');
+    expect(await consumers([waiting, stop])).toEqual([
+      'stopped',
+      'turn:run:stop-failure',
+    ]);
+    const { rows } = await runtime.service.pool.query(
+      `SELECT command.committed_at <= waiting.consumed_at AS committed_before_stop
+       FROM ${table} command, ${table} waiting
+       WHERE command.id = $1 AND waiting.id = $2`,
+      [stop.id, waiting.id],
+    );
+    expect(rows).toEqual([{ committed_before_stop: true }]);
+    expect(
+      await runtime.repositories.liveTurns.releaseInput({
+        consumedBy: 'turn:run:stop-failure',
+      }),
+    ).toBe(0);
+    expect(
+      await runtime.repositories.liveTurns.takeInput({
+        scope: stop,
+        consumedBy: 'turn:after-stop-failure',
+        limit: 10,
+      }),
+    ).toEqual([]);
+  });
 
   it('answers /stop at once with no turn running, keeps the batch before it as history, and gives a later message its own turn', async () => {
     const conversation = await appConversation('quiet-stop-idle');
@@ -448,8 +494,9 @@ maybeDescribe('quiet window before a turn starts (Postgres)', () => {
     const deps: MessageLoopDeps = {
       ...conversation.loopDeps(),
       // The running turn's owner stops it.
-      handleActiveControlCommand: async ({ command }) => {
+      handleActiveControlCommand: async ({ command, beforeSideEffect }) => {
         stopped.push(command.kind);
+        if (!(await beforeSideEffect())) return false;
         return true;
       },
     };
@@ -487,8 +534,9 @@ maybeDescribe('quiet window before a turn starts (Postgres)', () => {
     const deps: MessageLoopDeps = {
       ...conversation.loopDeps(),
       // The running turn's owner stops it.
-      handleActiveControlCommand: async ({ command }) => {
+      handleActiveControlCommand: async ({ command, beforeSideEffect }) => {
         stopped.push(command.kind);
+        if (!(await beforeSideEffect())) return false;
         return true;
       },
     };

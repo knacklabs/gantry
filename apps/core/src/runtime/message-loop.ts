@@ -32,10 +32,7 @@ export interface MessageLoopDeps {
   appId?: string;
   inputRepository?: Pick<
     LiveAdmissionWorkItemRepository,
-    | 'listUnconsumedLiveAdmissionQueueJids'
-    | 'consumeInputItem'
-    | 'releaseInput'
-    | 'consumeAll'
+    'listUnconsumedLiveAdmissionQueueJids' | 'consumeInputItem' | 'consumeAll'
   >;
   getConversationRoutes: () => Record<string, ConversationRoute>;
   /** The route-trigger pattern turn start parses session commands with. */
@@ -76,6 +73,7 @@ export interface MessageLoopDeps {
     group: ConversationRoute;
     message: NewMessage;
     command: SessionCommand;
+    beforeSideEffect: () => Promise<boolean>;
   }) => Promise<boolean> | boolean;
   opsRepository?: RuntimeMessageRepository &
     Partial<RuntimeConversationRouteRepository>;
@@ -285,36 +283,53 @@ export async function processLiveAdmissionWorkItem(
         ),
       )
     ) {
-      // Claim before acting: a worker that loses the claim never runs the
+      // Commit before acting: a worker that loses the claim never runs the
       // command, so two workers can't both stop or reset the session.
       const consumedBy = `control:${item.id}`;
-      if (
-        !(await deps.inputRepository?.consumeInputItem({
-          id: item.id,
-          consumedBy,
-        }))
-      ) {
-        return 'completed';
-      }
-      // /stop also cancels the batch waiting before it: those messages
-      // become history and start no turn. Later messages keep theirs.
-      if (command.kind === 'stop' && item.receiveOrder !== null) {
-        await deps.inputRepository?.consumeAll({
-          scope,
-          consumedBy: 'stopped',
-          waitingBefore: item.receiveOrder,
-        });
-      }
-      // Only a clean refusal goes back; a throw may follow a partial effect.
+      const cancelEarlierInput = async () => {
+        if (command.kind === 'stop' && item.receiveOrder !== null) {
+          await deps.inputRepository?.consumeAll({
+            scope,
+            consumedBy: 'stopped',
+            waitingBefore: item.receiveOrder,
+          });
+        }
+      };
+      let commitment: Promise<boolean> | undefined;
+      const beforeSideEffect = () =>
+        (commitment ??= (async () => {
+          if (
+            !(await deps.inputRepository?.consumeInputItem({
+              id: item.id,
+              consumedBy,
+              commit: true,
+            }))
+          )
+            return false;
+          await cancelEarlierInput();
+          return true;
+        })());
+      // A clean refusal follows the normal queue path. A throw may follow a
+      // partial effect and must not retry the control command here.
       const handled = await deps.handleActiveControlCommand({
         chatJid,
         queueJid: item.queueJid,
         group,
         message,
         command,
+        beforeSideEffect,
       });
-      if (handled) return 'completed';
-      await deps.inputRepository?.releaseInput({ consumedBy });
+      if (handled) {
+        if (!commitment)
+          throw new Error(
+            'Active control did not commit its input before handling',
+          );
+        return 'completed';
+      }
+      if (commitment && (await commitment)) return 'completed';
+      // An idle /stop must still cancel earlier input before a full batch
+      // can occupy all ten places and leave the command behind.
+      if (!commitment) await cancelEarlierInput();
     }
   }
   return enqueueMessageCheck(deps, item.queueJid);

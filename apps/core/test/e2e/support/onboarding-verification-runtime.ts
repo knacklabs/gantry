@@ -90,7 +90,7 @@ export async function createVerificationRuntimeProof(
   queue.setLiveTurnRunnerRegistrar((jid, hooks, routing) =>
     authority.registerLocalRunner(jid, hooks, routing),
   );
-  queue.setProcessMessagesFn((jid, context) => processor(jid, context));
+  queue.setProcessMessagesFn((jid) => processor(jid));
   const handlers = createChannelPersistenceHandlers({
     app,
     resolved: {

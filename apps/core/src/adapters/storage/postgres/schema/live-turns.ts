@@ -161,6 +161,11 @@ export const liveAdmissionWorkItemsPostgres = pgTable(
       mode: 'string',
     }),
     consumedBy: text('consumed_by'),
+    committedAt: timestamp('committed_at', {
+      withTimezone: true,
+      mode: 'string',
+    }),
+    attemptCount: integer('attempt_count').notNull().default(0),
     senderUserId: text('sender_user_id'),
     senderDisplayName: text('sender_display_name'),
     idempotencyKey: text('idempotency_key').notNull(),

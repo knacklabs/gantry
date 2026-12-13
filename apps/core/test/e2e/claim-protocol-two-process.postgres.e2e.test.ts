@@ -393,7 +393,7 @@ maybeDescribe(
       });
     }, 60_000);
 
-    it('delivers an active turn follow-up once across two admission workers', async () => {
+    it('No message is lost or given twice when a worker fails with an unread follow-up', async () => {
       const { _setRuntimeStorageForTest } =
         await import('@core/adapters/storage/postgres/runtime-store.js');
       _setRuntimeStorageForTest(runtime.storageRuntime);
@@ -451,6 +451,8 @@ maybeDescribe(
             baseRetryMs: 25,
             runnerControlPort: {
               writeContinuationInput: ({ text }) => {
+                // The runner exits with its inbox unread. Only a fresh prompt
+                // counts as presenting this input to the model.
                 continued.push(text);
                 releaseFirst();
               },
@@ -512,9 +514,7 @@ maybeDescribe(
             },
             warn: () => undefined,
           });
-          queue.setProcessMessagesFn((queueJid, context) =>
-            processor(queueJid, context),
-          );
+          queue.setProcessMessagesFn((queueJid) => processor(queueJid));
           const messageLoopDeps: MessageLoopDeps = {
             appId,
             inputRepository: runtime.repositories.liveTurns,
@@ -591,31 +591,22 @@ maybeDescribe(
           'follow-up request',
         );
         await waitForLiveE2e(
-          () => continued.length === 1,
+          () => continued.length >= 1,
           'follow-up runner input',
         );
         const table = `${quotePostgresIdentifier(runtime.schemaName)}.${quotePostgresIdentifier('live_admission_work_items')}`;
-        await waitForLiveE2e(async () => {
-          const { rows } = await runtime.service.pool.query<{
-            consumed_at: Date | null;
-          }>(`SELECT consumed_at FROM ${table} WHERE id = ANY($1)`, [
-            [first.id, followUp.id],
-          ]);
-          return (
-            rows.length === 2 && rows.every((row) => row.consumed_at === null)
-          );
-        }, 'unanswered input released after failure');
-        workers[1]!.queue.enqueueMessageCheck(first.queueJid);
+        // The durable queue must resume without a manual wake-up.
         // Both workers race for the next turn. It may take both messages, or the
         // other worker may route one to it as a follow-up; a follow-up still
         // pending when that turn ends is left for the turn after.
-        const retried = () => [...presented.slice(1), ...continued.slice(1)];
+        const retried = () => presented.slice(1);
         const takenByTurns = async () => {
           const { rows } = await runtime.service.pool.query<{
             consumed_by: string | null;
-          }>(`SELECT consumed_by FROM ${table} WHERE id = ANY($1)`, [
-            [first.id, followUp.id],
-          ]);
+          }>(
+            `SELECT consumed_by FROM ${table} WHERE committed_at IS NOT NULL AND id = ANY($1)`,
+            [[first.id, followUp.id]],
+          );
           return (
             rows.length === 2 &&
             rows.every((row) => row.consumed_by?.startsWith('turn:'))
@@ -630,8 +621,8 @@ maybeDescribe(
         );
         expect(presented[0]).toContain('first request');
         expect(
-          presented.slice(1).some((prompt) => prompt.includes('first request')),
-        ).toBe(true);
+          retried().filter((prompt) => prompt.includes('first request')),
+        ).toHaveLength(1);
         expect(
           retried().filter((text) => text.includes('follow-up request')),
         ).toHaveLength(1);
@@ -1192,8 +1183,8 @@ maybeDescribe('live turn real runner (Postgres)', () => {
       publishRuntimeEvent: (event) =>
         runtime.storageRuntime.runtimeEvents.publish(event as never),
     });
-    messageQueue.setProcessMessagesFn((groupJid, options) =>
-      app.processGroupMessages(groupJid, options),
+    messageQueue.setProcessMessagesFn((groupJid) =>
+      app.processGroupMessages(groupJid),
     );
     app.setChannelRuntime(fakeChannel.runtime);
 
@@ -1633,9 +1624,9 @@ maybeDescribe(
           },
           warn: () => undefined,
         });
-        queue.setProcessMessagesFn((queueJid, context) => {
+        queue.setProcessMessagesFn((queueJid) => {
           ownerQueueJids.add(queueJid);
-          return processor(queueJid, context);
+          return processor(queueJid);
         });
         const handle = startLiveExecutionServices({
           appId,
@@ -2340,9 +2331,7 @@ maybeDescribe('quiet window before a turn starts (Postgres)', () => {
       },
       warn: () => undefined,
     });
-    queue.setProcessMessagesFn((queueJid, context) =>
-      processor(queueJid, context),
-    );
+    queue.setProcessMessagesFn((queueJid) => processor(queueJid));
     const wakeups = new PostgresLiveAdmissionWakeupSource(runtime.service.pool);
     const handle = startLiveExecutionServices({
       appId,

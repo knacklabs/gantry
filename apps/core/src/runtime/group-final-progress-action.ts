@@ -3,8 +3,8 @@ import {
   type FinalProgressState,
 } from './progress-updates.js';
 import type { ProgressUpdateOptions } from '../domain/types.js';
-import type { GroupProcessOptions } from './group-processing-types.js';
 import {
+  groupRetryStatus,
   resolveGroupTurnFinalProgressState,
   shouldSendTurnFinalProgress,
 } from './group-processing-flow.js';
@@ -38,9 +38,7 @@ export function createGroupDoneProgressSender(input: {
 
 export function resolveGroupFinalProgressAction(input: {
   finalProgressState: FinalProgressState;
-  finalRetry?: boolean;
-  retryCount?: number;
-  maxRetries?: number;
+  retryStatus?: ReturnType<typeof groupRetryStatus>;
   outputSentToUser?: boolean;
   awaitingResponseReceipt: boolean;
   sentAnyTurnDoneProgress: boolean;
@@ -50,12 +48,11 @@ export function resolveGroupFinalProgressAction(input: {
 }): { retryText?: string; sendDone: boolean; doneReplaceOnly?: boolean } {
   if (
     input.finalProgressState === 'failed' &&
-    input.finalRetry !== true &&
-    input.retryCount !== undefined &&
-    input.maxRetries !== undefined
+    input.retryStatus &&
+    !input.retryStatus.finalRetry
   ) {
     return {
-      retryText: `retrying ${input.retryCount + 1}/${input.maxRetries}`,
+      retryText: `retrying ${input.retryStatus.retryCount + 1}/${input.retryStatus.maxRetries}`,
       sendDone: false,
     };
   }
@@ -76,7 +73,7 @@ export async function sendGroupFinalProgress(input: {
   sawDeliveryIncomplete: boolean;
   sawTerminalDeliveryFailure: boolean;
   outputSentToUser: boolean;
-  options: GroupProcessOptions;
+  retryStatus: ReturnType<typeof groupRetryStatus>;
   awaitingResponseReceipt: boolean;
   sentAnyTurnDoneProgress: boolean;
   activeGenerationHasOutput: boolean;
@@ -98,9 +95,6 @@ export async function sendGroupFinalProgress(input: {
   const action = resolveGroupFinalProgressAction({
     ...input,
     finalProgressState,
-    finalRetry: input.options.finalRetry,
-    retryCount: input.options.retryCount,
-    maxRetries: input.options.maxRetries,
   });
   if (action.retryText && input.supportsProgress) {
     await input

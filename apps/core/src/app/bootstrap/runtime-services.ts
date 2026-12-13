@@ -644,6 +644,7 @@ export async function startRuntimeServices(
     group,
     command,
     message,
+    beforeSideEffect,
   }: Parameters<ActiveControlCommandHandler>[0]): Promise<boolean> {
     if (
       command.kind !== 'stop' &&
@@ -681,6 +682,7 @@ export async function startRuntimeServices(
         executionAdapter: resolved.executionAdapter ?? app.executionAdapter,
         queueJid,
         message,
+        beforeSideEffect,
         sendQueuedReceipt: () =>
           sendActiveCompactionQueuedReceipt({
             sendMessage: (text, options) =>
@@ -708,19 +710,16 @@ export async function startRuntimeServices(
         threadId,
         message,
         stopGroup: liveMessageQueue.stopGroup,
+        beforeSideEffect,
       });
     }
-    const stopped = await liveMessageQueue.stopGroup(queueJid);
-    if (!stopped) {
-      return false;
-    }
+    if ((await beforeSideEffect?.()) === false) return false;
+    if (!(await liveMessageQueue.stopGroup(queueJid)))
+      return !!beforeSideEffect;
     await sendActiveControlReceipt({
       sendMessage: (text, options) =>
         channelWiring.sendMessage(chatJid, text, options),
-      text:
-        command.kind === 'stop'
-          ? 'Stopping current run.'
-          : 'Started a fresh session.',
+      text: 'Stopping current run.',
       threadId,
       providerAccountId: group.providerAccountId,
     });

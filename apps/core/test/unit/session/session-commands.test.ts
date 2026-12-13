@@ -1613,7 +1613,16 @@ describe('handleSessionCommand', () => {
   });
 
   it('handles authorized /model and persists override', async () => {
-    const deps = makeDeps({ updateModelStatusSelection: vi.fn() });
+    const order: string[] = [];
+    const deps = makeDeps({
+      beforeCommand: async () => {
+        order.push('commit');
+      },
+      setGroupModelOverride: vi.fn(async () => {
+        order.push('effect');
+      }),
+      updateModelStatusSelection: vi.fn(),
+    });
     const result = await handleSessionCommand({
       missedMessages: [makeMsg('/model opus')],
       groupName: 'test',
@@ -1624,6 +1633,7 @@ describe('handleSessionCommand', () => {
 
     expect(result).toEqual({ handled: true, success: true });
     expect(deps.runAgent).not.toHaveBeenCalled();
+    expect(order).toEqual(['commit', 'effect']);
     expect(deps.setGroupModelOverride).toHaveBeenCalledWith('opus');
     expect(deps.updateModelStatusSelection).toHaveBeenCalledWith(
       expect.objectContaining({

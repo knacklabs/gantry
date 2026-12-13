@@ -18,6 +18,7 @@ import {
   DEFAULT_INLINE_AGENT_MAX_TURNS,
   inlineAgentMaxTurnsError,
   type ProviderInlineAgentLoopLane,
+  type InlineContinuation,
 } from '../../inline-lane-dispatcher.js';
 import {
   createInlineToolActivity,
@@ -87,8 +88,8 @@ export const runClaudeInlineAgentLoopLane: ProviderInlineAgentLoopLane = async (
   const prompt = new MessageStream();
   const queryRunId = randomUUID();
   prompt.pushInitialPrompt(input.input.prompt, input.input.memoryContextBlock);
-  const steeringGate = new SteeringDeliveryGate((text) =>
-    prompt.pushContent(text),
+  const steeringGate = new SteeringDeliveryGate<InlineContinuation>(
+    ({ text, commitInput }) => prompt.pushContent(text, commitInput),
   );
   const abortController = new AbortController();
   let closeRequested = false;
@@ -102,7 +103,7 @@ export const runClaudeInlineAgentLoopLane: ProviderInlineAgentLoopLane = async (
   input.signal.addEventListener('abort', onAbort, { once: true });
   const unsubscribe = input.controlPort.subscribe({
     onContinuation(continuation) {
-      steeringGate.accept(continuation.text);
+      steeringGate.accept(continuation);
     },
     onClose() {
       closeRequested = true;
