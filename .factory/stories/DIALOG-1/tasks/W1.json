@@ -1,0 +1,12 @@
+{
+  "branch": "task/DIALOG-1-W1",
+  "human_touches": 0,
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-13T16:11:38.209983+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true
+}
