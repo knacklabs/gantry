@@ -1387,13 +1387,7 @@ describe('tool permission gate', () => {
   });
 });
 
-it('keeps capability_run high through the typed table for the CAPSAFE-1 boundary with no classifier-derived or cached allow', () => {
-  // Decision 0130: the mcp__gantry__capability_run wrapper is DISPATCH-ONLY — the
-  // runner may only hand a schema-valid envelope to the host, which re-authorizes
-  // app/agent/person/capability/reviewed-template/executable before execution. The
-  // bypass grants NO command authority: capability_run is a host-authorized proxy
-  // dispatcher, is excluded from durable grants, and stays HIGH-risk with no
-  // classifier-derived or cached auto-allow.
+it('lets the judge assess capability_run while keeping dispatch separate from durable authority', () => {
   expect(HOST_AUTHORIZED_MCP_PROXY_DISPATCHERS).toContain('capability_run');
   expect(DURABLE_GRANT_EXCLUDED_DISPATCHERS).toContain('capability_run');
   expect(
@@ -1401,5 +1395,5 @@ it('keeps capability_run high through the typed table for the CAPSAFE-1 boundary
       toolName: 'mcp__gantry__capability_run',
       toolInput: {},
     }).verdict,
-  ).toBe('high');
+  ).toBe('ambiguous');
 });

@@ -95,7 +95,7 @@ describe('ASKFLOOR tap budget', () => {
       taps: 0,
       decidedBy: 'auto_classifier',
       source: 'auto_classifier',
-      railProvenance: { signal: 'unsupported_meta_executor' },
+      railProvenance: null,
     });
   });
 

@@ -1,0 +1,37 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/core/src/domain/permission-deterministic-rails.ts\tDetect download-and-run pipelines with intermediate programs\tPERMFLOW-1/T4",
+      "kind": "bug",
+      "path": "apps/core/src/domain/permission-deterministic-rails.ts",
+      "line": 408,
+      "text": "Detect download-and-run pipelines with intermediate programs",
+      "from": "blocking",
+      "item": "PERMFLOW-1/T4",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/core/src/domain/permission-deterministic-rails.ts\tInspect the actual programs invoked by command wrappers\tPERMFLOW-1/T4",
+      "kind": "bug",
+      "path": "apps/core/src/domain/permission-deterministic-rails.ts",
+      "line": 370,
+      "text": "Inspect the actual programs invoked by command wrappers",
+      "from": "blocking",
+      "item": "PERMFLOW-1/T4",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/core/src/domain/permission-deterministic-rails.ts\tPreserve the inline-code hard floor after option operands\tPERMFLOW-1/T4",
+      "kind": "bug",
+      "path": "apps/core/src/domain/permission-deterministic-rails.ts",
+      "line": 493,
+      "text": "Preserve the inline-code hard floor after option operands",
+      "from": "blocking",
+      "item": "PERMFLOW-1/T4",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}
