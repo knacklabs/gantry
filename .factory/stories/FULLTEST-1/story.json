@@ -1,4 +1,14 @@
 {
+  "approval": {
+    "at": "2026-12-13T17:59:42.572557+00:00",
+    "by": "human-via-Claude",
+    "event": "toolu_019jpq3ynMK8VTs7AmQ96qrD",
+    "hash": "b6b2673dec35b43e1882e3a946022f918f6a65b96b3c6d20fad80860570162ae",
+    "login": "kl-ashirwad",
+    "round": 2,
+    "runtime": "claude",
+    "session": "60b48be2-704c-4672-9604-007ea5418c59"
+  },
   "chat": {
     "approval": null,
     "claude": null,
@@ -7,8 +17,8 @@
     "start": "5e1390eb29203222a3da731b704c53adf0f119b0"
   },
   "doc": "plans/FULLTEST-1.md",
-  "human_touches": 0,
-  "status": "read",
+  "human_touches": 1,
+  "status": "approved",
   "steps": [
     {
       "at": "2026-12-13T17:13:45.726237+00:00",
@@ -21,9 +31,16 @@
     {
       "at": "2026-12-13T17:59:12.604924+00:00",
       "step": "read"
+    },
+    {
+      "at": "2026-12-13T17:59:43.136535+00:00",
+      "step": "approved"
     }
   ],
   "title": "Restore the full test run",
+  "touch_ids": [
+    "0e318372f175f42f3b026ef2"
+  ],
   "touch_tracking": true,
-  "touches": 0
+  "touches": 1
 }
