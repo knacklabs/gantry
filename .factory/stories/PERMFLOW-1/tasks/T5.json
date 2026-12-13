@@ -260,7 +260,7 @@
     "status": "blocked"
   },
   "round": 6,
-  "status": "hotspot",
+  "status": "fixing",
   "steps": [
     {
       "at": "2026-10-02T02:39:54+00:00",
@@ -304,12 +304,23 @@
       "at": "2026-12-12T20:30:22.912512+00:00",
       "round": 6,
       "step": "hold"
+    },
+    {
+      "at": "2026-12-13T06:44:12.882865+00:00",
+      "by": "owner",
+      "choice": "more",
+      "round": 6,
+      "step": "owner decision"
     }
   ],
   "stop": {
     "at": "2026-12-12T20:30:22.912512+00:00",
+    "by": "owner",
+    "choice": "more",
     "file": "apps/core/src/shared/sensitive-material.ts",
-    "wait_id": "5f6d8b12-2995-4ffa-b54b-e03eda4c9e72"
+    "reason": "Owner chose one more round: fix redaction of dotted credential keys in JSON configuration",
+    "wait_id": "5f6d8b12-2995-4ffa-b54b-e03eda4c9e72",
+    "worker_round": 6
   },
   "stuck": {
     "close": "b25f1c59-1125-4e42-8198-4ebe138730e8",
@@ -317,5 +328,9 @@
     "keys": {},
     "round": 5
   },
+  "touch_ids": [
+    "218947cab73cab8b771260c6"
+  ],
+  "touches": 1,
   "worker": "codex"
 }
