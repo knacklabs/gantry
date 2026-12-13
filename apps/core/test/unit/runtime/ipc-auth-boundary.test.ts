@@ -1257,6 +1257,58 @@ describe('validateIpcAuthRequest', () => {
     ).toThrow(/Invalid permission IPC signature/);
   });
 
+  it.each([
+    [
+      'mcp__gantry__mcp_call_tool',
+      { serverName: 'crm', toolName: 'update', arguments: { id: 'one' } },
+      'mcp__crm__update',
+      { id: 'one' },
+    ],
+    [
+      'capability_run',
+      { capabilityId: 'crm.export', args: ['one'] },
+      'capability:crm.export',
+      { capabilityId: 'crm.export', args: ['one'] },
+    ],
+  ] as const)(
+    'binds signed %s permission to the target and engine call',
+    (toolName, toolInput, target, args) => {
+      const request = parsePermissionIpcRequest(
+        signedPayload({
+          requestId: 'perm-target',
+          responseNonce: randomUUID(),
+          nonce: randomUUID(),
+          expiresAt: new Date(Date.now() + 60_000).toISOString(),
+          sourceAgentFolder: 'team',
+          invocationId: 'engine-call',
+          context: {
+            responseKeyId: TEST_RESPONSE_KEY_ID,
+            appId: 'app:one',
+            agentId: 'agent:one',
+          },
+          toolName,
+          toolInput,
+          suggestions: [
+            {
+              type: 'addRules',
+              behavior: 'allow',
+              destination: 'session',
+              rules: [{ toolName }],
+            },
+          ],
+        }),
+        'team',
+      );
+      expect(request).toMatchObject({
+        invocationId: 'engine-call',
+        toolName: target,
+        toolInput: args,
+        classifierToolInput: args,
+      });
+      expect(request.suggestions).toBeUndefined();
+    },
+  );
+
   it('requires signed app scope for permission IPC payloads', () => {
     const base = {
       requestId: 'perm-app-scope',

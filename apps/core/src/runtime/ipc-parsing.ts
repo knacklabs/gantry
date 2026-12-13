@@ -33,7 +33,10 @@ export {
   parseQuestionCancellationIpcRequest,
 };
 import { stripShellCommandEnvPrefix } from './ipc-shell-command-prefix.js';
-import { permissionInputViews } from './ipc-tool-input-sanitization.js';
+import {
+  permissionInputViews,
+  permissionTarget,
+} from './ipc-tool-input-sanitization.js';
 import { capturePermissionInvocationAction } from './permission-invocation-id.js';
 
 const IPC_REQUEST_ID_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/;
@@ -350,8 +353,10 @@ export function parsePermissionIpcRequest(
     throw new Error('Invalid permission IPC requestId');
   }
   const responseNonce = toTrimmedString(raw.responseNonce, { maxLen: 128 });
-  const toolName = toTrimmedString(raw.toolName, { maxLen: 120 });
-  if (!toolName) throw new Error('Permission IPC toolName is required');
+  const suppliedName = toTrimmedString(raw.toolName, { maxLen: 120 });
+  if (!suppliedName) throw new Error('Permission IPC toolName is required');
+  const target = permissionTarget(suppliedName, raw.toolInput);
+  const toolName = target?.name ?? suppliedName;
   const title = toTrimmedString(raw.title, { maxLen: 2000 });
   const displayName = toTrimmedString(raw.displayName, { maxLen: 200 });
   const description = toTrimmedString(raw.description, { maxLen: 4000 });
@@ -432,7 +437,7 @@ export function parsePermissionIpcRequest(
   // that byte-for-byte prefix; legacy producers and mismatches stay unchanged.
   const decisionToolInput = stripShellCommandEnvPrefix(
     toolName,
-    raw.toolInput,
+    target?.args ?? raw.toolInput,
     hostInjectedCommandPrefix,
   );
   const attachmentOpenIds = attachmentOpenIdsFact({
@@ -470,22 +475,27 @@ export function parsePermissionIpcRequest(
     ...(senderId ? { senderId } : {}),
     ...(intent ? { turnIntentSummary: intent } : {}),
     toolName,
+    ...(typeof raw.invocationId === 'string'
+      ? { invocationId: raw.invocationId }
+      : {}),
     ...(toolUseID ? { toolUseID } : {}),
     ...(agentID ? { agentID } : {}),
     ...(subagentType ? { subagentType } : {}),
-    ...(title ? { title } : {}),
-    ...(displayName ? { displayName } : {}),
-    ...(description ? { description } : {}),
+    ...(!target && title ? { title } : {}),
+    ...(!target && displayName ? { displayName } : {}),
+    ...(!target && description ? { description } : {}),
     ...(decisionReason ? { decisionReason } : {}),
-    ...(closestRule ? { closestRule } : {}),
+    ...(!target && closestRule ? { closestRule } : {}),
     ...(blockedPath ? { blockedPath } : {}),
     ...views,
     ...(attachmentOpenIds ? { attachmentOpenIds } : {}),
     ...(hostInjectedCommandPrefix ? { hostInjectedCommandPrefix } : {}),
-    ...(semanticCapabilityDefinitions ? { semanticCapabilityDefinitions } : {}),
-    ...(suggestions ? { suggestions } : {}),
+    ...(!target && semanticCapabilityDefinitions
+      ? { semanticCapabilityDefinitions }
+      : {}),
+    ...(!target && suggestions ? { suggestions } : {}),
     ...(decisionOptions ? { decisionOptions } : {}),
-    ...(interaction ? { interaction } : {}),
+    ...(!target && interaction ? { interaction } : {}),
   };
   return capturePermissionInvocationAction(request, decisionToolInput);
 }
