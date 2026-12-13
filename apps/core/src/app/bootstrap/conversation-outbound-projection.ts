@@ -19,9 +19,12 @@ type ConversationOutboundDeliveryStatus = 'sent' | 'failed' | 'partially_sent';
 
 export function createConversationOutboundProjection(input: {
   rawText: string;
+  preserveText?: boolean;
   channelName: string;
   providerId: string;
   providerAccountId?: string;
+  runId?: string;
+  hostNotice?: boolean;
   conversationJid: string;
   threadId?: string;
   appId: AppId;
@@ -40,7 +43,9 @@ export function createConversationOutboundProjection(input: {
       }): Promise<void>;
     }
   | undefined {
-  const formatted = formatOutboundForChannel(input.rawText, input.providerId);
+  const formatted = input.preserveText
+    ? input.rawText
+    : formatOutboundForChannel(input.rawText, input.providerId);
   if (!formatted) return undefined;
 
   const now = nowIso();
@@ -50,6 +55,8 @@ export function createConversationOutboundProjection(input: {
     chat_jid: input.conversationJid,
     provider: input.providerId,
     providerAccountId: input.providerAccountId,
+    runId: input.runId,
+    hostNotice: input.hostNotice,
     sender: 'gantry',
     sender_name: 'Gantry',
     content: formatted,

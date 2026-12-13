@@ -315,7 +315,28 @@ describe('resolveExecutionContext', () => {
     expect(resolved?.group).toBe(groups[liveKey]);
   });
 
-  it('uses the notification route provider account to select execution route', () => {
+  it.each([
+    {
+      scenario: 'uses the destination account when no execution account is set',
+      originAccount: undefined,
+      originAvailable: true,
+      expectedAccount: 'acct-b',
+    },
+    {
+      scenario:
+        'uses the saved execution account when notices go to another account',
+      originAccount: 'acct-a',
+      originAvailable: true,
+      expectedAccount: 'acct-a',
+    },
+    {
+      scenario:
+        'cannot run under the destination account when the execution account is unavailable',
+      originAccount: 'acct-a',
+      originAvailable: false,
+      expectedAccount: undefined,
+    },
+  ])('$scenario', ({ originAccount, originAvailable, expectedAccount }) => {
     const alphaKey = makeAgentThreadQueueKey(
       'sl:C123',
       'agent:alpha',
@@ -329,7 +350,9 @@ describe('resolveExecutionContext', () => {
       'acct-b',
     );
     const groups = {
-      [alphaKey]: group('alpha', 'Alpha A', 'acct-a'),
+      ...(originAvailable
+        ? { [alphaKey]: group('alpha', 'Alpha A', 'acct-a') }
+        : {}),
       [betaKey]: group('alpha', 'Alpha B', 'acct-b'),
     };
 
@@ -340,6 +363,7 @@ describe('resolveExecutionContext', () => {
           conversationJid: 'sl:C123',
           threadId: null,
           workspaceKey: 'alpha',
+          providerAccountId: originAccount,
         },
         notification_routes: [
           {
@@ -353,7 +377,11 @@ describe('resolveExecutionContext', () => {
       groups,
     );
 
-    expect(resolved?.group).toBe(groups[betaKey]);
+    expect(resolved?.group).toBe(
+      expectedAccount
+        ? groups[expectedAccount === 'acct-a' ? alphaKey : betaKey]
+        : undefined,
+    );
   });
 
   it('returns null for ambiguous provider conversation routes without a job agent', () => {

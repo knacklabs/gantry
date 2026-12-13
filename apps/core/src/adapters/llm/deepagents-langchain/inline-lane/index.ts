@@ -20,6 +20,7 @@ import {
   DEFAULT_INLINE_AGENT_MAX_TURNS,
   inlineAgentMaxTurnsError,
   type ProviderInlineAgentLoopLane,
+  type InlineContinuation,
 } from '../../inline-lane-dispatcher.js';
 import {
   createInlineToolActivity,
@@ -112,11 +113,11 @@ export function createDeepAgentsInlineAgentLoopLane(input: {
       accessFingerprint: laneInput.input.providerSessionAccessFingerprint,
     });
     const stop = new AbortController();
-    const pendingFollowups: string[] = [];
+    const pendingFollowups: InlineContinuation[] = [];
     let closeRequested = false;
     const unsubscribe = laneInput.controlPort.subscribe({
       onContinuation(continuation) {
-        pendingFollowups.push(continuation.text);
+        pendingFollowups.push(continuation);
       },
       onClose() {
         closeRequested = true;
@@ -221,7 +222,8 @@ export function createDeepAgentsInlineAgentLoopLane(input: {
       let turnNumber = 0;
       let emitChain = Promise.resolve();
       for (;;) {
-        const queued = pendingFollowups.splice(0);
+        const followups = pendingFollowups.splice(0);
+        const queued = followups.map(({ text }) => text);
         const prompt = firstTurn
           ? [laneInput.input.prompt, ...queued].join('\n')
           : queued.join('\n');
@@ -239,6 +241,8 @@ export function createDeepAgentsInlineAgentLoopLane(input: {
         let normalized: Awaited<ReturnType<typeof normalizeDeepAgentStream>>;
         let structuredResponse: unknown;
         try {
+          signal.throwIfAborted();
+          for (const followup of followups) await followup.commitInput?.();
           normalized = await normalizeDeepAgentStream({
             events: captureStructuredResponse(
               graph.streamEvents(
@@ -488,17 +492,19 @@ function buildCoreLangChainTools(
 ): StructuredToolInterface[] {
   return input.coreTools.tools.map((definition) =>
     createLangChainTool(
-      (args, config) =>
-        toolActivity.run(
+      (args, config) => {
+        const invocationId = runnableToolInvocationId(config);
+        return toolActivity.run(
           definition.name,
-          (invocationId) =>
+          (activityId) =>
             input.coreTools.execute(definition.name, args, {
               signal: config?.signal ?? input.signal,
-              invocationId,
+              invocationId: invocationId ?? activityId,
             }),
-          runnableToolInvocationId(config),
+          invocationId,
           'gantry',
-        ),
+        );
+      },
       {
         name: definition.name,
         description: definition.description,

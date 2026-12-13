@@ -142,6 +142,7 @@ export function createGantryShellTool(
         // how the host renders RunCommand approvals on the other lane.
         toolName: GANTRY_SHELL_TOOL_NAME,
         toolInput: policyInput,
+        ...(invocationId ? { invocationId } : {}),
         threadId: config.gateContext.threadId,
         ...(config.signal ? { signal: config.signal } : {}),
       },

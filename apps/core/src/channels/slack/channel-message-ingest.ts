@@ -12,7 +12,9 @@ import {
 import { nowIso } from '../../shared/time/datetime.js';
 import { agentIdForFolder } from '../../domain/agent/agent-folder-id.js';
 import type { SlackMessageLike } from './channel-state.js';
-import { ingestSlackSlashCommand as ingestSlackSlashCommandEvent } from './slash-command-ingest.js';
+import type { InboundEventCodec } from '../../domain/ports/inbound-events.js';
+import { stableSha256Json } from '../../shared/stable-hash.js';
+import { asRecord, optionalString } from './canvas-support.js';
 import { shouldLogUnregisteredChatDrop } from '../unregistered-chat-drop-log.js';
 import { resolveInboundConversationIdentity } from '../inbound-conversation-identity.js';
 import { routeSlackDeletion } from './slack-message-deletion.js';
@@ -68,30 +70,84 @@ function dedupeRouteAliases(matches: SlackRouteMatch[]): SlackRouteMatch[] {
   return [...byIdentity.values()].map(({ match }) => match);
 }
 
-export async function ingestSlackSlashCommand(input: {
-  command: {
-    channel_id?: string;
-    user_id?: string;
-    user_name?: string;
-    text?: string;
-    trigger_id?: string;
-    command_id?: string;
+export const classifySlackEvent: InboundEventCodec['classify'] = (
+  payload,
+  scope,
+) => {
+  const envelope = asRecord(payload);
+  const body = asRecord(envelope?.body);
+  const event = asRecord(body?.event);
+  const slash = body?.command === '/gantry';
+  if (
+    !slash &&
+    ((event?.type !== 'message' && event?.type !== 'app_mention') ||
+      event.edited ||
+      (event.subtype &&
+        event.subtype !== 'file_share' &&
+        event.subtype !== 'bot_message'))
+  )
+    return { outcome: 'unsupported' };
+  const envelopeId = optionalString(envelope?.envelope_id);
+  const channel = optionalString(slash ? body?.channel_id : event?.channel);
+  const id = slash
+    ? (optionalString(body?.trigger_id) ??
+      optionalString(body?.command_id) ??
+      envelopeId)
+    : optionalString(event?.ts);
+  const thread = optionalString(event?.thread_ts) ?? null;
+  // Keep only command fields used on replay, never the response URL or token.
+  const raw = slash
+    ? {
+        channel_id: channel ?? '',
+        trigger_id: id ?? '',
+        user_id: optionalString(body?.user_id) ?? '',
+        user_name: optionalString(body?.user_name) ?? '',
+        text: optionalString(body?.text) ?? '',
+      }
+    : event!;
+  const base = {
+    ...scope,
+    rawChannelId: channel ?? '',
+    rawThreadId: thread,
+    rawMessageId: id ?? null,
+    payload: raw,
   };
-  opts: SlackIngestOpts;
-  resolveChannelName: (channelId: string) => Promise<string>;
-  resolveUserName: (userId?: string) => Promise<string>;
-  isLikelyGroupConversation: (channelId: string) => boolean;
-}): Promise<void> {
-  await ingestSlackSlashCommandEvent({
-    command: input.command,
-    opts: input.opts,
-    resolveChannelName: input.resolveChannelName,
-    resolveUserName: input.resolveUserName,
-    isLikelyGroupConversation: input.isLikelyGroupConversation,
-  });
-}
+  if (!channel || !id || (!slash && !Number.isFinite(Number(id)))) {
+    const reason = 'missing_identity';
+    return {
+      outcome: 'malformed',
+      reason,
+      event: {
+        ...base,
+        kind: 'malformed',
+        reason,
+        control: null,
+        eventKey: envelopeId ?? stableSha256Json(raw),
+      },
+    };
+  }
+  const actorId = optionalString(slash ? body?.user_id : event?.user);
+  const text = optionalString(raw.text) ?? '';
+  const stop = slash
+    ? /^(?:(@\S+|<@[^>]+>)\s+)?\/?stop$/.exec(text)
+    : /^(?:(<@[^>]+>|@\S+)[,:]?\s+)?(?:[!/]stop|\/gantry\s+\/?stop)$/.exec(
+        text,
+      );
+  return {
+    outcome: 'supported',
+    event: {
+      ...base,
+      kind: slash ? 'slash' : 'message',
+      eventKey: slash ? id : JSON.stringify([channel, id]),
+      control:
+        stop && actorId && !event?.bot_id
+          ? { actorId, text, entities: null, routeSelector: stop[1] ?? null }
+          : null,
+    },
+  };
+};
 
-export async function ingestSlackMessage(input: {
+interface SlackMessageInput {
   event: SlackMessageLike;
   opts: SlackIngestOpts;
   botUserId: string | null;
@@ -103,7 +159,11 @@ export async function ingestSlackMessage(input: {
     event: SlackMessageLike,
     targetFolder?: string,
   ) => Promise<EnrichedSlackMessage>;
-}): Promise<void> {
+  signal?: AbortSignal;
+}
+export async function ingestSlackMessage(
+  input: SlackMessageInput,
+): Promise<void> {
   const { event } = input;
   const deletionProviderAccountIds = input.opts.inboundProviderAccountIds
     ?.length
@@ -121,6 +181,13 @@ export async function ingestSlackMessage(input: {
   ) {
     return;
   }
+  const message = await decodeSlackMessage(input);
+  if (message) await input.opts.onMessage(message.chat_jid, message);
+}
+export async function decodeSlackMessage(
+  input: SlackMessageInput,
+): Promise<NewMessage | undefined> {
+  const { event } = input;
   if (!event.channel || !event.ts) return;
   if (event.bot_id) return;
   if (event.subtype && event.subtype !== 'file_share') return;
@@ -176,9 +243,8 @@ export async function ingestSlackMessage(input: {
     }
     return;
   }
-  const enriched = await input.enrichMessage(jid, event);
-  const rawContent = enriched.text;
-  const content =
+  input.signal?.throwIfAborted();
+  const normalize = (rawContent: string) =>
     input.botUserId && singleRoute
       ? rawContent.replace(
           leadingBotMentionPattern(input.botUserId),
@@ -187,11 +253,13 @@ export async function ingestSlackMessage(input: {
       : input.botUserId && routeMatches.length > 1
         ? rawContent.replace(leadingBotMentionPattern(input.botUserId), '')
         : rawContent;
-  if (!content) return;
+  const contentForRouting = normalize(event.text?.trim() ?? '');
   const triggeredRoutes =
     routeMatches.length > 1
       ? routeMatches.filter(([, route]) =>
-          buildTriggerPattern(triggerForRoute(route)).test(content.trim()),
+          buildTriggerPattern(triggerForRoute(route)).test(
+            contentForRouting.trim(),
+          ),
         )
       : [];
   const group =
@@ -209,17 +277,18 @@ export async function ingestSlackMessage(input: {
       : selectedProviderAccountIds.size > 1
         ? undefined
         : input.opts.providerAccountId;
-  const attachments =
-    group &&
-    Array.isArray(event.files) &&
-    (routeMatches.length > 1 ||
-      messageProviderAccountId !== input.opts.providerAccountId)
-      ? (await input.enrichMessage(jid, event, group.folder)).attachments
-      : enriched.attachments;
   const sender = event.user || 'unknown';
   const senderName = await input.resolveUserName(event.user);
+  const { text, attachments } = await input.enrichMessage(
+    jid,
+    event,
+    group?.folder,
+  );
+  const content = normalize(text);
+  if (!content) return;
+  input.signal?.throwIfAborted();
   const threadId = event.thread_ts;
-  await input.opts.onMessage(jid, {
+  return {
     id: event.ts,
     chat_jid: jid,
     ...identity.messageIdentity,
@@ -239,5 +308,5 @@ export async function ingestSlackMessage(input: {
       event.thread_ts && event.thread_ts !== event.ts
         ? event.thread_ts
         : undefined,
-  });
+  };
 }

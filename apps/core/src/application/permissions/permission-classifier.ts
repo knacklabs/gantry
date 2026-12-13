@@ -1,3 +1,4 @@
+import { isSemanticCapabilityRule } from '../../shared/semantic-capability-ids.js';
 import { gantryNativeCanonicalToolName } from './gantry-tool-risk.js';
 import {
   PermissionLane,
@@ -32,7 +33,11 @@ export function isPermissionClassifierEligible(
 
   // Reviewed-rule / birthright / read-only fast-paths still short-circuit before
   // the classifier tail runs.
-  if (MCP_TOOL_NAME.test(canonicalToolName)) return true;
+  if (
+    MCP_TOOL_NAME.test(canonicalToolName) ||
+    isSemanticCapabilityRule(canonicalToolName)
+  )
+    return true;
 
   // Bare canonical gantry tool names (no mcp__gantry__ prefix) are eligible too.
   return gantryNativeCanonicalToolName(canonicalToolName) !== null;

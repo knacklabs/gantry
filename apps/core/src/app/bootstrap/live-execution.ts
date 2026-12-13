@@ -1,3 +1,4 @@
+import { recoverUndeliveredPermissionPrompts } from '../../application/interactions/pending-interaction-durability.js';
 import { randomUUID } from 'node:crypto';
 import type {
   LiveAdmissionWakeupSource,
@@ -10,9 +11,8 @@ import type {
   AgentTodoCardStatus,
   AgentTodoRender,
 } from '../../domain/ports/task-lifecycle.js';
-import type { GroupMessageRunContext } from '../../runtime/group-queue-types.js';
+import type { GroupMessageRunResult } from '../../runtime/group-queue-types.js';
 import { createLiveReactionLifecycle } from './live-reaction-lifecycle.js';
-import { projectLiveRetryContext } from './live-retry-context.js';
 import type { GroupProcessOptions } from '../../runtime/group-processing-types.js';
 import type { RunLease } from '../../domain/ports/worker-coordination.js';
 import type { RuntimeLease } from '../../domain/ports/runtime-lease.js';
@@ -104,7 +104,7 @@ export function buildLiveAdmissionProcessor(input: {
   appId?: string;
   inputRepository?: Pick<
     LiveAdmissionWorkItemRepository,
-    'takeInput' | 'releaseInput' | 'consumeAll' | 'consumeInputItem'
+    'takeInput' | 'consumeInputItem'
   >;
   liveTurnAuthority: LiveTurnAuthority | undefined;
   app: AdmissionApp;
@@ -140,7 +140,7 @@ export function buildLiveAdmissionProcessor(input: {
   handleActiveControlCommand?: ActiveControlCommandHandler;
   /** The route-trigger pattern turn start parses session commands with. */
   getTriggerPattern: (trigger?: string) => RegExp;
-}): (queueJid: string, context?: GroupMessageRunContext) => Promise<boolean> {
+}): (queueJid: string) => Promise<GroupMessageRunResult> {
   const { liveTurnAuthority, app, opsRepository, executionAdapter } = input;
   const { messageFetchPageSize, timezone, warn } = input;
   const { finalizeAgentTodo, finalizeBrowserForLiveTurn } = input;
@@ -152,10 +152,18 @@ export function buildLiveAdmissionProcessor(input: {
     chatJid: string,
     threadId: string | null,
     route: ActiveControlRoute,
-  ): Promise<boolean> =>
+  ): Promise<GroupMessageRunResult> =>
     (async () => {
       const owner = await liveTurnAuthority!.getActiveLiveTurn(scope);
-      if (!owner?.runId) return false;
+      if (!owner?.runId) {
+        if (liveRunId)
+          await opsRepository.completeSessionAgentRun?.({
+            runId: liveRunId,
+            status: 'canceled',
+            errorSummary: 'The active turn ended before routing.',
+          });
+        return 'queued_capacity';
+      }
       return routeScopeActiveLiveTurnAdmissionFromInput({
         scope,
         queueJid,
@@ -183,15 +191,11 @@ export function buildLiveAdmissionProcessor(input: {
       });
     })();
 
-  return async (
-    queueJid: string,
-    context?: GroupMessageRunContext,
-  ): Promise<boolean> => {
+  return async (queueJid: string): Promise<GroupMessageRunResult> => {
     if (!liveTurnAuthority) {
       return app.processGroupMessages(queueJid, {
         queued: true,
         admissionAppId: input.appId,
-        ...projectLiveRetryContext(context),
       });
     }
     const { chatJid, threadId, providerAccountId } =
@@ -291,16 +295,15 @@ export function buildLiveAdmissionProcessor(input: {
             route,
           );
         }
-        // no_capacity / lease_unavailable: terminal-mark the orphan run. No
-        // input was taken, so the deferred message is re-polled and a worker
-        // with free capacity admits it next tick.
+        // No input was taken. Wait for capacity or a lease without
+        // spending a turn attempt.
         await opsRepository.completeSessionAgentRun?.({
           runId: liveRunId,
           status:
             admission.outcome === 'lease_unavailable' ? 'failed' : 'canceled',
           errorSummary: `Live-turn admission did not claim the run: ${admission.outcome}`,
         });
-        return false;
+        return 'queued_capacity';
       }
       liveRunFence = admission.fence;
     }
@@ -309,7 +312,6 @@ export function buildLiveAdmissionProcessor(input: {
       const success = await app.processGroupMessages(queueJid, {
         queued: true,
         admissionAppId: input.appId,
-        ...projectLiveRetryContext(context),
         existingRunId: liveRunId,
         ...(liveRunFence
           ? {
@@ -426,18 +428,10 @@ export interface WaitingStatusCoordination {
 /**
  * Start the live execution services for a live-capable worker.
  *
- * WP2 split:
- *  - The admission loop runs UNCONDITIONALLY on every live worker. When the
- *    live-turn repository exposes durable admission claims, it processes
- *    queue-scoped work items instead of scanning every route. It is NOT gated
- *    by any recovery lease.
- *  - The recovery COORDINATOR — startup `recoverPendingMessages` plus the
- *    periodic recovery sweep — is the only lease-gated piece. Exactly one worker
- *    holds the `runtime:live-recovery-coordinator:default` advisory lease and
- *    runs recovery; recovered turns resume ON THE COORDINATOR under a strictly
- *    higher fencing version. If the coordinator lacks slot capacity for a turn,
- *    `runLiveTurnRecoveryTick` defers that turn (capacityExhausted) to the next
- *    tick rather than crash-looping.
+ * Each live worker admits queue-scoped work. Only the coordinator holding
+ * the recovery lease restores pending messages and permission prompts.
+ * Recovered turns get a higher fencing version and wait for the next tick
+ * if the coordinator has no free slots.
  */
 export function startLiveExecutionServices(input: {
   appId: string;
@@ -457,6 +451,10 @@ export function startLiveExecutionServices(input: {
     | ((turn: LiveTurn) => Promise<void> | void)
     | undefined;
   recoverPendingMessages?: typeof defaultRecoverPendingMessages;
+  recoverInboundMessages?: () => Promise<void>;
+  requestPermissionApproval?: Parameters<
+    typeof recoverUndeliveredPermissionPrompts
+  >[1];
   startLiveAdmissionWorkLoop?: typeof defaultStartLiveAdmissionWorkLoop;
   liveAdmissionWakeupSource?: LiveAdmissionWakeupSource;
   registerActiveAdmissionLoop: (
@@ -516,6 +514,7 @@ export function startLiveExecutionServices(input: {
     return handle;
   }
   const admissionLoop = startLiveAdmissionWorkLoop({
+    beforePoll: input.recoverInboundMessages,
     liveAdmissions: liveTurnLeaseDeps.liveTurns,
     appId: input.appId,
     workerInstanceId: liveTurnLeaseDeps.workerInstanceId,
@@ -542,6 +541,12 @@ export function startLiveExecutionServices(input: {
     info(
       'Live-recovery-coordinator lease held; starting recovery coordinator (pending message recovery, recovery sweep, waiting-status monitor)',
     );
+    if (input.requestPermissionApproval) {
+      void recoverUndeliveredPermissionPrompts(
+        input.appId,
+        input.requestPermissionApproval,
+      ).catch((err) => warn({ err }, 'Permission prompt recovery failed'));
+    }
     void Promise.resolve(recoverPendingMessages(messageLoopDeps)).catch((err) =>
       warn({ err }, 'Pending message recovery failed'),
     );
@@ -581,7 +586,6 @@ export function startLiveExecutionServices(input: {
               lease,
               app,
               liveTurnAuthority,
-              liveTurnLeaseDeps,
               warn,
             }),
         });
@@ -634,11 +638,9 @@ async function resumeRecoveredTurn(input: {
     queue: { enqueueMessageCheck: (queueJid: string) => void };
   };
   liveTurnAuthority: LiveTurnAuthority;
-  liveTurnLeaseDeps: LiveTurnLeaseDeps;
   warn: WarnLog;
 }): Promise<void> {
-  const { turn, lease, app, liveTurnAuthority, liveTurnLeaseDeps, warn } =
-    input;
+  const { turn, lease, app, liveTurnAuthority, warn } = input;
   const pendingMessage =
     turn.pendingMessage &&
     typeof turn.pendingMessage === 'object' &&
@@ -670,20 +672,6 @@ async function resumeRecoveredTurn(input: {
       errorSummary: 'Recovered live turn had no replayable pending message.',
     });
     return;
-  }
-  if (turn.runId) {
-    const consumedBy = `turn:${turn.runId}`;
-    await liveTurnLeaseDeps.liveTurns.releaseInput({
-      consumedBy,
-      followUpsOnly: true,
-    });
-    if (
-      !(await liveTurnLeaseDeps.liveTurns.hasDeliveredOutputForRun({
-        runId: turn.runId,
-      }))
-    ) {
-      await liveTurnLeaseDeps.liveTurns.releaseInput({ consumedBy });
-    }
   }
   app.queue.enqueueMessageCheck(queueJid);
 }

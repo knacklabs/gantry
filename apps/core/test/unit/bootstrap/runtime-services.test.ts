@@ -17,6 +17,7 @@ import { runBoundedOutboundDeliveryRecovery } from '@core/jobs/outbound-delivery
 import { stopWorkerHeartbeat } from '@core/jobs/worker-identity.js';
 import { buildPendingMessagesContinuationIdempotencyKey } from '@core/runtime/pending-message-replay.js';
 import { makeAgentThreadQueueKey } from '@core/shared/thread-queue-key.js';
+import type { ProcessMessagesFn } from '@core/runtime/group-queue-types.js';
 import {
   FakeCoordination,
   FakeLiveTurns,
@@ -172,6 +173,7 @@ function makeChannelWiring(): ChannelWiring {
     supportsStreaming: vi.fn(() => false),
     supportsProgress: vi.fn(() => false),
     sendMessage: vi.fn(async () => {}),
+    sendNotification: vi.fn(),
     sendProviderMessage: vi.fn(async () => ({})),
     createRecoveryDispatchPermit,
     setRetryTailRecoveryEnqueue: vi.fn(),
@@ -1286,7 +1288,7 @@ describe('startRuntimeServices', () => {
     }
   });
 
-  it('completes the turn and releases a continuation still pending at finalization', async () => {
+  it('rejects the pending continuation before completing the turn', async () => {
     const app = makeApp();
     const channelWiring = makeChannelWiring();
     const liveTurns = new FakeLiveTurns();
@@ -1295,8 +1297,6 @@ describe('startRuntimeServices', () => {
       heartbeatWorker: vi.fn(async () => true),
     });
     liveTurns.coordination = coordination;
-    const releaseInput = vi.fn(async () => 1);
-    Object.assign(liveTurns, { releaseInput });
     app.processGroupMessages = vi.fn(async () => {
       const turn = [...liveTurns.turns.values()][0];
       await liveTurns.appendLiveTurnCommand({
@@ -1347,9 +1347,6 @@ describe('startRuntimeServices', () => {
       expect(liveTurns.commands[0]).toEqual(
         expect.objectContaining({ status: 'rejected' }),
       );
-      expect(releaseInput).toHaveBeenCalledWith({
-        consumedBy: 'turn:agent-run:live-1/command:cmd-pending',
-      });
       expect([...liveTurns.turns.values()][0]).toEqual(
         expect.objectContaining({ state: 'completed' }),
       );
@@ -1627,7 +1624,8 @@ describe('startRuntimeServices', () => {
         expect(liveTurns.consumeInputItem).toHaveBeenCalledWith(
           expect.objectContaining({
             id: `item:${content}`,
-            consumedBy: 'control',
+            consumedBy: `control:item:${content}`,
+            commit: true,
           }),
         );
         expect(liveTurns.commands).toEqual([
@@ -1696,9 +1694,11 @@ describe('startRuntimeServices', () => {
     );
     try {
       const processMessages = vi.mocked(app.queue.setProcessMessagesFn as any)
-        .mock.calls[0]?.[0] as (queueJid: string) => Promise<boolean>;
+        .mock.calls[0]?.[0] as ProcessMessagesFn;
 
-      await expect(processMessages('tg:primary')).resolves.toBe(false);
+      await expect(processMessages('tg:primary')).resolves.toBe(
+        'queued_capacity',
+      );
       expect(app.processGroupMessages).not.toHaveBeenCalled();
       expect(completeSessionAgentRun).toHaveBeenCalledWith({
         runId: 'agent-run:live-1',
@@ -1797,14 +1797,11 @@ describe('startRuntimeServices', () => {
     }
   });
 
-  it('releases the failed turn input before enqueueing a recovered live turn', async () => {
+  it('takes over a lost turn and queues it with its outstanding controls', async () => {
     vi.useFakeTimers();
     const app = makeApp();
     const channelWiring = makeChannelWiring();
-    const liveTurns = Object.assign(new FakeLiveTurns(), {
-      releaseInput: vi.fn(async () => 1),
-      hasDeliveredOutputForRun: vi.fn(async () => false),
-    });
+    const liveTurns = new FakeLiveTurns();
     const coordination = Object.assign(new FakeCoordination(), {
       registerWorker: vi.fn(async () => {}),
       heartbeatWorker: vi.fn(async () => true),
@@ -1877,15 +1874,10 @@ describe('startRuntimeServices', () => {
     try {
       await vi.advanceTimersByTimeAsync(20_000);
 
-      // The old recovery applied pending continuations after a combined release.
-      // Recovery now releases follow-ups separately and leaves them pending.
-      expect(liveTurns.releaseInput).toHaveBeenNthCalledWith(1, {
-        consumedBy: 'turn:agent-run:lost',
-        followUpsOnly: true,
-      });
-      expect(liveTurns.releaseInput).toHaveBeenNthCalledWith(2, {
-        consumedBy: 'turn:agent-run:lost',
-      });
+      // Postgres now returns unread input in the takeover transaction.
+      expect(liveTurns.turns.get('turn-lost')?.fencingVersion).toBeGreaterThan(
+        oldLease!.fencingVersion,
+      );
       expect(app.queue.enqueueMessageCheck).toHaveBeenCalledWith('tg:primary');
       expect(liveTurns.turns.get('turn-lost')?.state).toBe('recovered');
       expect(liveTurns.commands).toEqual(
@@ -2008,10 +2000,7 @@ describe('startRuntimeServices', () => {
     vi.useFakeTimers();
     const app = makeApp();
     const channelWiring = makeChannelWiring();
-    const liveTurns = Object.assign(new FakeLiveTurns(), {
-      releaseInput: vi.fn(async () => 1),
-      hasDeliveredOutputForRun: vi.fn(async () => false),
-    });
+    const liveTurns = new FakeLiveTurns();
     const coordination = Object.assign(new FakeCoordination(), {
       registerWorker: vi.fn(async () => {}),
       heartbeatWorker: vi.fn(async () => true),

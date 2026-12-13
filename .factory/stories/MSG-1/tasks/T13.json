@@ -1,0 +1,95 @@
+{
+  "branch": "task/MSG-1-T13",
+  "chat": {
+    "approval": "8a64ac8ac3b93379bfadca399bff1997573e5581da7ba3f27825b7952d225b34",
+    "claude": null,
+    "conversation": "01a26a81-2efa-7fe2-8159-dd1de8c1b8b6",
+    "head": null,
+    "start": "01a2761a2a65aae43ce3745608d5e9411e34493a"
+  },
+  "human_touches": 0,
+  "known": [
+    {
+      "area": "apps/core/test/unit/channels/telegram.test.ts",
+      "file": "apps/core/test/unit/channels/telegram.test.ts",
+      "gain": 3,
+      "harm": 3,
+      "line": 2279,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Gate: late-file reclamation test",
+      "work": 2
+    },
+    {
+      "area": "apps/core/src/channels/telegram/channel-connect.ts",
+      "file": "apps/core/src/channels/telegram/channel-connect.ts",
+      "gain": 3,
+      "harm": 3,
+      "line": 30,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Gate: functional check",
+      "work": 2
+    }
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "f22f2754886f49d649f2d7ced8e57904b0d3cc0ac0b50e7aba5ec9d27cb7b422",
+    "changed": "477f0b03a60842f7585a5669c3932f4f3db5a2e2bb133f8f5b3b2aaf9462a833",
+    "commit": "ad12a7eeb3e2d6c136b6fb12c8e3693565dda5cb",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "99fdbc02-3354-4514-aea4-533aa63317b3",
+    "last_finding_number": 2,
+    "status": "clean"
+  },
+  "round": 3,
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-12T13:39:30.723082+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-12T13:46:19.353000+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-12T13:58:00.923767+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-12T13:58:29.268260+00:00",
+      "round": 2,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-12T14:01:53.916777+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-12T14:09:40.479407+00:00",
+      "round": 3,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-12T14:12:31.971885+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": "b749dd31-a6f8-4d30-9a4f-6c9102cbec45",
+    "head": "6857ee19a31c19676d9054630d055a33b5478eab",
+    "keys": {},
+    "round": 2
+  },
+  "touch_tracking": true,
+  "worker": "codex"
+}

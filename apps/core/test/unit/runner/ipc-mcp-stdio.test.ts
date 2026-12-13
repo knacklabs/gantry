@@ -94,6 +94,7 @@ function createMcpFixture(): {
   const runnerMcpDir = path.join(runnerDir, 'mcp');
   const channelsDir = path.join(root, 'channels');
   const applicationMcpDir = path.join(root, 'application', 'mcp');
+  const coreToolsDir = path.join(root, 'application', 'core-tools');
   const domainEventsDir = path.join(root, 'domain', 'events');
   const sharedDir = path.join(root, 'shared');
   const sharedTimeDir = path.join(sharedDir, 'time');
@@ -113,6 +114,11 @@ function createMcpFixture(): {
   fs.mkdirSync(runnerMcpDir, { recursive: true });
   fs.mkdirSync(channelsDir, { recursive: true });
   fs.mkdirSync(applicationMcpDir, { recursive: true });
+  fs.mkdirSync(coreToolsDir, { recursive: true });
+  fs.copyFileSync(
+    path.resolve('apps/core/src/application/core-tools/send-notification.ts'),
+    path.join(coreToolsDir, 'send-notification.ts'),
+  );
   fs.mkdirSync(domainEventsDir, { recursive: true });
   fs.mkdirSync(guidedActionsDir, { recursive: true });
   fs.mkdirSync(sharedDir, { recursive: true });

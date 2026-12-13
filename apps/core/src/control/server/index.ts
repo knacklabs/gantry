@@ -1,3 +1,14 @@
+import { RuntimeSecretConversationDiscovery } from '../../channels/control-provider-catalog.js';
+import { createOnboardingWorkspaceService } from './routes/browser-onboarding-workspace.js';
+import { OnboardingVerificationService } from '../../application/onboarding/verification-service.js';
+import { PostgresOnboardingVerificationStore } from '../../adapters/storage/postgres/repositories/onboarding/verification-store.postgres.js';
+import { ONBOARDING_CHANNEL_PROVIDER } from './routes/browser-onboarding-contract.js';
+import { PostgresOnboardingAssignmentStore } from '../../adapters/storage/postgres/repositories/onboarding/assignment-store.postgres.js';
+import { OnboardingAssignmentService } from '../../application/onboarding/assignment-service.js';
+import { RuntimeSecretConversationMembershipValidator } from '../../channels/conversation-membership-validation.js';
+import { createRepositoryRuntimeSecretProvider } from '../../adapters/credentials/repository-runtime-secret-provider.js';
+import { PostgresOnboardingSetupStore } from '../../adapters/storage/postgres/repositories/onboarding/setup-store.postgres.js';
+import { OnboardingSetupService } from '../../application/onboarding/setup-service.js';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -15,6 +26,8 @@ import {
 } from '../../application/jobs/job-access.js';
 import {
   GANTRY_HOME,
+  editOnboardingAssignmentSettings,
+  editOnboardingWorkspaceSettings,
   configureDesiredSettingsStorageProvider,
   getControlEnvValue,
   getDefaultModelConfig,
@@ -23,9 +36,13 @@ import {
   getRuntimeSettingsForConfig,
   getRuntimeModelDefaults,
   getPublicRuntimeSettings,
+  settingsToRevisionDocumentForWrite,
+  currentSettingsReaderVersion,
   getTriggerPattern,
   patchRuntimeModelDefaults,
   syncRuntimeSettingsFromProjection,
+  applySettingsRevisionWithMcpFenceRecovery,
+  allowsOnboardingVerificationReply,
 } from '../../config/index.js';
 import {
   resolveRuntimeSecurityPosture,
@@ -42,6 +59,7 @@ import {
 import { preflightModelProvider } from '../../adapters/llm/model-provider-preflight.js';
 import type { AppId } from '../../domain/app/app.js';
 import type { RuntimeLeasePort } from '../../domain/ports/runtime-lease.js';
+import { withSettingsProjectorLease } from '../../domain/ports/settings-projector-lease.js';
 import { canAccessApp, makeAppGroup } from './app-identity.js';
 import {
   isValidControlId,
@@ -64,6 +82,7 @@ import { handleCapabilityCatalogRoutes } from './routes/capability-catalog.js';
 import { handleCredentialRoutes } from './routes/credentials.js';
 import { handleProviderConversationRoutes } from './routes/provider-conversation-routes.js';
 import { handleExternalIngressRoutes } from './routes/external-ingress.js';
+import { handleTeamsActivityRoutes } from './routes/teams-activities.js';
 import { handleGuidedActionRoutes } from './routes/guided-actions.js';
 import { createJobManagementService, handleJobRoutes } from './routes/jobs.js';
 import { handleLlmRoutes } from './routes/llm.js';
@@ -123,6 +142,7 @@ function createControlRequestHandler(
         );
         return;
       }
+      if (await handleTeamsActivityRoutes(req, res, ctx, pathname)) return;
       // Ops profile (live-worker, job-worker) serves only operational and
       // read-only diagnostic routes; every admin/mutation route is unmounted and
       // falls through to the 404 fallback below.
@@ -238,6 +258,7 @@ export function startControlServer(input: {
   /** Built SPA directory. Defaults to the package's bundled `dist/ui`. */
   uiDistDir?: string;
   sendConversationIngressProjection?: ControlRouteContext['sendConversationIngressProjection'];
+  processTeamsActivity?: ControlRouteContext['processTeamsActivity'];
   addMessageReaction?: ControlRouteContext['addMessageReaction'];
   /**
    * Which control routes to mount. `'full'` (default) mounts every route, the
@@ -373,6 +394,7 @@ export function startControlServer(input: {
     stableHash: (input) => createHash('sha256').update(input).digest('hex'),
   });
   const ctx: ControlRouteContext = {
+    processTeamsActivity: input.processTeamsActivity,
     app: input.app,
     sessionInteraction,
     getTriggerPattern: (trigger) => getTriggerPattern(trigger),
@@ -423,13 +445,41 @@ export function startControlServer(input: {
     getDefaultModelConfig,
     getModelDefaults: getRuntimeModelDefaults,
     patchModelDefaults: patchRuntimeModelDefaults,
-    preflightModelProvider: (providerId, appId, chatAlias) =>
+    createOnboardingWorkspaceService: () =>
+      createOnboardingWorkspaceService(editOnboardingWorkspaceSettings),
+    saveOnboardingAssignment: (context, choices) => {
+      const storage = getRuntimeStorage();
+      const secrets = createRepositoryRuntimeSecretProvider({
+        appId: context.appId as AppId,
+        repository: storage.repositories.capabilitySecrets,
+      });
+      return new OnboardingAssignmentService(
+        new PostgresOnboardingAssignmentStore(
+          storage.service.db,
+          new RuntimeSecretConversationMembershipValidator(secrets),
+          editOnboardingAssignmentSettings,
+          new RuntimeSecretConversationDiscovery(secrets),
+        ),
+      ).save(context, choices);
+    },
+    createOnboardingSetup: async (context, choices) =>
+      new OnboardingSetupService(
+        new PostgresOnboardingSetupStore(
+          getRuntimeStorage().service.db,
+          await settingsToRevisionDocumentForWrite(
+            getRuntimeSettingsForConfig(),
+          ),
+          await currentSettingsReaderVersion(),
+        ),
+      ).create(context, choices),
+    preflightModelProvider: (providerId, appId, chatAlias, modelCredentials) =>
       preflightModelProvider({
         runtimeHome: GANTRY_HOME,
         providerId,
         chatAlias,
         settings: getRuntimeSettingsForConfig(),
-        modelCredentials: getRuntimeStorage().repositories.modelCredentials,
+        modelCredentials:
+          modelCredentials ?? getRuntimeStorage().repositories.modelCredentials,
         appId,
       }),
     getActiveModelCredentialProviderIds: async (appId: AppId) => {
@@ -480,6 +530,49 @@ export function startControlServer(input: {
         overrides,
       });
     },
+    createOnboardingVerificationService: () =>
+      new OnboardingVerificationService(
+        new PostgresOnboardingVerificationStore(
+          getRuntimeStorage().service.db,
+          allowsOnboardingVerificationReply,
+          ONBOARDING_CHANNEL_PROVIDER,
+        ),
+        async (app) => {
+          const appId = app as AppId;
+          const storage = getRuntimeStorage();
+          const settingsRevisions = storage.repositories.settingsRevisions;
+          await withSettingsProjectorLease(leases, appId, async () => {
+            for (let attempt = 0; attempt < 4; attempt += 1) {
+              const revision =
+                await settingsRevisions.getLatestSettingsRevision(appId);
+              if (!revision) {
+                throw new Error(
+                  'No saved settings revision is available for onboarding.',
+                );
+              }
+              const applied = await applySettingsRevisionWithMcpFenceRecovery({
+                runtimeHome: GANTRY_HOME,
+                ops: getRuntimeRepositories(),
+                repositories: storage.repositories,
+                appId,
+                revision,
+                reloadRuntimeState: () => input.app.loadState(),
+                revisionMirror: {
+                  settingsRevisions,
+                  pool: storage.service.pool,
+                  createdBy: 'control-api:onboarding-projection',
+                },
+              });
+              const latest =
+                await settingsRevisions.getLatestSettingsRevision(appId);
+              if (latest && latest.revision <= applied.revision) return;
+            }
+            throw new Error(
+              'Settings kept changing while applying onboarding.',
+            );
+          });
+        },
+      ),
     getSelectedAgentHarness: (agentFolder?: string) =>
       getSelectedAgentHarness(agentFolder),
     getConfiguredAgentRuntime: (agentFolder?: string) =>

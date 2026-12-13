@@ -15,6 +15,9 @@ logs/
 !.claude/skills/
 !.claude/skills/**
 !.claude/settings.json
+!.claude/agents/
+!.claude/agents/**
+!.codex/skills/impeccable/scripts/data/
 .codex/goals/*
 .codex/sessions/*
 .codex/archived_sessions/*
@@ -68,3 +71,6 @@ agents-sdk-docs
 
 # local skill-plugin clone, not part of this repo
 i-have-adhd/
+forge.local.toml
+.forge/screens/
+.forge/wait/

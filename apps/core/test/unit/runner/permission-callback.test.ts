@@ -75,12 +75,12 @@ describe('requestPermissionApproval', () => {
 
   it('does not reuse a denial for a different requested tool in the same run', async () => {
     const { requestPermissionApproval } =
-      await import('@core/adapters/llm/anthropic-claude-agent/runner/permission-callback.js');
+      await import('@core/runner/permission-ipc-client.js');
 
     const first = requestPermissionApproval({
       appId: 'default',
       agentId: 'agent:main_agent',
-      workspaceFolder: 'main_agent',
+      agentFolder: 'main_agent',
       targetJid: 'tg:test',
       toolName: 'Bash',
       toolInput: { command: 'find ~/persona -type f' },
@@ -132,7 +132,7 @@ describe('requestPermissionApproval', () => {
     const second = requestPermissionApproval({
       appId: 'default',
       agentId: 'agent:main_agent',
-      workspaceFolder: 'main_agent',
+      agentFolder: 'main_agent',
       targetJid: 'tg:test',
       toolName: 'Browser',
       toolInput: { url: 'https://example.com' },
@@ -180,13 +180,13 @@ describe('requestPermissionApproval', () => {
     delete process.env.GANTRY_JOB_RUN_ID;
     vi.resetModules();
     const { requestPermissionApproval } =
-      await import('@core/adapters/llm/anthropic-claude-agent/runner/permission-callback.js');
+      await import('@core/runner/permission-ipc-client.js');
 
     const requestedAt = Date.now();
     const decision = requestPermissionApproval({
       appId: 'default',
       agentId: 'agent:main_agent',
-      workspaceFolder: 'main_agent',
+      agentFolder: 'main_agent',
       targetJid: 'tg:test',
       toolName: 'Bash',
       toolInput: { command: 'git status --short' },
@@ -244,12 +244,12 @@ describe('requestPermissionApproval', () => {
     delete process.env.GANTRY_JOB_RUN_ID;
     vi.resetModules();
     const { requestPermissionApproval } =
-      await import('@core/adapters/llm/anthropic-claude-agent/runner/permission-callback.js');
+      await import('@core/runner/permission-ipc-client.js');
 
     const decision = requestPermissionApproval({
       appId: 'default',
       agentId: 'agent:main_agent',
-      workspaceFolder: 'main_agent',
+      agentFolder: 'main_agent',
       targetJid: 'tg:test',
       toolName: 'Bash',
       toolInput: { command: 'git status --short' },
@@ -289,13 +289,13 @@ describe('requestPermissionApproval', () => {
     delete process.env.GANTRY_JOB_RUN_ID;
     vi.resetModules();
     const { inFlightPermissionRequests, requestPermissionApproval } =
-      await import('@core/adapters/llm/anthropic-claude-agent/runner/permission-callback.js');
+      await import('@core/runner/permission-ipc-client.js');
     const controller = new AbortController();
 
     const decision = requestPermissionApproval({
       appId: 'default',
       agentId: 'agent:main_agent',
-      workspaceFolder: 'main_agent',
+      agentFolder: 'main_agent',
       targetJid: 'tg:test',
       toolName: 'Bash',
       toolInput: { command: 'git status --short' },
@@ -378,13 +378,13 @@ describe('requestPermissionApproval', () => {
     delete process.env.GANTRY_JOB_RUN_ID;
     vi.resetModules();
     const { requestPermissionApproval } =
-      await import('@core/adapters/llm/anthropic-claude-agent/runner/permission-callback.js');
+      await import('@core/runner/permission-ipc-client.js');
     const controller = new AbortController();
 
     const decision = requestPermissionApproval({
       appId: 'default',
       agentId: 'agent:main_agent',
-      workspaceFolder: 'main_agent',
+      agentFolder: 'main_agent',
       targetJid: 'tg:test',
       toolName: 'Bash',
       toolInput: { command: 'git status --short' },
@@ -471,7 +471,7 @@ describe('requestPermissionApproval', () => {
     vi.useFakeTimers();
     vi.resetModules();
     const { requestPermissionApproval } =
-      await import('@core/adapters/llm/anthropic-claude-agent/runner/permission-callback.js');
+      await import('@core/runner/permission-ipc-client.js');
 
     const claimProbe = vi
       .fn<(requestPath: string) => boolean>()
@@ -481,7 +481,7 @@ describe('requestPermissionApproval', () => {
     const decision = requestPermissionApproval({
       appId: 'default',
       agentId: 'agent:main_agent',
-      workspaceFolder: 'main_agent',
+      agentFolder: 'main_agent',
       targetJid: 'tg:test',
       toolName: 'Bash',
       toolInput: { command: 'git status --short' },
@@ -561,12 +561,12 @@ describe('requestPermissionApproval', () => {
     delete process.env.GANTRY_JOB_RUN_ID;
     vi.resetModules();
     const { requestPermissionApproval } =
-      await import('@core/adapters/llm/anthropic-claude-agent/runner/permission-callback.js');
+      await import('@core/runner/permission-ipc-client.js');
 
     const decision = requestPermissionApproval({
       appId: 'default',
       agentId: 'agent:main_agent',
-      workspaceFolder: 'main_agent',
+      agentFolder: 'main_agent',
       targetJid: 'tg:test',
       toolName: 'Bash',
       toolInput: { command: 'git status --short' },
@@ -605,7 +605,7 @@ describe('requestPermissionApproval', () => {
     process.env.GANTRY_IPC_AUTH_TOKEN = 'signed-prefix-test-token';
     vi.resetModules();
     const { requestPermissionApproval } =
-      await import('@core/adapters/llm/anthropic-claude-agent/runner/permission-callback.js');
+      await import('@core/runner/permission-ipc-client.js');
     const hostInjectedCommandPrefix =
       "GODEBUG=netdns=go HTTP_PROXY='http://127.0.0.1:18790/'";
     const controller = new AbortController();
@@ -613,7 +613,7 @@ describe('requestPermissionApproval', () => {
     const decision = requestPermissionApproval({
       appId: 'default',
       agentId: 'agent:main_agent',
-      workspaceFolder: 'main_agent',
+      agentFolder: 'main_agent',
       targetJid: 'tg:test',
       toolName: 'Bash',
       hostInjectedCommandPrefix,
@@ -653,11 +653,11 @@ describe('requestPermissionApproval', () => {
     process.env.GANTRY_TURN_INTENT_SUMMARY = 'Inspect the repository status.';
     vi.resetModules();
     const { requestPermissionApproval } =
-      await import('@core/adapters/llm/anthropic-claude-agent/runner/permission-callback.js');
+      await import('@core/runner/permission-ipc-client.js');
     const decision = requestPermissionApproval({
       appId: 'default',
       agentId: 'agent:main_agent',
-      workspaceFolder: 'main_agent',
+      agentFolder: 'main_agent',
       targetJid: 'tg:test',
       toolName: 'Bash',
       toolInput: { command: 'git status --short' },
@@ -739,15 +739,17 @@ describe('requestPermissionApproval', () => {
         ),
     );
     const { requestPermissionApproval } =
-      await import('@core/adapters/llm/anthropic-claude-agent/runner/permission-callback.js');
+      await import('@core/runner/permission-ipc-client.js');
 
     const runnerDecision = requestPermissionApproval({
       appId: 'default',
       agentId: 'agent:main_agent',
-      workspaceFolder: 'main_agent',
+      agentFolder: 'main_agent',
       targetJid: 'tg:test',
       toolName: 'Bash',
-      toolInput: { command: 'rm -rf ./generated' },
+      // A single-file delete still reaches the judge; a recursive one is a
+      // hard rule that only a person answers.
+      toolInput: { command: 'rm ./generated.txt' },
     });
     const ipcBaseDir = path.join(tempDir, 'ipc');
     const requestDir = path.join(

@@ -46,9 +46,11 @@ export interface LiveTurnLocalRunnerHooks {
   /** Return whether the continuation reached the local runner's IPC input. */
   applyContinuation: (input: {
     text: string;
+    commandId: string;
     sequence: number;
     threadId: string | null;
-  }) => boolean;
+    commitInput?: () => Promise<void>;
+  }) => boolean | Promise<boolean>;
   /** Close the local runner's stdin (end of turn input). */
   applyCloseStdin: () => void;
   /** Stop the local runner (SIGTERM path). */
@@ -233,7 +235,10 @@ export class LiveTurnAuthority {
               this.active.get(queueJid),
               this.deps.leaseDeps.liveTurns,
             ),
-          stop: () => this.applyLocalHook(queueJid, 'applyStop'),
+          stop: (command) =>
+            this.active.get(queueJid)?.turnId === command.liveTurnId
+              ? this.applyLocalHook(queueJid, 'applyStop')
+              : 'retry',
           close_stdin: () => this.applyLocalHook(queueJid, 'applyCloseStdin'),
           interaction_resolved: (command) =>
             this.applyInteractionResolvedCommand(queueJid, command),
@@ -354,6 +359,7 @@ export class LiveTurnAuthority {
     idempotencyKey: string;
     commandId?: string;
     expectedTurnId?: string;
+    admissionItemId?: string;
   }): Promise<'queued_to_owner' | 'no_active_turn' | 'sender_not_allowed'> {
     const result = await routeLiveContinuation({
       liveTurns: this.deps.leaseDeps.liveTurns,
@@ -362,6 +368,7 @@ export class LiveTurnAuthority {
       senderUserIds: input.senderUserIds,
       commandId: input.commandId ?? globalThis.crypto.randomUUID(),
       expectedTurnId: input.expectedTurnId,
+      admissionItemId: input.admissionItemId,
       idempotencyKey: input.idempotencyKey,
       createdByWorkerId: this.deps.leaseDeps.workerInstanceId,
     });

@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/core/src/adapters/llm/anthropic-claude-agent/execution-adapter.ts\tThe Anthropic missing-runner error also gives source users only npm reinstall advice.",
+      "kind": "bug",
+      "path": "apps/core/src/adapters/llm/anthropic-claude-agent/execution-adapter.ts",
+      "line": 67,
+      "text": "The Anthropic missing-runner error also gives source users only npm reinstall advice.",
+      "from": "worker",
+      "item": "slack-installs-do-not-request-permission",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

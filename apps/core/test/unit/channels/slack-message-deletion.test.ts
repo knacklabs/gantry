@@ -89,6 +89,7 @@ describe('routeSlackDeletion', () => {
 
       expect(callback).toHaveBeenCalledWith({
         providerId: 'slack',
+        rawSource: { channelId: 'C123', messageIds: ['deleted-ts'] },
         channelId: testCase.channelId,
         fallbackConversationJid: 'sl:C123',
         fallbackMatchesThreadedRows: true,
@@ -115,6 +116,7 @@ describe('routeSlackDeletion', () => {
 
     expect(callback).toHaveBeenCalledWith({
       providerId: 'slack',
+      rawSource: { channelId: 'C123', messageIds: ['deleted-ts'] },
       channelId: 'sl:C123',
       fallbackConversationJid: 'sl:C123',
       requireStoredMessageMatch: true,

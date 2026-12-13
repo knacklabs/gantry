@@ -1,0 +1,35 @@
+{
+  "base": "8ea4f28480fc489ad7c5d1e6a9a4428374a2b0c4",
+  "branch": "fix/record-the-browser-onboarding-story-as-d",
+  "done_when": "main records the browser onboarding story as done with its outcome sentence and merge dates",
+  "flagged": [
+    ".factory/stories/ONBOARD-2/story.json"
+  ],
+  "kind": "fix",
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "462b1c9aa17ea2d3c8429a5f7c299ac81351aa788fb48583ae8ea83f29a25abe",
+    "changed": "5835028d1c9953bde6ad795dfe7f84f5be3b834ef7f998aae6f343d278458b98",
+    "commit": "3d46c0cfa8b6dcdcc096a6c4c076bb1576351023",
+    "dismissals": [],
+    "findings": [],
+    "id": "26fdcdbd-2a8d-4baa-a79d-3ec8a94bb3f2",
+    "status": "clean"
+  },
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-10T05:49:33+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-10T05:55:49+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-10T05:57:05+00:00",
+      "step": "review"
+    }
+  ],
+  "why": "Record the browser onboarding story as done"
+}

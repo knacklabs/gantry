@@ -37,8 +37,12 @@ export function configurePendingInteractionPromptBinding(
   backend = next;
 }
 
+// Only host recovery can reserve a second send. This survives channel object
+// spreads but cannot arrive over IPC or be serialized into a card.
+export const recoveryPromptId = Symbol('recoveryPromptId');
+
 export async function bindPendingPermissionInteractionMessage(input: {
-  request: PermissionApprovalRequest;
+  request: PermissionApprovalRequest & { [recoveryPromptId]?: string };
   decisionOptions: (PermissionApprovalDecisionMode | PermissionRememberCode)[];
   callbackId?: string;
   externalMessageId?: string;
@@ -50,10 +54,6 @@ export async function bindPendingPermissionInteractionMessage(input: {
   if (!active) return false;
   const { request } = input;
   const appId = request.appId || DEFAULT_APP_ID;
-  const requestIds = request.permissionBatch?.requestIds?.length
-    ? request.permissionBatch.requestIds
-    : [request.requestId];
-  const matchKind = requestIds.length > 1 ? 'batch' : 'individual';
   const envelope: PermissionRecoveryEnvelope = {
     version: 1,
     renderedDecisionOptions: [...input.decisionOptions],
@@ -70,23 +70,25 @@ export async function bindPendingPermissionInteractionMessage(input: {
   const fullView = readDurablePermissionFullView(input.fullView);
   try {
     const group = await active.repository.bindPendingPermissionPrompt({
-      id: globalThis.crypto.randomUUID(),
+      id: request[recoveryPromptId] ?? globalThis.crypto.randomUUID(),
       appId,
       jobId: request.jobId ?? null,
       setupFingerprint: request.setupFingerprint ?? null,
       sourceAgentFolder: request.sourceAgentFolder,
       interactionId: request.requestId,
-      matchKind,
-      members: requestIds.map((requestId, index) => ({
-        idempotencyKey: pendingInteractionIdempotencyKey({
-          kind: 'permission',
-          sourceAgentFolder: request.sourceAgentFolder,
-          requestId,
-          appId,
-        }),
-        requestId,
-        index,
-      })),
+      matchKind: 'individual',
+      members: [
+        {
+          idempotencyKey: pendingInteractionIdempotencyKey({
+            kind: 'permission',
+            sourceAgentFolder: request.sourceAgentFolder,
+            requestId: request.requestId,
+            appId,
+          }),
+          requestId: request.requestId,
+          index: 0,
+        },
+      ],
       envelope,
       fullView: fullView ? { ...fullView } : null,
       externalPromptProvider: input.provider ?? null,
@@ -111,7 +113,7 @@ export async function bindPendingPermissionInteractionMessage(input: {
 export interface DurablePermissionPromptMessageContext {
   scope: PermissionCallbackScope;
   requestId: string;
-  matchKind: 'individual' | 'batch';
+  matchKind: 'individual';
   providerAlias: string | null;
   sourceAgentFolder: string;
   targetJid: string | null;
@@ -140,6 +142,7 @@ export async function findDurablePermissionInteractionByPromptMessage(input: {
       provider: input.provider,
       conversationId: input.conversationId,
       externalMessageId: input.externalMessageId,
+      providerAlias: input.providerAlias,
       threadId: input.threadId ?? null,
     });
     if (!group) return null;

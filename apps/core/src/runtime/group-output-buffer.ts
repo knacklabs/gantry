@@ -40,6 +40,7 @@ export function createGroupOutputBuffer(input: {
     settlement: DeliverySettlement,
     options: { streamed: boolean; terminal: boolean },
   ) => void;
+  beforeVisibleDelivery?: () => Promise<void> | void;
   onVisibleDeliveryStart?: () => Promise<void> | void;
   onVisibleDeliveryFinish?: (delivered: boolean) => Promise<void> | void;
   resetStreamedTranscriptDeliveryStatus?: () => void;
@@ -67,10 +68,18 @@ export function createGroupOutputBuffer(input: {
   let pendingOutputRawChars = 0;
   let pendingOutputHasParts = false;
 
+  // Set when a new assistant text segment starts after a tool call. The next
+  // streamed chunk asks the channel to drop earlier text (working notes).
+  let replaceStreamedText = false;
+
   const sendStreamingChunk = async (
     text: string,
     options: StreamingChunkOptions,
   ) => {
+    if (replaceStreamedText) {
+      replaceStreamedText = false;
+      options = { ...options, replace: true };
+    }
     try {
       const receipt = await input.channelRuntime.sendStreamingChunk(
         input.chatJid,
@@ -89,6 +98,7 @@ export function createGroupOutputBuffer(input: {
     attempt: () => Promise<DeliverySettlement>,
     options: { streamed: boolean; terminal: boolean },
   ): Promise<DeliverySettlement> => {
+    await input.beforeVisibleDelivery?.();
     await Promise.resolve(input.onVisibleDeliveryStart?.()).catch((err) =>
       input.log.warn(
         { err, group: input.groupName },
@@ -222,7 +232,12 @@ export function createGroupOutputBuffer(input: {
   };
 
   return {
-    appendRawOutput: async (raw: string) => {
+    appendRawOutput: async (
+      raw: string,
+      segment: { newTextSegment?: boolean } = {},
+    ) => {
+      if (segment.newTextSegment && input.supportsStreamingChunks)
+        replaceStreamedText = true;
       pendingOutputHasParts = true;
       pendingOutputRawChars += raw.length;
       pendingOutputVisible.append(raw);

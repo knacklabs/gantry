@@ -217,27 +217,6 @@ export async function notifySchedulerRunRecovered(input: {
   });
 }
 
-export async function notifySchedulerPermissionRecovery(input: {
-  job: Job;
-  recoveryTransitionId: string;
-  sendMessage: SchedulerSendMessage;
-}): Promise<boolean> {
-  if (input.job.silent) return false;
-  return sendJobNotification({
-    job: input.job,
-    text: `Job resumed and queued: ${input.job.name}.`,
-    phase: 'summary',
-    runId: permissionRecoveryNotificationRunId(input.recoveryTransitionId),
-    sendMessage: input.sendMessage,
-  });
-}
-
-export function permissionRecoveryNotificationRunId(
-  recoveryTransitionId: string,
-): string {
-  return `permission-recovery:${recoveryTransitionId}`;
-}
-
 export async function notifySchedulerSetupRequired(input: {
   job: Job;
   setupState: JobSetupState;

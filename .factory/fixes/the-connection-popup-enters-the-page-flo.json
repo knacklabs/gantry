@@ -1,0 +1,60 @@
+{
+  "base": "9eb4f9eb78209277651f8bc7d5ca42163fa5e347",
+  "branch": "fix/the-connection-popup-enters-the-page-flo",
+  "chat": {
+    "approval": null,
+    "claude": null,
+    "conversation": "01a26996-288e-7453-a020-1bf5253f81f6",
+    "head": null,
+    "start": "543c750d3d07961c97ba6471123132b74c18630d"
+  },
+  "done_when": "On desktop and phone widths, the open popup stays fixed at the bottom-right, fully inside the viewport, without changing the page\u2019s scroll height.",
+  "fix_kind": "ui",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "known": [],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "c8c93b1e71381da925ecb84b6ea9034f97142d70785cdd2120ddea567567044c",
+    "changed": "ba026fc2fcb8c78a81dfc80c2ec3c7ac6724719c041590f8533428a4419b01b0",
+    "commit": "c0538581a5fe64a5deb829b7388b47cb92eb5833",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "81a52324-b66a-450f-8b2e-51f9b680bf0e",
+    "last_finding_number": 0,
+    "status": "clean"
+  },
+  "round": 1,
+  "scope": [
+    "apps/web/src/ui/compositions/connection-gate.browser.test.tsx",
+    "apps/web/src/ui/primitives/alert.tsx"
+  ],
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-12T09:27:48.040805+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-12T09:29:37.180543+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-12T09:36:02.925674+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": null,
+    "head": "db3392a83f995272fff9414ce5161274c3405d75",
+    "keys": {},
+    "round": null
+  },
+  "touch_tracking": true,
+  "why": "The connection popup enters the page flow and shifts the layout when it has a Close button.",
+  "worker": "codex"
+}

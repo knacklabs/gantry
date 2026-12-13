@@ -1,7 +1,4 @@
-import type {
-  PendingInteractionRepository,
-  PermissionPromptGroup,
-} from '../../domain/ports/worker-coordination.js';
+import type { PendingInteractionRepository } from '../../domain/ports/worker-coordination.js';
 import { decisionForMode } from '../../domain/permission-decision.js';
 import type {
   PermissionApprovalDecision,
@@ -78,21 +75,13 @@ export async function replayPersistedPermissionDecisionForRequest(input: {
   if (!active) return null;
   const appId = input.appId || 'default';
   try {
-    let group = await active.repository.findPendingPermissionPromptByMember({
+    const group = await active.repository.findPendingPermissionPromptByMember({
       appId,
       sourceAgentFolder: input.sourceAgentFolder,
       requestId: input.requestId,
     });
     if (!group) return null;
-    let claim = group.prompt.claim;
-    if (isReviewEachClaim(claim)) {
-      const expiration = await expireReviewEachClaim(active, claim);
-      group = expiration.group;
-      if (!group) return null;
-      claim = expiredReviewEachMemberClaim(group, input.requestId);
-    } else if (group.prompt.settlementState === 'review_each_expired') {
-      claim = expiredReviewEachMemberClaim(group, input.requestId);
-    }
+    const claim = group.prompt.claim;
     if (!claim) return null;
     if (
       claim.scope.appId !== appId ||
@@ -121,100 +110,9 @@ export async function replayPersistedPermissionDecisionForRequest(input: {
   }
 }
 
-async function expireReviewEachClaim(
-  active: PermissionCallbackBackend,
-  claim: PermissionCallbackClaim,
-): Promise<{ group: PermissionPromptGroup | null; expired: boolean }> {
-  const expired = await active.repository.expirePendingPermissionReviewEach({
-    claim: permissionClaimReference(claim),
-    now: new Date().toISOString(),
-  });
-  if (expired) {
-    assertExpiredReviewEachGroup(expired, claim);
-    return { group: expired, expired: true };
-  }
-  const current = await active.repository.findPendingPermissionPrompt({
-    scope: claim.scope,
-    includeTerminalSettlement: true,
-  });
-  if (current?.prompt.settlementState === 'review_each_expired') {
-    assertExpiredReviewEachGroup(current, claim);
-    return { group: current, expired: false };
-  }
-  return { group: current, expired: false };
-}
-
-function assertExpiredReviewEachGroup(
-  group: PermissionPromptGroup,
-  claim: PermissionCallbackClaim,
-): void {
-  if (
-    group.prompt.settlementState !== 'review_each_expired' ||
-    !group.prompt.claim ||
-    !samePermissionClaim(group.prompt.claim, permissionClaimReference(claim)) ||
-    !isReviewEachClaim(group.prompt.claim)
-  ) {
-    throw new Error('Expired review-each claim is malformed');
-  }
-}
-
-function expiredReviewEachMemberClaim(
-  group: PermissionPromptGroup,
-  requestId: string,
-): PermissionCallbackClaim | null {
-  const owner = group.prompt.claim;
-  const member = group.members.find(
-    (candidate) => candidate.requestId === requestId,
-  );
-  if (
-    group.prompt.settlementState !== 'review_each_expired' ||
-    !isReviewEachClaim(owner) ||
-    !member ||
-    member.sourceAgentFolder !== group.prompt.sourceAgentFolder
-  ) {
-    return null;
-  }
-  return {
-    id: `${owner.id}:expired:${requestId}`,
-    scope: {
-      appId: group.prompt.appId,
-      sourceAgentFolder: group.prompt.sourceAgentFolder,
-      interactionId: requestId,
-    },
-    intent: {
-      mode: 'cancel',
-      approverRef: 'system',
-      decidedAt: group.prompt.settledAt ?? group.prompt.updatedAt,
-    },
-    match: {
-      kind: 'individual',
-      canonicalId: requestId,
-      providerAliases: [
-        ...new Set([
-          ...owner.match.providerAliases,
-          ...group.prompt.providerAliases,
-        ]),
-      ],
-    },
-  };
-}
-
-function isReviewEachClaim(
-  claim: PermissionCallbackClaim | null,
-): claim is PermissionCallbackClaim {
-  return (
-    claim?.match.kind === 'batch' &&
-    claim.intent.mode === 'allow_persistent_rule'
-  );
-}
-
 export interface DurablePermissionInteractionContext {
   scope: PermissionCallbackScope;
   requestId: string;
-  // Review-each expiry hides the claim below but the recovery path still
-  // needs to know the settled outcome to terminalize a stranded card.
-  reviewEachExpired?: boolean;
-  batchCallbackId: string | null;
   sourceAgentFolder: string;
   targetJid: string | null;
   approvalContextJid: string | null;
@@ -263,8 +161,6 @@ export async function findDurablePermissionInteractionByRequestId(input: {
     return {
       scope: input.scope,
       requestId: prompt.interactionId,
-      batchCallbackId:
-        prompt.matchKind === 'batch' ? prompt.interactionId : null,
       sourceAgentFolder: prompt.sourceAgentFolder,
       targetJid: prompt.envelope.targetJid,
       approvalContextJid: prompt.envelope.approvalContextJid,
@@ -277,11 +173,7 @@ export async function findDurablePermissionInteractionByRequestId(input: {
       externalPromptThreadId: prompt.externalPromptThreadId,
       providerAliases,
       request: prompt.envelope.renderedRequest,
-      ...(prompt.settlementState === 'review_each_expired'
-        ? { reviewEachExpired: true }
-        : prompt.claim
-          ? { claim: prompt.claim }
-          : {}),
+      ...(prompt.claim ? { claim: prompt.claim } : {}),
       ...(fullView ? { fullView } : {}),
     };
   } catch (err) {
@@ -308,7 +200,6 @@ export async function claimPermissionInteractionCallback(input: {
   approverRef: string;
   matchKind: PermissionCallbackClaim['match']['kind'];
   providerAlias?: string;
-  expireReviewEach?: boolean;
   recoveredClaim?: PermissionCallbackClaim;
   claimedAt?: string;
   claimId?: string;
@@ -347,22 +238,6 @@ export async function claimPermissionInteractionCallback(input: {
   }
   try {
     if (input.recoveredClaim) {
-      if (input.expireReviewEach && isReviewEachClaim(claim)) {
-        const expiration = await expireReviewEachClaim(active, claim);
-        if (!expiration.expired || !expiration.group) {
-          return { status: 'already_decided' };
-        }
-        const firstRequestId = expiration.group.members[0]?.requestId;
-        const persistedClaim = firstRequestId
-          ? expiredReviewEachMemberClaim(expiration.group, firstRequestId)
-          : null;
-        if (!persistedClaim) return { status: 'retryable' };
-        return {
-          status: 'claimed',
-          claim: permissionClaimReference(claim),
-          persistedClaim,
-        };
-      }
       return {
         status: 'claimed',
         claim: permissionClaimReference(claim),
@@ -374,22 +249,6 @@ export async function claimPermissionInteractionCallback(input: {
     });
     if (claimed) {
       const persistedClaim = claimed.prompt.claim ?? claim;
-      if (input.expireReviewEach && isReviewEachClaim(persistedClaim)) {
-        const expiration = await expireReviewEachClaim(active, persistedClaim);
-        if (!expiration.expired || !expiration.group) {
-          return { status: 'already_decided' };
-        }
-        const firstRequestId = expiration.group.members[0]?.requestId;
-        const expiredClaim = firstRequestId
-          ? expiredReviewEachMemberClaim(expiration.group, firstRequestId)
-          : null;
-        if (!expiredClaim) return { status: 'retryable' };
-        return {
-          status: 'claimed',
-          claim: permissionClaimReference(persistedClaim),
-          persistedClaim: expiredClaim,
-        };
-      }
       return {
         status: 'claimed',
         claim: permissionClaimReference(persistedClaim),
@@ -512,39 +371,43 @@ function effectivePermissionClaimReference(
   };
 }
 
-export async function resolveDurablePermissionInteractionByRequestId(input: {
+type RecoveredAnswer = {
   claim: PermissionCallbackClaimReference;
   reason?: string | null;
-}): Promise<boolean> {
+};
+
+// Both copies may observe the same persisted claim before the first tap has
+// finished applying it. Join that work, leaving crash recovery free to retry.
+const applyingClaims = new Map<string, Promise<boolean>>();
+export function resolveDurablePermissionInteractionByRequestId(
+  input: RecoveredAnswer,
+): Promise<boolean> {
+  const id = input.claim.id;
+  const pending = applyingClaims.get(id);
+  if (pending) return pending;
+  const result = applyRecoveredAnswer(input).finally(() =>
+    applyingClaims.delete(id),
+  );
+  applyingClaims.set(id, result);
+  return result;
+}
+
+async function applyRecoveredAnswer(input: RecoveredAnswer): Promise<boolean> {
   const active = backend;
   if (!active) return false;
-  let applicationStarted = false;
   let authorityApplied = false;
-  let reviewEachExpired = false;
   try {
-    let group = await active.repository.findPendingPermissionPrompt({
+    const group = await active.repository.findPendingPermissionPrompt({
       scope: input.claim.scope,
     });
     if (!group) return false;
-    const promptClaim = group.prompt.claim;
-    if (isReviewEachClaim(promptClaim)) {
-      const expiration = await expireReviewEachClaim(active, promptClaim);
-      group = expiration.group;
-      if (!group) return false;
-    }
-    reviewEachExpired = group.prompt.settlementState === 'review_each_expired';
     if (
-      !reviewEachExpired &&
-      (!group.prompt.claim ||
-        !samePermissionClaim(group.prompt.claim, input.claim))
+      !group.prompt.claim ||
+      !samePermissionClaim(group.prompt.claim, input.claim)
     ) {
       return false;
     }
-    if (
-      !reviewEachExpired &&
-      group.prompt.matchKind === 'individual' &&
-      group.members.length !== 1
-    ) {
+    if (group.prompt.memberCount !== 1 || group.members.length !== 1) {
       await releasePermissionInteractionCallback({ claim: input.claim });
       return false;
     }
@@ -554,9 +417,7 @@ export async function resolveDurablePermissionInteractionByRequestId(input: {
         member.sourceAgentFolder !== input.claim.scope.sourceAgentFolder ||
         !member.requestId
       ) {
-        if (!reviewEachExpired) {
-          await releasePermissionInteractionCallback({ claim: input.claim });
-        }
+        await releasePermissionInteractionCallback({ claim: input.claim });
         return false;
       }
     }
@@ -565,9 +426,7 @@ export async function resolveDurablePermissionInteractionByRequestId(input: {
       const requestId = member.requestId!;
       const sourceAgentFolder = member.sourceAgentFolder!;
       const request = permissionRequestFromPayload(member.payload);
-      const rowClaim = reviewEachExpired
-        ? expiredReviewEachMemberClaim(group, requestId)
-        : group.prompt.claim;
+      const rowClaim = group.prompt.claim;
       if (!request || !rowClaim) return false;
       let decision = recoveredPermissionDecision({
         request,
@@ -596,7 +455,6 @@ export async function resolveDurablePermissionInteractionByRequestId(input: {
             'Failed to learn remembered permission decision',
           );
         }
-        applicationStarted = true;
         const applied = await active.applyDecision({
           request,
           sourceAgentFolder,
@@ -612,7 +470,7 @@ export async function resolveDurablePermissionInteractionByRequestId(input: {
           requestId,
         });
         if (!applied) {
-          if (!authorityApplied && !reviewEachExpired) {
+          if (!authorityApplied) {
             await releasePermissionInteractionCallback({ claim: input.claim });
           }
           return false;
@@ -660,7 +518,7 @@ export async function resolveDurablePermissionInteractionByRequestId(input: {
       { err, claim: input.claim },
       'Failed to resolve durable permission interaction',
     );
-    if (!applicationStarted && !reviewEachExpired) {
+    if (!authorityApplied) {
       await releasePermissionInteractionCallback({ claim: input.claim });
     }
     return false;

@@ -75,9 +75,14 @@ export interface AdapterInlineAgentInput {
   hideAuthorityTools?: boolean;
 }
 
+export interface InlineContinuation {
+  text: string;
+  commitInput?: () => Promise<void>;
+}
+
 export interface AdapterInlineControlPort {
   subscribe(subscriber: {
-    onContinuation(input: { text: string }): void;
+    onContinuation(input: InlineContinuation): void;
     onClose(): void;
   }): () => void;
 }
@@ -111,6 +116,14 @@ export interface InlineCoreToolRegistry {
     description: string;
     inputSchema: unknown;
   }[];
+  prepare(
+    name: string,
+    input: unknown,
+    context?: { signal?: AbortSignal; invocationId?: string },
+  ): Promise<
+    | Awaited<ReturnType<InlineCoreToolRegistry['execute']>>
+    | { execute: () => ReturnType<InlineCoreToolRegistry['execute']> }
+  >;
   execute(
     name: string,
     input: unknown,
@@ -122,7 +135,7 @@ export interface InlineCoreToolRegistry {
   authorizeThirdPartyMcpTool(
     name: string,
     input: unknown,
-    context?: { signal?: AbortSignal },
+    context?: { signal?: AbortSignal; invocationId?: string },
   ): Promise<{ allowed: boolean; reason?: string }>;
   recordThirdPartyMcpToolActivity(input: {
     serverName: string;

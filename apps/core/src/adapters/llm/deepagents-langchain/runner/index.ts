@@ -24,6 +24,7 @@ import type { OpenRouterProviderPreferences } from './model-factory.js';
 import {
   drainIpcInput,
   prepareInteractiveIpcInputDir,
+  type RunnerIpcInputMessage,
 } from '../../../../runner/runner-ipc-input.js';
 import { isAbortError, startDeepAgentLiveControl } from './live-control.js';
 import { startDeepAgentJobHeartbeat } from './job-heartbeat.js';
@@ -236,7 +237,7 @@ async function runInteractive(agentInput: DeepAgentRunnerInput): Promise<void> {
     // Follow-ups already queued before the turn started are appended to the
     // first prompt (pre-existing one-shot drain). Mid-stream follow-ups are
     // buffered by the live-control loop and drive additional turns below.
-    let pendingFollowups = drainIpcInput(log);
+    let pendingFollowups: RunnerIpcInputMessage[] = drainIpcInput(log);
 
     // Run one or more turns: each turn streams deltas until completion or until
     // STOP aborts it. Exactly ONE terminal marker frame is emitted per
@@ -248,9 +249,17 @@ async function runInteractive(agentInput: DeepAgentRunnerInput): Promise<void> {
     let turnNumber = 0;
     const runNonce = randomUUID();
     for (;;) {
-      const followupText = pendingFollowups.join('\n');
+      const turnFollowups = pendingFollowups;
+      const followupText = turnFollowups.map(({ text }) => text).join('\n');
+      const deliveredCommandIds = [
+        ...new Set(
+          turnFollowups.flatMap(({ commandId }) =>
+            commandId ? [commandId] : [],
+          ),
+        ),
+      ];
       const turnInput =
-        pendingFollowups.length > 0
+        turnFollowups.length > 0
           ? {
               ...agentInput,
               prompt: firstTurn
@@ -261,6 +270,22 @@ async function runInteractive(agentInput: DeepAgentRunnerInput): Promise<void> {
       pendingFollowups = [];
       firstTurn = false;
 
+      let commandIdsReported = false;
+      const reportDeliveredCommandIds = () => {
+        if (
+          commandIdsReported ||
+          deliveredCommandIds.length === 0 ||
+          liveControl.signal.aborted
+        ) {
+          return;
+        }
+        commandIdsReported = true;
+        writeRunnerFrame({
+          status: 'success',
+          result: null,
+          deliveredCommandIds,
+        });
+      };
       let stoppedThisTurn = false;
       let turn: Awaited<ReturnType<typeof runDeepAgentTurn>> | undefined;
       try {
@@ -284,6 +309,7 @@ async function runInteractive(agentInput: DeepAgentRunnerInput): Promise<void> {
           includeMemoryContext,
           toolSuccessLedger,
           emit: writeRunnerFrame,
+          onModelStart: reportDeliveredCommandIds,
           log,
           signal: liveControl.signal,
         });

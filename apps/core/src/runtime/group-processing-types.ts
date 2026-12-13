@@ -78,9 +78,6 @@ export type GroupProcessOptions = {
   existingRunLeaseToken?: string;
   existingRunLeaseWorkerInstanceId?: string;
   existingRunLeaseFencingVersion?: number;
-  finalRetry?: boolean;
-  retryCount?: number;
-  maxRetries?: number;
   onRunResult?: (result: GroupAgentRunResult) => void;
   onFirstProgress?: (input: {
     jid: string;
@@ -202,6 +199,7 @@ export interface GroupProcessingDeps {
     notifyIdle: (chatJid: string) => void;
     stopGroup?: (chatJid: string) => boolean;
     isShuttingDown?: () => boolean;
+    getPolicy?: () => { maxRetries: number };
     registerProcess: (
       groupJid: string,
       proc: ChildProcess,
@@ -256,7 +254,7 @@ export interface GroupProcessingDeps {
   getRuntimeRepository?: () => GroupProcessingRepository;
   getInputRepository?: () => Pick<
     LiveAdmissionWorkItemRepository,
-    'takeInput' | 'releaseInput' | 'consumeAll'
+    'takeInput' | 'commitInput' | 'releaseInput' | 'consumeAll'
   >;
   getConversationHistoryCoverageRepository?: () =>
     | ConversationHistoryCoverageRepository

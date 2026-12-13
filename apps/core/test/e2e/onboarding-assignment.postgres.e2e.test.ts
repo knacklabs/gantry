@@ -1,0 +1,767 @@
+import { randomBytes } from 'node:crypto';
+import { mkdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+
+import {
+  chromium,
+  type Browser,
+  type Locator,
+  type Page,
+  type Response as BrowserResponse,
+} from 'playwright-core';
+import { createServer, type ViteDevServer } from 'vite';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { PostgresOnboardingSetupRepository } from '@core/adapters/storage/postgres/repositories/onboarding/setup-repository.postgres.js';
+import { SettingsDesiredStateService } from '@core/config/settings/desired-state-service.js';
+import {
+  createDefaultRuntimeSettings,
+  saveRuntimeSettings,
+} from '@core/config/settings/runtime-settings.js';
+import { CURRENT_SETTINGS_READER_VERSION } from '@core/config/settings/settings-import-service.js';
+import {
+  settingsFromRevisionDocument,
+  settingsToRevisionDocument,
+} from '@core/config/settings/settings-revision-document.js';
+import type { AppId } from '@core/domain/app/app.js';
+import type { Conversation } from '@core/domain/conversation/conversation.js';
+import type { ProviderAccountId } from '@core/domain/provider/provider.js';
+import type { IsoTimestamp } from '@core/shared/time/primitives.js';
+import {
+  reserveControlPort,
+  startTestControlServer,
+} from '../harness/control-http-server.js';
+import {
+  createPostgresIntegrationRuntime,
+  hasPostgresIntegrationDatabase,
+  type PostgresIntegrationRuntime,
+} from '../harness/postgres-integration-runtime.js';
+import { createAssignmentRuntimeProof } from './support/onboarding-assignment-runtime.js';
+import {
+  assertOnboardingVisualBaseline,
+  createOnboardingVisualPage,
+  freezeOnboardingVisual,
+  type OnboardingVisualPage,
+  ONBOARDING_VISUAL_MOTIONS,
+  ONBOARDING_VISUAL_THEMES,
+  ONBOARDING_VISUAL_VIEWPORTS,
+} from './support/onboarding-visual.js';
+
+async function expectReadableText(locator: Locator) {
+  const contrast = await locator.evaluate((element) => {
+    const luminance = (color: string) => {
+      const channels = color
+        .match(/[\d.]+/g)
+        ?.slice(0, 3)
+        .map(Number);
+      if (!channels || channels.length !== 3)
+        throw new Error('Expected RGB text.');
+      const linear = channels.map((channel) => {
+        const value = channel / 255;
+        return value <= 0.04045
+          ? value / 12.92
+          : ((value + 0.055) / 1.055) ** 2.4;
+      });
+      return linear[0] * 0.2126 + linear[1] * 0.7152 + linear[2] * 0.0722;
+    };
+    let background: Element | null = element;
+    while (background) {
+      const color = getComputedStyle(background).backgroundColor;
+      if (color !== 'transparent' && !color.endsWith(', 0)')) {
+        const values = [
+          luminance(getComputedStyle(element).color),
+          luminance(color),
+        ];
+        return (Math.max(...values) + 0.05) / (Math.min(...values) + 0.05);
+      }
+      background = background.parentElement;
+    }
+    throw new Error('Expected a painted page background.');
+  });
+  expect(contrast).toBeGreaterThanOrEqual(4.5);
+}
+
+const APP = 'default' as AppId;
+const ACCOUNT = 'assignment-slack' as ProviderAccountId;
+const channels = [
+  { id: 'COLD00001', name: 'team-support', kind: 'channel' as const },
+  { id: 'CNEXT0001', name: 'customer-success', kind: 'channel' as const },
+  { id: 'DDIRECT01', name: 'Alex Morgan', kind: 'direct' as const },
+  { id: 'CMANUAL01', name: 'restricted-members', kind: 'channel' as const },
+];
+const names: Record<string, string> = {
+  UAPPROVER: 'Alex Morgan',
+  UREPLIER: 'Sam Rivera',
+  UOUTSIDER: 'Taylor Chen',
+};
+
+// Authoring gate: this owns the browser-to-B9 contract, which storage integration
+// cannot observe. A broken selection, cursor, form payload or navigation fails it.
+// No production seam: Slack HTTP is faked at the provider boundary.
+describe.skipIf(!hasPostgresIntegrationDatabase)(
+  'onboarding assignment (Postgres browser)',
+  () => {
+    let runtime: PostgresIntegrationRuntime;
+    let api: Awaited<ReturnType<typeof startTestControlServer>>;
+    let web: ViteDevServer;
+    let browser: Browser;
+    let page: Page;
+    let origin: string;
+    const memberPages: Array<{
+      channel: string;
+      cursor: string | null;
+      limit: string | null;
+    }> = [];
+    const originalFetch = globalThis.fetch;
+    const latest = async () => {
+      const revision =
+        await runtime.repositories.settingsRevisions.getLatestSettingsRevision(
+          APP,
+        );
+      if (!revision) throw new Error('Missing desired settings');
+      return revision;
+    };
+    const readSettings = async () =>
+      settingsFromRevisionDocument((await latest()).settingsDocument);
+
+    beforeEach(async () => {
+      memberPages.length = 0;
+      vi.stubEnv('SECRET_ENCRYPTION_KEY', randomBytes(32).toString('base64'));
+      vi.stubEnv('SECRET_ENCRYPTION_KEYRING_JSON', '');
+      vi.stubEnv('ASSIGNMENT_SLACK_TOKEN', 'xoxb-assignment-fixture');
+      runtime = await createPostgresIntegrationRuntime({
+        schemaPrefix: 'onboarding_assignment_browser',
+      });
+      const { _setRuntimeStorageForTest } =
+        await import('@core/adapters/storage/postgres/runtime-store.js');
+      _setRuntimeStorageForTest(runtime.storageRuntime);
+      const port = await reserveControlPort();
+      origin = `http://127.0.0.1:${port}`;
+      const settings = createDefaultRuntimeSettings();
+      settings.authentication.canonicalOrigin = origin;
+      saveRuntimeSettings(process.env.GANTRY_HOME!, settings);
+      vi.stubGlobal(
+        'fetch',
+        async (input: string | URL | Request, init?: RequestInit) => {
+          const url = new URL(
+            typeof input === 'string' || input instanceof URL
+              ? input
+              : input.url,
+          );
+          if (url.origin !== 'https://slack.com')
+            return originalFetch(input, init);
+          const channel = url.searchParams.get('channel') ?? '';
+          if (url.pathname === '/api/conversations.list') {
+            const second = Boolean(url.searchParams.get('cursor'));
+            return Response.json({
+              ok: true,
+              channels: (second ? channels.slice(1) : channels.slice(0, 1)).map(
+                ({ id, name, kind }) => ({
+                  id,
+                  name,
+                  is_im: kind === 'direct',
+                  is_member: true,
+                }),
+              ),
+              response_metadata: {
+                next_cursor: second ? '' : 'channels-page-2',
+              },
+            });
+          }
+          if (url.pathname === '/api/conversations.info')
+            return Response.json({
+              ok: true,
+              channel: {
+                id: channel,
+                is_im: channel === 'DDIRECT01',
+                is_member: true,
+                user: 'UAPPROVER',
+              },
+            });
+          if (url.pathname === '/api/users.info') {
+            const id = url.searchParams.get('user') ?? '';
+            return Response.json({
+              ok: true,
+              user: { id, profile: { display_name: names[id] } },
+            });
+          }
+          if (url.pathname !== '/api/conversations.members')
+            throw new Error(`Unexpected Slack endpoint ${url.pathname}`);
+          const request = {
+            channel,
+            cursor: url.searchParams.get('cursor'),
+            limit: url.searchParams.get('limit'),
+          };
+          memberPages.push(request);
+          // Listing can be temporarily unavailable while a later save can validate membership.
+          if (channel === 'CMANUAL01' && request.limit !== '1000')
+            return Response.json({ ok: false, error: 'missing_scope' });
+          const second = Boolean(request.cursor);
+          return Response.json({
+            ok: true,
+            members: second ? ['UREPLIER', 'UOUTSIDER'] : ['UAPPROVER'],
+            response_metadata: { next_cursor: second ? '' : 'members-page-2' },
+          });
+        },
+      );
+      api = await startTestControlServer({
+        token: 'assignment-browser',
+        appId: APP,
+        scopes: ['memory:read'],
+      });
+      vi.stubEnv('GANTRY_LOCAL_CORE_ORIGIN', api.baseUrl);
+      web = await createServer({
+        configFile: path.resolve('apps/web/vite.config.ts'),
+        root: path.resolve('apps/web'),
+        server: { host: '127.0.0.1', port, strictPort: true },
+      });
+      await web.listen();
+      // Software rasterization keeps rounded control edges stable across captures.
+      browser = await chromium.launch({
+        headless: true,
+        args: ['--disable-gpu'],
+      });
+      page = await browser.newPage({
+        viewport: ONBOARDING_VISUAL_VIEWPORTS.compactDesktop,
+      });
+      page.setDefaultTimeout(5_000);
+      await signIn(page);
+      await page.evaluate(`(async () => {
+      const { onboardingApi } = await import('/ui/src/features/onboarding/api.ts');
+      await onboardingApi.checkModel({ providerId: 'anthropic', authMode: 'api_key', modelAlias: 'sonnet', agentHarness: 'auto', credentialPayload: { apiKey: 'sk-ant-browser-assignment' } }, { idempotencyKey: 'assignment-model' });
+      await onboardingApi.setup({ name: 'Alex', jobTitle: 'Support', rolePrompt: 'Help the team.', providerId: 'anthropic', authMode: 'api_key', modelAlias: 'sonnet', agentHarness: 'auto' }, { idempotencyKey: 'assignment-employee' });
+    })()`);
+      // B6/B7 are deferred. Seed exactly their workspace/discovery prerequisite;
+      // member requests, assignment writes and runtime projection remain real B9.
+      const setups = new PostgresOnboardingSetupRepository(runtime.service.db);
+      const setup = await setups.getByAppId(APP);
+      if (!setup) throw new Error('Missing employee setup');
+      const revision = await latest();
+      const desired = settingsFromRevisionDocument(revision.settingsDocument);
+      desired.providers.slack.enabled = true;
+      desired.providerAccounts[ACCOUNT] = {
+        agentId: setup.agentId.slice('agent:'.length),
+        provider: 'slack',
+        label: 'Gantry team',
+        runtimeSecretRefs: { bot_token: 'env:ASSIGNMENT_SLACK_TOKEN' },
+      };
+      await runtime.repositories.settingsRevisions.appendSettingsRevision({
+        appId: APP,
+        settingsDocument: settingsToRevisionDocument(desired),
+        minReaderVersion: CURRENT_SETTINGS_READER_VERSION,
+        createdBy: 'administrator',
+        expectedRevision: revision.revision,
+      });
+      await new SettingsDesiredStateService({
+        appId: APP,
+        ops: runtime.ops,
+        repositories: runtime.repositories,
+      }).reconcile(desired);
+      const now = new Date().toISOString() as IsoTimestamp;
+      for (const channel of channels)
+        await runtime.repositories.conversations.saveConversation({
+          id: `conversation:${ACCOUNT}:sl:${channel.id}` as Conversation['id'],
+          appId: APP,
+          providerAccountId: ACCOUNT,
+          externalRef: { kind: 'conversation', value: channel.id },
+          kind: channel.kind,
+          title: channel.name,
+          status: 'active',
+          createdAt: now,
+          updatedAt: now,
+        });
+      await setups.updateChoices({
+        appId: APP,
+        setupId: setup.id,
+        expectedVersion: setup.version,
+        choices: {
+          ...setup,
+          providerAccountId: ACCOUNT,
+          workspaceChoiceFingerprint: 'checked-workspace',
+          workspaceVersion: 1,
+        },
+        now,
+      });
+    }, 60_000);
+
+    afterEach(async () => {
+      await browser?.close();
+      await web?.close();
+      await api?.close();
+      await runtime?.cleanup();
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }, 60_000);
+
+    async function signIn(target: Page) {
+      const { createLocalAuthorizationUrl } =
+        await import('@core/control/server/routes/browser-auth.js');
+      await target.goto(
+        await createLocalAuthorizationUrl({ canonicalOrigin: origin }),
+      );
+      await target.waitForURL(`${origin}/ui`);
+    }
+    async function openAssignment(target: Page = page) {
+      const failures: Array<{ pathname: string; status: number }> = [];
+      const recordFailure = (response: BrowserResponse) => {
+        if (response.status() >= 400)
+          failures.push({
+            pathname: new URL(response.url()).pathname,
+            status: response.status(),
+          });
+      };
+      target.on('response', recordFailure);
+      try {
+        await target.goto(`${origin}/ui/onboarding`);
+        await target.locator('.onboarding-content h1').waitFor();
+        const heading = target.getByRole('heading', {
+          name: 'Put Alex to work',
+          exact: true,
+        });
+        const step = target.getByRole('button', { name: /Assign Work/ });
+        if (!(await heading.isVisible()) && (await step.isEnabled()))
+          await step.click();
+        await heading.waitFor();
+      } catch (error) {
+        await mkdir(path.resolve('.tmp'), { recursive: true });
+        await target.screenshot({
+          path: path.resolve('.tmp/assignment-load-failure.png'),
+        });
+        const body = await target.locator('body').innerText();
+        throw new Error(
+          JSON.stringify({
+            pathname: new URL(target.url()).pathname,
+            body,
+            failedResponses: failures.slice(-10),
+          }),
+          { cause: error },
+        );
+      } finally {
+        target.off('response', recordFailure);
+      }
+    }
+    async function save(keyboard = false) {
+      const button = page.getByRole('button', {
+        name: 'Continue',
+        exact: true,
+      });
+      if (keyboard) await button.focus();
+      const [response] = await Promise.all([
+        page.waitForResponse(
+          (res) =>
+            res.url().endsWith('/ui/api/onboarding/assignment') &&
+            res.request().method() === 'POST',
+        ),
+        keyboard ? page.keyboard.press('Enter') : button.click(),
+      ]);
+      expect(response.status()).toBe(200);
+      await page
+        .getByRole('heading', { name: 'Say Hello', exact: true })
+        .waitFor();
+    }
+
+    async function prepareStaticVisual(visual: OnboardingVisualPage) {
+      await visual.page.waitForFunction(
+        ({ theme, motion }) =>
+          document.documentElement.dataset.theme === theme &&
+          document.documentElement.dataset.motion === motion,
+        {
+          theme: visual.theme,
+          motion: visual.motion === 'none' ? 'standard' : 'reduced',
+        },
+      );
+      await freezeOnboardingVisual(visual.page);
+    }
+
+    async function assertAssignmentVisual(
+      visual: OnboardingVisualPage,
+      name: string,
+    ) {
+      if (visual.viewport.width >= 768) {
+        const next = await visual.page
+          .getByRole('button', { name: 'Continue', exact: true })
+          .boundingBox();
+        expect(next).not.toBeNull();
+        expect(next!.y + next!.height).toBeLessThanOrEqual(
+          visual.viewport.height,
+        );
+      }
+      try {
+        await assertOnboardingVisualBaseline(visual, {
+          screen: 'assignment',
+          name,
+        });
+      } catch (error) {
+        await mkdir(path.resolve('.tmp'), { recursive: true });
+        const metadata = await visual.page.evaluate(() => {
+          const style = (selector: string) => {
+            const element = document.querySelector(selector);
+            if (!element) return null;
+            const computed = getComputedStyle(element);
+            return Object.fromEntries(
+              [
+                'background-color',
+                'border-color',
+                'border-radius',
+                'box-shadow',
+                'outline',
+                'transform',
+                'transition',
+                'animation',
+              ].map((property) => [
+                property,
+                computed.getPropertyValue(property),
+              ]),
+            );
+          };
+          return {
+            theme: document.documentElement.dataset.theme,
+            motion: document.documentElement.dataset.motion,
+            selectedConversation: style(
+              '.assignment-conversations [aria-pressed="true"]',
+            ),
+            approver: style('[role="combobox"]'),
+            animations: document.getAnimations().length,
+          };
+        });
+        await writeFile(
+          path.resolve(
+            '.tmp',
+            `assignment-${name}-${visual.viewport.width}x${visual.viewport.height}-${visual.theme}-${visual.motion}-actual.json`,
+          ),
+          JSON.stringify(metadata, null, 2),
+        );
+        await freezeOnboardingVisual(visual.page);
+        await visual.page.screenshot({
+          path: path.resolve(
+            '.tmp',
+            `assignment-${name}-${visual.viewport.width}x${visual.viewport.height}-${visual.theme}-${visual.motion}-actual.png`,
+          ),
+          type: 'png',
+          animations: 'allow',
+          caret: 'hide',
+          scale: 'css',
+        });
+        throw error;
+      }
+    }
+
+    it('picks the conversation, approver and reply list with paged lists and switches only the onboarding installation', async () => {
+      await openAssignment();
+      await page.getByRole('button', { name: /team-support/ }).click();
+      await page
+        .getByRole('combobox', { name: 'Approver', exact: true })
+        .waitFor();
+      expect(
+        memberPages.filter((entry) => entry.channel === 'COLD00001'),
+      ).toHaveLength(1);
+      await page
+        .getByRole('button', { name: 'Load more members', exact: true })
+        .click();
+      await page.keyboard.press('Tab');
+      const approver = page.getByRole('combobox', {
+        name: 'Approver',
+        exact: true,
+      });
+      await approver.focus();
+      await page.keyboard.press('Space');
+      await page
+        .getByRole('option', { name: 'Alex Morgan', exact: true })
+        .focus();
+      await page.keyboard.press('Enter');
+      await page.getByLabel('Selected people', { exact: true }).check();
+      const replyMember = page.getByRole('checkbox', {
+        name: 'Sam Rivera',
+        exact: true,
+      });
+      await replyMember.focus();
+      await page.keyboard.press('Space');
+      expect(await replyMember.isChecked()).toBe(true);
+      const continueButton = page.getByRole('button', {
+        name: 'Continue',
+        exact: true,
+      });
+      await continueButton.focus();
+      expect(
+        await continueButton.evaluate(
+          (element) => element === document.activeElement,
+        ),
+      ).toBe(true);
+      expect(
+        await continueButton.evaluate((element) => {
+          const style = getComputedStyle(element);
+          return (
+            style.boxShadow !== 'none' ||
+            (style.outlineStyle !== 'none' &&
+              parseFloat(style.outlineWidth) > 0)
+          );
+        }),
+      ).toBe(true);
+      await expectReadableText(continueButton);
+      await save(true);
+      const first = await new PostgresOnboardingSetupRepository(
+        runtime.service.db,
+      ).getByAppId(APP);
+      const selected = Object.values((await readSettings()).conversations).find(
+        (entry) => entry.externalId === 'COLD00001',
+      );
+      expect(selected?.controlApprovers).toEqual(['UAPPROVER']);
+      expect(selected?.senderPolicy).toEqual({
+        allow: ['UAPPROVER', 'UREPLIER'],
+        mode: 'trigger',
+      });
+      const proof = await createAssignmentRuntimeProof(runtime, {
+        appId: APP,
+        providerAccountId: ACCOUNT,
+      });
+      try {
+        await proof.refresh();
+        await proof.send({
+          channelId: 'COLD00001',
+          sender: 'UREPLIER',
+          text: '@Alex listed request',
+        });
+        expect(proof.replies).toHaveLength(1);
+        await proof.send({
+          channelId: 'COLD00001',
+          sender: 'UOUTSIDER',
+          text: '@Alex outsider request',
+        });
+        expect(
+          (await proof.messages('COLD00001')).some(
+            (message) => message.content === '@Alex outsider request',
+          ),
+        ).toBe(true);
+        expect(proof.replies).toHaveLength(1);
+        expect(proof.prompts).toHaveLength(1);
+        await openAssignment();
+        expect(
+          await page
+            .getByRole('combobox', { name: 'Approver', exact: true })
+            .textContent(),
+        ).toContain('Alex Morgan');
+        expect(
+          await page.getByLabel('Selected people', { exact: true }).isChecked(),
+        ).toBe(true);
+        await page
+          .getByRole('button', { name: 'Load more members', exact: true })
+          .click();
+        expect(
+          await page
+            .getByRole('checkbox', { name: 'Sam Rivera', exact: true })
+            .isChecked(),
+        ).toBe(true);
+        await page
+          .getByRole('button', { name: 'Load more conversations', exact: true })
+          .click();
+        await page
+          .getByLabel('Search conversations', { exact: true })
+          .fill('customer');
+        await page.getByRole('button', { name: /customer-success/ }).click();
+        await page
+          .getByRole('combobox', { name: 'Approver', exact: true })
+          .click();
+        await page
+          .getByRole('option', { name: 'Alex Morgan', exact: true })
+          .click();
+        await page.getByLabel('Everyone', { exact: true }).check();
+        await save();
+        const current = await new PostgresOnboardingSetupRepository(
+          runtime.service.db,
+        ).getByAppId(APP);
+        const installations =
+          await runtime.repositories.providerAccounts.listConversationInstalls(
+            APP,
+            current!.agentId as never,
+          );
+        expect(
+          installations.find((entry) => entry.id === first!.installationId)
+            ?.status,
+        ).toBe('disabled');
+        expect(
+          installations.find((entry) => entry.id === current!.installationId)
+            ?.status,
+        ).toBe('active');
+        expect(
+          Object.values((await readSettings()).conversations).find(
+            (entry) => entry.externalId === 'CNEXT0001',
+          )?.senderPolicy,
+        ).toEqual({ allow: '*', mode: 'trigger' });
+        await proof.refresh();
+        await proof.send({
+          channelId: 'COLD00001',
+          sender: 'UREPLIER',
+          text: '@Alex old request',
+        });
+        expect(proof.replies).toHaveLength(1);
+        expect(proof.prompts).toHaveLength(1);
+        await proof.send({
+          channelId: 'CNEXT0001',
+          sender: 'UOUTSIDER',
+          text: '@Alex new request',
+        });
+        expect(proof.replies).toHaveLength(2);
+        expect(proof.replies.at(-1)?.chatJid).toBe('sl:CNEXT0001');
+      } finally {
+        await proof.close();
+      }
+    }, 60_000);
+
+    it('automatically assigns a DM counterpart and validates a manual approver when member discovery is unavailable', async () => {
+      await openAssignment();
+      await page
+        .getByRole('button', { name: 'Load more conversations', exact: true })
+        .click();
+      await page.getByRole('button', { name: /Alex Morgan/ }).click();
+      await save();
+      expect(
+        Object.values((await readSettings()).conversations).find(
+          (entry) => entry.externalId === 'DDIRECT01',
+        )?.controlApprovers,
+      ).toEqual(['UAPPROVER']);
+      await openAssignment();
+      await page
+        .getByRole('button', { name: 'Load more conversations', exact: true })
+        .click();
+      await page.getByRole('button', { name: /restricted-members/ }).click();
+      const manual = page.getByLabel('Approver Slack member ID', {
+        exact: true,
+      });
+      await manual.fill('UOUTSIDE');
+      const [failed] = await Promise.all([
+        page.waitForResponse(
+          (res) =>
+            res.url().endsWith('/ui/api/onboarding/assignment') &&
+            res.request().method() === 'POST',
+        ),
+        page.getByRole('button', { name: 'Continue', exact: true }).click(),
+      ]);
+      expect(failed.status()).toBe(400);
+      await page.getByRole('alert').waitFor();
+      expect(await page.getByRole('alert').textContent()).toContain('Check');
+      await expectReadableText(page.getByRole('alert'));
+      await manual.fill('UAPPROVER');
+      await save();
+      expect(
+        Object.values((await readSettings()).conversations).find(
+          (entry) => entry.externalId === 'CMANUAL01',
+        )?.controlApprovers,
+      ).toEqual(['UAPPROVER']);
+    }, 60_000);
+
+    // Exact PNGs use Ubuntu x86-64 with the pinned Chromium; other hosts still run the browser behavior.
+    it.skipIf(process.platform !== 'linux' || process.arch !== 'x64')(
+      'matches the reviewed assignment design in every viewport, theme and motion preference',
+      async () => {
+        for (const viewport of Object.values(ONBOARDING_VISUAL_VIEWPORTS))
+          for (const theme of ONBOARDING_VISUAL_THEMES)
+            for (const motion of ONBOARDING_VISUAL_MOTIONS) {
+              const visual = await createOnboardingVisualPage(browser, origin, {
+                viewport,
+                theme,
+                motion,
+              });
+              try {
+                await visual.context.addCookies(await page.context().cookies());
+                await openAssignment(visual.page);
+                await prepareStaticVisual(visual);
+                await visual.page
+                  .getByRole('button', { name: /team-support/ })
+                  .click();
+                await visual.page
+                  .getByRole('combobox', { name: 'Approver', exact: true })
+                  .click();
+                await visual.page
+                  .getByRole('option', { name: 'Alex Morgan', exact: true })
+                  .click();
+                expect(
+                  await visual.page.evaluate(
+                    () => document.documentElement.scrollWidth <= innerWidth,
+                  ),
+                ).toBe(true);
+                await assertAssignmentVisual(visual, 'selected-conversation');
+              } finally {
+                await visual.context.close();
+              }
+            }
+        for (const state of [
+          'initial',
+          'focused',
+          'empty',
+          'discovery-error',
+          'manual-guidance',
+        ] as const) {
+          const visual = await createOnboardingVisualPage(browser, origin, {
+            viewport: ONBOARDING_VISUAL_VIEWPORTS.compactDesktop,
+            theme: 'light',
+            motion: 'none',
+          });
+          try {
+            await visual.context.addCookies(await page.context().cookies());
+            if (state === 'empty' || state === 'discovery-error') {
+              await visual.page.route(
+                '**/ui/api/onboarding/slack/channels?*',
+                async (route) => {
+                  await route.fulfill(
+                    state === 'empty'
+                      ? { json: { items: [], nextCursor: null } }
+                      : {
+                          status: 503,
+                          json: { error: { code: 'INTERNAL_ERROR' } },
+                        },
+                  );
+                },
+              );
+            }
+            await openAssignment(visual.page);
+            await prepareStaticVisual(visual);
+            if (state === 'initial') {
+              await visual.page
+                .getByRole('button', { name: /team-support/ })
+                .waitFor();
+              expect(
+                await visual.page
+                  .getByRole('button', { name: 'Continue', exact: true })
+                  .isDisabled(),
+              ).toBe(true);
+            } else if (state === 'focused') {
+              await visual.page
+                .getByRole('button', { name: /team-support/ })
+                .waitFor();
+              await visual.page.keyboard.press('Tab');
+              await visual.page
+                .getByLabel('Search conversations', { exact: true })
+                .focus();
+            } else if (state === 'empty') {
+              await visual.page
+                .getByText(
+                  'Invite the bot to a Slack conversation, then refresh this list.',
+                  { exact: true },
+                )
+                .waitFor();
+            } else if (state === 'discovery-error') {
+              await visual.page.getByRole('alert').waitFor();
+            } else {
+              await visual.page
+                .getByRole('button', {
+                  name: 'Load more conversations',
+                  exact: true,
+                })
+                .click();
+              await visual.page
+                .getByRole('button', { name: /restricted-members/ })
+                .click();
+              await visual.page
+                .getByLabel('Approver Slack member ID', { exact: true })
+                .waitFor();
+            }
+            await assertAssignmentVisual(visual, state);
+          } finally {
+            await visual.context.close();
+          }
+        }
+      },
+      240_000,
+    );
+  },
+);

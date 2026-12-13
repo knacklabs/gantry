@@ -40,7 +40,10 @@ export interface RunnerOutputFrame {
   runtimeEventOnly?: boolean;
   compactBoundary?: boolean;
   interactionBoundary?: 'user_interaction';
+  // Standalone delivery receipt. This does not end the turn.
+  deliveredCommandIds?: string[];
   continuedByFollowup?: boolean;
+  newTextSegment?: boolean;
   usage?: NormalizedModelUsage;
   usageEventId?: string;
   contextUsage?: RuntimeContextUsageSnapshot;

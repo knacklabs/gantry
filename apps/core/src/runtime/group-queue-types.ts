@@ -20,16 +20,11 @@ export type ContinuationOptions = {
 
 export type ContinuationHandler = () => void;
 
-export interface GroupMessageRunContext {
-  finalRetry: boolean;
-  retryCount: number;
-  maxRetries: number;
-}
+export type GroupMessageRunResult = boolean | 'queued_capacity';
 
 export type ProcessMessagesFn = (
   groupJid: string,
-  context: GroupMessageRunContext,
-) => Promise<boolean>;
+) => Promise<GroupMessageRunResult>;
 
 export type ContinuationRunnerControlPort = Pick<
   RunnerControlPort,
@@ -40,8 +35,20 @@ export const RUNNER_CONTROL_PORT = Symbol.for('gantry.runnerControlPort');
 
 export const localContinuationRunnerControlPort: ContinuationRunnerControlPort =
   {
-    writeContinuationInput: ({ workspaceFolder, text, sequence, threadId }) =>
-      writeContinuationInput(workspaceFolder, text, sequence, threadId),
+    writeContinuationInput: ({
+      workspaceFolder,
+      text,
+      sequence,
+      threadId,
+      commandId,
+    }) =>
+      writeContinuationInput(
+        workspaceFolder,
+        text,
+        sequence,
+        threadId,
+        commandId,
+      ),
     writeCloseSignal: ({ workspaceFolder, threadId }) =>
       writeCloseSignal(workspaceFolder, threadId),
   };
@@ -65,7 +72,6 @@ export interface GroupStateFields {
   workspaceFolder: string | null;
   threadId: string | null;
   requiredContinuationUserId: string | null;
-  retryCount: number;
   continuationHandler: ContinuationHandler | null;
 }
 

@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/core/test/harness/postgres-integration-runtime.ts\tThe shared test harness does not satisfy the current storage runtime type.",
+      "kind": "bug",
+      "path": "apps/core/test/harness/postgres-integration-runtime.ts",
+      "line": 101,
+      "text": "The shared test harness does not satisfy the current storage runtime type.",
+      "from": "worker",
+      "item": "MSG-1/T17",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

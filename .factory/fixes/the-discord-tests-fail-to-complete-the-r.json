@@ -1,0 +1,59 @@
+{
+  "base": "3fb83df31bdfb2af014e954239aefcdaa94141db",
+  "branch": "fix/the-discord-tests-fail-to-complete-the-r",
+  "chat": {
+    "approval": null,
+    "claude": null,
+    "conversation": "01a26c1c-7f85-7200-bebf-68b74444a03c",
+    "head": null,
+    "start": "e2efe3b39b78f099d0d85afae6e0ea5a36813bde"
+  },
+  "done_when": "The scheduled full test run passes, including both reconnect cases, with no unhandled interaction rejection.",
+  "fix_kind": "mechanical",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "known": [],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "ab4073ad3e3935ceac9da080b357ac4441d17c4661515a83913a24cf4a1549ec",
+    "changed": "94f0fc4349a788faace8dee4df6ddcb99fd6937275cf026a811989ba688e67ce",
+    "commit": "c8651d352a0c51f5b345262ede1b2afe8c341e16",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "e469320d-9cae-4108-b56c-1260bf670021",
+    "last_finding_number": 0,
+    "status": "clean"
+  },
+  "round": 1,
+  "scope": [
+    "apps/core/test/unit/channels/discord/discord.test.ts"
+  ],
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-12T21:08:59.702216+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-12T21:15:35.478075+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-12T21:20:31.111320+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": null,
+    "head": "e7b3cb59b44dd204512a47b660f3c35f894372ad",
+    "keys": {},
+    "round": null
+  },
+  "touch_tracking": true,
+  "why": "The Discord tests fail to complete the reconnect check and leave an interaction response rejection unhandled.",
+  "worker": "codex"
+}

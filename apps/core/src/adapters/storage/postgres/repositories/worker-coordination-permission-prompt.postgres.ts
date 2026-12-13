@@ -6,7 +6,6 @@ import {
   exists,
   gt,
   gte,
-  inArray,
   isNotNull,
   isNull,
   lt,
@@ -30,14 +29,9 @@ import type {
   PermissionRecoveryEnvelope,
   PermissionRememberCode,
 } from '../../../../domain/types.js';
-import { parsePermissionRememberContext } from '../../../../application/permissions/human-decision-learning.js';
-import { scalarPermissionCardAffordances } from '../../../../application/permissions/permission-card-affordances.js';
 import { decodePermissionDecisionCode } from '../../../../application/permissions/permission-remember-codec.js';
 import * as pgSchema from '../schema/schema.js';
-import {
-  jsonb,
-  type CanonicalDb,
-} from './canonical-graph-repository.postgres.js';
+import { type CanonicalDb } from './canonical-graph-repository.postgres.js';
 import { toPendingInteraction } from './worker-coordination-interaction.postgres.js';
 
 type PermissionPromptRow =
@@ -74,8 +68,8 @@ function toPermissionPrompt(row: PermissionPromptRow): PermissionPrompt {
           decidedAt: row.claimedAt!,
         },
         match: {
-          kind: row.matchKind as 'individual' | 'batch',
-          canonicalId: row.canonicalBatchId ?? row.interactionId,
+          kind: 'individual',
+          canonicalId: row.interactionId,
           providerAliases: row.providerAliases,
         },
       } satisfies PermissionCallbackClaim)
@@ -88,7 +82,7 @@ function toPermissionPrompt(row: PermissionPromptRow): PermissionPrompt {
     setupFingerprint: row.setupFingerprint,
     sourceAgentFolder: row.sourceAgentFolder,
     interactionId: row.interactionId,
-    matchKind: row.matchKind as 'individual' | 'batch',
+    matchKind: 'individual',
     memberCount: row.memberCount,
     envelope: {
       version: 1,
@@ -171,7 +165,7 @@ export async function bindPendingPermissionPromptRows(
     interactionId: string;
     jobId?: string | null;
     setupFingerprint?: string | null;
-    matchKind: 'individual' | 'batch';
+    matchKind: 'individual';
     members: Array<{
       idempotencyKey: string;
       requestId: string;
@@ -187,194 +181,85 @@ export async function bindPendingPermissionPromptRows(
     now: string;
   },
 ): Promise<PermissionPromptGroup | null> {
+  const [member] = input.members;
   if (
-    input.members.length === 0 ||
-    new Set(input.members.map((member) => member.idempotencyKey)).size !==
-      input.members.length ||
-    new Set(input.members.map((member) => member.requestId)).size !==
-      input.members.length ||
-    input.members.some((member, index) => member.index !== index)
-  ) {
+    input.members.length !== 1 ||
+    member.index !== 0 ||
+    member.requestId !== input.interactionId
+  )
     return null;
-  }
   const interactions = pgSchema.pendingInteractionsPostgres;
   const prompts = pgSchema.permissionPromptsPostgres;
   return db.transaction(async (tx) => {
-    const memberRows = await tx
+    const [waiting] = await tx
       .select()
       .from(interactions)
       .where(
         and(
+          eq(interactions.idempotencyKey, member.idempotencyKey),
           eq(interactions.appId, input.appId),
+          eq(interactions.sourceAgentFolder, input.sourceAgentFolder),
+          eq(interactions.requestId, member.requestId),
           eq(interactions.kind, 'permission'),
           eq(interactions.status, 'pending'),
           gt(interactions.expiresAt, input.now),
-          inArray(
-            interactions.idempotencyKey,
-            input.members.map((member) => member.idempotencyKey),
-          ),
         ),
       )
       .for('update');
-    const rowsByKey = new Map(
-      memberRows.map((row) => [row.idempotencyKey, row]),
-    );
-    if (
-      memberRows.length !== input.members.length ||
-      input.members.some((member) => {
-        const row = rowsByKey.get(member.idempotencyKey);
-        return (
-          !row ||
-          row.sourceAgentFolder !== input.sourceAgentFolder ||
-          row.requestId !== member.requestId
-        );
-      })
-    ) {
-      return null;
-    }
-    const oldEnvelopeIds = [
-      ...new Set(
-        memberRows.flatMap((row) => (row.envelopeId ? [row.envelopeId] : [])),
-      ),
-    ];
-    const oldPrompts = oldEnvelopeIds.length
-      ? await tx
-          .select()
-          .from(prompts)
-          .where(inArray(prompts.id, oldEnvelopeIds))
-          .for('update')
-      : [];
-    if (
-      oldPrompts.some((prompt) => {
-        if (
-          ['claimed', 'review_each_expired'].includes(prompt.settlementState)
-        ) {
-          return true;
-        }
-        return (
-          prompt.settlementState === 'settled' &&
-          !(
-            input.matchKind === 'individual' &&
-            prompt.matchKind === 'batch' &&
-            prompt.claimMode === 'allow_persistent_rule'
-          )
-        );
-      })
-    ) {
-      return null;
-    }
-    const openOldEnvelopeIds = oldPrompts
-      .filter((prompt) => prompt.settlementState === 'open')
-      .map((prompt) => prompt.id);
-    const oldPendingMembers = openOldEnvelopeIds.length
-      ? await tx
-          .select({ idempotencyKey: interactions.idempotencyKey })
-          .from(interactions)
-          .where(
-            and(
-              inArray(interactions.envelopeId, openOldEnvelopeIds),
-              eq(interactions.status, 'pending'),
-            ),
-          )
-          .for('update')
-      : [];
-    const reboundKeys = new Set(
-      input.members.map((member) => member.idempotencyKey),
-    );
-    if (
-      oldPendingMembers.some(
-        (member) => !reboundKeys.has(member.idempotencyKey),
+    if (!waiting) return null;
+    if (waiting.envelopeId) {
+      const [prompt] = await tx
+        .select()
+        .from(prompts)
+        .where(eq(prompts.id, waiting.envelopeId))
+        .for('update');
+      const [alias] = input.providerAliases;
+      if (
+        !prompt ||
+        prompt.settlementState !== 'open' ||
+        prompt.interactionId !== input.interactionId ||
+        prompt.externalPromptProvider !==
+          (input.externalPromptProvider ?? null) ||
+        prompt.externalPromptConversationId !==
+          (input.externalPromptConversationId ?? null) ||
+        prompt.externalPromptThreadId !==
+          (input.externalPromptThreadId ?? null) ||
+        prompt.targetJid !== input.envelope.targetJid ||
+        !alias ||
+        input.providerAliases.length !== 1
       )
-    ) {
-      return null;
-    }
-    const parentEnvelopeIds = [
-      ...new Set(
-        oldPrompts.flatMap((prompt) => {
-          if (input.matchKind !== 'individual') return [];
-          if (
-            prompt.matchKind === 'batch' &&
-            prompt.settlementState === 'settled' &&
-            prompt.claimMode === 'allow_persistent_rule'
-          ) {
-            return [prompt.id];
-          }
-          return prompt.parentEnvelopeId ? [prompt.parentEnvelopeId] : [];
-        }),
-      ),
-    ];
-    if (parentEnvelopeIds.length > 1) return null;
-    if (input.matchKind === 'batch') {
-      const cardAffordances = scalarPermissionCardAffordances();
-      const payloadChanges = memberRows.flatMap((row) => {
-        const payload = (row.payloadJson ?? {}) as Record<string, unknown>;
-        const context = parsePermissionRememberContext(payload.rememberContext);
-        return context
-          ? [
-              {
-                id: row.id,
-                payload: {
-                  ...payload,
-                  rememberContext: { ...context, eligible: false },
-                  cardAffordances,
-                  ...(payload.request &&
-                  typeof payload.request === 'object' &&
-                  !Array.isArray(payload.request)
-                    ? {
-                        request: {
-                          ...payload.request,
-                          cardAffordances,
-                        },
-                      }
-                    : {}),
-                },
-              },
-            ]
-          : [];
-      });
-      if (payloadChanges.length > 0) {
-        const updatedRows = await tx
-          .update(interactions)
-          .set({
-            payloadJson: sql`CASE ${sql.join(
-              payloadChanges.map(
-                (change) =>
-                  sql`WHEN ${interactions.id} = ${change.id} THEN ${jsonb(change.payload)}`,
-              ),
-              sql` `,
-            )} ELSE ${interactions.payloadJson} END`,
-          })
-          .where(
-            and(
-              inArray(
-                interactions.id,
-                payloadChanges.map((change) => change.id),
-              ),
-              eq(interactions.status, 'pending'),
-            ),
-          )
-          .returning({ id: interactions.id });
-        if (updatedRows.length !== payloadChanges.length) {
-          throw new Error('Pending interaction payload batch update failed');
-        }
+        return null;
+
+      // Each send reserves a fresh callback alias before touching the provider.
+      // Keeping both on this row also spends the resend even if it crashes.
+      const aliases = prompt.providerAliases;
+      if (input.externalPromptMessageId) {
+        if (!aliases.includes(alias) || prompt.externalPromptMessageId)
+          return null;
+      } else if (
+        input.id !== prompt.id ||
+        prompt.externalPromptMessageId ||
+        aliases.length !== 1 ||
+        aliases.includes(alias)
+      ) {
+        return null;
       }
-    }
-    if (oldEnvelopeIds.length > 0) {
-      await tx
+      const [updated] = await tx
         .update(prompts)
-        .set({ settlementState: 'superseded', updatedAt: input.now })
-        .where(
-          and(
-            inArray(prompts.id, oldEnvelopeIds),
-            eq(prompts.settlementState, 'open'),
-          ),
-        );
+        .set({
+          ...(input.externalPromptMessageId
+            ? { externalPromptMessageId: input.externalPromptMessageId }
+            : { providerAliases: [...aliases, alias] }),
+          updatedAt: input.now,
+        })
+        .where(eq(prompts.id, prompt.id))
+        .returning();
+      return loadPermissionPromptGroup(tx, updated);
     }
     const [promptRow] = await tx
       .insert(prompts)
       .values({
         id: input.id,
-        parentEnvelopeId: parentEnvelopeIds[0] ?? null,
         appId: input.appId,
         jobId: input.jobId ?? null,
         setupFingerprint: input.setupFingerprint ?? null,
@@ -395,24 +280,15 @@ export async function bindPendingPermissionPromptRows(
         externalPromptMessageId: input.externalPromptMessageId ?? null,
         externalPromptThreadId: input.externalPromptThreadId ?? null,
         providerAliases: [...new Set(input.providerAliases)],
-        canonicalBatchId:
-          input.matchKind === 'batch' ? input.interactionId : null,
         settlementState: 'open',
         createdAt: input.now,
         updatedAt: input.now,
       })
       .returning();
-    for (const member of input.members) {
-      await tx
-        .update(interactions)
-        .set({ envelopeId: input.id, memberIndex: member.index })
-        .where(
-          and(
-            eq(interactions.idempotencyKey, member.idempotencyKey),
-            eq(interactions.status, 'pending'),
-          ),
-        );
-    }
+    await tx
+      .update(interactions)
+      .set({ envelopeId: input.id, memberIndex: 0 })
+      .where(eq(interactions.id, waiting.id));
     return loadPermissionPromptGroup(tx, promptRow!);
   });
 }
@@ -466,10 +342,7 @@ export async function claimPendingPermissionCallbackRows(
         eq(prompts.appId, input.claim.scope.appId),
         eq(prompts.sourceAgentFolder, input.claim.scope.sourceAgentFolder),
         eq(prompts.interactionId, input.claim.scope.interactionId),
-        eq(prompts.matchKind, input.claim.match.kind),
-        input.claim.match.kind === 'batch'
-          ? eq(prompts.canonicalBatchId, input.claim.scope.interactionId)
-          : isNull(prompts.canonicalBatchId),
+        eq(prompts.matchKind, 'individual'),
         eq(prompts.settlementState, 'open'),
         isNull(prompts.claimId),
         gt(prompts.memberCount, 0),
@@ -528,38 +401,6 @@ export async function settlePendingPermissionCallbackRows(
   return existing.length > 0;
 }
 
-export async function expirePendingPermissionReviewEachRows(
-  db: CanonicalDb,
-  input: { claim: PermissionCallbackClaimReference; now: string },
-): Promise<PermissionPromptGroup | null> {
-  const table = pgSchema.permissionPromptsPostgres;
-  const rows = await db
-    .update(table)
-    .set({
-      settlementState: 'review_each_expired',
-      settledAt: input.now,
-      updatedAt: input.now,
-    })
-    .where(
-      and(
-        eq(table.appId, input.claim.scope.appId),
-        eq(table.sourceAgentFolder, input.claim.scope.sourceAgentFolder),
-        eq(table.interactionId, input.claim.scope.interactionId),
-        eq(table.claimId, input.claim.id),
-        eq(table.matchKind, 'batch'),
-        eq(table.claimMode, 'allow_persistent_rule'),
-        or(
-          eq(table.settlementState, 'claimed'),
-          eq(table.settlementState, 'settled'),
-        ),
-      ),
-    )
-    .returning();
-  return rows[0]
-    ? loadPermissionPromptGroup(db, rows[0], { pendingOnly: true })
-    : null;
-}
-
 export async function findPendingPermissionPromptRow(
   db: CanonicalDb,
   input: {
@@ -590,11 +431,7 @@ export async function findPendingPermissionPromptRow(
         eq(prompts.interactionId, input.scope.interactionId),
         ne(prompts.settlementState, 'superseded'),
         input.includeTerminalSettlement
-          ? or(
-              exists(activeMember),
-              eq(prompts.settlementState, 'settled'),
-              eq(prompts.settlementState, 'review_each_expired'),
-            )
+          ? or(exists(activeMember), eq(prompts.settlementState, 'settled'))
           : exists(activeMember),
       ),
     )
@@ -654,6 +491,7 @@ export async function findPendingPermissionPromptByMessageRow(
     appId: string;
     provider: string;
     conversationId: string;
+    providerAlias?: string;
     externalMessageId: string;
     threadId?: string | null;
     now: string;
@@ -668,7 +506,18 @@ export async function findPendingPermissionPromptByMessageRow(
         eq(table.appId, input.appId),
         eq(table.externalPromptProvider, input.provider),
         eq(table.externalPromptConversationId, input.conversationId),
-        eq(table.externalPromptMessageId, input.externalMessageId),
+        or(
+          eq(table.externalPromptMessageId, input.externalMessageId),
+          input.providerAlias
+            ? and(
+                sql`${input.providerAlias} = ANY(${table.providerAliases})`,
+                or(
+                  isNull(table.externalPromptMessageId),
+                  sql`cardinality(${table.providerAliases}) = 2`,
+                ),
+              )
+            : undefined,
+        ),
         input.threadId
           ? eq(table.externalPromptThreadId, input.threadId)
           : isNull(table.externalPromptThreadId),

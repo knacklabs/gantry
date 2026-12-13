@@ -285,6 +285,8 @@ function scriptedCoreTools(events: string[]) {
         decidedBy: 'integration-approver',
       },
     })),
+    // The conversation route exists and no safety judge is wired.
+    permissionGate: { routeRefusal: () => undefined },
     publishRuntimeEvent: vi.fn(async (event) => {
       events.push(event.eventType);
     }),
@@ -1212,7 +1214,7 @@ maybeDescribe('inline session turns through the control API', () => {
       warn: vi.fn(),
     });
 
-    queue.setProcessMessagesFn(async (queueJid, processOptions) => {
+    queue.setProcessMessagesFn(async (queueJid) => {
       const route = app.getConversationRoutes()[queueJid];
       if (!route) return true;
       const turnContext = await runtime.ops.getAgentTurnContext({
@@ -1242,7 +1244,6 @@ maybeDescribe('inline session turns through the control API', () => {
         runId,
       });
       const completed = await app.processGroupMessages(queueJid, {
-        ...processOptions,
         existingRunId: runId,
       });
       await runtime.repositories.liveTurns.transitionLiveTurnState({

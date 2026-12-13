@@ -7,6 +7,7 @@ import {
   startRuntimeSignalPump,
   type RuntimeSignalPumpDeps,
 } from '../../../../runner/runtime-signal-pump.js';
+import type { RunnerIpcInputMessage } from '../../../../runner/runner-ipc-input.js';
 
 // Live-turn control parity for the DeepAgents lane. Mirrors the Anthropic
 // runner's in-flight signal handling (query-loop.ts pollRuntimeSignalsDuringQuery):
@@ -27,7 +28,7 @@ export interface DeepAgentLiveControl {
   /** True once a `_close` sentinel (stop or close-stdin) has been observed. */
   closed(): boolean;
   /** Follow-up messages buffered mid-stream, in arrival order; drains on read. */
-  takeBufferedFollowups(): string[];
+  takeBufferedFollowups(): RunnerIpcInputMessage[];
   /**
    * Force one synchronous disk drain right now, folding any follow-up that
    * landed after the last poll tick into the buffer (and observing a `_close`
@@ -50,7 +51,7 @@ export function startDeepAgentLiveControl(options?: {
   const pollMs = options?.pollMs ?? DEFAULT_POLL_MS;
   const log = options?.log;
   const controller = new AbortController();
-  const buffered: string[] = [];
+  const buffered: RunnerIpcInputMessage[] = [];
   let closedFlag = false;
 
   // One drain+close-check pass over the IPC-input dir. Returns true if a close
@@ -61,8 +62,8 @@ export function startDeepAgentLiveControl(options?: {
       // Drain follow-ups first so a message queued just before a close sentinel
       // is not lost; mirrors the Anthropic loop ordering (boundaries/messages
       // then close check is interchangeable because both are file-queued).
-      for (const text of drainIpcInput(log)) {
-        buffered.push(text);
+      for (const message of drainIpcInput(log)) {
+        buffered.push(message);
       }
       if (shouldClose()) {
         closedFlag = true;

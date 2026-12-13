@@ -127,6 +127,7 @@ function fakeProvider(): {
 function invocation(input: {
   repository: ReturnType<typeof repository>;
   provider?: RunnerSandboxProvider;
+  authorizeMismatch?: (argv: string[]) => Promise<boolean>;
   args: string[];
   personId?: string;
   capabilityId?: string;
@@ -135,6 +136,7 @@ function invocation(input: {
 }) {
   return runStructuredLocalCliCapability({
     repository: input.repository as never,
+    authorizeMismatch: input.authorizeMismatch,
     appId: 'app:test',
     agentId: 'agent:test',
     personId: input.personId,
@@ -155,6 +157,42 @@ describe('CLIRUN-1-1', () => {
     vi.useRealTimers();
     for (const dir of tempDirs.splice(0)) {
       fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('gates every mismatch, including after reopening the catalog, and only launches approved arguments in the sandbox', async () => {
+    const fixture = executableFixture();
+    const args = ['records', 'read', 'other value'];
+    const tools = repository(fixture);
+    for (const [catalog, approved] of [
+      [tools, true],
+      [tools, false],
+      [repository(fixture), true],
+    ] as const) {
+      const { provider, child, start } = fakeProvider();
+      const authorizeMismatch = vi.fn(async () => approved);
+      const run = invocation({
+        repository: catalog,
+        provider,
+        args,
+        authorizeMismatch,
+      });
+      if (approved) {
+        await vi.waitFor(() => expect(start).toHaveBeenCalledOnce());
+        expect(start.mock.calls[0]![0]).toMatchObject({
+          command: fs.realpathSync(fixture.executable),
+          args,
+        });
+        child.emit('close', 0, null);
+        await run;
+      } else {
+        await expect(run).rejects.toMatchObject({ code: 'permission_denied' });
+        expect(start).not.toHaveBeenCalled();
+      }
+      expect(authorizeMismatch).toHaveBeenCalledWith([
+        fs.realpathSync(fixture.executable),
+        ...args,
+      ]);
     }
   });
 

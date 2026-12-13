@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "key": "edge\tapps/core/test/e2e/permission-prompt-shape.postgres.e2e.test.ts\tGate: functional check",
+      "kind": "edge",
+      "path": "apps/core/test/e2e/permission-prompt-shape.postgres.e2e.test.ts",
+      "line": 475,
+      "text": "Gate: functional check",
+      "from": "review",
+      "item": "PERMFLOW-1/T6",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

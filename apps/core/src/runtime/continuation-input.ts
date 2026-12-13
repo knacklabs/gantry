@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import fs from 'fs';
 import path from 'path';
 
@@ -42,24 +43,19 @@ export function getContinuationInputDir(
   );
 }
 
-export function continuationInputPath(
-  workspaceFolder: string,
-  sequence: number | string,
-  threadId?: string | null,
-): string {
-  const inputDir = getContinuationInputDir(workspaceFolder, threadId);
-  const filename = `${currentTimeMs()}-${String(sequence).padStart(12, '0')}.json`;
-  return path.join(inputDir, filename);
-}
-
-export function closeSignalPath(
-  workspaceFolder: string,
-  threadId?: string | null,
-): string {
-  return path.join(
-    getContinuationInputDir(workspaceFolder, threadId),
-    '_close',
+// Task messages can arrive before spawn and use their stable task address.
+// Interactive processes own separate directories, including after a crash.
+export function runnerInputDirectory(
+  folder: string,
+  input: { threadId?: string; parentTaskId?: string; isScheduledJob?: boolean },
+) {
+  const root = getContinuationInputDir(
+    folder,
+    taskContinuationThreadId(input.threadId, input.parentTaskId),
   );
+  return input.parentTaskId || input.isScheduledJob
+    ? root
+    : path.join(root, randomUUID());
 }
 
 export function writeContinuationInput(
@@ -67,16 +63,36 @@ export function writeContinuationInput(
   text: string,
   sequence: number | string,
   threadId?: string | null,
+  commandId?: string,
 ): void {
-  const inputDir = getContinuationInputDir(workspaceFolder, threadId);
+  writeContinuationFile(getContinuationInputDir(workspaceFolder, threadId), {
+    text,
+    sequence,
+    threadId,
+    commandId,
+  });
+}
+
+export function writeContinuationFile(
+  inputDir: string,
+  input: {
+    text: string;
+    sequence: number | string;
+    threadId?: string | null;
+    commandId?: string;
+  },
+): void {
+  const { text, sequence, threadId, commandId } = input;
   fs.mkdirSync(inputDir, { recursive: true });
-  const filepath = continuationInputPath(workspaceFolder, sequence, threadId);
+  const filename = `${currentTimeMs()}-${String(sequence).padStart(12, '0')}.json`;
+  const filepath = path.join(inputDir, filename);
   const tempPath = `${filepath}.tmp`;
   fs.writeFileSync(
     tempPath,
     JSON.stringify({
       type: 'message',
       text,
+      commandId,
       ...(threadId ? { threadId } : {}),
     }),
   );
@@ -89,5 +105,5 @@ export function writeCloseSignal(
 ): void {
   const inputDir = getContinuationInputDir(workspaceFolder, threadId);
   fs.mkdirSync(inputDir, { recursive: true });
-  fs.writeFileSync(closeSignalPath(workspaceFolder, threadId), '');
+  fs.writeFileSync(path.join(inputDir, '_close'), '');
 }

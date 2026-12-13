@@ -1,0 +1,85 @@
+{
+  "base": "603db18db5c9a3501fba792aa11b309c86374317",
+  "branch": "task/CONSOLE-1-W9",
+  "chat": {
+    "approval": "08bae52612305288c5104c36364a901759bd463300af14353cbb4f4a64f0bd61",
+    "claude": null,
+    "conversation": "01a26045-7af7-7412-a1fb-2e39edde83b4",
+    "head": null,
+    "start": "788f5b4c66f6f387f679af4d0cfffc6eec42f0c3"
+  },
+  "human_touches": 0,
+  "known": [
+    {
+      "area": "apps/web/src/features/operations/routes/mcp-agent-attachments-dialog.tsx",
+      "file": "apps/web/src/features/operations/routes/mcp-agent-attachments-dialog.tsx",
+      "gain": 4,
+      "harm": 3,
+      "line": 135,
+      "outcome": "open",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Preserve the sign-in instruction after an attachment refusal",
+      "work": 2
+    }
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "b60354530fb526e5202c89be416944b41c7429f21ac9f75e40246c0d1d89d005",
+    "changed": "563cb543e2de40688fcefbad1583968dc08e8fdefd670f764b53882fc4d71135",
+    "commit": "c3401e88665a78d8f99d523a309bc0d6b156c51a",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "334cceb5-3122-49db-a4a2-6890bcd9a366",
+    "last_finding_number": 1,
+    "status": "clean"
+  },
+  "round": 4,
+  "stacked_on": "CONSOLE-1/W8",
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-10T14:04:28.381744+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-10T14:04:54.893675+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-10T14:25:34.169005+00:00",
+      "round": 2,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-10T14:34:51.099362+00:00",
+      "round": 3,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-10T14:46:12.984821+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-10T14:46:54.963987+00:00",
+      "round": 4,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-10T15:00:14.608574+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": "7f14243e-ee68-406e-9392-536e37814e36",
+    "head": "fafc3390e935aafffff010def1b85e982bc5fdff",
+    "keys": {},
+    "round": 3
+  },
+  "touch_tracking": true,
+  "worker": "codex"
+}

@@ -92,6 +92,8 @@ function isDreamQueueResult(value: unknown): value is DreamQueueResult {
 
 export interface SessionCommandDeps {
   sendMessage: (text: string, options?: MessageSendOptions) => Promise<void>;
+  sendCommandNotice?: (text: string) => Promise<void>;
+  beforeCommand?: () => Promise<void>;
   setTyping: (typing: boolean) => Promise<void>;
   runAgent: (
     prompt: string,
@@ -243,6 +245,16 @@ function normalizeBodyForComparison(value: string): string {
     .trim();
 }
 
+export const sessionCommandDenied = 'Session commands require admin access.';
+
+export async function executeSessionStop(
+  recordStop: () => Promise<boolean>,
+  reply: (text: string) => Promise<unknown>,
+) {
+  const stopped = await recordStop();
+  await reply(stopped ? 'Stopping current run.' : 'No active run to stop.');
+}
+
 /**
  * Handle session command interception in processGroupMessages.
  * Scans messages for a session command, handles auth + execution.
@@ -276,9 +288,10 @@ export async function handleSessionCommand(opts: {
   const cmdIndex = missedMessages.indexOf(cmdMsg);
   const preCommandMsgs = missedMessages.slice(0, cmdIndex);
 
+  const notice = deps.sendCommandNotice ?? deps.sendMessage;
   if (!allowed) {
     if (deps.canSenderInteract(cmdMsg)) {
-      await deps.sendMessage('Session commands require admin access.');
+      await notice(sessionCommandDenied);
     }
     // Earlier messages still get a normal, trigger-checked turn.
     if (preCommandMsgs.length > 0) return { handled: false };
@@ -288,17 +301,18 @@ export async function handleSessionCommand(opts: {
   logger.info({ group: groupName, command: command.raw }, 'Session command');
 
   if (command.kind === 'stop') {
-    await deps.cancelWaitingInput?.();
-    const stopped = deps.stopCurrentRun ? deps.stopCurrentRun() : false;
-    await deps.sendMessage(
-      stopped ? 'Stopping current run.' : 'No active run to stop.',
-    );
+    await deps.beforeCommand?.();
+    await executeSessionStop(async () => {
+      await deps.cancelWaitingInput?.();
+      return deps.stopCurrentRun?.() ?? false;
+    }, deps.sendMessage);
     return { handled: true, success: true };
   }
 
   // /new is the recovery path when the persisted provider session is bad.
   // Do not try to run older queued messages before clearing the session.
   if (command.kind === 'new') {
+    await deps.beforeCommand?.();
     const finalizeArchive = await prepareNewSessionArchive({
       groupName,
       logger,
@@ -338,7 +352,9 @@ export async function handleSessionCommand(opts: {
       if (result.status === 'error') hadPreError = true;
       const text = resultToText(result.result);
       if (text) {
-        await deps.sendMessage(text);
+        await deps.sendMessage(text, {
+          hostNotice: result.status !== 'success',
+        });
         preOutputSent = true;
       }
       // Close stdin on session-update marker — emitted after query completes,
@@ -353,15 +369,11 @@ export async function handleSessionCommand(opts: {
         { group: groupName },
         'Pre-command processing failed, aborting session command',
       );
-      await deps.sendMessage(
+      const send = preOutputSent ? deps.sendMessage : notice;
+      await send(
         `Failed to process messages before ${command.raw}. Try again.`,
       );
-      if (preOutputSent) {
-        // Output was already sent, so a retry would duplicate it. The user was
-        // told to try again, so the command is consumed with its batch.
-        return { handled: true, success: true };
-      }
-      return { handled: true, success: false };
+      return { handled: true, success: preOutputSent };
     }
   }
 
@@ -377,6 +389,7 @@ export async function handleSessionCommand(opts: {
       return { handled: true, success: true };
     }
     try {
+      await deps.beforeCommand?.();
       const result = await deps.runMemoryDreaming();
       if (isDreamQueueResult(result)) {
         if (!result.queued && result.reason === 'deduped') {
@@ -407,6 +420,7 @@ export async function handleSessionCommand(opts: {
   }
 
   if (command.kind === 'compact') {
+    await deps.beforeCommand?.();
     const queueResult = await queueSessionCompaction(
       groupName,
       deps,
@@ -479,6 +493,7 @@ export async function handleSessionCommand(opts: {
       return { handled: true, success: true };
     }
     try {
+      await deps.beforeCommand?.();
       const result = await deps.saveProcedure({
         title: command.title,
         body: procedureBody,
@@ -571,22 +586,25 @@ export async function handleSessionCommand(opts: {
     command.kind === 'permissions_all' ||
     command.kind === 'permissions_forget'
   ) {
+    if (command.kind === 'permissions_forget') await deps.beforeCommand?.();
+    const modeLine = `Current permission mode: ${groupPermissionModeOverride ?? deps.getDefaultPermissionMode()} (${groupPermissionModeOverride ? 'conversation override' : 'agent/default'}).`;
     const response = deps.remembered
       ? await permissionMemoryCommandResponse({
           command,
-          modeLine: `Current permission mode: ${groupPermissionModeOverride ?? deps.getDefaultPermissionMode()} (${groupPermissionModeOverride ? 'conversation override' : 'agent/default'}).`,
+          modeLine,
           ...deps.remembered,
         })
       : undefined;
     await deps.sendMessage(
-      response?.text ??
-        `Current permission mode: ${groupPermissionModeOverride ?? deps.getDefaultPermissionMode()} (${groupPermissionModeOverride ? 'conversation override' : 'agent/default'}).`,
+      response?.text ?? modeLine,
       ...(response?.actionAffordances
         ? [{ actionAffordances: response.actionAffordances }]
         : []),
     );
     return { handled: true, success: true };
   }
+  // The remaining commands change session settings.
+  await deps.beforeCommand?.();
   if (command.kind === 'model_set') {
     // Family aliases (e.g. gpt-oss) are accepted and stored verbatim; the
     // concrete provider is picked at spawn from the configured credential.

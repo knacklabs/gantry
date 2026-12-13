@@ -1,0 +1,60 @@
+{
+  "base": "578ed872ad7c9bba9aac7bd4883711b30d8685d9",
+  "branch": "fix/deepagents-stores-a-large-tool-result-bu",
+  "chat": {
+    "approval": null,
+    "claude": null,
+    "conversation": "01a2633d-8da2-7ec0-b6a9-66fcf833df38",
+    "head": null,
+    "start": "61bed6f76e6713999524a627b2617e61808472e5"
+  },
+  "done_when": "The integration test passes for both selected-skill settings and proves the model receives the requested stored result.",
+  "fix_kind": "backend",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "known": [],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "f1f4db3fb8bea2c12f7e514a3a730c3514bc81e254a242f8b732717515133f8c",
+    "changed": "0473c0d325ddcdf3d838c8d40f7ca6080f63497b7928c74e3733284745757e80",
+    "commit": "de11868f378afb48cc105bbf50e912638fb3c245",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "ffbccfd6-e271-461e-ab31-19ce7b431458",
+    "last_finding_number": 0,
+    "status": "clean"
+  },
+  "round": 1,
+  "scope": [
+    "apps/core/src/adapters/llm/deepagents-langchain/runner/deep-agent-runner.ts",
+    "apps/core/test/integration/deepagents-tool-result-recovery.integration.test.ts"
+  ],
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-11T03:50:09.315447+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-11T03:55:06.436760+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-11T03:59:58.173696+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": null,
+    "head": "74977643a8e8bce5a1a1227a71ecc9114b3b53e4",
+    "keys": {},
+    "round": null
+  },
+  "touch_tracking": true,
+  "why": "DeepAgents stores a large tool result, but the runner does not return the requested part to the model in the failing scenarios.",
+  "worker": "codex"
+}

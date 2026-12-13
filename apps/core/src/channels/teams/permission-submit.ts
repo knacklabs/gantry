@@ -50,7 +50,7 @@ function readTeamsPermissionCallback(
   if (
     typeof candidate.providerAlias !== 'string' ||
     !candidate.providerAlias ||
-    (candidate.matchKind !== 'individual' && candidate.matchKind !== 'batch') ||
+    candidate.matchKind !== 'individual' ||
     typeof parsedScope.appId !== 'string' ||
     !parsedScope.appId ||
     typeof parsedScope.sourceAgentFolder !== 'string' ||
