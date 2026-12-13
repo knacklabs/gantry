@@ -1,6 +1,13 @@
 {
   "base": "41945e883fa81c9049b7e92280f8c88cf75ea039",
   "branch": "fix/model-providers-has-no-end-to-end-browse",
+  "chat": {
+    "approval": null,
+    "claude": null,
+    "conversation": "01a27157-ff74-7fb0-99ce-e3035bba3a91",
+    "head": null,
+    "start": "14a012fe6095e22b0f6aba352982ec05b7492e53"
+  },
   "done_when": "A browser test against a real database adds a model provider and edits it on the Model providers screen",
   "fix_kind": "mechanical",
   "fix_kind_explicit": true,
