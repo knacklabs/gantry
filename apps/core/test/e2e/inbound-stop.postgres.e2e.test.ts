@@ -48,7 +48,7 @@ import {
 describe.skipIf(!hasPostgresIntegrationDatabase)(
   'saved session commands',
   () => {
-    it('stops a raw thread with all unpack slots occupied and keeps its predecessors as history', async () => {
+    it('/stop keeps an unread follow-up as history with all unpack slots occupied', async () => {
       const runtime = await createPostgresIntegrationRuntime({
         schemaPrefix: 'raw_stop',
       });
@@ -101,6 +101,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         logger,
         repository: () => runtime.ops,
       });
+      const deliveredToRunner: string[] = [];
       const stopped: string[] = [];
       async function start(account: string, thread: string, turnId: string) {
         const executionProviderId =
@@ -146,7 +147,10 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           ).outcome,
         ).toBe('claimed');
         await authority.registerLocalRunner(queueJid, {
-          applyContinuation: () => true,
+          applyContinuation: ({ text }) => {
+            deliveredToRunner.push(text);
+            return true;
+          },
           applyCloseStdin() {},
           applyStop: () => {
             stopped.push(turnId);
@@ -289,6 +293,32 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
             outcome: 'admitted',
           }),
         );
+        await completed(await save('unread', 'target'));
+        const [unread] = await liveTurns.takeInput({
+          scope: {
+            appId: 'default',
+            agentId: DEFAULT_AGENT_ID,
+            providerAccountId: 'first',
+            conversationId: jid,
+            threadId: 'target',
+          },
+          limit: 1,
+          consumedBy: 'peek',
+          peek: true,
+        });
+        const turn = await liveTurns.getLiveTurnById('original');
+        if (!turn || !unread) throw new Error('Missing turn or follow-up');
+        expect(
+          await authority.routeMessage({
+            scope: turn,
+            queueJid: original,
+            admissionItemId: unread.id,
+            text: 'unread',
+            idempotencyKey: unread.id,
+          }),
+        ).toBe('queued_to_owner');
+        await authority.drainQueue(original);
+        await wait(() => expect(deliveredToRunner).toContain('unread'));
         blocked = true;
         const slow = await save('slow', 'target');
         const idle = await save('idle', 'idle');
@@ -297,7 +327,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         const held = [slow, idle, sibling, fourth];
         await wait(() =>
           expect(lookups).toEqual(
-            new Set(['waiting', 'slow', 'idle', 'sibling', 'fourth']),
+            new Set(['waiting', 'unread', 'slow', 'idle', 'sibling', 'fourth']),
           ),
         );
         const refused = await save('denied', 'sibling', 'stranger');
@@ -402,6 +432,9 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           });
         expect(await take('idle')).toEqual([]);
         expect(await take('target')).toEqual([]);
+        expect(
+          await runtime.ops.getMessagesByIds(unread, [unread.messageId]),
+        ).toMatchObject([{ content: 'unread' }]);
         expect((await inbox.get(aside, 'default'))?.state).toBe('set_aside');
         expect(await completed(await save('later', 'target'))).toContainEqual(
           expect.objectContaining({

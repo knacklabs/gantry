@@ -676,6 +676,7 @@ describe('live-turn host lease acquisition', () => {
 
   it.each([
     ['queued_to_owner', true],
+    ['already_queued', true],
     ['no_active_turn', 'queued_capacity'],
     ['sender_not_allowed', 'queued_capacity'],
   ] as const)(
@@ -723,7 +724,8 @@ describe('live-turn host lease acquisition', () => {
           addReaction,
         }),
       ).resolves.toBe(expectedResult);
-      if (expectedResult === true) {
+      if (routeOutcome === 'queued_to_owner') {
+        expect(addReaction).toHaveBeenCalledTimes(1);
         expect(addReaction).toHaveBeenCalledWith(
           'chat-1',
           'provider-msg-1',

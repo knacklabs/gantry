@@ -570,19 +570,21 @@ export async function startRuntimeServices(
       if (!routed) app.queue.closeStdin(queueJid);
     },
     stopGroup: async (queueJid: string): Promise<boolean> => {
-      if (app.queue.stopGroup(queueJid)) return true;
-      if (!liveTurnAuthority) return false;
+      // A local runner can also own unread follow-ups. Record the stop
+      // before its process exits and settlement releases that input.
+      if (!liveTurnAuthority) return app.queue.stopGroup(queueJid);
       const scope = await liveTurnScopeForQueue({
         ...liveScopeContext,
         queueJid,
       });
-      return liveTurnAuthority.routeStop({
+      const routed = await liveTurnAuthority.routeStop({
         ...(scope ? { scope } : {}),
         aliasJid: queueJid,
         queueJid,
         idempotencyKey: `stop:${randomUUID()}`,
         requestedBy: 'runtime-control',
       });
+      return routed || app.queue.stopGroup(queueJid);
     },
   };
   wireJobPermissionActions(channelWiring, app, jobPermissionDurability);

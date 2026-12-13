@@ -26,6 +26,7 @@ import type {
 import type * as OpenApi from './openapi-types.js';
 import { parseSessionSseEvent } from './session-events.js';
 export {
+  isSessionMessageReceived,
   SessionTypingTracker,
   type SessionTypingTrackerSeed,
 } from './session-events.js';

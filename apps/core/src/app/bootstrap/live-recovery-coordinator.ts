@@ -316,13 +316,18 @@ export async function routeScopeActiveLiveTurnAdmission(input: {
     commandId?: string;
     expectedTurnId?: string;
     admissionItemId?: string;
-  }) => Promise<'queued_to_owner' | 'no_active_turn' | 'sender_not_allowed'>;
+  }) => Promise<
+    | 'queued_to_owner'
+    | 'already_queued'
+    | 'no_active_turn'
+    | 'sender_not_allowed'
+  >;
   completeSessionAgentRun?: (input: {
     runId: string;
     status: 'canceled' | 'failed';
     errorSummary: string;
   }) => Promise<unknown>;
-}): Promise<boolean> {
+}): Promise<boolean | 'already_queued'> {
   const routed =
     input.continuation && input.routeMessage
       ? await input.routeMessage({
@@ -333,10 +338,11 @@ export async function routeScopeActiveLiveTurnAdmission(input: {
           idempotencyKey: input.continuation.idempotencyKey,
         })
       : 'no_active_turn';
+  const accepted = routed === 'queued_to_owner' || routed === 'already_queued';
   // Once the command is durably queued, the follow-up stays consumed: a
   // failed run settlement must not release it for a second delivery.
   const afterQueued = (step: unknown) =>
-    routed === 'queued_to_owner'
+    accepted
       ? Promise.resolve(step).catch((err) =>
           logger.warn(
             { err, queueJid: input.queueJid },
@@ -351,15 +357,14 @@ export async function routeScopeActiveLiveTurnAdmission(input: {
     await afterQueued(
       input.completeSessionAgentRun?.({
         runId: input.liveRunId,
-        status: routed === 'queued_to_owner' ? 'canceled' : 'failed',
-        errorSummary:
-          routed === 'queued_to_owner'
-            ? 'Live-turn admission routed the message to the active owner.'
-            : `Live-turn admission could not route to active owner: ${routed}`,
+        status: accepted ? 'canceled' : 'failed',
+        errorSummary: accepted
+          ? 'Live-turn admission routed the message to the active owner.'
+          : `Live-turn admission could not route to active owner: ${routed}`,
       }),
     );
   }
-  return routed === 'queued_to_owner';
+  return routed === 'already_queued' ? routed : accepted;
 }
 
 export async function routeScopeActiveLiveTurnAdmissionFromInput(input: {
@@ -391,6 +396,9 @@ export async function routeScopeActiveLiveTurnAdmissionFromInput(input: {
   routeMessage: NonNullable<
     Parameters<typeof routeScopeActiveLiveTurnAdmission>[0]['routeMessage']
   >;
+  messageReceived?: Parameters<
+    typeof acknowledgeContinuationReceipt
+  >[0]['messageReceived'];
   addReaction?: (
     jid: string,
     messageRef: string,
@@ -481,26 +489,31 @@ export async function routeScopeActiveLiveTurnAdmissionFromInput(input: {
   // The turn closed or could not accept this item. Nothing took it, so
   // check again when the queue can start a turn for it.
   if (!routed) return 'queued_capacity';
-  void acknowledgeContinuationReceipt({
-    jid: input.chatJid,
-    messages: [message],
-    ...(parsed.providerAccountId || parsed.threadId
-      ? {
-          options: {
-            ...(parsed.providerAccountId
-              ? { providerAccountId: parsed.providerAccountId }
-              : {}),
-            ...(parsed.threadId ? { threadId: parsed.threadId } : {}),
-          },
-        }
-      : {}),
-    addReaction: input.addReaction,
-  }).catch((err) => {
-    logger.warn(
-      { err, chatJid: input.chatJid, queueJid: input.queueJid },
-      'Failed to acknowledge recovered continuation receipt',
-    );
-  });
+  if (routed === true) {
+    const onError = (err: unknown) =>
+      logger.warn(
+        { err, chatJid: input.chatJid, queueJid: input.queueJid },
+        'Failed to acknowledge recovered continuation receipt',
+      );
+    await acknowledgeContinuationReceipt({
+      jid: input.chatJid,
+      message,
+      turnId: input.ownerTurnId,
+      messageReceived: input.messageReceived,
+      ...(parsed.providerAccountId || parsed.threadId
+        ? {
+            options: {
+              ...(parsed.providerAccountId
+                ? { providerAccountId: parsed.providerAccountId }
+                : {}),
+              ...(parsed.threadId ? { threadId: parsed.threadId } : {}),
+            },
+          }
+        : {}),
+      addReaction: input.addReaction,
+      onError,
+    }).catch(onError);
+  }
   input.enqueueMessageCheck?.(input.queueJid);
   return true;
 }

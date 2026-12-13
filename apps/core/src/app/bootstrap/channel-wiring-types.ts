@@ -295,6 +295,7 @@ export interface ChannelWiring {
     text: string,
     options?: ProgressUpdateOptions,
   ) => Promise<void | boolean>;
+  messageReceived?: import('../../domain/channel-live-ux.js').ChannelLiveUxCapability['messageReceived'];
   addReaction: (
     jid: string,
     messageRef: string,

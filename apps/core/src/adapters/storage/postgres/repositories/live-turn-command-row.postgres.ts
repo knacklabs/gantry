@@ -1,4 +1,4 @@
-import { and, eq, notInArray, sql } from 'drizzle-orm';
+import { and, eq, isNull, notInArray, sql } from 'drizzle-orm';
 
 import type {
   LiveTurnCommand,
@@ -135,6 +135,21 @@ export async function appendLiveTurnCommandInTransaction(
       })
   )[0];
   if (!turn) return { outcome: 'rejected', command: null };
+  // Both raw and session stops take this turn lock. Retire only earlier
+  // follow-ups still awaiting the model, before close or recovery can release them.
+  if (input.commandType === 'stop' && turn.runId) {
+    const items = pgSchema.liveAdmissionWorkItemsPostgres;
+    const prefix = `turn:${turn.runId}/command:`;
+    await db
+      .update(items)
+      .set({ consumedBy: 'stopped', updatedAt: now })
+      .where(
+        and(
+          sql`starts_with(${items.consumedBy}, ${prefix})`,
+          isNull(items.committedAt),
+        ),
+      );
+  }
   if (input.admissionItemId) {
     if (
       !turn.runId ||

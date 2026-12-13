@@ -360,13 +360,19 @@ export class LiveTurnAuthority {
     commandId?: string;
     expectedTurnId?: string;
     admissionItemId?: string;
-  }): Promise<'queued_to_owner' | 'no_active_turn' | 'sender_not_allowed'> {
+  }): Promise<
+    | 'queued_to_owner'
+    | 'already_queued'
+    | 'no_active_turn'
+    | 'sender_not_allowed'
+  > {
+    const commandId = input.commandId ?? globalThis.crypto.randomUUID();
     const result = await routeLiveContinuation({
       liveTurns: this.deps.leaseDeps.liveTurns,
       scope: input.scope,
       text: input.text,
       senderUserIds: input.senderUserIds,
-      commandId: input.commandId ?? globalThis.crypto.randomUUID(),
+      commandId,
       expectedTurnId: input.expectedTurnId,
       admissionItemId: input.admissionItemId,
       idempotencyKey: input.idempotencyKey,
@@ -374,6 +380,10 @@ export class LiveTurnAuthority {
     });
     if (result.outcome === 'queued_to_owner') {
       void this.drainQueue(input.queueJid);
+      // Two workers can peek the same input. Only the winning command owns
+      // the receipt, even though both workers see a successful route.
+      if (input.admissionItemId && result.command.id !== commandId)
+        return 'already_queued';
     }
     return result.outcome;
   }

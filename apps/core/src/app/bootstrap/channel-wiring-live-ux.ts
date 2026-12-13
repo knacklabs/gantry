@@ -24,6 +24,20 @@ export function createChannelWiringLiveUx(input: {
       findBinding: input.findBinding,
       logger: input.logger,
     }),
+    messageReceived(
+      jid: string,
+      messageId: string,
+      turnId: string,
+      options?: { providerAccountId?: string; threadId?: string },
+    ) {
+      const channel = input.findBoundChannel(jid, options?.providerAccountId);
+      return channel?.liveUx?.messageReceived?.(
+        jid,
+        messageId,
+        turnId,
+        options,
+      );
+    },
     supportsStreaming(
       jid: string,
       options?: { providerAccountId?: string },
