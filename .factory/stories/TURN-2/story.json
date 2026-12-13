@@ -16,7 +16,7 @@
     "pull_requests": [],
     "status": "approved"
   },
-  "status": "dropped",
+  "status": "approved",
   "steps": [
     {
       "at": "2026-09-29T07:49:55+00:00",
@@ -29,6 +29,10 @@
     {
       "at": "2026-09-29T08:03:41+00:00",
       "step": "approved"
+    },
+    {
+      "at": "2026-12-13T10:00:12.905399+00:00",
+      "step": "restore"
     }
   ],
   "title": "Messages sent while the agent works steer its answer",
