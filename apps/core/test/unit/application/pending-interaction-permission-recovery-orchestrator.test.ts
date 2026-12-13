@@ -439,6 +439,7 @@ describe('pending interaction permission recovery orchestrator', () => {
       prompt: {
         claim: persistedClaim,
         matchKind: 'individual',
+        memberCount: 1,
         settlementState: 'claimed',
       },
       members: [

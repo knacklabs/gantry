@@ -263,10 +263,8 @@ function permissionClaimRepository(rows: any[]) {
     }
     row.envelopeId ??= null;
     row.memberIndex ??= null;
-    row.promptFixture ??= {
-      interactionId: row.requestId,
-      providerAliases: [],
-    };
+    // A waiting interaction has no prompt until it is bound for delivery.
+    if (!row.promptFixture) continue;
     const groupId = `${row.appId}:${row.sourceAgentFolder}:${row.id}`;
     const group = initialGroups.get(groupId) ?? [];
     group.push(row);
@@ -1815,6 +1813,7 @@ describe('pending interaction durability', () => {
           provider: 'slack',
           conversationId: 'C123',
           externalMessageId: 'settled-message',
+          threadId: 'thread-1',
           providerAlias: 'settled-alias',
         },
         surfaceJid: 'sl:C123',
