@@ -15,7 +15,7 @@
       "gain": 5,
       "harm": 4,
       "line": 493,
-      "outcome": "open",
+      "outcome": "fixed in round 3",
       "reason": "",
       "round": 1,
       "security": true,
@@ -51,32 +51,19 @@
   ],
   "review": {
     "blocking_level": "P1",
-    "branch_diff": "bec0d128975af6ee565077336d24a1c8b0c790e8629aea57f9f2211d26829cdd",
-    "changed": "0a963c4cc7f3949d7bfb686cda86106e95a6ac6ce2bd3a09f274c1b4167edbbb",
-    "commit": "79615026c18e6463b5fcdc70b250e08debfa1565",
+    "branch_diff": "a6f9cdbce72104565da90fd35e6153fd8c973147fdddb5425e3e5bf1f91ec822",
+    "changed": "291f05f9c1a2d136e82696c2b7172ec188c01862986ff1c34129cdd629aff086",
+    "commit": "5740c0263ea02db285d969cb756e74d3e9c2ac19",
     "dismissals": [],
     "family": "codex",
-    "finding_numbers": {
-      "1": 1
-    },
-    "findings": [
-      {
-        "body": "Gain 5, Work 2, Harm 4\nRaise: Security\nCase: normal use - an agent invokes Bash with combined strict-mode options before inline code.\nThe repair handles `-o pipefail`, but `takesOperand` recognizes only standalone shell options. For `bash -euo pipefail -c 'rm -rf reports'`, it does not consume `pipefail`; the scan then stops at that operand before reaching `-c`. Inline code consequently remains classifier-eligible instead of requiring approval. This leaves the previous finding partially unfixed. Handle operand-taking options within short-option clusters and extend the regression table with this case. [Bash invocation example](https://linuxize.com/post/bash-strict-mode/) documents this common invocation form.",
-        "file": "apps/core/src/domain/permission-deterministic-rails.ts",
-        "gain": 5,
-        "harm": 4,
-        "line": 545,
-        "priority": "P1",
-        "title": "Preserve the inline-code hard floor after option operands",
-        "work": 2
-      }
-    ],
-    "id": "b2e07123-c05f-4eae-9459-a6f0701fccc5",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "20d46a0f-24e2-45ef-b382-9c5138243f26",
     "last_finding_number": 3,
-    "status": "blocked"
+    "status": "clean"
   },
   "round": 3,
-  "status": "fixing",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-12T20:15:59.835382+00:00",
@@ -116,6 +103,10 @@
       "at": "2026-12-13T06:45:21.579976+00:00",
       "round": 3,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-13T06:47:58.842872+00:00",
+      "step": "review"
     }
   ],
   "stop": {
