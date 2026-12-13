@@ -9,6 +9,9 @@ const SCAN_ROOTS = ['apps/core/src/adapters/storage/postgres'];
 const ALLOWED_RAW_SQL_FILES = new Set([
   // Handoff shares the app admission lock with held deletion and stop recording.
   'apps/core/src/adapters/storage/postgres/repositories/inbound-message-handoff.postgres.ts',
+  // Replay cursor reconciliation shares the inbox connection lock and uses
+  // one atomic SQL statement to replace the active timeline set.
+  'apps/core/src/adapters/storage/postgres/repositories/inbound-replay.postgres.ts',
   // Connection-scoped transaction lock orders inbox sequence allocation and commit.
   'apps/core/src/adapters/storage/postgres/repositories/inbound-event-repository.postgres.ts',
   'apps/core/src/adapters/storage/postgres/repositories/file-artifact-repository.postgres.ts',
