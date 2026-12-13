@@ -86,6 +86,8 @@ export interface CoreToolRunContext {
   memoryDefaultScope?: 'user' | 'group';
   memoryUserId?: string;
   memoryBlock?: string;
+  /** The run's prompt, for a permission prompt's "why". */
+  turnPrompt?: string;
   allowedToolRules?: readonly string[];
   autonomousAllowedToolRules?: readonly string[];
   toolRules?: readonly CoreToolRule[];

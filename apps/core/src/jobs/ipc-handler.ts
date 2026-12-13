@@ -33,6 +33,7 @@ import {
   beginDurablePermissionInteraction,
   durablePermissionRequestSnapshot,
 } from '../application/interactions/durable-interaction-handler.js';
+import { permissionTurnIntent } from '../application/interactions/pending-interaction-permission-envelope.js';
 import type {
   PermissionApprovalRequest,
   PermissionApprovalResult,
@@ -188,7 +189,7 @@ export async function processTaskIpc(
     ...deps,
     requestPermissionApproval: (request: PermissionApprovalRequest) =>
       requestDurableTaskPermissionApproval(
-        request,
+        { ...permissionTurnIntent(data.turnIntentSummary), ...request },
         deps.requestPermissionApproval,
       ),
     opsRepository: deps.opsRepository ?? getRuntimeRepositories(),

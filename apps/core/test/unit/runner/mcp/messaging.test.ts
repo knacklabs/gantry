@@ -43,6 +43,7 @@ vi.mock('@core/runner/mcp/context.js', () => ({
     return path.join(contextState.ipcDir, 'task-responses');
   },
   threadId: undefined,
+  turnIntentSummary: undefined,
   get jobId() {
     return contextState.jobId;
   },

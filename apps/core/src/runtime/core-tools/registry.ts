@@ -35,6 +35,7 @@ import {
   CoreToolPermissionDeliveryError,
 } from './core-tool-permission-coordinator.js';
 import { formatPermissionDeniedMessage } from '../../shared/permission-decision-message.js';
+import { permissionTurnIntent } from '../../application/interactions/pending-interaction-permission-envelope.js';
 import { withMountedGantryToolNames } from '../../shared/gantry-mcp-tool-surface.js';
 
 export type {
@@ -190,11 +191,7 @@ export function createCoreToolRegistry(deps: CoreToolRegistryDeps): {
     ).map(([name, schema]) =>
       define(name, taskDescription(name), schema, async (args) => {
         if (!deps.taskLifecycleBackend) {
-          return errorResult(
-            'Async task runtime is unavailable.',
-            'transient',
-            true,
-          );
+          return errorResult('Async task runtime is unavailable.');
         }
         return coreTaskLifecycleMcpResult(
           await deps.taskLifecycleBackend[name]({ ...args }),
@@ -425,6 +422,7 @@ async function gateCoreTool(
     toolName: gateName,
     displayName: gateName,
     description: 'Start or steer a delegated Gantry task.',
+    ...permissionTurnIntent(deps.context.turnPrompt),
     decisionReason: precheck?.reason ?? decision.reason,
     closestRule: decision.closestRule,
     toolInput: args as Record<string, unknown>,
