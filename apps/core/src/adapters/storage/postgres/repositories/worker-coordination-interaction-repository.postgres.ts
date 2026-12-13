@@ -39,7 +39,6 @@ import {
 import {
   bindPendingPermissionPromptRows,
   claimPendingPermissionCallbackRows,
-  expirePendingPermissionReviewEachRows,
   findPendingPermissionPromptByMemberRow,
   findPendingPermissionPromptByMessageRow,
   findPendingPermissionPromptRow,
@@ -149,7 +148,7 @@ export abstract class PostgresInteractionRepositoryMethods {
     interactionId: string;
     jobId?: string | null;
     setupFingerprint?: string | null;
-    matchKind: 'individual' | 'batch';
+    matchKind: 'individual';
     members: Array<{
       idempotencyKey: string;
       requestId: string;
@@ -188,16 +187,6 @@ export abstract class PostgresInteractionRepositoryMethods {
     });
   }
 
-  async expirePendingPermissionReviewEach(input: {
-    claim: PermissionCallbackClaimReference;
-    now?: string;
-  }): Promise<PermissionPromptGroup | null> {
-    return expirePendingPermissionReviewEachRows(this.db, {
-      claim: input.claim,
-      now: input.now ?? currentIso(),
-    });
-  }
-
   async findPendingPermissionPrompt(input: {
     scope: PermissionCallbackScope;
     now?: string;
@@ -226,6 +215,7 @@ export abstract class PostgresInteractionRepositoryMethods {
     appId: string;
     provider: string;
     conversationId: string;
+    providerAlias?: string;
     externalMessageId: string;
     threadId?: string | null;
     now?: string;

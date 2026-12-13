@@ -13,7 +13,7 @@ export type PendingPermission = {
   callback: {
     providerAlias: string;
     scope: PermissionCallbackScope;
-    matchKind: 'individual' | 'batch';
+    matchKind: 'individual';
   };
   sourceAgentFolder: string;
   decisionPolicy?: PermissionApprovalRequest['decisionPolicy'];

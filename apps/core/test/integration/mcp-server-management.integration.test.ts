@@ -546,12 +546,12 @@ describe('MCP server management integration', () => {
       );
     });
     await vi.waitFor(() => {
-      expect(sendMessage).toHaveBeenCalledWith(
-        'chat-origin',
-        expect.stringContaining('Connected MCP source github'),
-        { threadId: 'thread-origin' },
+      expect([...state.mcpServers.servers.values()]).toContainEqual(
+        expect.objectContaining({ name: 'github', status: 'active' }),
       );
     });
+    // The answer stays on the review card.
+    expect(sendMessage).not.toHaveBeenCalled();
     expect([...state.mcpServers.servers.values()]).toEqual([
       expect.objectContaining({
         name: 'github',

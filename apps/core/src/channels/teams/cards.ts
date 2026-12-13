@@ -52,7 +52,7 @@ export interface TeamsAdaptiveCardAction {
         callback: {
           providerAlias: string;
           scope: PermissionCallbackScope;
-          matchKind: 'individual' | 'batch';
+          matchKind: 'individual';
         };
         decision: string;
       }

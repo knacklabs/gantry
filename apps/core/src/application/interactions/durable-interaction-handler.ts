@@ -1,3 +1,4 @@
+import { stableSha256Json } from '../../shared/stable-hash.js';
 import type {
   PermissionApprovalDecision,
   PermissionApprovalRequest,
@@ -36,11 +37,30 @@ export async function beginDurablePermissionInteraction(input: {
   request: PermissionApprovalRequest;
   sourceAgentFolder: string;
   payload: Record<string, unknown>;
+  invocationRun?: string;
+  actionHash?: string;
   rememberContext?: PermissionRememberContext;
   callbackRoute?: Record<string, unknown> | null;
   operations?: DurableInteractionOperations;
 }): Promise<boolean> {
-  const interactionId = globalThis.crypto.randomUUID();
+  const { request } = input;
+  const run = input.invocationRun ?? request.runId;
+  const scoped = run && request.invocationId;
+  // Keep the original transport id for callbacks and cancellation. Retries can
+  // have a fresh transport id but must still address the same waiting row.
+  const interactionId = scoped
+    ? stableSha256Json([
+        request.appId ?? 'default',
+        request.agentId,
+        input.sourceAgentFolder,
+        run,
+        request.invocationId,
+      ])
+    : globalThis.crypto.randomUUID();
+  const actionHash = scoped
+    ? (input.actionHash ??
+      stableSha256Json([request.toolName, request.toolInput ?? null]))
+    : undefined;
   const recorded = await (input.operations ?? defaultOperations).record({
     interactionId,
     kind: 'permission',
@@ -52,6 +72,7 @@ export async function beginDurablePermissionInteraction(input: {
     runLeaseFencingVersion: input.request.runLeaseFencingVersion,
     payload: {
       ...input.payload,
+      ...(actionHash ? { actionHash } : {}),
       ...(input.rememberContext
         ? {
             rememberContext: input.rememberContext,
@@ -62,7 +83,24 @@ export async function beginDurablePermissionInteraction(input: {
     callbackRoute: input.callbackRoute,
   });
   if (!recorded) throw new Error('Permission prompt was not durably recorded');
-  return typeof recorded !== 'boolean' && recorded.id === interactionId;
+  if (typeof recorded === 'boolean') return false;
+  if (scoped) {
+    if (
+      !recorded.requestId ||
+      recorded.id !== interactionId ||
+      recorded.payload.actionHash !== actionHash
+    )
+      throw new Error(
+        'This tool call id was already used for a different action in this run.',
+      );
+    if (recorded.status !== 'pending')
+      throw new Error('This request was already answered.');
+    if (recorded.requestId !== request.requestId) {
+      request.requestId = recorded.requestId;
+      return false;
+    }
+  }
+  return recorded.id === interactionId;
 }
 
 export async function finishDurablePermissionInteraction(input: {

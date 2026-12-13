@@ -313,32 +313,6 @@ function configureTeamsPermissionRequest(
         return true;
       },
     ),
-    expirePendingPermissionReviewEach: vi.fn(
-      async ({
-        claim,
-        now,
-      }: {
-        claim: PermissionCallbackClaimReference;
-        now: string;
-      }) => {
-        if (
-          !prompt?.claim ||
-          !matchesScope(claim.scope) ||
-          prompt.claim.id !== claim.id ||
-          prompt.claim.match.kind !== 'batch' ||
-          prompt.claim.intent.mode !== 'allow_persistent_rule'
-        ) {
-          return null;
-        }
-        prompt = {
-          ...prompt,
-          settlementState: 'review_each_expired',
-          settledAt: now,
-          updatedAt: now,
-        };
-        return group();
-      },
-    ),
     findPendingPermissionPrompt: vi.fn(
       async (input: {
         scope: PermissionCallbackScope;
@@ -1885,9 +1859,6 @@ describe('TeamsChannel adapter', () => {
       expect(repository.bindPendingPermissionPrompt).toHaveBeenCalledTimes(2),
     );
 
-    vi.mocked(sdkClient.updateAdaptiveCard!).mockRejectedValueOnce(
-      new Error('show receipt'),
-    );
     await startInput?.onMessage({
       conversationId: '19:abc@thread.v2',
       from: { id: 'teams-user-1', name: 'Team Admin' },
@@ -1908,10 +1879,20 @@ describe('TeamsChannel adapter', () => {
     expect(offeredDecision.permissionCallbackClaim).toMatchObject({
       effectiveRememberCode: 'remember_allow_exact',
     });
-    expect(sdkClient.sendMessage).toHaveBeenCalledWith({
-      conversationId: '19:abc@thread.v2',
-      text: 'Remembered: this exact action. Change it any time with /permissions.',
-    });
+    expect(sdkClient.updateAdaptiveCard).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        conversationId: '19:abc@thread.v2',
+        card: expect.objectContaining({
+          body: [
+            expect.objectContaining({
+              text: 'Remembered: this exact action. Change it any time with /permissions.',
+            }),
+          ],
+          actions: [],
+        }),
+      }),
+    );
+    expect(sdkClient.sendMessage).not.toHaveBeenCalled();
 
     const unofferedRequest = {
       ...request,
@@ -1927,9 +1908,6 @@ describe('TeamsChannel adapter', () => {
       expect(
         unofferedRepository.bindPendingPermissionPrompt,
       ).toHaveBeenCalledTimes(2),
-    );
-    vi.mocked(sdkClient.updateAdaptiveCard!).mockRejectedValueOnce(
-      new Error('show receipt'),
     );
     await startInput?.onMessage({
       conversationId: '19:abc@thread.v2',
@@ -1955,10 +1933,20 @@ describe('TeamsChannel adapter', () => {
     expect(unofferedDecision.permissionCallbackClaim).not.toHaveProperty(
       'effectiveRememberCode',
     );
-    expect(sdkClient.sendMessage).toHaveBeenLastCalledWith({
-      conversationId: '19:abc@thread.v2',
-      text: 'Approved for this run only: exact command access.',
-    });
+    expect(sdkClient.updateAdaptiveCard).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        conversationId: '19:abc@thread.v2',
+        card: expect.objectContaining({
+          body: [
+            expect.objectContaining({
+              text: 'Approved for this run only: exact command access.',
+            }),
+          ],
+          actions: [],
+        }),
+      }),
+    );
+    expect(sdkClient.sendMessage).not.toHaveBeenCalled();
 
     await channel.sendMessage('teams:19:abc@thread.v2', 'Permissions', {
       threadId: 'root-message',
@@ -3484,17 +3472,14 @@ describe('TeamsChannel adapter', () => {
     await channel.disconnect();
   });
 
-  it('releases and retries a Teams permission when card terminalization fails', async () => {
+  it('applies a Teams answer once without a follow-up when the card edit fails', async () => {
     let startInput: Parameters<TeamsSdkClient['start']>[0] | undefined;
     const sdkClient: TeamsSdkClient = {
       start: vi.fn(async (input) => {
         startInput = input;
       }),
       stop: vi.fn(async () => {}),
-      sendMessage: vi
-        .fn()
-        .mockRejectedValueOnce(new Error('fallback failed'))
-        .mockResolvedValueOnce({}),
+      sendMessage: vi.fn(async () => ({})),
       sendAdaptiveCard: vi.fn(async () => ({
         externalMessageId: 'teams-retry-card',
       })),
@@ -3536,21 +3521,14 @@ describe('TeamsChannel adapter', () => {
       from: { id: 'teams-user-1', name: 'Team Admin' },
       value,
     });
-    let settled = false;
-    void approval.then(() => {
-      settled = true;
-    });
-    await Promise.resolve();
-    expect(settled).toBe(false);
-    expect(repository.releasePendingPermissionCallback).toHaveBeenCalledOnce();
-
-    await startInput?.onMessage({
-      conversationId: '19:abc@thread.v2',
-      from: { id: 'teams-user-1', name: 'Team Admin' },
-      value,
-    });
+    // Edit failure used to release the answer and ask for another tap.
     await expect(approval).resolves.toMatchObject({ approved: true });
-    expect(repository.claimPendingPermissionCallback).toHaveBeenCalledTimes(2);
+    expect(sdkClient.updateAdaptiveCard).toHaveBeenCalledWith(
+      expect.objectContaining({ messageId: 'teams-retry-card' }),
+    );
+    expect(sdkClient.sendMessage).not.toHaveBeenCalled();
+    expect(repository.releasePendingPermissionCallback).not.toHaveBeenCalled();
+    expect(repository.claimPendingPermissionCallback).toHaveBeenCalledTimes(1);
   });
 
   it('propagates a typed Teams post-send binding failure and retains the live waiter', async () => {

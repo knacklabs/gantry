@@ -469,6 +469,9 @@ export function parsePermissionIpcRequest(
     ...(binding.responseKeyId ? { responseKeyId: binding.responseKeyId } : {}),
     ...(raw.unattended === true ? { unattended: true } : {}),
     ...permissionLifecycle,
+    ...(typeof raw.invocationId === 'string'
+      ? { invocationId: raw.invocationId }
+      : {}),
     ...(senderId ? { senderId } : {}),
     ...(intent ? { turnIntentSummary: intent } : {}),
     toolName,

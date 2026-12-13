@@ -16,7 +16,7 @@ type PendingTelegramPermission = {
   callback: {
     providerAlias: string;
     scope: PermissionCallbackScope;
-    matchKind: 'individual' | 'batch';
+    matchKind: 'individual';
   };
   sourceAgentFolder: string;
   decisionPolicy?: PermissionApprovalRequest['decisionPolicy'];
@@ -24,6 +24,7 @@ type PendingTelegramPermission = {
   request: PermissionApprovalRequest;
   chatId: string;
   messageId: number;
+  isDocument?: boolean;
   timer?: ReturnType<typeof setTimeout>;
   resolve: (decision: PermissionApprovalDecision) => void;
 };
@@ -42,7 +43,7 @@ export async function requestTelegramPermissionApproval(input: {
     callbackId: string;
     timeoutMs: number;
     threadOpts: { message_thread_id?: number };
-  }) => Promise<{ message_id: number }>;
+  }) => Promise<{ message_id: number; isDocument?: boolean }>;
   settlePrompt: (
     providerAlias: string,
     mode: NonNullable<PermissionApprovalDecision['mode']>,
@@ -176,6 +177,7 @@ export async function requestTelegramPermissionApproval(input: {
       request: input.request,
       chatId,
       messageId: sent.message_id,
+      isDocument: sent.isDocument,
       callback,
       fallbackTimeoutMs: input.timeoutMs,
       pendingPrompts: input.pendingPrompts,
