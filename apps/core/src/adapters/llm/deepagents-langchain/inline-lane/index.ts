@@ -168,6 +168,7 @@ export function createDeepAgentsInlineAgentLoopLane(input: {
         sessionId,
         promptCache.promptCacheKey,
       );
+      if (signal.aborted) return abortedOutput(sessionId);
       remoteMcp = toolsDisabled
         ? { tools: [], close: () => Promise.resolve() }
         : await connectRemoteMcpTools(laneInput.mcpServers, {

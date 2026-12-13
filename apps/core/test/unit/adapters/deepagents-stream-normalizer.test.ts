@@ -798,12 +798,13 @@ it('toolact-deepagents', async () => {
       toolCall: { id: 'provider-tool-call-id' },
     }),
   ).toBe('provider-tool-call-id');
-  expect(runnableToolInvocationId({ runId: 'tracer-run-id' })).toBe(
-    'tracer-run-id',
-  );
-  expect(runnableToolInvocationId({ run_id: 'tracer-run-id-snake' })).toBe(
-    'tracer-run-id-snake',
-  );
+  expect(runnableToolInvocationId({ runId: 'tracer-run-id' })).toBeUndefined();
+  expect(
+    runnableToolInvocationId({ run_id: 'tracer-run-id-snake' }),
+  ).toBeUndefined();
+  expect(
+    runnableToolInvocationId({ invocationId: 'provider-invocation-id' }),
+  ).toBe('provider-invocation-id');
 
   const nestedFrames: RunnerOutputFrame[] = [];
   await normalizeDeepAgentStream({
