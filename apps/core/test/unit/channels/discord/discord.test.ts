@@ -3206,7 +3206,7 @@ describe('DiscordChannel', () => {
       op: 6,
       d: { token: 'bot-token', session_id: 'session-1', seq: 3 },
     });
-    channel.disconnect();
+    await channel.disconnect();
   });
 
   it('distrusts Discord history before failed reconnect discovery', async () => {
@@ -3240,7 +3240,7 @@ describe('DiscordChannel', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(sockets).toHaveLength(1);
-    channel.disconnect();
+    await channel.disconnect();
   });
 
   it('retains Discord history coverage when saved-message dispatch rejects', async () => {
@@ -3573,7 +3573,7 @@ describe('DiscordChannel', () => {
       vi.useFakeTimers();
       let socket!: FakeWebSocket;
       const order: string[] = [];
-      vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
         jsonResponse({ url: 'wss://gateway.discord.test' }),
       );
       const distrustHistoryCoverage = vi.fn(() => order.push('distrust'));
@@ -3592,16 +3592,21 @@ describe('DiscordChannel', () => {
       );
 
       await channel.connect();
-      socket.receive({ op: opcode, d: opcode === 9 ? false : null });
+      try {
+        const previousSocket = socket;
+        socket.receive({ op: opcode, d: opcode === 9 ? false : null });
 
-      expect(distrustHistoryCoverage).toHaveBeenCalledOnce();
-      expect(order).toEqual(['distrust', 'close']);
-      await vi.advanceTimersByTimeAsync(1_000);
-      socket.receive({ op: 0, t: 'READY', s: 1, d: { session_id: 'next' } });
+        expect(distrustHistoryCoverage).toHaveBeenCalledOnce();
+        expect(order).toEqual(['distrust', 'close']);
+        await vi.advanceTimersByTimeAsync(1_000);
+        expect(socket).not.toBe(previousSocket);
+        socket.receive({ op: 0, t: 'READY', s: 1, d: { session_id: 'next' } });
 
-      expect(distrustHistoryCoverage).toHaveBeenCalledTimes(2);
-      expect(order).toEqual(['distrust', 'close', 'distrust']);
-      channel.disconnect();
+        expect(distrustHistoryCoverage).toHaveBeenCalledTimes(2);
+        expect(order).toEqual(['distrust', 'close', 'distrust']);
+      } finally {
+        await channel.disconnect();
+      }
     },
   );
 
@@ -4931,9 +4936,16 @@ describe('DiscordChannel', () => {
       permissionLane: 'autonomous';
     });
     let settled = false;
-    void answer.then(() => {
-      settled = true;
-    });
+    // Observe either outcome without creating a second unhandled rejection.
+    // The assertion below still checks the original answer promise.
+    void answer.then(
+      () => {
+        settled = true;
+      },
+      () => {
+        settled = true;
+      },
+    );
     durabilityMocks.recordDurableQuestionAnswerProgress.mockImplementation(
       async () => {
         expect(settled).toBe(false);
