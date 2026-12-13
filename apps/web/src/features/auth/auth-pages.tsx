@@ -18,7 +18,7 @@ export function LocalAuthorizationPage() {
     );
     if (!token) {
       setMessage(
-        'This authorization link has expired. Run `gantry ui authorize` to create a new one.',
+        'This link has expired. Run gantry ui authorize to get a new link.',
       );
       return;
     }
@@ -39,16 +39,16 @@ export function LocalAuthorizationPage() {
       })
       .catch(() =>
         setMessage(
-          'This authorization link has expired. Run `gantry ui authorize` to create a new one.',
+          'This link has expired. Run gantry ui authorize to get a new link.',
         ),
       );
   }, []);
   return (
     <AuthCard
-      eyebrow="AUTHORIZE BROWSER"
-      signalTitle="Secure local access."
-      signalDescription="Authorize this browser to access the local Gantry console."
-      signalMetadata="LOCAL CONSOLE · LOOPBACK ONLY"
+      eyebrow="Local access"
+      signalTitle="Secure local access"
+      signalDescription="Open the local Gantry console with a one-time link. The link expires after 10 minutes."
+      signalMetadata="This computer only"
       status={
         message
           ? message === 'This browser is authorized.'
@@ -56,7 +56,7 @@ export function LocalAuthorizationPage() {
             : 'attention'
           : 'loading'
       }
-      title="Authorize browser"
+      title="Authorize this browser"
       description={message ?? 'Authorizing this browser…'}
     />
   );
@@ -103,12 +103,12 @@ export function LocalReauthorizationPage() {
 export function HostedSignInPage() {
   return (
     <AuthCard
-      eyebrow="CONSOLE ACCESS"
-      signalTitle="Secure console access."
-      signalDescription="Sign in through your organization’s identity provider to access the Gantry console."
-      signalMetadata="SECURE SIGN-IN · PROTECTED SESSION"
-      title="Welcome back"
-      description="Sign in to access the Gantry console."
+      eyebrow="Console access"
+      signalTitle="Secure console access"
+      signalDescription="Use your organization’s account to access the Gantry console."
+      signalMetadata="Secure sign-in"
+      title="Sign in to Gantry"
+      description="Choose the Google account you use for work."
       action={<GoogleSignInButton />}
     />
   );
