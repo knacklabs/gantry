@@ -1,5 +1,12 @@
 {
   "branch": "task/DIALOG-1-W1",
+  "chat": {
+    "approval": "813f09f5e0179b8878cf6e092d1f3318d5acc1b51782e72a3daeb8f5dcf87f22",
+    "claude": null,
+    "conversation": "01a2702c-b609-7013-9cd2-8058cec5ddd1",
+    "head": null,
+    "start": "87d3c5c310f31ede80f67eb5f247e70c108be321"
+  },
   "human_touches": 0,
   "round": 1,
   "status": "working",
