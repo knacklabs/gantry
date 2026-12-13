@@ -1,0 +1,12 @@
+{
+  "branch": "task/FULLTEST-1-T1",
+  "human_touches": 0,
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-13T18:05:11.090242+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true
+}
