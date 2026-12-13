@@ -1,9 +1,12 @@
 import fs from 'fs';
 import path from 'path';
+import type { SteeringCloseReason, SteeringMessage } from './steering-inbox.js';
 
 export interface RunnerIpcInputMessage {
   text: string;
   commandId?: string;
+  messages?: readonly SteeringMessage[];
+  renderedText?: string;
 }
 
 // Provider-neutral follow-up input contract for live (interactive) runner turns.
@@ -53,6 +56,43 @@ export function shouldClose(): boolean {
   return false;
 }
 
+/** Consume the reason-bearing sentinel at the runner step boundary. */
+export function readCloseReason(inputDir: string): SteeringCloseReason | null {
+  const file = path.join(inputDir, '_close');
+  if (!fs.existsSync(file)) return null;
+  const data: unknown = JSON.parse(fs.readFileSync(file, 'utf8'));
+  if (
+    !data ||
+    typeof data !== 'object' ||
+    !('reason' in data) ||
+    (data.reason !== 'stop' && data.reason !== 'end')
+  ) {
+    throw new Error('Invalid runner close reason');
+  }
+  fs.unlinkSync(file);
+  return data.reason;
+}
+
+function parseSteeringMessages(value: unknown): SteeringMessage[] {
+  if (!Array.isArray(value)) throw new Error('Invalid steering messages');
+  return value.map((message: unknown) => {
+    if (
+      !message ||
+      typeof message !== 'object' ||
+      !('messageId' in message) ||
+      typeof message.messageId !== 'string' ||
+      !message.messageId ||
+      !('providerRef' in message) ||
+      (message.providerRef !== null && typeof message.providerRef !== 'string')
+    )
+      throw new Error('Invalid steering message');
+    return {
+      messageId: message.messageId,
+      providerRef: message.providerRef,
+    };
+  });
+}
+
 export function drainIpcInput(
   log?: (message: string) => void,
   inputDir?: string,
@@ -74,6 +114,12 @@ export function drainIpcInput(
         if (data.type === 'message' && data.text) {
           messages.push({
             text: String(data.text),
+            ...(typeof data.renderedText === 'string'
+              ? { renderedText: data.renderedText }
+              : {}),
+            ...(data.messages !== undefined
+              ? { messages: parseSteeringMessages(data.messages) }
+              : {}),
             ...(typeof data.commandId === 'string' && data.commandId
               ? { commandId: data.commandId }
               : {}),

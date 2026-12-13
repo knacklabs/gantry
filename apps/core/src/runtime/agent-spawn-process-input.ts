@@ -1,9 +1,7 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import { logger } from '../infrastructure/logging/logger.js';
 import type { AgentOutput, RunnerProcessSpec } from './agent-spawn-types.js';
-import { writeContinuationFile } from './continuation-input.js';
+import { writeCloseFile, writeContinuationFile } from './continuation-input.js';
 import {
   RUNNER_CONTROL_PORT,
   type ContinuationRunnerControlPort,
@@ -36,10 +34,9 @@ export function bindRunnerInput(
         if (input.commandId && input.commitInput)
           pending.set(input.commandId, input.commitInput);
       },
-      writeCloseSignal() {
+      writeCloseSignal(input) {
         if (closed) return;
-        fs.mkdirSync(dir, { recursive: true });
-        fs.writeFileSync(path.join(dir, '_close'), '');
+        writeCloseFile(dir, input.reason ?? 'end');
       },
     };
     Object.assign(runner, { [RUNNER_CONTROL_PORT]: control });
