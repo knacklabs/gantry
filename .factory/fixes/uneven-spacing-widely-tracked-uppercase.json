@@ -13,13 +13,27 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
+  "known": [],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "cd6fa5602a1565beaaf591b4bed8e820e9e9b7c3d3a80d04749e594ef09c299a",
+    "changed": "f91b46eed408655e8cbf4d2791dc6a1c61f028e7687dca5f072830fd98cc5d22",
+    "commit": "9a3cf2756d32bc01805f2dffef2267bc6dece417",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "0026ed17-9f03-4846-a135-dfe9addf2b8c",
+    "last_finding_number": 0,
+    "status": "clean"
+  },
   "round": 1,
   "scope": [
     "apps/core/test/e2e/browser-sign-in.postgres.e2e.test.ts",
     "apps/web/src/features/auth/auth-pages.tsx",
     "apps/web/src/styles.css"
   ],
-  "status": "working",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-13T13:18:24.349611+00:00",
@@ -29,6 +43,10 @@
       "at": "2026-12-13T13:19:45.169857+00:00",
       "round": 1,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-13T13:24:40.564393+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
