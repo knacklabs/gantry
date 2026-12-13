@@ -358,9 +358,11 @@ function unmodeledLeaves(command: string): BashCommandLeaf[] {
 
 function takesOperand(program: string, flag: string): boolean {
   if (/^python[\d.]*$/.test(program))
-    return /^(?:-W|-X|--check-hash-based-pycs)$/.test(flag);
+    return /^(?:-[bBdEhiIOPqRsStuvVx]*[WX]|--check-hash-based-pycs)$/.test(
+      flag,
+    );
   if (/^(?:bash|dash|sh|zsh|ksh)$/.test(program))
-    return /^(?:[-+][oO]|--rcfile|--init-file)$/.test(flag);
+    return flag === '--rcfile' || flag === '--init-file';
   if (/^(?:node|nodejs|bun)$/.test(program))
     return /^(?:-r|-C|--require|--import|--(?:experimental-)?loader|--conditions|--env-file|--inspect-port|--input-type)$/.test(
       flag,
@@ -535,20 +537,29 @@ function hasRiskRelevantSanitization(
 function isInterpreterString(leaf: BashCommandLeaf): boolean {
   const executable = bashExecutableName(leaf.argv[0] ?? '');
   if (executable === 'eval') return leaf.argv.length > 1;
-  const shell = /^(?:bash|dash|sh|zsh|ksh|python(?:\d+(?:\.\d+)*)?)$/.test(
-    executable,
-  );
-  if (!shell && !/^(node|nodejs|perl|ruby|bun|deno|lua)$/.test(executable))
+  const shell = /^(?:bash|dash|sh|zsh|ksh)$/.test(executable);
+  const python = /^python(?:\d+(?:\.\d+)*)?$/.test(executable);
+  if (
+    !shell &&
+    !python &&
+    !/^(node|nodejs|perl|ruby|bun|deno|lua)$/.test(executable)
+  )
     return false;
   for (let i = 1; i < leaf.argv.length; i++) {
     const arg = leaf.argv[i]!;
+    if (shell && /^[-+][a-zA-Z]+$/.test(arg)) {
+      // Each o or O consumes a separate word, even inside a cluster.
+      if (arg.startsWith('-') && arg.includes('c')) return true;
+      i += arg.match(/[oO]/g)?.length ?? 0;
+      continue;
+    }
     if (takesOperand(executable, arg)) {
       i++;
       continue;
     }
     if (!arg.startsWith('-') || arg === '--') break;
     if (
-      shell
+      shell || python
         ? /^-[a-zA-Z]*c|^--command(?:=|$)/.test(arg)
         : /^-[eE]|^--eval(?:=|$)/.test(arg)
     )

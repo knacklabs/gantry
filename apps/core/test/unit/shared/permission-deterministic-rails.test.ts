@@ -400,6 +400,9 @@ describe('permission deterministic rails', () => {
     ['preloaded node code', 'node -r fs -e "console.log(1)"'],
     ['python code with a warning filter', 'python -W ignore -c "print(1)"'],
     ['shell code with an option value', 'bash -o pipefail -c date'],
+    ['shell strict mode', "bash -euo pipefail -c 'rm -rf reports'"],
+    ['two shell option values', 'bash -eoO pipefail extglob -c date'],
+    ['combined Python options', 'python -IW ignore -c "print(1)"'],
   ])(
     'asks a person for %s without consulting the judge or the cache',
     async (_label, command) => {
