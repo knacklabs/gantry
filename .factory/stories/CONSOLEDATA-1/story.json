@@ -1,0 +1,14 @@
+{
+  "doc": "plans/CONSOLEDATA-1.md",
+  "human_touches": 0,
+  "status": "planning",
+  "steps": [
+    {
+      "at": "2026-12-13T21:36:38.035704+00:00",
+      "step": "start"
+    }
+  ],
+  "title": "Connect console activity to real data",
+  "touch_tracking": true,
+  "touches": 0
+}
