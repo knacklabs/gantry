@@ -1,0 +1,23 @@
+{
+  "base": "5aa99de07e4f808d601379a058a3451187a681dd",
+  "branch": "fix/uneven-spacing-widely-tracked-uppercase",
+  "done_when": "Both screens use a 4px spacing grid and sentence case labels, name the sign-in context clearly, retain the existing design and 10-minute link, and have updated wording coverage and light and dark screenshots in the pull request.",
+  "fix_kind": "ui",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "scope": [
+    "apps/core/test/e2e/browser-sign-in.postgres.e2e.test.ts",
+    "apps/web/src/features/auth/auth-pages.tsx",
+    "apps/web/src/styles.css"
+  ],
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-13T13:18:24.349611+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true,
+  "why": "Uneven spacing, widely tracked uppercase labels, punctuation and a generic greeting make the sign-in screens less consistent and clear."
+}
