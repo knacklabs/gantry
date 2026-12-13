@@ -143,47 +143,51 @@ describe('createPermissionApprovalRequester cancellation retries', () => {
     },
   );
 
-  it('reports run-scoped prompt delivery only to the first coalesced caller', async () => {
-    vi.useFakeTimers();
-    const requestPermissionApproval = vi.fn(
-      async (_jid, _request, onPromptDelivered) => {
-        onPromptDelivered?.('permission-prompt');
-        return {
-          kind: 'decision' as const,
-          decision: {
-            approved: false,
-            mode: 'cancel' as const,
-            decidedBy: 'owner',
-          },
-        };
-      },
-    );
-    const requester = createPermissionApprovalRequester({
-      findBoundChannel: () => ({}),
-      asPermissionApprovalSurface: () => ({ requestPermissionApproval }),
-      interactionLifecycle: { logger: { error: vi.fn() } },
-    });
-    const request: PermissionApprovalRequest = {
-      requestId: 'permission-run-scoped-delivery',
-      appId: 'default',
-      sourceAgentFolder: 'main_agent',
-      targetJid: 'tg:team',
-      runId: 'run-1',
-      toolName: 'Bash',
-    };
-    const firstDelivered = vi.fn();
-    const replayDelivered = vi.fn();
+  it.each([{ runId: 'run-1' }, { invocationId: 'call-1' }])(
+    'reports prompt delivery only to the first caller for %j',
+    async (scope) => {
+      vi.useFakeTimers();
+      const requestPermissionApproval = vi.fn(
+        async (_jid, _request, onPromptDelivered) => {
+          onPromptDelivered?.('permission-prompt');
+          return {
+            kind: 'decision' as const,
+            decision: {
+              approved: false,
+              mode: 'cancel' as const,
+              decidedBy: 'owner',
+            },
+          };
+        },
+      );
+      const requester = createPermissionApprovalRequester({
+        findBoundChannel: () => ({}),
+        asPermissionApprovalSurface: () => ({ requestPermissionApproval }),
+        interactionLifecycle: { logger: { error: vi.fn() } },
+      });
+      const request: PermissionApprovalRequest = {
+        requestId: 'permission-run-scoped-delivery',
+        appId: 'default',
+        sourceAgentFolder: 'main_agent',
+        targetJid: 'tg:team',
+        ...scope,
+        toolName: 'Bash',
+      };
+      const firstDelivered = vi.fn();
+      const replayDelivered = vi.fn();
 
-    const first = requester(request, firstDelivered);
-    const replay = requester({ ...request }, replayDelivered);
-    expect(replay).toBe(first);
+      const first = requester(request, firstDelivered);
+      const replay = requester({ ...request }, replayDelivered);
+      expect(replay).toBe(first);
 
-    await expect(Promise.all([first, replay])).resolves.toHaveLength(2);
+      await expect(Promise.all([first, replay])).resolves.toHaveLength(2);
 
-    expect(firstDelivered).toHaveBeenCalledOnce();
-    expect(firstDelivered).toHaveBeenCalledWith('permission-prompt');
-    expect(replayDelivered).not.toHaveBeenCalled();
-  });
+      expect(requestPermissionApproval).toHaveBeenCalledOnce();
+      expect(firstDelivered).toHaveBeenCalledOnce();
+      expect(firstDelivered).toHaveBeenCalledWith('permission-prompt');
+      expect(replayDelivered).not.toHaveBeenCalled();
+    },
+  );
 
   it('applies a retryable cancellation if a single prompt resolves before its retry', async () => {
     vi.useFakeTimers();

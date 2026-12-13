@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -16,8 +16,16 @@ type SentMessage = {
   text: string;
   buttons: InlineButton[];
 };
+type EditedMessage = {
+  chatId: string;
+  messageId: number;
+  text: string;
+};
 const telegram = vi.hoisted(() => ({
   sent: [] as SentMessage[],
+  edited: [] as EditedMessage[],
+  callbackEdited: [] as EditedMessage[],
+  deleted: [] as Array<{ chatId: string; messageId: number }>,
   handlers: new Map<string, Array<(ctx: unknown) => Promise<void>>>(),
 }));
 vi.mock('grammy', () => ({
@@ -41,6 +49,18 @@ vi.mock('grammy', () => ({
             buttons: options?.reply_markup?.inline_keyboard?.flat() ?? [],
           });
           return { message_id: messageId };
+        },
+        editMessageText: async (
+          chatId: string | number,
+          messageId: number,
+          text: string,
+        ) => {
+          telegram.edited.push({ chatId: String(chatId), messageId, text });
+          return true;
+        },
+        deleteMessage: async (chatId: string | number, messageId: number) => {
+          telegram.deleted.push({ chatId: String(chatId), messageId });
+          return true;
         },
       } as Record<string, unknown>,
       {
@@ -293,8 +313,52 @@ maybeDescribe('permission-prompt-shape', () => {
         answers.push(answer?.text ?? '');
         return true;
       },
-      editMessageText: async () => true,
+      editMessageText: async (
+        text: string,
+        _options: Record<string, unknown>,
+      ) => {
+        telegram.callbackEdited.push({
+          chatId: card.chatId,
+          messageId: card.messageId,
+          text,
+        });
+        return true;
+      },
       editMessageReplyMarkup: async () => true,
+      api: {
+        editMessageText: async (
+          chatId: string | number,
+          messageId: number,
+          text: string,
+        ) => {
+          telegram.callbackEdited.push({
+            chatId: String(chatId),
+            messageId,
+            text,
+          });
+          return true;
+        },
+        deleteMessage: async (chatId: string | number, messageId: number) => {
+          telegram.deleted.push({ chatId: String(chatId), messageId });
+          return true;
+        },
+        sendMessage: async (
+          chatId: string | number,
+          text: string,
+          options?: {
+            reply_markup?: { inline_keyboard?: InlineButton[][] };
+          },
+        ) => {
+          const messageId = 500 + telegram.sent.length;
+          telegram.sent.push({
+            chatId: String(chatId),
+            messageId,
+            text,
+            buttons: options?.reply_markup?.inline_keyboard?.flat() ?? [],
+          });
+          return { message_id: messageId };
+        },
+      },
     };
     for (const handler of telegram.handlers.get('callback_query:data') ?? []) {
       await handler(update);
@@ -302,9 +366,11 @@ maybeDescribe('permission-prompt-shape', () => {
     return answers;
   }
 
-  it('asks with what, which and why and the Allow once, Allow for future and Deny buttons, and a Deny tap denies the call', async () => {
-    const { requester } = await connectTelegram();
-    const sentBefore = telegram.sent.length;
+  async function startSignedPermissionAsk(
+    requester: ReturnType<typeof createPermissionApprovalRequester>,
+    sentBefore: number,
+    invocationId = `e2e-${randomUUID()}`,
+  ) {
     const decision = requestPermissionApprovalViaIpc(
       {
         appId: APP_ID,
@@ -327,6 +393,7 @@ maybeDescribe('permission-prompt-shape', () => {
       {
         agentFolder: AGENT_FOLDER,
         toolName: 'Bash',
+        invocationId,
         toolInput: { command: 'gh repo list --limit 5' },
       },
     );
@@ -369,8 +436,15 @@ maybeDescribe('permission-prompt-shape', () => {
       claimedPath: claimed.claimedPath,
       logger,
     });
-
     const card = await nextPermissionCard(sentBefore);
+    return { decision, processing, request, card };
+  }
+
+  it('asks with what, which and why and the Allow once, Allow for future and Deny buttons, and a Deny tap denies the call', async () => {
+    const { requester } = await connectTelegram();
+    const sentBefore = telegram.sent.length;
+    const { decision, processing, request, card } =
+      await startSignedPermissionAsk(requester, sentBefore);
     expect(card.text).toContain(
       'Allow Main Agent to use exact command access?',
     );
@@ -396,6 +470,54 @@ maybeDescribe('permission-prompt-shape', () => {
         eq(pgSchema.pendingInteractionsPostgres.requestId, request.requestId),
       );
     expect(row?.status).toBe('cancelled');
+  }, 60_000);
+
+  it('one-question-one-message', async () => {
+    const { requester } = await connectTelegram();
+    const sentBefore = telegram.sent.length;
+    const editedBefore = telegram.edited.length;
+    const { decision, processing, request, card } =
+      await startSignedPermissionAsk(requester, sentBefore);
+
+    expect(telegram.sent.slice(sentBefore)).toHaveLength(1);
+    await tap(card, 'Allow once');
+    await processing;
+    await expect(decision).resolves.toMatchObject({
+      approved: true,
+      mode: 'allow_once',
+    });
+
+    const pendingRows = await runtime.service.db
+      .select()
+      .from(pgSchema.pendingInteractionsPostgres)
+      .where(
+        eq(pgSchema.pendingInteractionsPostgres.requestId, request.requestId),
+      );
+    const promptRows = await runtime.service.db
+      .select()
+      .from(pgSchema.permissionPromptsPostgres)
+      .where(
+        eq(
+          pgSchema.permissionPromptsPostgres.externalPromptMessageId,
+          String(card.messageId),
+        ),
+      );
+    expect(pendingRows).toHaveLength(1);
+    expect(pendingRows[0]?.status).toBe('resolved');
+    expect(promptRows).toHaveLength(1);
+    expect(promptRows[0]?.settlementState).toBe('settled');
+    expect(telegram.sent.slice(sentBefore)).toHaveLength(1);
+    expect(telegram.edited.slice(editedBefore)).toEqual([
+      expect.objectContaining({
+        chatId: card.chatId,
+        messageId: card.messageId,
+        text: expect.stringContaining('Approved for this run only'),
+      }),
+    ]);
+    expect(telegram.deleted).not.toContainEqual({
+      chatId: card.chatId,
+      messageId: card.messageId,
+    });
   }, 60_000);
 
   it('asks for a skill install with why from the turn, secrets hidden, and only Allow once and Deny, and a Deny tap installs nothing and says how to try again', async () => {
@@ -540,13 +662,15 @@ maybeDescribe('permission-prompt-shape', () => {
       ok: false,
       code: 'permission_denied',
     });
-    // What the person sees says what happened and what to do next.
-    expect(sendMessage).toHaveBeenCalledTimes(1);
-    expect(sendMessage.mock.calls[0]?.[0]).toBe(TARGET_JID);
-    expect(sendMessage.mock.calls[0]?.[1]).toMatch(
-      /^Did not install skill .+: canceled via Telegram\. To try again, ask me again and an approver can allow it\.$/,
+    // Denial and retry guidance now stay on the original card.
+    expect(sendMessage).not.toHaveBeenCalled();
+    expect(telegram.sent.slice(sentBefore)).toHaveLength(1);
+    const receipt = telegram.edited.findLast(
+      (edit) => edit.messageId === card.messageId,
     );
-    expect(JSON.stringify(sendMessage.mock.calls)).not.toContain(password);
+    expect(receipt?.text).toContain('Nothing changed.');
+    expect(receipt?.text).toContain('To try again');
+    expect(receipt?.text).not.toContain(password);
     const rows = await runtime.service.db
       .select()
       .from(pgSchema.pendingInteractionsPostgres)
@@ -561,7 +685,7 @@ maybeDescribe('permission-prompt-shape', () => {
         (row.payloadJson as { toolName?: string }).toolName ===
         'request_skill_install',
     );
-    expect(stored).toBeDefined();
+    expect(stored?.status).toBe('cancelled');
     expect(JSON.stringify(stored?.payloadJson)).not.toContain(password);
     expect(runApprovedCommand).not.toHaveBeenCalled();
   }, 60_000);

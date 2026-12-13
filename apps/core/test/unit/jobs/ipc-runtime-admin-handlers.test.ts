@@ -256,11 +256,7 @@ describe('runtime admin IPC handlers', () => {
         toolName: 'service_restart',
       }),
     );
-    expect(sendMessage).toHaveBeenCalledWith(
-      'tg:100',
-      expect.stringContaining('Rejected service restart'),
-      undefined,
-    );
+    expect(sendMessage).not.toHaveBeenCalled();
     expect(startService).not.toHaveBeenCalled();
   });
 

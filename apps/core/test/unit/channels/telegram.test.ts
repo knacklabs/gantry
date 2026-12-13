@@ -100,6 +100,7 @@ vi.mock('grammy', () => ({
 
     api = {
       sendMessage: vi.fn().mockResolvedValue({ message_id: 987 }),
+      editMessageCaption: vi.fn().mockResolvedValue(true),
       sendDocument: vi.fn().mockResolvedValue({ message_id: 988 }),
       sendChatAction: vi.fn().mockResolvedValue(undefined),
       getFile: vi.fn().mockResolvedValue({ file_path: 'photos/file_0.jpg' }),
@@ -498,9 +499,11 @@ function latestTelegramUserQuestionCallbackData(
 }
 
 function latestPermissionCallback(label: string): string {
-  const buttons = currentBot()
-    .api.sendMessage.mock.calls.at(-1)?.[2]
-    .reply_markup.inline_keyboard.flat();
+  const api = currentBot().api;
+  const buttons = (api.sendMessage.mock.calls.at(-1) ??
+    api.sendDocument.mock.calls.at(
+      -1,
+    ))?.[2].reply_markup.inline_keyboard.flat();
   return buttons.find((button: { text: string }) => button.text === label)
     .callback_data;
 }
@@ -626,8 +629,7 @@ function permissionClaimRepository(
         prompt.interactionId === scope.interactionId &&
         (includeTerminalSettlement ||
           prompt.settlementState === 'open' ||
-          prompt.settlementState === 'claimed' ||
-          prompt.settlementState === 'review_each_expired'),
+          prompt.settlementState === 'claimed'),
     );
   return {
     bindPendingPermissionPrompt: vi.fn(
@@ -636,7 +638,7 @@ function permissionClaimRepository(
         appId: string;
         sourceAgentFolder: string;
         interactionId: string;
-        matchKind: 'individual' | 'batch';
+        matchKind: 'individual';
         members: Array<{
           idempotencyKey: string;
           requestId: string;
@@ -733,28 +735,6 @@ function permissionClaimRepository(
         prompt.settlementState = 'settled';
         prompt.settledAt = prompt.claim.intent.decidedAt;
         return true;
-      },
-    ),
-    expirePendingPermissionReviewEach: vi.fn(
-      async ({
-        claim,
-        now,
-      }: {
-        claim: PermissionCallbackClaimReference;
-        now: string;
-      }) => {
-        const prompt = findPrompt(claim.scope, true);
-        if (
-          prompt?.claim?.id !== claim.id ||
-          prompt.claim.match.kind !== 'batch' ||
-          prompt.claim.intent.mode !== 'allow_persistent_rule'
-        ) {
-          return null;
-        }
-        prompt.settlementState = 'review_each_expired';
-        prompt.settledAt = now;
-        prompt.updatedAt = now;
-        return group(prompt);
       },
     ),
     findPendingPermissionPrompt: vi.fn(
@@ -5990,9 +5970,6 @@ describe('TelegramChannel', () => {
               'allow_once',
               'remember_allow_exact',
             );
-        currentBot().api.deleteMessage.mockRejectedValueOnce(
-          new Error('show receipt'),
-        );
 
         await triggerCallbackQuery({
           callbackQuery: { data: callback },
@@ -6304,7 +6281,7 @@ describe('TelegramChannel', () => {
       });
     });
 
-    it('releases a failed Telegram terminalization claim for retry', async () => {
+    it('applies the answer once even when Telegram cannot edit the prompt', async () => {
       const requestId = 'permission-retry';
       const interactions = [
         {
@@ -6348,24 +6325,9 @@ describe('TelegramChannel', () => {
         .then(requirePermissionDecision);
       await flushPromises();
       const callback = latestPermissionCallback('Allow once');
-      currentBot().api.deleteMessage.mockRejectedValueOnce(
-        new Error('delete failed'),
-      );
       currentBot().api.editMessageText.mockRejectedValueOnce(
         new Error('edit failed'),
       );
-      currentBot().api.sendMessage.mockRejectedValueOnce(
-        new Error('fallback failed'),
-      );
-
-      await triggerCallbackQuery({
-        callbackQuery: { data: callback },
-        chat: { id: 100200300 },
-        from: { id: 222, first_name: 'Admin' },
-        answerCallbackQuery: vi.fn().mockResolvedValue(undefined),
-      });
-      expect(claims.releasePendingPermissionCallback).toHaveBeenCalledOnce();
-
       await triggerCallbackQuery({
         callbackQuery: { data: callback },
         chat: { id: 100200300 },
@@ -6373,7 +6335,11 @@ describe('TelegramChannel', () => {
         answerCallbackQuery: vi.fn().mockResolvedValue(undefined),
       });
       await expect(decision).resolves.toMatchObject({ approved: true });
-      expect(claims.claimPendingPermissionCallback).toHaveBeenCalledTimes(2);
+      expect(claims.releasePendingPermissionCallback).not.toHaveBeenCalled();
+      expect(claims.claimPendingPermissionCallback).toHaveBeenCalledOnce();
+      expect(currentBot().api.editMessageText).toHaveBeenCalledOnce();
+      expect(currentBot().api.deleteMessage).not.toHaveBeenCalled();
+      expect(currentBot().api.sendMessage).toHaveBeenCalledOnce();
     });
 
     it('propagates Telegram post-send permission persistence failure and retains the waiter', async () => {
@@ -6475,12 +6441,12 @@ describe('TelegramChannel', () => {
       expect(currentBot().api.editMessageText).toHaveBeenCalledWith(
         '100200300',
         444,
-        'This permission request is no longer active.',
+        'This request was already answered.',
         expect.objectContaining({ reply_markup: { inline_keyboard: [] } }),
       );
       expect(callbackCtx.answerCallbackQuery).toHaveBeenCalledWith({
-        text: 'This permission request is no longer active.',
-        show_alert: true,
+        text: '',
+        show_alert: false,
       });
     });
 
@@ -6560,7 +6526,7 @@ describe('TelegramChannel', () => {
       });
     });
 
-    it('sends oversized permission full view files to the group next to the prompt', async () => {
+    it('puts group permission buttons on the full review document', async () => {
       const opts = createTelegramGroupApprovalOpts();
       const channel = new TelegramChannel('test-token', opts);
       await channel.connect();
@@ -6597,23 +6563,14 @@ describe('TelegramChannel', () => {
         .then(requirePermissionDecision);
       await flushPromises();
 
-      const calls = currentBot().api.sendMessage.mock.calls;
-      expect(currentBot().api.sendDocument).toHaveBeenCalledTimes(1);
-      const documentCall = currentBot().api.sendDocument.mock.calls[0];
-      expect(documentCall[0]).toBe('-100200300');
-      expect(String((documentCall[2] as any)?.caption)).toContain(
-        'Full details for:',
-      );
-      expect(String((documentCall[1] as any).data)).toContain(tail);
-      const promptCall = calls.at(-1);
-      expect(promptCall?.[0]).toBe('-100200300');
-      expect(promptCall?.[1]).toContain('View diff: sent above for review.');
-      expect(promptCall?.[2]).toMatchObject({
-        parse_mode: 'HTML',
-        reply_markup: expect.objectContaining({
-          inline_keyboard: expect.any(Array),
-        }),
-      });
+      expect(currentBot().api.sendMessage).not.toHaveBeenCalled();
+      expect(currentBot().api.sendDocument).toHaveBeenCalledOnce();
+      const [destination, document, options] =
+        currentBot().api.sendDocument.mock.calls[0];
+      expect(destination).toBe('-100200300');
+      expect(String(document.data)).toContain(tail);
+      expect(options.caption).toBeTruthy();
+      expect(options.reply_markup.inline_keyboard).toBeDefined();
 
       await triggerCallbackQuery({
         callbackQuery: { data: latestPermissionCallback('Allow once') },
@@ -6621,6 +6578,14 @@ describe('TelegramChannel', () => {
         from: { id: 12345, first_name: 'Ravi' },
         answerCallbackQuery: vi.fn().mockResolvedValue(undefined),
       });
+      expect(currentBot().api.editMessageCaption).toHaveBeenCalledWith(
+        '-100200300',
+        988,
+        expect.objectContaining({
+          caption: expect.stringContaining('Approved for this run only:'),
+          reply_markup: { inline_keyboard: [] },
+        }),
+      );
       const decision = await decisionPromise;
       expect(decision.approved).toBe(true);
     });
@@ -6675,7 +6640,7 @@ describe('TelegramChannel', () => {
       });
     });
 
-    it('splits an oversized intent-only review prompt before sending the decision buttons', async () => {
+    it('keeps oversized intent details and buttons together', async () => {
       const opts = createTestOpts();
       const channel = new TelegramChannel('test-token', opts);
       await channel.connect();
@@ -6706,25 +6671,14 @@ describe('TelegramChannel', () => {
         .then(requirePermissionDecision);
       await flushPromises();
 
-      const calls = currentBot().api.sendMessage.mock.calls;
-      expect(calls.length).toBeGreaterThan(1);
-      const reviewCalls = calls.slice(0, -1);
-      const finalCall = calls.at(-1);
-      for (const call of reviewCalls) {
-        expect(call[1].length).toBeLessThanOrEqual(4096);
-        expect(call[2]).not.toHaveProperty('reply_markup');
-        expect(call[2]).not.toHaveProperty('parse_mode');
-      }
-      expect(currentBot().api.sendDocument).not.toHaveBeenCalled();
-      expect(finalCall?.[1]).toContain(
-        'Review the approval details above before choosing.',
-      );
-      expect(finalCall?.[2]).toMatchObject({
-        parse_mode: 'HTML',
-        reply_markup: expect.objectContaining({
-          inline_keyboard: expect.any(Array),
-        }),
-      });
+      expect(currentBot().api.sendMessage).not.toHaveBeenCalled();
+      expect(currentBot().api.sendDocument).toHaveBeenCalledOnce();
+      const [destination, document, options] =
+        currentBot().api.sendDocument.mock.calls[0];
+      expect(destination).toBe('100200300');
+      expect(String(document.data)).toContain('Field89');
+      expect(options.caption).toBeTruthy();
+      expect(options.reply_markup.inline_keyboard).toBeDefined();
 
       await triggerCallbackQuery({
         callbackQuery: { data: latestPermissionCallback('Allow once') },
@@ -6801,11 +6755,14 @@ describe('TelegramChannel', () => {
       expect(callbackCtx.answerCallbackQuery).toHaveBeenCalledWith({
         text: 'Allowed once.',
       });
-      expect(currentBot().api.deleteMessage).toHaveBeenCalledWith(
+      expect(currentBot().api.deleteMessage).not.toHaveBeenCalled();
+      expect(currentBot().api.sendMessage).toHaveBeenCalledOnce();
+      expect(currentBot().api.editMessageText).toHaveBeenCalledWith(
         '100200300',
         987,
+        expect.stringContaining('Approved for this run only:'),
+        expect.objectContaining({ reply_markup: { inline_keyboard: [] } }),
       );
-      expect(currentBot().api.editMessageText).not.toHaveBeenCalled();
     });
 
     it('rejects non-admin callbacks and keeps the request pending', async () => {
@@ -6844,78 +6801,6 @@ describe('TelegramChannel', () => {
       const decision = await decisionPromise;
       expect(decision.approved).toBe(true);
       expect(decision.decidedBy).toBe('444');
-    });
-
-    it('edits an approval receipt when Telegram prompt deletion fails', async () => {
-      const channel = new TelegramChannel('test-token', createTestOpts());
-      await channel.connect();
-      currentBot().api.deleteMessage.mockRejectedValueOnce(
-        new Error('message cannot be deleted'),
-      );
-
-      const decisionPromise = channel
-        .requestPermissionApproval('tg:100200300', {
-          requestId: 'perm-delete-fallback',
-          sourceAgentFolder: 'whatsapp_main',
-          toolName: 'Bash',
-          title: 'Allow command',
-        })
-        .then(requirePermissionDecision);
-      await flushPromises();
-      const callbackData =
-        currentBot().api.sendMessage.mock.calls.at(-1)?.[2].reply_markup
-          .inline_keyboard[0][0].callback_data;
-      await triggerCallbackQuery({
-        callbackQuery: { data: callbackData },
-        chat: { id: 100200300 },
-        from: { id: 12345, first_name: 'Ravi' },
-        answerCallbackQuery: vi.fn().mockResolvedValue(undefined),
-      });
-
-      await expect(decisionPromise).resolves.toMatchObject({ approved: true });
-      expect(currentBot().api.editMessageText).toHaveBeenCalledWith(
-        '100200300',
-        987,
-        expect.stringContaining('Approved for this run only:'),
-        expect.objectContaining({ reply_markup: { inline_keyboard: [] } }),
-      );
-    });
-
-    it('sends an approval receipt when Telegram prompt deletion and edit fail', async () => {
-      const channel = new TelegramChannel('test-token', createTestOpts());
-      await channel.connect();
-      currentBot().api.deleteMessage.mockRejectedValueOnce(
-        new Error('message cannot be deleted'),
-      );
-      currentBot().api.editMessageText.mockRejectedValueOnce(
-        new Error('message cannot be edited'),
-      );
-
-      const decisionPromise = channel
-        .requestPermissionApproval('tg:100200300', {
-          requestId: 'perm-edit-fallback',
-          sourceAgentFolder: 'whatsapp_main',
-          toolName: 'Bash',
-          title: 'Allow command',
-        })
-        .then(requirePermissionDecision);
-      await flushPromises();
-      const callbackData =
-        currentBot().api.sendMessage.mock.calls.at(-1)?.[2].reply_markup
-          .inline_keyboard[0][0].callback_data;
-      await triggerCallbackQuery({
-        callbackQuery: { data: callbackData },
-        chat: { id: 100200300 },
-        from: { id: 12345, first_name: 'Ravi' },
-        answerCallbackQuery: vi.fn().mockResolvedValue(undefined),
-      });
-
-      await expect(decisionPromise).resolves.toMatchObject({ approved: true });
-      expect(currentBot().api.sendMessage).toHaveBeenLastCalledWith(
-        '100200300',
-        expect.stringContaining('Approved for this run only:'),
-        expect.objectContaining({ parse_mode: 'HTML' }),
-      );
     });
 
     it('requires the source group control allowlist from settings.yaml', async () => {

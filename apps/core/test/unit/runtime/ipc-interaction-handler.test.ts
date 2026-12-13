@@ -1,3 +1,4 @@
+import { scalarPermissionCardAffordances } from '@core/application/permissions/permission-card-affordances.js';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -814,6 +815,7 @@ describe('ipc-interaction-handler', () => {
       targetJid: 'tg:permission',
       toolName: 'RunCommand',
       toolInput: { command: 'git log' },
+      cardAffordances: scalarPermissionCardAffordances(),
     };
     await (
       durability.repository as {
@@ -853,11 +855,11 @@ describe('ipc-interaction-handler', () => {
           });
           expect(currentRequest.cardAffordances).toEqual(persistedAffordances);
           expect(currentRequest.cardAffordances?.offered).not.toContain(
-            'remember_allow_kind',
+            'remember_allow_exact',
           );
           await bindPendingPermissionInteractionMessage({
             request: currentRequest,
-            decisionOptions: ['remember_allow_kind'],
+            decisionOptions: ['remember_allow_exact'],
           });
           const claimed = await claimPermissionInteractionCallback({
             scope: {
@@ -865,7 +867,7 @@ describe('ipc-interaction-handler', () => {
               sourceAgentFolder: 'main_agent',
               interactionId: currentRequest.requestId,
             },
-            mode: 'remember_allow_kind',
+            mode: 'remember_allow_exact',
             approverRef: 'person-one',
             matchKind: 'individual',
           });
@@ -1123,7 +1125,7 @@ describe('ipc-interaction-handler', () => {
     expect(sendMessage).not.toHaveBeenCalled();
   });
 
-  it('records persistent approvals at parent conversation scope and reports only a remaining setup blocker', async () => {
+  it('records persistent approvals at parent conversation scope and keeps the remaining setup blocker on the job', async () => {
     const claimedPath = path.join(tempDir, 'claimed-thread-permission.json');
     fs.writeFileSync(claimedPath, '{}');
     const saveDecision = vi.fn(async () => undefined);
@@ -1288,11 +1290,7 @@ describe('ipc-interaction-handler', () => {
       }),
     );
     expect(resumeSetupPausedJob).not.toHaveBeenCalled();
-    expect(sendMessage).toHaveBeenCalledWith(
-      'tg:team',
-      'Still needs setup: Approve Browser access, then resume the job.',
-      { threadId: 'topic-7' },
-    );
+    expect(sendMessage).not.toHaveBeenCalled();
   });
 
   it('persists skill action capability approvals and appends runtime command rules', async () => {

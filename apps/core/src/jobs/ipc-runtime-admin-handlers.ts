@@ -100,10 +100,7 @@ export const serviceRestartHandler: TaskHandler = async (context) => {
       reject,
     });
     if (!requestedTargetJid) return;
-    if (
-      typeof deps.requestPermissionApproval !== 'function' ||
-      typeof deps.sendMessage !== 'function'
-    ) {
+    if (typeof deps.requestPermissionApproval !== 'function') {
       reject(
         'Service restart requests require a configured approval surface.',
         'preflight_failed',
@@ -154,11 +151,6 @@ export const serviceRestartHandler: TaskHandler = async (context) => {
     if (!decision.approved || !decision.decidedBy) {
       const message = `Rejected service restart: ${decision.reason || 'not approved'}.`;
       reject(message, 'permission_denied');
-      await deps.sendMessage(
-        requestedTargetJid,
-        message,
-        data.authThreadId ? { threadId: data.authThreadId } : undefined,
-      );
       return;
     }
 
@@ -411,11 +403,6 @@ export const requestSettingsUpdateHandler: TaskHandler = async (context) => {
       if (!decision.approved || !decision.decidedBy) {
         message = `Rejected settings update: ${decision.reason || 'not approved'}.`;
         reject(message, 'permission_denied');
-        await deps.sendMessage(
-          requestedTargetJid,
-          message,
-          data.authThreadId ? { threadId: data.authThreadId } : undefined,
-        );
         return;
       }
       if (getRuntimeSettingsRevision(GANTRY_HOME) !== expectedRevision) {

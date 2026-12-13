@@ -1,9 +1,6 @@
 import type { AppId } from '../domain/app/app.js';
 import type { IpcDeps } from '../runtime/ipc-domain-types.js';
 import { recheckSetupPausedJobsAfterCapabilityUpdate } from '../application/jobs/job-permission-recovery.js';
-import type { SemanticCapabilityDefinition } from '../shared/semantic-capabilities.js';
-import { formatDurableAccessRulesForUser } from './request-permission-review.js';
-import { notifySchedulerPermissionRecovery } from './execution-notifications.js';
 import { notifyJobSetupRequired } from './execution-readiness.js';
 
 type RequestAccessRecoveryResult = Awaited<
@@ -59,12 +56,6 @@ export async function recheckPausedSetupJobsAfterRequestAccessGrant(input: {
       credentialBroker: await input.deps.getCredentialBroker?.(),
       getBrowserStatus: input.deps.getBrowserStatus,
       publishRuntimeEvent: input.deps.publishRuntimeEvent,
-      sendQueuedReceipt: (job, recoveryTransitionId) =>
-        notifySchedulerPermissionRecovery({
-          job,
-          recoveryTransitionId,
-          sendMessage: input.deps.sendMessage,
-        }),
       notifySetupRequired: ({ job, setupState, previousFingerprint }) =>
         notifyJobSetupRequired({
           currentJob: job,
@@ -84,29 +75,4 @@ export async function recheckPausedSetupJobsAfterRequestAccessGrant(input: {
     );
     return undefined;
   }
-}
-
-export function formatRequestAccessPersistentGrantMessage(input: {
-  displayName: string;
-  rules: string[];
-  semanticCapabilityDefinitions?: Record<string, SemanticCapabilityDefinition>;
-  recovery?: RequestAccessRecoveryResult;
-}): string {
-  const lines = [
-    `Allowed ${input.displayName}. Future matching requests are allowed. Details: ${formatDurableAccessRulesForUser(input.rules, { semanticCapabilityDefinitions: input.semanticCapabilityDefinitions })}.`,
-  ];
-  if (input.recovery?.queued.length) {
-    lines.push(
-      `Job resumed: ${input.recovery.queued
-        .map((job) => job.name || job.jobId)
-        .join(', ')}.`,
-    );
-  }
-  if (input.recovery?.stillBlocked.length) {
-    const blocker = input.recovery.stillBlocked[0];
-    lines.push(
-      `Job still needs setup: ${blocker.nextAction ?? 'review job setup'}.`,
-    );
-  }
-  return lines.join('\n');
 }

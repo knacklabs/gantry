@@ -19,11 +19,9 @@ export function amendmentReceiptText(
   decision: PermissionApprovalDecision,
 ): string | null {
   if (!request || !isCapabilityTemplateAmendmentRequest(request)) return null;
-  // Neutral on approve: the card settles when the human decides, but the
-  // catalog update happens after — the follow-up message reports the real
-  // outcome (applied / setup changed / job resumed).
+  // Only the decision is final here. Applying the change comes later.
   if (decision.approved) {
-    return `Applying the fix for ${request.displayName ?? 'this capability'}…`;
+    return `Approved the fix for ${request.displayName ?? 'this capability'}.`;
   }
   // System outcomes (timeout, cancellation) are not human denials: the
   // proposal stays pending and the card may return — say so honestly.

@@ -28,6 +28,22 @@ function requestWithSuggestions(
 }
 
 describe('permission receipts', () => {
+  it('records approval of a capability fix without promising it was applied', () => {
+    const request = {
+      requestId: 'fix',
+      sourceAgentFolder: 'main',
+      toolName: 'capability_template_amendment',
+      displayName: 'Weekly report',
+    };
+    expect(
+      formatPermissionReceiptText(
+        request.requestId,
+        request,
+        decisionForMode(request, 'allow_once', 'owner'),
+      ),
+    ).toBe('Approved the fix for Weekly report.');
+  });
+
   it('says what Allow for future covers when the persisted rule is a family', () => {
     const familySuggestions: PermissionApprovalRequest['suggestions'] = [
       {

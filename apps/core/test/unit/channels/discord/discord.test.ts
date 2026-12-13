@@ -123,9 +123,7 @@ function discordPermissionCallback(
       sourceAgentFolder: 'main_agent',
       interactionId,
     },
-    matchKind: interactionId.startsWith('batch:')
-      ? ('batch' as const)
-      : ('individual' as const),
+    matchKind: 'individual' as const,
   };
 }
 
@@ -5126,14 +5124,13 @@ describe('DiscordChannel', () => {
     await channel.disconnect();
   });
 
-  it('binds chunked Discord prompts to the final message for restart recovery', async () => {
+  it('keeps a long Discord permission prompt in one bounded message', async () => {
     durabilityMocks.bindPendingPermissionInteractionMessage
       .mockResolvedValueOnce(true)
       .mockResolvedValueOnce(false);
     const fetchMock = vi
       .spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(jsonResponse({ id: 'batch-message-1' }))
-      .mockResolvedValueOnce(jsonResponse({ id: 'batch-message-2' }));
+      .mockResolvedValueOnce(jsonResponse({ id: 'permission-message-1' }));
     const channel = new DiscordChannel('bot-token', 'app-id', opts());
     const request = {
       requestId: 'permission-chunked',
@@ -5157,23 +5154,22 @@ describe('DiscordChannel', () => {
       delivered: 'unknown',
     });
 
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const sentBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+    expect(sentBody.content).toContain('request_settings_update');
+    expect(sentBody.content).toContain('Open the pending approvals list');
+    expect(sentBody.content.length).toBeLessThanOrEqual(2_000);
     expect(
       durabilityMocks.bindPendingPermissionInteractionMessage,
     ).toHaveBeenLastCalledWith(
-      expect.objectContaining({ externalMessageId: 'batch-message-2' }),
+      expect.objectContaining({ externalMessageId: 'permission-message-1' }),
     );
   });
 
-  it('replaces an approved Discord prompt before releasing after delete failure', async () => {
-    let finishPatch!: () => void;
-    const patchResponse = new Promise<Response>((resolve) => {
-      finishPatch = () => resolve(jsonResponse({}));
-    });
+  it('edits an approved Discord prompt in place before resolving', async () => {
     const fetchMock = vi
       .spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(new Response('{}', { status: 500 }))
-      .mockImplementationOnce(async () => patchResponse);
+      .mockResolvedValue(jsonResponse({}));
     const resolve = vi.fn();
     const decision = { approved: true, mode: 'allow_once' } as const;
     const timeout = setTimeout(() => undefined, 60_000);
@@ -5202,10 +5198,9 @@ describe('DiscordChannel', () => {
       decision,
       { botToken: 'bot-token' },
     );
-    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
 
-    expect(fetchMock).toHaveBeenNthCalledWith(
-      2,
+    expect(fetchMock).toHaveBeenCalledWith(
       'https://discord.com/api/v10/channels/channel-1/messages/message-1',
       expect.objectContaining({
         method: 'PATCH',
@@ -5215,16 +5210,13 @@ describe('DiscordChannel', () => {
         }),
       }),
     );
-    expect(resolve).not.toHaveBeenCalled();
-
-    finishPatch();
     await expect(settlement).resolves.toBe(true);
     expect(resolve).toHaveBeenCalledWith(decision);
   });
 
-  it('does not release a Discord decision when delete and fallback update fail', async () => {
-    vi.spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(new Response('{}', { status: 500 }))
+  it('applies a Discord decision when the prompt edit fails', async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(new Response('{}', { status: 500 }));
     const resolve = vi.fn();
     const timeout = setTimeout(() => undefined, 60_000);
@@ -5253,18 +5245,20 @@ describe('DiscordChannel', () => {
         { approved: true, mode: 'allow_once' },
         { botToken: 'bot-token' },
       ),
-    ).resolves.toBe(false);
+    ).resolves.toBe(true);
 
-    expect(resolve).not.toHaveBeenCalled();
-    expect(pendingPermissions.get(pending.callback.providerAlias)).toBe(
-      pending,
-    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ method: 'PATCH' });
+    expect(resolve).toHaveBeenCalledWith({
+      approved: true,
+      mode: 'allow_once',
+    });
+    expect(pendingPermissions.has(pending.callback.providerAlias)).toBe(false);
     clearTimeout(timeout);
   });
 
-  it('releases the durable claim after failed settlement so a retry click succeeds', async () => {
+  it('keeps the Discord claim after an edit failure so approval applies only once', async () => {
     let socket!: FakeWebSocket;
-    let deleteAttempts = 0;
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input);
       if (url.endsWith('/gateway/bot')) {
@@ -5275,12 +5269,6 @@ describe('DiscordChannel', () => {
       }
       if (url.includes('/interactions/')) return jsonResponse({});
       if (url.endsWith('/channels/channel-1/messages/message-1')) {
-        if (init?.method === 'DELETE') {
-          deleteAttempts += 1;
-          return new Response('{}', {
-            status: deleteAttempts === 1 ? 500 : 200,
-          });
-        }
         if (init?.method === 'PATCH') {
           return new Response('{}', { status: 500 });
         }
@@ -5291,7 +5279,7 @@ describe('DiscordChannel', () => {
     durabilityMocks.claimPermissionInteractionCallback.mockImplementation(
       async (input: any) => {
         if (heldClaim) return { status: 'already_decided' };
-        heldClaim = { id: `claim-${deleteAttempts}`, scope: input.scope };
+        heldClaim = { id: 'claim-permission-retry', scope: input.scope };
         return { status: 'claimed', claim: heldClaim };
       },
     );
@@ -5347,31 +5335,21 @@ describe('DiscordChannel', () => {
       });
 
     click('interaction-first');
-    await vi.waitFor(() =>
-      expect(
-        durabilityMocks.releasePermissionInteractionCallback,
-      ).toHaveBeenCalledWith({
-        claim: expect.objectContaining({
-          scope: expect.objectContaining({
-            interactionId: 'permission-retry',
-          }),
-        }),
-      }),
-    );
-    click('interaction-retry');
-
     await expect(approval).resolves.toMatchObject({
       approved: true,
       mode: 'allow_once',
     });
     expect(
+      durabilityMocks.releasePermissionInteractionCallback,
+    ).not.toHaveBeenCalled();
+    click('interaction-retry');
+    expect(
       durabilityMocks.claimPermissionInteractionCallback,
-    ).toHaveBeenCalledTimes(2);
-    expect(deleteAttempts).toBe(2);
+    ).toHaveBeenCalledTimes(1);
     await channel.disconnect();
   });
 
-  it('settles the final component-bearing message for chunked prompts', async () => {
+  it('edits the Discord permission prompt message when denied', async () => {
     const fetchMock = vi
       .spyOn(globalThis, 'fetch')
       .mockResolvedValue(jsonResponse({}));
@@ -5386,10 +5364,7 @@ describe('DiscordChannel', () => {
     const pending = pendingDiscordPermissionPrompt(
       discordPermissionCallback(chunkedRequest.requestId),
       chunkedRequest,
-      {
-        externalMessageId: 'batch-message-1',
-        externalMessageIds: ['batch-message-1', 'batch-message-2'],
-      },
+      { externalMessageId: 'permission-message-1' },
       'channel-1',
       vi.fn(),
       timeout,
@@ -5404,7 +5379,7 @@ describe('DiscordChannel', () => {
     ).resolves.toBe(true);
 
     expect(fetchMock).toHaveBeenCalledWith(
-      'https://discord.com/api/v10/channels/channel-1/messages/batch-message-2',
+      'https://discord.com/api/v10/channels/channel-1/messages/permission-message-1',
       expect.objectContaining({
         method: 'PATCH',
         body: JSON.stringify({

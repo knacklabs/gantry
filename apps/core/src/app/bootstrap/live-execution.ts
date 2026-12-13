@@ -1,3 +1,4 @@
+import { recoverUndeliveredPermissionPrompts } from '../../application/interactions/pending-interaction-durability.js';
 import { randomUUID } from 'node:crypto';
 import type {
   LiveAdmissionWakeupSource,
@@ -431,18 +432,10 @@ export interface WaitingStatusCoordination {
 /**
  * Start the live execution services for a live-capable worker.
  *
- * WP2 split:
- *  - The admission loop runs UNCONDITIONALLY on every live worker. When the
- *    live-turn repository exposes durable admission claims, it processes
- *    queue-scoped work items instead of scanning every route. It is NOT gated
- *    by any recovery lease.
- *  - The recovery COORDINATOR — startup `recoverPendingMessages` plus the
- *    periodic recovery sweep — is the only lease-gated piece. Exactly one worker
- *    holds the `runtime:live-recovery-coordinator:default` advisory lease and
- *    runs recovery; recovered turns resume ON THE COORDINATOR under a strictly
- *    higher fencing version. If the coordinator lacks slot capacity for a turn,
- *    `runLiveTurnRecoveryTick` defers that turn (capacityExhausted) to the next
- *    tick rather than crash-looping.
+ * Each live worker admits queue-scoped work. Only the coordinator holding
+ * the recovery lease restores pending messages and permission prompts.
+ * Recovered turns get a higher fencing version and wait for the next tick
+ * if the coordinator has no free slots.
  */
 export function startLiveExecutionServices(input: {
   appId: string;
@@ -463,6 +456,9 @@ export function startLiveExecutionServices(input: {
     | undefined;
   recoverPendingMessages?: typeof defaultRecoverPendingMessages;
   recoverInboundMessages?: () => Promise<void>;
+  requestPermissionApproval?: Parameters<
+    typeof recoverUndeliveredPermissionPrompts
+  >[1];
   startLiveAdmissionWorkLoop?: typeof defaultStartLiveAdmissionWorkLoop;
   liveAdmissionWakeupSource?: LiveAdmissionWakeupSource;
   registerActiveAdmissionLoop: (
@@ -549,6 +545,12 @@ export function startLiveExecutionServices(input: {
     info(
       'Live-recovery-coordinator lease held; starting recovery coordinator (pending message recovery, recovery sweep, waiting-status monitor)',
     );
+    if (input.requestPermissionApproval) {
+      void recoverUndeliveredPermissionPrompts(
+        input.appId,
+        input.requestPermissionApproval,
+      ).catch((err) => warn({ err }, 'Permission prompt recovery failed'));
+    }
     void Promise.resolve(recoverPendingMessages(messageLoopDeps)).catch((err) =>
       warn({ err }, 'Pending message recovery failed'),
     );

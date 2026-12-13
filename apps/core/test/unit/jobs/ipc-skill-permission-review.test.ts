@@ -117,7 +117,7 @@ describe('skill permission review install sequence', () => {
     expect(JSON.stringify(interaction)).toContain('Credential Center');
     expect(JSON.stringify(interaction)).not.toContain('PRIVATE_TOKEN_NAME');
   });
-  it('routes denied skill review messages through the originating provider account', async () => {
+  it('routes skill review through the originating provider account without a denial follow-up', async () => {
     const requestPermissionApproval = vi.fn(async () =>
       permissionDecisionResult({
         approved: false,
@@ -169,22 +169,14 @@ describe('skill permission review install sequence', () => {
         providerAccountId: 'slack_default',
       }),
     );
-    expect(sendMessage).toHaveBeenCalledWith(
-      'sl:C123',
-      expect.stringContaining('demo-skill'),
-      {
-        threadId: '171234.567',
-        providerAccountId: 'slack_default',
-        agentId: 'agent:test',
-      },
-    );
+    expect(sendMessage).not.toHaveBeenCalled();
     expect(reject).toHaveBeenCalledWith(
       expect.stringContaining('demo-skill'),
       'permission_denied',
     );
   });
 
-  it('settles a denied skill review when the Slack receipt cannot be delivered', async () => {
+  it('settles a denied skill review without trying a separate Slack delivery', async () => {
     const requestPermissionApproval = vi.fn(async () =>
       permissionDecisionResult({
         approved: false,
@@ -232,10 +224,7 @@ describe('skill permission review install sequence', () => {
       expect.stringContaining('demo-skill'),
       'permission_denied',
     );
-    expect(logError).toHaveBeenCalledWith(
-      expect.objectContaining({ targetJid: 'sl:C123' }),
-      'Skill review outcome could not be delivered to the channel',
-    );
+    expect(logError).not.toHaveBeenCalled();
   });
 
   it('rejects an install-time materialization collision before asking for approval', async () => {
