@@ -7,6 +7,8 @@ describe('permission classifier gray-zone eligibility', () => {
   it.each([
     ['Bash', true],
     ['RunCommand', true],
+    ['capability:crm.export', true],
+    ['capability:', false],
     ['mcp__github__search', true],
     ['mcp__github__pull_requests.list', true],
     ['mcp__server-1__operation_name', true],

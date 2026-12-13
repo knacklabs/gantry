@@ -1,4 +1,9 @@
 import {
+  isValidSemanticCapabilityId,
+  semanticCapabilityRule,
+} from '../shared/semantic-capability-ids.js';
+import { canonicalGantryToolRuleName } from '../shared/gantry-tool-facades.js';
+import {
   completeShellActions,
   inspectShellAction,
 } from '../domain/permission-deterministic-rails.js';
@@ -225,4 +230,41 @@ export function permissionInputViews(
     ...(toolInputRedactedPaths.length > 0 ? { toolInputRedactedPaths } : {}),
     ...(toolInputTruncatedPaths.length > 0 ? { toolInputTruncatedPaths } : {}),
   };
+}
+
+// Resolve before shortening either view. The proxy itself must never become
+// the subject of a grant, a classifier verdict or an invocation binding.
+export function permissionTarget(name: string, args: unknown) {
+  const canonical = canonicalGantryToolRuleName(name);
+  if (canonical === 'mcp_call_tool') {
+    if (
+      !isPlainObject(args) ||
+      typeof args.serverName !== 'string' ||
+      !args.serverName.trim() ||
+      args.serverName.includes('__') ||
+      args.serverName.trim().toLowerCase() === 'gantry' ||
+      typeof args.toolName !== 'string' ||
+      !args.toolName.trim() ||
+      (args.arguments !== undefined && !isPlainObject(args.arguments))
+    ) {
+      throw new Error(
+        'Specify a connected MCP server, a tool and its arguments.',
+      );
+    }
+    return {
+      name: `mcp__${args.serverName}__${args.toolName}`,
+      args: args.arguments ?? {},
+    };
+  }
+  if (canonical === 'capability_run') {
+    if (
+      !isPlainObject(args) ||
+      typeof args.capabilityId !== 'string' ||
+      !isValidSemanticCapabilityId(args.capabilityId)
+    ) {
+      throw new Error('Specify a valid capability ID.');
+    }
+    return { name: semanticCapabilityRule(args.capabilityId), args };
+  }
+  return undefined;
 }

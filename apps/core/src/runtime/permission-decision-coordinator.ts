@@ -49,6 +49,7 @@ import {
   writePermissionClassifierVerdictCache,
 } from './permission-judge-outage.js';
 import {
+  askForPermissionInvocation,
   pinPermissionInvocationId,
   retirePermissionInvocationBindings,
 } from './permission-invocation-id.js';
@@ -145,11 +146,7 @@ export interface CoordinatePermissionDecisionInput {
   skipClassifierVerdictCache?: boolean;
   analysis?: AutoLaneAnalysis;
   humanDecisionProjection?: HumanDecisionProjectionInput;
-  /**
-   * The host safety judge. Absent when the agent's mode asks a person for
-   * anything a hard rule or saved approval doesn't settle; the verdict cache
-   * is read only when the judge would run.
-   */
+  /** In ask mode the host skips both the judge and its cache. */
   consultClassifier?: () => Promise<
     PermissionClassifierPromptConsultResult | undefined
   >;
@@ -160,9 +157,7 @@ export interface CoordinatePermissionDecisionInput {
 }
 
 /**
- * The classifier judges intrinsic risk only. Authorization was already
- * consumed by the hard-rule, saved-approval and cache stages before this
- * mapping is used.
+ * The classifier judges risk after hard rules, approvals and cache checks.
  */
 export async function coordinatePermissionClassifierRisk<T>(input: {
   riskLevel: PermissionClassifierRiskLevel;
@@ -417,15 +412,17 @@ export async function coordinatePermissionDecision(
   return completeTrustedRootLearning(
     input,
     trustedRootLearning,
-    await input.tail(
-      Object.freeze({
-        ...(input.analysis ? { analysis: input.analysis } : {}),
-        railDecision,
-        ...(trustedRootLearning
-          ? { canonicalRoot: trustedRootLearning.canonicalRoot }
-          : {}),
-        ...(classifierDecision ? { classifierDecision } : {}),
-      }),
+    await askForPermissionInvocation(request, () =>
+      input.tail(
+        Object.freeze({
+          ...(input.analysis ? { analysis: input.analysis } : {}),
+          railDecision,
+          ...(trustedRootLearning
+            ? { canonicalRoot: trustedRootLearning.canonicalRoot }
+            : {}),
+          ...(classifierDecision ? { classifierDecision } : {}),
+        }),
+      ),
     ),
   );
 }
@@ -471,11 +468,13 @@ function askPersonOnly(
     input.request.risk_level = railRisk.level;
     input.request.risk_category = railRisk.category;
   }
-  return input.tail(
-    Object.freeze({
-      ...(input.analysis ? { analysis: input.analysis } : {}),
-      railDecision,
-    }),
+  return askForPermissionInvocation(input.request, () =>
+    input.tail(
+      Object.freeze({
+        ...(input.analysis ? { analysis: input.analysis } : {}),
+        railDecision,
+      }),
+    ),
   );
 }
 
