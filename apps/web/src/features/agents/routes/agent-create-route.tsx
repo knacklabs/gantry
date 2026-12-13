@@ -22,6 +22,7 @@ import {
   DialogClose,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogTitle,
 } from '../../../ui/primitives/dialog';
 import {
@@ -317,12 +318,9 @@ export function AgentCreateDialog({
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent
+        size="editor"
         showCloseButton={false}
-        className={`w-[min(940px,calc(100vw-32px))] max-w-none grid-rows-[auto_auto_minmax(0,1fr)_auto] gap-0 overflow-hidden border border-border bg-surface p-0 shadow-popover sm:max-w-none ${
-          step === 'base'
-            ? 'max-h-[calc(100dvh-46px)]'
-            : 'h-[calc(100dvh-46px)] max-h-[900px]'
-        }`}
+        className={`grid-rows-[auto_auto_minmax(5rem,1fr)_auto] gap-0 p-0 ${step === 'base' ? '' : 'h-[900px]'}`}
       >
         <header className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
           <div className="grid gap-1">
@@ -346,7 +344,7 @@ export function AgentCreateDialog({
           </DialogClose>
         </header>
         <ol
-          className="grid grid-cols-7 overflow-x-auto border-b border-border bg-surface-muted text-[11px] font-semibold text-text-secondary"
+          className="grid grid-cols-[repeat(7,minmax(7rem,1fr))] overflow-x-auto border-b border-border bg-surface-muted text-[11px] font-semibold text-text-secondary"
           aria-label="Onboarding steps"
         >
           {(
@@ -364,15 +362,15 @@ export function AgentCreateDialog({
               aria-current={item === step ? 'step' : undefined}
               className={
                 item === step
-                  ? 'min-w-28 border-r border-border bg-surface px-3 py-[11px] text-text last:border-r-0'
+                  ? 'border-r border-border bg-surface px-3 py-[11px] text-text last:border-r-0'
                   : stepOrder.indexOf(item) < stepNumber - 1 &&
                       !skippedSteps.has(item as 'sources' | 'capabilities') &&
                       !(
                         channelDeferred &&
                         ['account', 'conversation', 'approvals'].includes(item)
                       )
-                    ? 'min-w-28 border-r border-border px-3 py-[11px] text-status-success last:border-r-0'
-                    : 'min-w-28 border-r border-border px-3 py-[11px] last:border-r-0'
+                    ? 'border-r border-border px-3 py-[11px] text-status-success last:border-r-0'
+                    : 'border-r border-border px-3 py-[11px] last:border-r-0'
               }
               key={item}
             >
@@ -902,7 +900,7 @@ export function AgentCreateDialog({
             onSaved={setSelectedRole}
           />
         </div>
-        <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-surface-muted px-5 py-3">
+        <DialogFooter layout="full">
           <span className="text-xs leading-5 text-text-secondary">
             Step {stepNumber} of 7
             <br />
@@ -911,7 +909,7 @@ export function AgentCreateDialog({
               : 'No employee saved yet'}
           </span>
           {step === 'base' ? (
-            <div className="flex items-center gap-2">
+            <div>
               <Button type="button" variant="secondary" onClick={onClose}>
                 Cancel
               </Button>
@@ -925,7 +923,7 @@ export function AgentCreateDialog({
             </div>
           ) : null}
           {step === 'sources' ? (
-            <div className="flex items-center gap-2">
+            <div>
               <Button
                 type="button"
                 variant="secondary"
@@ -950,7 +948,7 @@ export function AgentCreateDialog({
             </div>
           ) : null}
           {step === 'capabilities' ? (
-            <div className="flex items-center gap-2">
+            <div>
               <Button
                 type="button"
                 variant="secondary"
@@ -975,7 +973,7 @@ export function AgentCreateDialog({
             </div>
           ) : null}
           {step === 'account' ? (
-            <div className="flex items-center gap-2">
+            <div>
               <Button
                 type="button"
                 variant="secondary"
@@ -1003,7 +1001,7 @@ export function AgentCreateDialog({
             </div>
           ) : null}
           {step === 'conversation' ? (
-            <div className="flex items-center gap-2">
+            <div>
               <Button
                 type="button"
                 variant="secondary"
@@ -1024,7 +1022,7 @@ export function AgentCreateDialog({
             </div>
           ) : null}
           {step === 'approvals' ? (
-            <div className="flex items-center gap-2">
+            <div>
               <Button
                 type="button"
                 variant="secondary"
@@ -1045,7 +1043,7 @@ export function AgentCreateDialog({
             </div>
           ) : null}
           {step === 'review' && agentId ? (
-            <div className="flex items-center gap-2">
+            <div>
               <Button
                 type="button"
                 variant="secondary"
@@ -1083,7 +1081,7 @@ export function AgentCreateDialog({
               ) : null}
             </div>
           ) : null}
-        </footer>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

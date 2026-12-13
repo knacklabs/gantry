@@ -59,7 +59,11 @@ export function AgentSetupCatalog({
   return (
     <>
       {kind === 'sources' ? (
-        <div className="flex gap-[5px]" role="tablist" aria-label="Source type">
+        <div
+          className="flex flex-wrap gap-[5px]"
+          role="tablist"
+          aria-label="Source type"
+        >
           <Button
             aria-selected={sourceTab === 'skills'}
             role="tab"
@@ -269,8 +273,8 @@ export function AgentSetupCatalog({
         </p>
       ) : null}
       {kind === 'sources' ? (
-        <div className="flex items-center justify-between gap-3 rounded-lg border border-status-attention/40 bg-status-attention-soft p-3 text-sm">
-          <span>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-status-attention/40 bg-status-attention-soft p-3 text-sm">
+          <span className="flex-1 basis-52">
             <strong>
               {selected.filter((id) => id.startsWith('skill:')).length} skills ·{' '}
               {selected.filter((id) => id.startsWith('mcp:')).length} MCP
@@ -293,8 +297,8 @@ export function AgentSetupCatalog({
         </div>
       ) : null}
       {kind === 'capabilities' ? (
-        <div className="flex items-center justify-between gap-3 rounded-lg border border-status-attention/40 bg-status-attention-soft p-3 text-sm">
-          <span>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-status-attention/40 bg-status-attention-soft p-3 text-sm">
+          <span className="flex-1 basis-52">
             <strong>{selected.length} capabilities selected</strong>
             <span className="mt-0.5 block text-text-secondary">
               Connected sources provide tools. Allowed capabilities authorize

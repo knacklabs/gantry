@@ -375,19 +375,76 @@
   padding-inline: 0;
 }
 
-:root:has(.console-shell) [data-slot='dialog-content'],
+@layer components {
+  .dialog-panel {
+    width: calc(100% - 32px);
+    max-width: var(--container-sm);
+    max-height: calc(100dvh - 32px);
+    grid-template-columns: minmax(0, 1fr);
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+  }
+
+  .dialog-panel[data-size='sm'] {
+    max-width: var(--container-xs);
+  }
+  .dialog-panel[data-size='form'] {
+    max-width: 560px;
+  }
+  .dialog-panel[data-size='picker'] {
+    max-width: 680px;
+  }
+  .dialog-panel[data-size='detail'] {
+    max-width: 760px;
+  }
+  .dialog-panel[data-size='wide'] {
+    max-width: 860px;
+  }
+  .dialog-panel[data-size='editor'] {
+    max-width: 940px;
+  }
+
+  .dialog-panel:has(> [data-slot='dialog-close']) [data-slot='dialog-title'] {
+    @apply pr-8;
+  }
+
+  .dialog-footer {
+    @apply -mx-5 -mb-5 flex flex-wrap items-center justify-end gap-2 rounded-b-panel border-t border-border bg-surface-muted px-5 py-3;
+  }
+
+  .dialog-footer[data-layout='full'] {
+    @apply m-0;
+  }
+
+  .dialog-footer[data-layout='full'] > :first-child:not(button) {
+    flex-grow: 1;
+  }
+
+  .dialog-footer[data-layout='full'] > div {
+    @apply flex min-w-0 flex-wrap items-center justify-end gap-2;
+  }
+}
+
+.dialog-footer button {
+  @apply h-auto min-h-8 max-w-full whitespace-normal;
+}
+
+:root:has(.console-shell)
+  :is([data-slot='dialog-content'], [data-slot='alert-dialog-content']),
 :root:has(.console-shell) [data-slot='tooltip-content'] {
   font-family: var(--console-font);
 }
 
 .console-shell [data-slot='button'],
-:root:has(.console-shell) [data-slot='dialog-content'] [data-slot='button'] {
+:root:has(.console-shell)
+  :is([data-slot='dialog-content'], [data-slot='alert-dialog-content'])
+  [data-slot='button'] {
   transition-timing-function: var(--ease-gantry);
 }
 
 .console-shell [data-slot='button'][data-variant='default']:hover,
 :root:has(.console-shell)
-  [data-slot='dialog-content']
+  :is([data-slot='dialog-content'], [data-slot='alert-dialog-content'])
   [data-slot='button'][data-variant='default']:hover {
   background-color: var(--ink-hover);
 }
@@ -452,8 +509,10 @@
 @media (prefers-reduced-motion: reduce) {
   .auth-page-shell *,
   .console-shell *,
-  :root:has(.console-shell) [data-slot='dialog-content'],
+  :root:has(.console-shell)
+    :is([data-slot='dialog-content'], [data-slot='alert-dialog-content']),
   :root:has(.console-shell) [data-slot='dialog-overlay'],
+  :root:has(.console-shell) [data-slot='alert-dialog-overlay'],
   :root:has(.console-shell) [data-slot='tooltip-content'] {
     animation-duration: 1ms !important;
     transition-duration: 1ms !important;

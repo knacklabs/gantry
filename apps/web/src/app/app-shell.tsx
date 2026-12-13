@@ -127,6 +127,7 @@ export function AppShell() {
               </Button>
             </DialogTrigger>
             <DialogContent
+              drawer
               aria-describedby={undefined}
               className="top-0 left-0 h-dvh w-[min(288px,100vw)] max-w-none translate-x-0 translate-y-0 overflow-y-auto rounded-none border-0 bg-surface px-3 py-4 shadow-drawer sm:max-w-none [&_a]:min-h-11 [&_[data-slot=dialog-close]]:size-11"
             >

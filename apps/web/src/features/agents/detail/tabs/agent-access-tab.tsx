@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { X } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Badge } from '../../../../ui/primitives/badge';
 import { Button } from '../../../../ui/primitives/button';
 import {
@@ -8,6 +8,7 @@ import {
   DialogClose,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogTitle,
 } from '../../../../ui/primitives/dialog';
 import {
@@ -148,6 +149,7 @@ function AgentAccessEditorDialog({
   onOpenChange: (open: boolean) => void;
   onSaved: () => Promise<void>;
 }) {
+  const opener = useRef<HTMLElement | null>(null);
   const [saving, setSaving] = useState(false);
   const isSources = kind === 'sources';
   const formId = `agent-${kind ?? 'sources'}-edit-form`;
@@ -158,8 +160,13 @@ function AgentAccessEditorDialog({
   return (
     <Dialog open={kind !== null} onOpenChange={onOpenChange}>
       <DialogContent
+        size="editor"
+        onOpenAutoFocus={() => {
+          opener.current = document.activeElement as HTMLElement;
+        }}
+        onCloseAutoFocus={() => opener.current?.focus()}
         showCloseButton={false}
-        className="grid h-fit max-h-[min(900px,calc(100dvh-46px))] w-[min(940px,calc(100vw-32px))] max-w-none grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 sm:max-w-none"
+        className="grid-rows-[auto_minmax(5rem,1fr)_auto] gap-0 p-0"
       >
         <header className="flex items-start justify-between gap-4 border-b border-border px-5 py-4">
           <div className="grid gap-1">
@@ -189,13 +196,13 @@ function AgentAccessEditorDialog({
             />
           ) : null}
         </div>
-        <footer className="flex items-center justify-between gap-3 border-t border-border bg-surface-muted px-5 py-3">
+        <DialogFooter layout="full">
           <p className="m-0 text-xs text-text-secondary">
             {isSources
               ? 'Sources become available on the next run.'
               : 'Saved capabilities are durable AI employee authority.'}
           </p>
-          <div className="flex items-center gap-3">
+          <div>
             <DialogClose asChild>
               <Button disabled={saving} variant="secondary">
                 Cancel
@@ -207,7 +214,7 @@ function AgentAccessEditorDialog({
                 : `Save ${isSources ? 'sources' : 'capabilities'}`}
             </Button>
           </div>
-        </footer>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

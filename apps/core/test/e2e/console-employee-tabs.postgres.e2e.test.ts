@@ -233,7 +233,7 @@ async function seedEmployeeTabs(
 describe.skipIf(!hasPostgresIntegrationDatabase)(
   'Console employee detail tabs (Postgres)',
   () => {
-    it('item 4 walks the employee tabs and reads jobs, approvers, audit pages and settings', async () => {
+    it('item 4 walks the employee tabs and reads jobs, approvers, audit pages and settings. Employee dialogs fit both widths, use the shared sizes and show plain action labels', async () => {
       let api: Awaited<ReturnType<typeof startTestControlServer>> | undefined;
       let web: ViteDevServer | undefined;
       let browser: Browser | undefined;
@@ -336,6 +336,141 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           ).toBe(true);
           await page.getByRole('tabpanel').waitFor();
         }
+
+        for (const viewport of [
+          { width: 360, height: 640 },
+          { width: 1280, height: 800 },
+        ]) {
+          await page.setViewportSize(viewport);
+          for (const [openerLabel, title, action, help] of [
+            [
+              'Edit sources',
+              'Connect existing sources',
+              'Save sources',
+              'Sources become available on the next run.',
+            ],
+            [
+              'Edit capabilities',
+              'Allow capabilities',
+              'Save capabilities',
+              'Saved capabilities are durable AI employee authority.',
+            ],
+            [
+              'Disable AI employee',
+              `Disable ${fixture.agentName}?`,
+              'Disable AI employee',
+              '',
+            ],
+          ]) {
+            const access = Boolean(help);
+            await page.goto(employeePath(access ? 'access' : 'settings'));
+            const opener = page.getByRole('button', {
+              name: openerLabel,
+              exact: true,
+            });
+            await opener.click();
+            const panel = page.getByRole(access ? 'dialog' : 'alertdialog', {
+              name: title,
+              exact: true,
+            });
+            const footer = panel.locator('[data-slot$="dialog-footer"]');
+            const cancel = footer.getByRole('button', {
+              name: 'Cancel',
+              exact: true,
+            });
+            await cancel.waitFor();
+            await footer
+              .getByRole('button', { name: action, exact: true })
+              .waitFor();
+            if (access) {
+              await footer.getByText(help, { exact: true }).waitFor();
+              await panel.getByRole('textbox').waitFor();
+              await panel
+                .getByRole('button', { name: 'Close access editor' })
+                .waitFor();
+            }
+            if (action === 'Save sources') {
+              await panel.getByRole('tab', { name: /Skills/ }).waitFor();
+              await panel.getByRole('tab', { name: /MCP servers/ }).click();
+              await panel.getByLabel('Search MCP servers').waitFor();
+            }
+            const layout = await panel.evaluate(async (element) => {
+              await document.fonts.ready;
+              await Promise.all(
+                element.getAnimations().map((animation) => animation.finished),
+              );
+              const box = element.getBoundingClientRect();
+              const heading = element
+                .querySelector('h2')!
+                .getBoundingClientRect();
+              const close = element
+                .querySelector('[data-slot="dialog-close"]')
+                ?.getBoundingClientRect();
+              const footer = element.querySelector(
+                '[data-slot$="dialog-footer"]',
+              )!;
+              const footerBox = footer.getBoundingClientRect();
+              const actions = Array.from(footer.querySelectorAll('button'));
+              const controls = element.querySelectorAll(
+                'button, [data-slot$="dialog-footer"] p',
+              );
+              return {
+                width: box.width,
+                radius: getComputedStyle(element).borderRadius,
+                fits:
+                  box.left >= 0 &&
+                  box.top >= 0 &&
+                  box.right <= innerWidth &&
+                  box.bottom <= innerHeight,
+                titleClear: heading.right <= (close?.left ?? box.right),
+                overflow: [element, ...element.children]
+                  .filter(
+                    (region) => region.scrollWidth > region.clientWidth + 1,
+                  )
+                  .map((region) => region.tagName),
+                outside: Array.from(controls)
+                  .filter((control) => {
+                    const rect = control.getBoundingClientRect();
+                    return (
+                      rect.left < box.left ||
+                      rect.right > box.right ||
+                      (footer.contains(control) &&
+                        (rect.top < Math.max(box.top, footerBox.top) ||
+                          rect.bottom > Math.min(box.bottom, footerBox.bottom)))
+                    );
+                  })
+                  .map((control) => control.textContent),
+                actions: actions.map((button) => button.innerText.trim()),
+                aligned:
+                  Math.abs(
+                    heading.left -
+                      box.left -
+                      (box.right -
+                        actions.at(-1)!.getBoundingClientRect().right),
+                  ) < 1,
+              };
+            });
+            expect(layout).toEqual({
+              width: Math.min(access ? 940 : 860, viewport.width - 32),
+              radius: '11px',
+              fits: true,
+              titleClear: true,
+              overflow: [],
+              outside: [],
+              actions: ['Cancel', action],
+              aligned: true,
+            });
+            await cancel.click();
+            await expect
+              .poll(() =>
+                opener.evaluate(
+                  (element) => element === document.activeElement,
+                ),
+              )
+              .toBe(true);
+          }
+        }
+        await page.setViewportSize({ width: 1440, height: 900 });
 
         // Start Jobs from the requested deep URL, not from a guessed click.
         await page.goto(employeePath('jobs'));
