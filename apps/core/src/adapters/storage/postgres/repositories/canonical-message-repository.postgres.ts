@@ -15,6 +15,7 @@ import {
 
 import type { RuntimeMessageRepository } from '../../../../domain/repositories/ops-repo.js';
 import {
+  admitInboundMessage,
   InboundHandoffAborted,
   saveGuardedInboundHandoff,
   type MessageSaveWithExecutorResult,
@@ -22,21 +23,11 @@ import {
 import type { NewMessage } from '../../../../domain/repositories/domain-types.js';
 import type { LiveAdmissionWorkItemEnqueueResult } from '../../../../domain/ports/live-turns.js';
 import type { LiveAdmissionInputScope } from '../../../../domain/ports/live-turns.js';
-import { agentIdForFolder as normalizeAgentIdForFolder } from '../../../../domain/agent/agent-folder-id.js';
 import {
   fallbackProviderAccountId,
   normalizeProviderId,
 } from '../../../../channels/provider-registry.js';
-import {
-  encodeGroupMessageCursor,
-  toGroupMessageCursor,
-} from '../../../../shared/message-cursor.js';
-import { makeAgentThreadQueueKey } from '../../../../shared/thread-queue-key.js';
 import * as pgSchema from '../schema/schema.js';
-import {
-  enqueueLiveAdmissionWorkItemWithExecutor,
-  quietWindowMs,
-} from './live-admission-work-item-repository.postgres.js';
 import {
   CANONICAL_APP_ID,
   type CanonicalDb,
@@ -60,8 +51,6 @@ import {
 import {
   type CanonicalOpsMessageRow,
   externalRefForMessage,
-  liveAdmissionIdempotencyKey,
-  liveAdmissionWorkItemId,
   messageConversationFilter,
   messageIdFor,
   messageThreadFilter,
@@ -115,7 +104,7 @@ export class PostgresCanonicalMessageRepository {
         this.saveMessageWithExecutor(tx, msg, options),
       );
     } catch (error) {
-      if (error instanceof InboundHandoffAborted) return error.result;
+      if (error instanceof InboundHandoffAborted) return undefined;
       throw error;
     }
     await this.cleanupRemovedProviderAttachments(
@@ -316,54 +305,18 @@ export class PostgresCanonicalMessageRepository {
     if (direction !== 'inbound' || !options.liveAdmission) {
       return { liveAdmissionResult: undefined, removedProviderStorageRefs };
     }
-    const admission = options.liveAdmission;
-    const agentId = admission.agentId
-      ? normalizeAgentIdForFolder(admission.agentId)
-      : null;
-    const liveAdmissionResult = await enqueueLiveAdmissionWorkItemWithExecutor(
+    const liveAdmissionResult = await admitInboundMessage(
       tx,
+      msg,
+      options.liveAdmission,
       {
-        id: liveAdmissionWorkItemId(
-          admission.appId,
-          canonicalMessageId,
-          providerAccountId,
-          agentId,
-        ),
-        appId: admission.appId,
-        agentId,
-        agentSessionId: admission.agentSessionId,
-        conversationId: msg.chat_jid,
-        threadId: msg.thread_id ?? null,
+        providerId,
         providerAccountId,
-        queueJid: makeAgentThreadQueueKey(
-          msg.chat_jid,
-          agentId,
-          msg.thread_id,
-          providerAccountId,
-        ),
-        messageId: canonicalMessageId,
-        messageCursor: encodeGroupMessageCursor(toGroupMessageCursor(msg)),
-        senderUserId: msg.sender,
-        senderDisplayName: msg.sender_name,
-        idempotencyKey: liveAdmissionIdempotencyKey(
-          msg,
-          admission.appId,
-          providerId,
-          providerAccountId,
-          agentId,
-        ),
-        triggerDecision: admission.triggerDecision,
-        inboundOrigin: admission.inboundOrigin,
-        stopped: admission.stopped,
-        quietWindowMs:
-          admission.sessionCommand ||
-          (admission.triggerDecision?.source === 'callable_agent_follow_up' &&
-            admission.triggerDecision.requiresTrigger === false)
-            ? 0
-            : quietWindowMs(msg.content, providerId),
-        now: admission.now ?? msg.timestamp,
+        conversationId,
+        canonicalThreadId,
+        canonicalMessageId,
+        maxLiveAdmissionBacklog: this.maxLiveAdmissionBacklog,
       },
-      this.maxLiveAdmissionBacklog,
     );
     return { liveAdmissionResult, removedProviderStorageRefs };
   }

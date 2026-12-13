@@ -162,8 +162,6 @@ export function createInboundPersistence(deps: InboundPersistenceDeps) {
           providerAccountId: destination.providerAccountId,
           inboundOrigin: context.origin,
         });
-        if (result?.outcome === 'overloaded')
-          throw new Error('Saved inbound admission is full');
         if (!live()) return { outcome: 'stale_claim' };
         if (result?.outcome === 'enqueued') await harvest(chatJid, msg);
       }

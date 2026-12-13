@@ -334,7 +334,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
     });
 
     it.each(['lost claim', 'full backlog'] as const)(
-      'rolls back the entire handoff on %s',
+      'keeps history only for a valid claim at capacity (%s)',
       async (failure) => {
         const prepared = await prepare(`rollback-${failure}`);
         let ops = runtime.ops;
@@ -367,8 +367,9 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
               inboundOrigin: prepared.origin,
             },
           );
-          if (failure === 'full backlog')
-            expect(result).toEqual({ outcome: 'overloaded' });
+          // Capacity now commits history and a terminal receipt. Losing the claim still rolls back both.
+          const full = failure === 'full backlog';
+          if (full) expect(result).toEqual({ outcome: 'overloaded' });
           else expect(result).toBeUndefined();
           expect(
             (
@@ -383,7 +384,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
                 ],
               )
             ).rows,
-          ).toEqual([]);
+          ).toHaveLength(full ? 1 : 0);
           expect(
             (
               await runtime.service.pool.query(
@@ -395,7 +396,16 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           expect(
             (await inbox.get(prepared.origin.eventId, 'default'))
               ?.routeReceipts,
-          ).toEqual([]);
+          ).toEqual(
+            full
+              ? [
+                  expect.objectContaining({
+                    ...prepared.destinations[0],
+                    outcome: 'dropped',
+                  }),
+                ]
+              : [],
+          );
         } finally {
           if (failure === 'lost claim') {
             await runtime.service.pool.query(

@@ -125,6 +125,12 @@ export function createDiscordInboundCodec(
         name: matches[0]?.[1].name,
         isGroup: true,
       });
+      const self = botId();
+      const mentionsBot =
+        self &&
+        (raw.mentions?.some((user) => user.id === self) ||
+          raw.content?.includes(`<@${self}>`) ||
+          raw.content?.includes(`<@!${self}>`));
       const message: NewMessage = {
         id,
         chat_jid: chatJid,
@@ -143,9 +149,7 @@ export function createDiscordInboundCodec(
         reply_to_message_id: raw.referenced_message?.id,
         reply_to_message_content: raw.referenced_message?.content,
         reply_to_sender_name: userName(raw.referenced_message?.author, ''),
-        ...(raw.mentions?.some((user) => user.id === botId())
-          ? { mentionsBot: true }
-          : {}),
+        ...(mentionsBot ? { mentionsBot: true } : {}),
         ...(attachments.length ? { attachments } : {}),
       };
       channels.remember(chatJid, id, event.rawChannelId);

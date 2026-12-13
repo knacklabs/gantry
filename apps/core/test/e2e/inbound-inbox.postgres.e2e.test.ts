@@ -1,4 +1,9 @@
 import '@core/channels/register-builtins.js';
+import { PostgresRuntimeRepositoryBundle } from '@core/adapters/storage/postgres/schema/canonical-ops-repo.postgres.js';
+import { PostgresOutboundDeliveryRepository } from '@core/adapters/storage/postgres/repositories/outbound-delivery-repository.postgres.js';
+import { OutboundDeliveryService } from '@core/application/outbound-delivery/outbound-delivery-service.js';
+import { runBoundedOutboundDeliveryRecovery } from '@core/jobs/outbound-delivery-recovery.js';
+import { sha256Hex } from '@core/shared/stable-hash.js';
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { PostgresInboundEventRepository } from '@core/adapters/storage/postgres/repositories/inbound-event-repository.postgres.js';
@@ -60,6 +65,7 @@ function barrier() {
 async function fixture(
   provider: (typeof providers)[number],
   download?: Parameters<typeof createInboundWireFixture>[2],
+  options: { requiresTrigger?: boolean; maxLiveAdmissionBacklog?: number } = {},
 ) {
   const db = await createPostgresIntegrationRuntime({
     schemaPrefix: 'inbox_owner',
@@ -131,7 +137,7 @@ async function fixture(
         providerAccountId: id,
         trigger: '@Main',
         added_at: now,
-        requiresTrigger: false,
+        requiresTrigger: options.requiresTrigger ?? false,
       },
     );
   }
@@ -140,12 +146,19 @@ async function fixture(
   );
   const workers: ReturnType<typeof createChannelInboundUnpackWiring>[] = [];
   function worker(index: number) {
+    const ops =
+      options.maxLiveAdmissionBacklog === undefined
+        ? db.ops
+        : new PostgresRuntimeRepositoryBundle(db.service.pool, db.service.db, {
+            runtimeEvents: db.storageRuntime.runtimeEvents,
+            maxLiveAdmissionBacklog: options.maxLiveAdmissionBacklog,
+          });
     const persistence = createInboundPersistence({
       appId: 'default' as AppId,
       getConversationRoutes: () => app.getConversationRoutes(),
       getTriggerPattern,
       logger,
-      repository: () => db.ops,
+      repository: () => ops,
     });
     const unexpected = async (): Promise<never> => {
       throw new Error('Unexpected control');
@@ -268,6 +281,121 @@ async function fixture(
 describe.skipIf(!hasPostgresIntegrationDatabase)(
   'saved incoming messages',
   () => {
+    it.each(['<@bot>', '<@!bot>'])(
+      'a real Discord mention %s starts a turn in a mention-required group',
+      async (mention) => {
+        const h = await fixture('discord', undefined, {
+          requiresTrigger: true,
+        });
+        try {
+          h.start();
+          await h.receive(h.wire.payload(1, '7', 'Hello <@other>'));
+          await h.completed();
+          await h.drain();
+          expect(h.inputs).toEqual([]);
+          await h.receive(h.wire.payload(2, '8', 'Please help ' + mention));
+          await h.completed(2);
+          await h.drain();
+          expect(h.inputs.map((input) => input.account).sort()).toEqual([
+            'first',
+            'second',
+          ]);
+          for (const input of h.inputs)
+            expect(input.prompt).toContain('Please help');
+        } finally {
+          await h.close();
+        }
+      },
+    );
+
+    it.each(providers)(
+      'an overloaded backlog on %s sends one busy notice per conversation in five minutes across workers',
+      async (provider) => {
+        const h = await fixture(provider, undefined, {
+          maxLiveAdmissionBacklog: 0,
+        });
+        const { pool, db } = h.db.service;
+        const service = new OutboundDeliveryService({
+          repository: new PostgresOutboundDeliveryRepository(db),
+          profiles: { resolve: () => undefined },
+          now: () => new Date().toISOString(),
+          createId: randomUUID,
+          hashSha256Hex: sha256Hex,
+        });
+        const sent: string[] = [];
+        const deliver = () =>
+          Promise.all(
+            ['one', 'two'].map((claimerId) =>
+              runBoundedOutboundDeliveryRecovery({
+                service,
+                claimerId,
+                appId: 'default' as AppId,
+                dispatch: async ({ delivery, item }) => {
+                  const target = await service.resolveDestination(delivery);
+                  sent.push(
+                    [
+                      target?.providerAccountId,
+                      target?.conversationJid,
+                      target?.threadId,
+                      item.canonicalText,
+                    ].join('|'),
+                  );
+                  return { status: 'sent', providerMessageId: randomUUID() };
+                },
+              }),
+            ),
+          );
+        const expected = ['first', 'second'].map((account) =>
+          [
+            account,
+            h.wire.jid,
+            '7',
+            'The agent is busy. Please resend in a moment.',
+          ].join('|'),
+        );
+        try {
+          h.start();
+          await h.receive(h.wire.payload(1));
+          await h.completed();
+          await h.restart();
+          await deliver();
+          expect(sent.sort()).toEqual(expected);
+          await pool.query(
+            "UPDATE outbound_deliveries SET settled_at = clock_timestamp() - interval '4 minutes', created_at = clock_timestamp() - interval '6 minutes'",
+          );
+          await Promise.all([
+            h.receive(h.wire.payload(2, '8')),
+            h.receive(h.wire.payload(3, '9')),
+          ]);
+          await h.completed(3);
+          await deliver();
+          expect(sent.sort()).toEqual(expected);
+          await pool.query(
+            "UPDATE outbound_deliveries SET settled_at = clock_timestamp() - interval '5 minutes'",
+          );
+          await Promise.all([
+            h.receive(h.wire.payload(4)),
+            h.receive(h.wire.payload(5)),
+          ]);
+          await h.completed(5);
+          await deliver();
+          expect(sent.sort()).toEqual([...expected, ...expected].sort());
+          expect(
+            (
+              await pool.query(
+                "SELECT id FROM messages WHERE direction='inbound'",
+              )
+            ).rows,
+          ).toHaveLength(10);
+          expect(
+            (await pool.query('SELECT id FROM live_admission_work_items')).rows,
+          ).toEqual([]);
+        } finally {
+          await h.close();
+        }
+      },
+    );
+
     it.each(
       providers.flatMap((provider) =>
         boundaries.map((boundary) => ({ provider, boundary })),

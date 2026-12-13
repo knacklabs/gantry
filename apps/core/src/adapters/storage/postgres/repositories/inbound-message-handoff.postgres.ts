@@ -1,4 +1,16 @@
+import {
+  encodeGroupMessageCursor,
+  toGroupMessageCursor,
+} from '../../../../shared/message-cursor.js';
+import { makeAgentThreadQueueKey } from '../../../../shared/thread-queue-key.js';
+import { randomUUID } from 'node:crypto';
 import { and, eq, sql } from 'drizzle-orm';
+import { OutboundDeliveryService } from '../../../../application/outbound-delivery/outbound-delivery-service.js';
+import type { OutboundDelivery } from '../../../../domain/outbound-delivery/outbound-delivery.js';
+import { sha256Hex } from '../../../../shared/stable-hash.js';
+import { nowIso } from '../../../../shared/time/datetime.js';
+import { outboundDeliveriesPostgres as deliveries } from '../schema/outbound-delivery.js';
+import { PostgresOutboundDeliveryRepository } from './outbound-delivery-repository.postgres.js';
 import type { NewMessage } from '../../../../domain/repositories/domain-types.js';
 import type {
   InboundDestination,
@@ -9,9 +21,14 @@ import { agentIdForFolder as normalizeAgentIdForFolder } from '../../../../domai
 import { normalizeProviderId } from '../../../../channels/provider-registry.js';
 import { inboundEventsPostgres as events } from '../schema/inbound-events.js';
 import { readInboundStopCutoff } from './canonical-router-state-repository.postgres.js';
-import { findLiveAdmissionReplay } from './live-admission-work-item-repository.postgres.js';
+import {
+  enqueueLiveAdmissionWorkItemWithExecutor,
+  quietWindowMs,
+  findLiveAdmissionReplay,
+} from './live-admission-work-item-repository.postgres.js';
 import {
   type CanonicalExecutor,
+  CANONICAL_APP_ID,
   providerIdForJid,
 } from './canonical-graph-repository.postgres.js';
 import {
@@ -30,7 +47,7 @@ export interface MessageSaveWithExecutorResult {
 
 // Throwing rolls back canonical writes as well as the admission and route receipt.
 export class InboundHandoffAborted extends Error {
-  constructor(readonly result: LiveAdmissionWorkItemEnqueueResult | undefined) {
+  constructor() {
     super('Inbound handoff did not commit');
   }
 }
@@ -121,24 +138,17 @@ export async function saveGuardedInboundHandoff(
       !event.unpacked.value.destinations.some(matches))
   )
     throw new Error('Inbound destination was not saved with the decode');
+  const keys = admissionKeys(
+    msg,
+    admission.appId,
+    event.providerId,
+    providerAccountId,
+    agentId,
+    messageIdFor(msg.chat_jid, msg.id, providerAccountId),
+  );
   const replay = event.deleted
     ? null
-    : await findLiveAdmissionReplay(
-        tx,
-        liveAdmissionWorkItemId(
-          admission.appId,
-          messageIdFor(msg.chat_jid, msg.id, providerAccountId),
-          providerAccountId,
-          agentId,
-        ),
-        liveAdmissionIdempotencyKey(
-          msg,
-          admission.appId,
-          event.providerId,
-          providerAccountId,
-          agentId,
-        ),
-      );
+    : await findLiveAdmissionReplay(tx, keys.id, keys.idempotencyKey);
   const cutoff =
     event.deleted || replay
       ? undefined
@@ -154,11 +164,14 @@ export async function saveGuardedInboundHandoff(
       : await save({
           liveAdmission: { ...admission, providerAccountId, stopped },
         });
-  if (result.liveAdmissionResult?.outcome === 'overloaded')
-    throw new InboundHandoffAborted(result.liveAdmissionResult);
   const receipt: InboundRouteReceipt = {
     ...destination,
-    outcome: event.deleted ? 'dropped' : stopped ? 'stopped' : 'admitted',
+    outcome:
+      event.deleted || result.liveAdmissionResult?.outcome === 'overloaded'
+        ? 'dropped'
+        : stopped
+          ? 'stopped'
+          : 'admitted',
     targetTurnId: null,
     commandId: null,
   };
@@ -167,6 +180,155 @@ export async function saveGuardedInboundHandoff(
     .set({ routeReceipts: [...event.routeReceipts, receipt] })
     .where(fence)
     .returning({ id: events.id });
-  if (!written.length) throw new InboundHandoffAborted(undefined);
+  if (!written.length) throw new InboundHandoffAborted();
   return result;
+}
+
+export async function admitInboundMessage(
+  tx: CanonicalExecutor,
+  msg: NewMessage,
+  admission: NonNullable<SaveOptions['liveAdmission']>,
+  {
+    providerId,
+    providerAccountId,
+    conversationId,
+    canonicalThreadId,
+    canonicalMessageId,
+    maxLiveAdmissionBacklog,
+  }: {
+    providerId: string;
+    providerAccountId: string;
+    conversationId: string;
+    canonicalThreadId: string | null;
+    canonicalMessageId: string;
+    maxLiveAdmissionBacklog: number;
+  },
+) {
+  const agentId = admission.agentId
+    ? normalizeAgentIdForFolder(admission.agentId)
+    : null;
+  const liveAdmissionResult = await enqueueLiveAdmissionWorkItemWithExecutor(
+    tx,
+    {
+      ...admissionKeys(
+        msg,
+        admission.appId,
+        providerId,
+        providerAccountId,
+        agentId,
+        canonicalMessageId,
+      ),
+      appId: admission.appId,
+      agentId,
+      agentSessionId: admission.agentSessionId,
+      conversationId: msg.chat_jid,
+      threadId: msg.thread_id ?? null,
+      providerAccountId,
+      queueJid: makeAgentThreadQueueKey(
+        msg.chat_jid,
+        agentId,
+        msg.thread_id,
+        providerAccountId,
+      ),
+      messageId: canonicalMessageId,
+      messageCursor: encodeGroupMessageCursor(toGroupMessageCursor(msg)),
+      senderUserId: msg.sender,
+      senderDisplayName: msg.sender_name,
+      triggerDecision: admission.triggerDecision,
+      inboundOrigin: admission.inboundOrigin,
+      stopped: admission.stopped,
+      quietWindowMs:
+        admission.sessionCommand ||
+        (admission.triggerDecision?.source === 'callable_agent_follow_up' &&
+          admission.triggerDecision.requiresTrigger === false)
+          ? 0
+          : quietWindowMs(msg.content, providerId),
+      now: admission.now ?? msg.timestamp,
+    },
+    maxLiveAdmissionBacklog,
+  );
+  if (
+    liveAdmissionResult.outcome === 'overloaded' &&
+    (admission.inboundOrigin ||
+      admission.triggerDecision?.source === 'channel_persistence')
+  ) {
+    await enqueueBusyNotice(
+      tx,
+      conversationId,
+      canonicalThreadId,
+      canonicalMessageId,
+    );
+  }
+  return liveAdmissionResult;
+}
+
+function admissionKeys(
+  msg: NewMessage,
+  appId: string,
+  providerId: string,
+  providerAccountId: string,
+  agentId: string | null,
+  canonicalMessageId: string,
+) {
+  return {
+    id: liveAdmissionWorkItemId(
+      appId,
+      canonicalMessageId,
+      providerAccountId,
+      agentId,
+    ),
+    idempotencyKey: liveAdmissionIdempotencyKey(
+      msg,
+      appId,
+      providerId,
+      providerAccountId,
+      agentId,
+    ),
+  };
+}
+
+const BUSY_PROFILE = 'runtime.busy.v1';
+
+// Admission still holds the app backlog lock. A competing host sees the
+// pending delivery or its settlement before it can admit the next message.
+async function enqueueBusyNotice(
+  tx: CanonicalExecutor,
+  conversationId: string,
+  threadId: string | null,
+  messageId: string,
+) {
+  const [recent] = await tx
+    .select({ id: deliveries.id })
+    .from(deliveries)
+    .where(
+      and(
+        eq(deliveries.appId, CANONICAL_APP_ID),
+        eq(deliveries.conversationId, conversationId),
+        eq(deliveries.profileId, BUSY_PROFILE),
+        sql`(${deliveries.settledAt} is null or ${deliveries.settledAt} > clock_timestamp() - interval '5 minutes')`,
+      ),
+    )
+    .limit(1);
+  if (recent) return;
+
+  const service = new OutboundDeliveryService({
+    repository: new PostgresOutboundDeliveryRepository(tx),
+    profiles: {
+      resolve: () => ({
+        profileId: BUSY_PROFILE,
+        plan: ({ text }) => ({ parts: [{ canonicalText: text }] }),
+      }),
+    },
+    now: nowIso,
+    createId: randomUUID,
+    hashSha256Hex: sha256Hex,
+  });
+  await service.enqueue({
+    appId: CANONICAL_APP_ID as OutboundDelivery['appId'],
+    conversationId: conversationId as OutboundDelivery['conversationId'],
+    threadId: (threadId ?? undefined) as OutboundDelivery['threadId'],
+    profileId: BUSY_PROFILE,
+    idempotencyKey: 'busy:' + sha256Hex(messageId),
+    text: 'The agent is busy. Please resend in a moment.',
+  });
 }
