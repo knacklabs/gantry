@@ -7,7 +7,7 @@
     "head": null,
     "start": "970fc334bbaef42d06d42a6c880529573dc942eb"
   },
-  "human_touches": 0,
+  "human_touches": 1,
   "known": [
     {
       "area": "apps/core/src/domain/permission-deterministic-rails.ts",
@@ -76,7 +76,7 @@
     "status": "blocked"
   },
   "round": 2,
-  "status": "hotspot",
+  "status": "fixing",
   "steps": [
     {
       "at": "2026-12-12T20:15:59.835382+00:00",
@@ -104,12 +104,23 @@
       "at": "2026-12-12T20:46:23.836575+00:00",
       "round": 2,
       "step": "hold"
+    },
+    {
+      "at": "2026-12-13T06:44:36.154123+00:00",
+      "by": "owner",
+      "choice": "more",
+      "round": 2,
+      "step": "owner decision"
     }
   ],
   "stop": {
     "at": "2026-12-12T20:46:23.836575+00:00",
+    "by": "owner",
+    "choice": "more",
     "file": "apps/core/src/domain/permission-deterministic-rails.ts",
-    "wait_id": "672009bf-0c11-4862-86e9-2bf5b96ac072"
+    "reason": "Owner chose one more round: keep the inline-code hard floor after combined option operands",
+    "wait_id": "672009bf-0c11-4862-86e9-2bf5b96ac072",
+    "worker_round": 2
   },
   "stuck": {
     "close": "c131d775-9908-4df3-8f1d-03408a478c59",
@@ -121,6 +132,10 @@
     },
     "round": 1
   },
+  "touch_ids": [
+    "2abbb1cba05ba39603cd03c8"
+  ],
   "touch_tracking": true,
+  "touches": 1,
   "worker": "codex"
 }
