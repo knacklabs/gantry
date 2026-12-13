@@ -22,11 +22,12 @@ function inputFor(messages: Array<{ id: number | string }>) {
     next = 0;
     return 1;
   });
+  const consumeInputItem = vi.fn(async () => true);
   return {
     inputRepository: {
       takeInput,
       releaseInput,
-      consumeInputItem: vi.fn(async () => true),
+      consumeInputItem,
       consumeAll: vi.fn(async () => 0),
     },
     getMessagesByIds: vi.fn(async (_scope: unknown, ids: readonly string[]) =>
@@ -34,6 +35,7 @@ function inputFor(messages: Array<{ id: number | string }>) {
     ),
     takeInput,
     releaseInput,
+    consumeInputItem,
   };
 }
 
@@ -674,7 +676,8 @@ describe('live-turn host lease acquisition', () => {
 
   it.each([
     ['queued_to_owner', true],
-    ['no_active_turn', false],
+    ['no_active_turn', 'queued_capacity'],
+    ['sender_not_allowed', 'queued_capacity'],
   ] as const)(
     'acknowledges direct-route continuations for %s outcomes',
     async (routeOutcome, expectedResult) => {
@@ -720,7 +723,7 @@ describe('live-turn host lease acquisition', () => {
           addReaction,
         }),
       ).resolves.toBe(expectedResult);
-      if (expectedResult) {
+      if (expectedResult === true) {
         expect(addReaction).toHaveBeenCalledWith(
           'chat-1',
           'provider-msg-1',
@@ -738,7 +741,12 @@ describe('live-turn host lease acquisition', () => {
     const isActiveControlMessage = vi.fn(
       (message) => message.content === '/compact',
     );
-    const handleActiveControlMessage = vi.fn(async () => true);
+    const handleActiveControlMessage = vi.fn(
+      async (_message: unknown, beforeSideEffect: () => Promise<boolean>) => {
+        await beforeSideEffect();
+        return true;
+      },
+    );
     const enqueueMessageCheck = vi.fn();
     const messages = [
       {
@@ -796,7 +804,15 @@ describe('live-turn host lease acquisition', () => {
     await expect(route()).resolves.toBe(true);
 
     expect(handleActiveControlMessage).toHaveBeenCalledOnce();
-    expect(handleActiveControlMessage).toHaveBeenCalledWith(messages[1]);
+    expect(handleActiveControlMessage).toHaveBeenCalledWith(
+      messages[1],
+      expect.any(Function),
+    );
+    expect(input.consumeInputItem).toHaveBeenCalledWith({
+      id: 'item-2',
+      consumedBy: 'control:item-2',
+      commit: true,
+    });
     expect(isActiveControlMessage).toHaveBeenCalledWith(messages[1]);
     expect(routeMessage).toHaveBeenCalledWith(
       expect.objectContaining({

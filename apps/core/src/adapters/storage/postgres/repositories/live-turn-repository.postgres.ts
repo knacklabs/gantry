@@ -48,13 +48,13 @@ import {
   listUnconsumedLiveAdmissionQueueJids,
   nextLiveAdmissionDueAt,
   renewLiveAdmissionWorkItemClaim,
-  releaseInput,
   settleLiveAdmissionWorkItem,
-  takeInput,
 } from './live-admission-work-item-repository.postgres.js';
+import { takeInput, commitInput, releaseInput } from './live-input.postgres.js';
 import { getOldestWaitingLiveAdmission as queryOldestWaitingLiveAdmission } from './live-waiting-admission-query.postgres.js';
 import {
   appendLiveTurnCommand as appendLiveTurnCommandRow,
+  settleLiveTurnCommand,
   toLiveTurnCommand,
 } from './live-turn-command-row.postgres.js';
 import {
@@ -85,11 +85,9 @@ export class PostgresLiveTurnRepository implements LiveTurnCoordinationRepositor
     return listUnconsumedLiveAdmissionQueueJids(this.db, input);
   }
 
-  async consumeInputItem(input: {
-    id: string;
-    consumedBy: string;
-    expectedConsumedBy?: string;
-  }): Promise<boolean> {
+  async consumeInputItem(
+    input: Parameters<typeof consumeInputItem>[1],
+  ): Promise<boolean> {
     return consumeInputItem(this.db, input);
   }
 
@@ -99,35 +97,8 @@ export class PostgresLiveTurnRepository implements LiveTurnCoordinationRepositor
     return releaseInput(this.db, input);
   }
 
-  async hasDeliveredOutputForRun(input: { runId: string }): Promise<boolean> {
-    const deliveries = pgSchema.outboundDeliveriesPostgres;
-    const deliveryItems = pgSchema.outboundDeliveryItemsPostgres;
-    const sentDelivery = await this.db
-      .select({ id: deliveryItems.id })
-      .from(deliveryItems)
-      .innerJoin(deliveries, eq(deliveryItems.deliveryId, deliveries.id))
-      .where(
-        and(
-          eq(deliveries.runId, input.runId),
-          inArray(deliveryItems.status, ['sent', 'partially_delivered']),
-        ),
-      )
-      .limit(1);
-    if (sentDelivery.length > 0) return true;
-
-    const messages = pgSchema.messagesPostgres;
-    const prefix = `streamed-outbound:${input.runId}:`;
-    const sentStream = await this.db
-      .select({ id: messages.id })
-      .from(messages)
-      .where(
-        and(
-          sql`left(${messages.externalRefJson} ->> 'id', ${prefix.length}) = ${prefix}`,
-          inArray(messages.deliveryStatus, ['sent', 'partially_sent']),
-        ),
-      )
-      .limit(1);
-    return sentStream.length > 0;
+  commitInput(input: Parameters<typeof commitInput>[1]) {
+    return commitInput(this.db, input);
   }
 
   async consumeAll(input: Parameters<typeof consumeAll>[1]): Promise<number> {
@@ -541,6 +512,11 @@ export class PostgresLiveTurnRepository implements LiveTurnCoordinationRepositor
           .set(runUpdates)
           .where(eq(pgSchema.agentRunsPostgres.id, turn.runId));
       }
+      // A runner can exit with an accepted continuation still unread.
+      await releaseInput(tx, {
+        consumedBy: `turn:${turn.runId}`,
+        includeFollowUps: true,
+      });
       await tx
         .update(turns)
         .set({ state: input.turnState, updatedAt: now, endedAt: now })
@@ -556,30 +532,57 @@ export class PostgresLiveTurnRepository implements LiveTurnCoordinationRepositor
   }): Promise<boolean> {
     const now = input.now ?? currentIso();
     const turns = pgSchema.liveTurnsPostgres;
-    const rows = await this.db
-      .update(turns)
-      .set({
-        state: 'recovered',
-        workerInstanceId: input.lease.workerInstanceId,
-        leaseToken: input.lease.leaseToken,
-        fencingVersion: input.lease.fencingVersion,
-        retryCount: sql`${turns.retryCount} + 1`,
-        updatedAt: now,
-      })
-      .where(
-        and(
-          eq(turns.id, input.id),
-          notInArray(turns.state, TERMINAL_STATES),
-          // The takeover lease must outrank whatever the turn last saw; the
-          // run lease claim already serialized recovery, this guards replays.
-          or(
-            isNull(turns.fencingVersion),
-            sql`${turns.fencingVersion} < ${input.lease.fencingVersion}`,
+    return this.db.transaction(async (tx) => {
+      const rows = await tx
+        .update(turns)
+        .set({
+          state: 'recovered',
+          workerInstanceId: input.lease.workerInstanceId,
+          leaseToken: input.lease.leaseToken,
+          fencingVersion: input.lease.fencingVersion,
+          retryCount: sql`${turns.retryCount} + 1`,
+          updatedAt: now,
+        })
+        .where(
+          and(
+            eq(turns.id, input.id),
+            notInArray(turns.state, TERMINAL_STATES),
+            // The takeover lease must outrank whatever the turn last saw; the
+            // run lease claim already serialized recovery, this guards replays.
+            or(
+              isNull(turns.fencingVersion),
+              sql`${turns.fencingVersion} < ${input.lease.fencingVersion}`,
+            ),
           ),
-        ),
-      )
-      .returning({ id: turns.id });
-    return rows.length > 0;
+        )
+        .returning({ runId: turns.runId });
+      const turn = rows[0];
+      if (!turn) return false;
+      if (turn.runId) {
+        // An admission-backed command must not replay alongside its returned message.
+        const commands = pgSchema.liveTurnCommandsPostgres;
+        await tx
+          .update(commands)
+          .set({
+            status: 'rejected',
+            appliedAt: now,
+            rejectedReason: 'The previous runner stopped.',
+          })
+          .where(
+            and(
+              eq(commands.liveTurnId, input.id),
+              eq(commands.status, 'pending'),
+              eq(commands.commandType, 'continuation'),
+              sql`${commands.payloadJson} ? 'admissionItemId'`,
+            ),
+          );
+        await releaseInput(tx, {
+          consumedBy: `turn:${turn.runId}`,
+          includeFollowUps: true,
+        });
+      }
+      return true;
+    });
   }
 
   async listRecoverableLiveTurns(input: {
@@ -702,70 +705,20 @@ export class PostgresLiveTurnRepository implements LiveTurnCoordinationRepositor
     return rows.length > 0;
   }
 
-  async markLiveTurnCommandApplied(input: {
-    id: string;
-    appliedByWorkerId: string;
-    fence?: LiveTurnLeaseFence;
-    now?: string;
-  }): Promise<boolean> {
-    const now = input.now ?? currentIso();
-    const commands = pgSchema.liveTurnCommandsPostgres;
-    const turns = pgSchema.liveTurnsPostgres;
-    const rows = await this.db
-      .update(commands)
-      .set({
-        status: 'applied',
-        appliedByWorkerId: input.appliedByWorkerId,
-        appliedAt: now,
-      })
-      .where(
-        and(
-          eq(commands.id, input.id),
-          eq(commands.status, 'pending'),
-          input.fence
-            ? activeRunLeaseFence({
-                runId: sql`(SELECT ${turns.runId} FROM ${turns} WHERE ${turns.id} = ${commands.liveTurnId})`,
-                fence: input.fence,
-                now,
-              })
-            : undefined,
-        ),
-      )
-      .returning({ id: commands.id });
-    return rows.length > 0;
+  markLiveTurnCommandApplied(
+    input: Parameters<
+      LiveTurnCoordinationRepository['markLiveTurnCommandApplied']
+    >[0],
+  ) {
+    return settleLiveTurnCommand(this.db, input);
   }
 
-  async markLiveTurnCommandRejected(input: {
-    id: string;
-    reason: string;
-    fence?: LiveTurnLeaseFence;
-    now?: string;
-  }): Promise<boolean> {
-    const now = input.now ?? currentIso();
-    const commands = pgSchema.liveTurnCommandsPostgres;
-    const turns = pgSchema.liveTurnsPostgres;
-    const rows = await this.db
-      .update(commands)
-      .set({
-        status: 'rejected',
-        rejectedReason: input.reason,
-        appliedAt: now,
-      })
-      .where(
-        and(
-          eq(commands.id, input.id),
-          eq(commands.status, 'pending'),
-          input.fence
-            ? activeRunLeaseFence({
-                runId: sql`(SELECT ${turns.runId} FROM ${turns} WHERE ${turns.id} = ${commands.liveTurnId})`,
-                fence: input.fence,
-                now,
-              })
-            : undefined,
-        ),
-      )
-      .returning({ id: commands.id });
-    return rows.length > 0;
+  markLiveTurnCommandRejected(
+    input: Parameters<
+      LiveTurnCoordinationRepository['markLiveTurnCommandRejected']
+    >[0],
+  ) {
+    return settleLiveTurnCommand(this.db, input);
   }
 }
 

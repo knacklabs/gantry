@@ -8,6 +8,7 @@ import type { ChannelAdapter } from '@core/channels/channel-provider.js';
 import { getProvider } from '@core/channels/provider-registry.js';
 import { createDefaultRuntimeSettings } from '@core/config/settings/runtime-settings.js';
 import { agentIdForFolder } from '@core/domain/agent/agent-folder-id.js';
+import { GroupQueue } from '@core/runtime/group-queue.js';
 import {
   createPostgresIntegrationRuntime,
   hasPostgresIntegrationDatabase,
@@ -62,7 +63,12 @@ maybeDescribe('employee reply evidence (Postgres)', () => {
       const visible: string[] = [];
       const streamed: string[] = [];
       let modelCalls = 0;
+      const queue =
+        name === 'final retry notice'
+          ? new GroupQueue({ maxRetries: 0 })
+          : undefined;
       const app = createRuntimeApp({
+        ...(queue ? { queue } : {}),
         opsRepository: runtime.ops,
         ensureCredentialBinding: async () => ({ created: false }),
         runAgent: async (_group, _input, _onProcess, onOutput) => {
@@ -191,7 +197,6 @@ maybeDescribe('employee reply evidence (Postgres)', () => {
           await app.processGroupMessages(admitted.item.queueJid, {
             existingRunId: runId,
             admissionAppId: 'default',
-            finalRetry: true,
           }),
         ).toBe(true);
         if (command) {

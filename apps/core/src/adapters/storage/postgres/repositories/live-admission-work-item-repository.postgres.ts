@@ -4,12 +4,10 @@ import {
   count,
   eq,
   inArray,
-  isNotNull,
   isNull,
   lt,
   min,
   ne,
-  or,
   sql,
 } from 'drizzle-orm';
 
@@ -38,7 +36,7 @@ type EnqueueLiveAdmissionWorkItemInput = Parameters<
 const QUIET_WINDOW_MS = 1_500;
 const NEAR_LIMIT_QUIET_WINDOW_MS = 4_000;
 const QUIET_WINDOW_CAP_SECONDS = 6;
-const QUIET_WINDOW_REASON = 'quiet_window';
+export const QUIET_WINDOW_REASON = 'quiet_window';
 
 /**
  * How long a new message waits for the rest of its batch: 4 s when the text is
@@ -199,54 +197,6 @@ export async function enqueueLiveAdmissionWorkItemWithExecutor(
   return { outcome: 'replayed', item: conflictReplay };
 }
 
-export async function takeInput(
-  db: CanonicalDb,
-  input: Parameters<LiveAdmissionWorkItemRepository['takeInput']>[0],
-): Promise<LiveAdmissionWorkItem[]> {
-  const items = pgSchema.liveAdmissionWorkItemsPostgres;
-  return db.transaction(async (tx) => {
-    await tx.execute(
-      sql`select pg_advisory_xact_lock(hashtext(${`live_admission_active_backlog:${input.scope.appId}`}))`,
-    );
-    const candidates = await tx
-      .select({ id: items.id })
-      .from(items)
-      .where(
-        and(
-          eq(items.appId, input.scope.appId),
-          eq(items.conversationId, input.scope.conversationId),
-          input.scope.threadId === null
-            ? isNull(items.threadId)
-            : eq(items.threadId, input.scope.threadId),
-          input.scope.agentId === null
-            ? isNull(items.agentId)
-            : eq(items.agentId, input.scope.agentId),
-          sql`${items.providerAccountId} IS NOT DISTINCT FROM ${input.scope.providerAccountId}`,
-          isNull(items.consumedAt),
-          input.excludeWaiting
-            ? sql`NOT (${items.state} = 'deferred' AND ${items.deferredReason} IS NOT DISTINCT FROM ${QUIET_WINDOW_REASON} AND coalesce(${items.deferUntil} > clock_timestamp(), false))`
-            : undefined,
-        ),
-      )
-      .orderBy(asc(items.receiveOrder), asc(items.id))
-      .limit(Math.max(1, Math.floor(input.limit)))
-      .for('update', { skipLocked: true });
-    if (candidates.length === 0) return [];
-    const rows = await tx
-      .update(items)
-      .set({ consumedAt: sql`clock_timestamp()`, consumedBy: input.consumedBy })
-      .where(
-        inArray(
-          items.id,
-          candidates.map(({ id }) => id),
-        ),
-      )
-      .returning();
-    const byId = new Map(rows.map((row) => [row.id, row]));
-    return candidates.map(({ id }) => toLiveAdmissionWorkItem(byId.get(id)!));
-  });
-}
-
 export async function listUnconsumedLiveAdmissionQueueJids(
   db: CanonicalDb,
   input: { appId: string },
@@ -260,53 +210,23 @@ export async function listUnconsumedLiveAdmissionQueueJids(
   return rows.map(({ queueJid }) => queueJid);
 }
 
-export async function releaseInput(
-  db: CanonicalDb,
-  input: {
-    consumedBy: string;
-    includeFollowUps?: boolean;
-    followUpsOnly?: boolean;
-  },
-): Promise<number> {
-  const items = pgSchema.liveAdmissionWorkItemsPostgres;
-  const followUpPrefix = `${input.consumedBy}/command:`;
-  const rows = await db
-    .update(items)
-    .set({ consumedAt: null, consumedBy: null })
-    .where(
-      and(
-        input.followUpsOnly
-          ? sql`left(${items.consumedBy}, ${followUpPrefix.length}) = ${followUpPrefix}`
-          : input.includeFollowUps
-            ? or(
-                eq(items.consumedBy, input.consumedBy),
-                sql`left(${items.consumedBy}, ${followUpPrefix.length}) = ${followUpPrefix}`,
-              )
-            : eq(items.consumedBy, input.consumedBy),
-        isNotNull(items.consumedAt),
-      ),
-    )
-    .returning({ id: items.id });
-  return rows.length;
-}
-
 export async function consumeInputItem(
-  db: CanonicalDb,
-  input: { id: string; consumedBy: string; expectedConsumedBy?: string },
+  db: CanonicalExecutor,
+  input: Parameters<LiveAdmissionWorkItemRepository['consumeInputItem']>[0],
 ): Promise<boolean> {
   const items = pgSchema.liveAdmissionWorkItemsPostgres;
   const rows = await db
     .update(items)
-    .set({ consumedAt: sql`clock_timestamp()`, consumedBy: input.consumedBy })
+    .set({
+      committedAt: input.commit ? sql`clock_timestamp()` : undefined,
+      consumedAt: sql`clock_timestamp()`,
+      consumedBy: input.consumedBy,
+    })
     .where(
       and(
         eq(items.id, input.id),
-        input.expectedConsumedBy
-          ? or(
-              eq(items.consumedBy, input.expectedConsumedBy),
-              isNull(items.consumedAt),
-            )
-          : isNull(items.consumedAt),
+        isNull(items.committedAt),
+        isNull(items.consumedAt),
       ),
     )
     .returning({ id: items.id });

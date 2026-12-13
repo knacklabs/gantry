@@ -86,6 +86,7 @@ interface HookLog {
   stops: number;
   closes: number;
   uiRestarts: number;
+  inputCommits: number;
 }
 
 function makeHooks(): {
@@ -97,11 +98,16 @@ function makeHooks(): {
     stops: 0,
     closes: 0,
     uiRestarts: 0,
+    inputCommits: 0,
   };
   return {
     log,
     hooks: {
-      applyContinuation: ({ text, sequence }) => {
+      applyContinuation: async ({ text, sequence, commitInput }) => {
+        if (commitInput) {
+          await commitInput();
+          log.inputCommits += 1;
+        }
         log.continuations.push({ text, sequence });
         return true;
       },
@@ -131,6 +137,9 @@ describe('LiveTurnAuthority', () => {
     expect(authority.ownsQueue(QUEUE_JID)).toBe(true);
 
     const { hooks, log } = makeHooks();
+    Object.assign(liveTurns, {
+      commitInput: async () => true,
+    });
     await authority.registerLocalRunner(QUEUE_JID, hooks);
     expect(liveTurns.turns.get('turn-1')?.state).toBe('running');
 
@@ -141,10 +150,13 @@ describe('LiveTurnAuthority', () => {
       queueJid: QUEUE_JID,
       text: 'follow-up',
       idempotencyKey: 'continuation:msg-1',
+      admissionItemId: 'admission-1',
     });
     expect(routed).toBe('queued_to_owner');
     await authority.drainQueue(QUEUE_JID);
     expect(log.continuations).toEqual([{ text: 'follow-up', sequence: 1 }]);
+    expect(log.inputCommits).toBe(1);
+    expect(liveTurns.commands[0]?.payload.admissionItemId).toBe('admission-1');
     expect(log.uiRestarts).toBe(1);
 
     await expect(authority.finalize(QUEUE_JID, 'completed')).resolves.toBe(

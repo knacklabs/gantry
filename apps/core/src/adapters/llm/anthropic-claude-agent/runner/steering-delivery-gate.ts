@@ -4,14 +4,14 @@
  * SDK has emitted a completed result/boundary; buffered steering is then
  * delivered as one synchronous batch before the next assistant cycle starts.
  */
-export class SteeringDeliveryGate {
+export class SteeringDeliveryGate<T = string> {
   private atTurnBoundary = false;
   private closed = false;
-  private readonly bufferedMessages: string[] = [];
+  private readonly bufferedMessages: T[] = [];
 
-  constructor(private readonly deliver: (text: string) => void) {}
+  constructor(private readonly deliver: (text: T) => void) {}
 
-  accept(text: string): 'delivered' | 'buffered' | 'closed' {
+  accept(text: T): 'delivered' | 'buffered' | 'closed' {
     if (this.closed) return 'closed';
     if (this.atTurnBoundary) {
       this.deliverBatch([text]);
@@ -43,7 +43,7 @@ export class SteeringDeliveryGate {
     this.atTurnBoundary = false;
   }
 
-  private deliverBatch(messages: string[]): void {
+  private deliverBatch(messages: T[]): void {
     this.atTurnBoundary = false;
     for (const text of messages) {
       this.deliver(text);

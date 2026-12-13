@@ -48,7 +48,8 @@ export interface LiveTurnLocalRunnerHooks {
     text: string;
     sequence: number;
     threadId: string | null;
-  }) => boolean;
+    commitInput?: () => Promise<void>;
+  }) => boolean | Promise<boolean>;
   /** Close the local runner's stdin (end of turn input). */
   applyCloseStdin: () => void;
   /** Stop the local runner (SIGTERM path). */
@@ -357,6 +358,7 @@ export class LiveTurnAuthority {
     idempotencyKey: string;
     commandId?: string;
     expectedTurnId?: string;
+    admissionItemId?: string;
   }): Promise<'queued_to_owner' | 'no_active_turn' | 'sender_not_allowed'> {
     const result = await routeLiveContinuation({
       liveTurns: this.deps.leaseDeps.liveTurns,
@@ -365,6 +367,7 @@ export class LiveTurnAuthority {
       senderUserIds: input.senderUserIds,
       commandId: input.commandId ?? globalThis.crypto.randomUUID(),
       expectedTurnId: input.expectedTurnId,
+      admissionItemId: input.admissionItemId,
       idempotencyKey: input.idempotencyKey,
       createdByWorkerId: this.deps.leaseDeps.workerInstanceId,
     });

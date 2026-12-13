@@ -20,17 +20,10 @@ export type ContinuationOptions = {
 
 export type ContinuationHandler = () => void;
 
-export interface GroupMessageRunContext {
-  finalRetry: boolean;
-  retryCount: number;
-  maxRetries: number;
-}
-
 export type GroupMessageRunResult = boolean | 'queued_capacity';
 
 export type ProcessMessagesFn = (
   groupJid: string,
-  context: GroupMessageRunContext,
 ) => Promise<GroupMessageRunResult>;
 
 export type ContinuationRunnerControlPort = Pick<
@@ -67,7 +60,6 @@ export interface GroupStateFields {
   workspaceFolder: string | null;
   threadId: string | null;
   requiredContinuationUserId: string | null;
-  retryCount: number;
   continuationHandler: ContinuationHandler | null;
 }
 

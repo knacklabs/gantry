@@ -40,6 +40,7 @@ export function createGroupOutputBuffer(input: {
     settlement: DeliverySettlement,
     options: { streamed: boolean; terminal: boolean },
   ) => void;
+  beforeVisibleDelivery?: () => Promise<void> | void;
   onVisibleDeliveryStart?: () => Promise<void> | void;
   onVisibleDeliveryFinish?: (delivered: boolean) => Promise<void> | void;
   resetStreamedTranscriptDeliveryStatus?: () => void;
@@ -97,6 +98,7 @@ export function createGroupOutputBuffer(input: {
     attempt: () => Promise<DeliverySettlement>,
     options: { streamed: boolean; terminal: boolean },
   ): Promise<DeliverySettlement> => {
+    await input.beforeVisibleDelivery?.();
     await Promise.resolve(input.onVisibleDeliveryStart?.()).catch((err) =>
       input.log.warn(
         { err, group: input.groupName },

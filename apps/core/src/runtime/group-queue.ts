@@ -81,7 +81,6 @@ export class GroupQueue {
         workspaceFolder: null,
         threadId: null,
         requiredContinuationUserId: null,
-        retryCount: 0,
         continuationHandler: null,
       };
       this.groups.set(groupJid, state);
@@ -530,22 +529,16 @@ export class GroupQueue {
 
     try {
       if (this.processMessagesFn) {
-        const success = await this.processMessagesFn(groupJid, {
-          finalRetry: state.retryCount >= this.policy.maxRetries,
-          retryCount: state.retryCount,
-          maxRetries: this.policy.maxRetries,
-        });
-        if (success === 'queued_capacity') {
+        const result = await this.processMessagesFn(groupJid);
+        if (result === 'queued_capacity') {
           this.scheduleMessageCheck(
             groupJid,
             Math.max(25, this.policy.baseRetryMs),
           );
-        } else if (success) state.retryCount = 0;
-        else this.scheduleRetry(groupJid, state);
+        }
       }
     } catch (err) {
       logger.error({ groupJid, err }, 'Error processing messages for group');
-      this.scheduleRetry(groupJid, state);
     } finally {
       state.active = false;
       state.process = null;
@@ -596,25 +589,6 @@ export class GroupQueue {
       this.removeStopAliasForQueueJid(groupJid);
       this.drainGroup(groupJid);
     }
-  }
-
-  private scheduleRetry(groupJid: string, state: GroupState): void {
-    state.retryCount++;
-    if (state.retryCount > this.policy.maxRetries) {
-      logger.error(
-        { groupJid, retryCount: state.retryCount },
-        'Max retries exceeded, dropping message retry',
-      );
-      state.retryCount = 0;
-      return;
-    }
-
-    const delayMs = this.policy.baseRetryMs * Math.pow(2, state.retryCount - 1);
-    logger.info(
-      { groupJid, retryCount: state.retryCount, delayMs },
-      'Scheduling retry with backoff',
-    );
-    this.scheduleMessageCheck(groupJid, delayMs);
   }
 
   private scheduleMessageCheck(groupJid: string, delayMs: number): void {

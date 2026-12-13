@@ -31,6 +31,7 @@ export interface IpcRootLockRecovery {
 }
 
 export interface RunnerControlContinuationInput {
+  commitInput?: () => Promise<void>;
   workspaceFolder: string;
   text: string;
   sequence: number;

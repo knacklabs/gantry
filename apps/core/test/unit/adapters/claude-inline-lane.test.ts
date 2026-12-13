@@ -449,12 +449,18 @@ describe('Claude inline lane', () => {
       expect(releaseFirstResult).toEqual(expect.any(Function)),
     );
 
+    const commit = Promise.withResolvers<void>();
+    const commitInput = vi.fn(() => commit.promise);
     input.controlPort.writeContinuationInput({
       workspaceFolder: 'main_agent',
       text: 'follow up',
+      commitInput,
       sequence: 2,
     });
     releaseFirstResult?.();
+    await vi.waitFor(() => expect(commitInput).toHaveBeenCalledOnce());
+    expect(prompts).toHaveLength(1);
+    commit.resolve();
     await expect(result).resolves.toMatchObject({
       status: 'success',
       usageEventId: 'result-2',

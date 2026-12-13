@@ -387,6 +387,7 @@ maybeDescribe('live admission work items (Postgres)', () => {
     let mode: 'silent' | 'delivered' | 'success' = 'silent';
     const presented: string[] = [];
     const app = createRuntimeApp({
+      queue: new GroupQueue({ maxRetries: 1 }),
       opsRepository: runtime.ops,
       ensureCredentialBinding: async () => ({ created: false }),
       runAgent: async (_group, input, _onProcess, onOutput) => {
@@ -466,8 +467,10 @@ maybeDescribe('live admission work items (Postgres)', () => {
       }),
     ).toBe(true);
     expect(
-      await liveTurns.hasDeliveredOutputForRun({ runId: 'run:failure-after' }),
-    ).toBe(true);
+      channel.streaming.filter((entry) =>
+        entry.text.includes('The reply reached the user.'),
+      ),
+    ).toHaveLength(2);
     mode = 'success';
     expect(
       await app.processGroupMessages(second.queueJid, {
@@ -480,13 +483,24 @@ maybeDescribe('live admission work items (Postgres)', () => {
     const { rows } = await runtime.service.pool.query<{
       id: string;
       consumed_by: string | null;
-    }>(`SELECT id, consumed_by FROM ${table} WHERE id = ANY($1)`, [
-      [first.id, second.id],
-    ]);
+    }>(
+      `SELECT id, consumed_by, attempt_count, committed_at IS NOT NULL AS committed FROM ${table} WHERE id = ANY($1)`,
+      [[first.id, second.id]],
+    );
     expect(rows).toEqual(
       expect.arrayContaining([
-        { id: first.id, consumed_by: 'turn:run:retry' },
-        { id: second.id, consumed_by: 'turn:run:failure-after' },
+        {
+          id: first.id,
+          consumed_by: 'turn:run:retry',
+          attempt_count: 2,
+          committed: true,
+        },
+        {
+          id: second.id,
+          consumed_by: 'turn:run:failure-after',
+          attempt_count: 1,
+          committed: true,
+        },
       ]),
     );
 
@@ -515,6 +529,26 @@ maybeDescribe('live admission work items (Postgres)', () => {
         limit: 1,
       }),
     ).toMatchObject([{ id: unreadable.item.id }]);
+
+    // A fresh run id must not reset the last-attempt notice.
+    mode = 'silent';
+    const failed = await save('msg:failure-final', 'Try this twice');
+    const attempt = (run: string) =>
+      app.processGroupMessages(failed.queueJid, { existingRunId: run });
+    expect(await attempt('run:first-silent')).toBe(false);
+    expect(channel.outbound).toHaveLength(0);
+    expect(await attempt('run:last-silent')).toBe(true);
+    expect(channel.outbound.map(({ text }) => text)).toEqual([
+      "I couldn't finish your request after several tries. Please send it again.",
+    ]);
+    expect(
+      await liveTurns.takeInput({
+        scope: failed,
+        consumedBy: 'turn:after-notice',
+        limit: 1,
+      }),
+    ).toEqual([]);
+    await app.queue.shutdown(500);
   });
 
   it('answers a question sent just before a session command exactly once', async () => {
@@ -1262,20 +1296,18 @@ maybeDescribe('live admission work items (Postgres)', () => {
     });
     const attempts: Array<{
       jid: string;
-      retryCount: number;
       result: unknown;
       capacity: number;
     }> = [];
-    queue.setProcessMessagesFn(async (jid, context) => {
+    queue.setProcessMessagesFn(async (jid) => {
       activeProcessors += 1;
       peakProcessors = Math.max(peakProcessors, activeProcessors);
       try {
         await attemptGate.promise;
         const hostCapacity = capacity;
-        const result = await processor(jid, context);
+        const result = await processor(jid);
         attempts.push({
           jid,
-          retryCount: context.retryCount,
           result,
           capacity: hostCapacity,
         });
@@ -1337,7 +1369,6 @@ maybeDescribe('live admission work items (Postgres)', () => {
           },
           { timeout: 20_000 },
         );
-        expect(attempts.every(({ retryCount }) => retryCount === 0)).toBe(true);
         expect(prompts).toHaveLength((round - 1) * conversations.length);
         expect(channel.outbound).toHaveLength(
           (round - 1) * conversations.length,
@@ -1396,7 +1427,6 @@ maybeDescribe('live admission work items (Postgres)', () => {
         expect(rows.every(({ consumed_by }) => consumed_by !== null)).toBe(
           true,
         );
-        expect(attempts.every(({ retryCount }) => retryCount === 0)).toBe(true);
         expect(peakProcessors).toBe(concurrency);
         expect(peakRunners).toBe(concurrency);
         process.stdout.write(
@@ -1439,6 +1469,9 @@ maybeDescribe('live admission work items (Postgres)', () => {
     const channel = createFakeChannelRuntime((jid) =>
       jid.startsWith(`app:${appId}:`),
     );
+    // Hold the first worker after channel delivery, before it can store a transcript.
+    const transcript = Promise.withResolvers<void>();
+    let interrupted: Promise<boolean> | undefined;
     const makeApp = (runtimeQueue?: GroupQueue) => {
       const runtimeApp = createRuntimeApp({
         queue: runtimeQueue,
@@ -1457,6 +1490,14 @@ maybeDescribe('live admission work items (Postgres)', () => {
       runtimeApp.setChannelRuntime({
         ...channel.runtime,
         supportsStreaming: () => true,
+        async sendStreamingChunk(jid, text, options) {
+          await channel.runtime.sendStreamingChunk(jid, text, options);
+          if (
+            jid.endsWith(':answered') &&
+            text.includes('The answer was delivered.')
+          )
+            await transcript.promise;
+        },
       });
       return runtimeApp;
     };
@@ -1492,7 +1533,7 @@ maybeDescribe('live admission work items (Postgres)', () => {
       },
       warn: () => undefined,
     });
-    queue.setProcessMessagesFn((jid, context) => processor(jid, context));
+    queue.setProcessMessagesFn((jid) => processor(jid));
     const cases = [
       {
         jid: `app:${appId}:unanswered`,
@@ -1501,7 +1542,7 @@ maybeDescribe('live admission work items (Postgres)', () => {
       },
       {
         jid: `app:${appId}:answered`,
-        content: 'answered request',
+        content: 'already handled request',
         answered: true,
       },
       {
@@ -1582,12 +1623,22 @@ maybeDescribe('live admission work items (Postgres)', () => {
       });
       expect(claimed.outcome).toBe('claimed');
       if (scenario.answered) {
-        expect(
-          await beforeApp.processGroupMessages(saved.item.queueJid, {
-            existingRunId: runId,
-          }),
-        ).toBe(true);
-        expect(await liveTurns.hasDeliveredOutputForRun({ runId })).toBe(true);
+        const processing = beforeApp.processGroupMessages(saved.item.queueJid, {
+          existingRunId: runId,
+        });
+        if (!scenario.followUp) {
+          interrupted = processing;
+          await vi.waitFor(
+            () =>
+              expect(channel.streaming).toContainEqual(
+                expect.objectContaining({
+                  chatJid: scenario.jid,
+                  text: expect.stringContaining('The answer was delivered.'),
+                }),
+              ),
+            { timeout: 10000 },
+          );
+        } else expect(await processing).toBe(true);
         if ('followUp' in scenario && scenario.followUp) {
           const followUp = await admitDue(
             {
@@ -1608,15 +1659,9 @@ maybeDescribe('live admission work items (Postgres)', () => {
             throw new Error('Follow-up admission failed');
           const commandId = `command:${scenario.jid}`;
           expect(
-            await liveTurns.takeInput({
-              scope: followUp.item,
-              consumedBy: `turn:${runId}/command:${commandId}`,
-              limit: 1,
-            }),
-          ).toMatchObject([{ id: followUp.item.id }]);
-          expect(
             await liveTurns.appendLiveTurnCommand({
               id: commandId,
+              admissionItemId: followUp.item.id,
               liveTurnId: `turn:${scenario.jid}`,
               commandType: 'continuation',
               idempotencyKey: followUp.item.id,
@@ -1688,7 +1733,7 @@ maybeDescribe('live admission work items (Postgres)', () => {
           ),
         { timeout: 10_000 },
       );
-      expect(delivered[0]).toContain('answered request');
+      expect(delivered[0]).toContain('already handled request');
       expect(delivered).toContainEqual(
         expect.stringContaining('unanswered request'),
       );
@@ -1708,10 +1753,20 @@ maybeDescribe('live admission work items (Postgres)', () => {
           entry.text.includes('The answer was delivered.'),
         ),
       ).toBe(true);
+      expect(
+        delivered.filter((prompt) =>
+          prompt
+            .split('<current_message')
+            .at(-1)
+            ?.includes('already handled request'),
+        ),
+      ).toHaveLength(1);
       handle.stopAdmission();
       handle.stopRecovery();
     } finally {
       vi.useRealTimers();
+      transcript.resolve();
+      await interrupted;
       await queue.shutdown(500);
       await beforeApp.queue.shutdown(500);
     }
@@ -1835,6 +1890,40 @@ maybeDescribe('live admission work items (Postgres)', () => {
           [...batch.map((item) => item.receiveOrder)].sort((a, b) => a! - b!),
         );
       }
+      const claim = {
+        consumedBy: 'concurrent-a',
+        ids: first.map((item) => item.id),
+      };
+      expect(
+        await second.commitInput({
+          ...claim,
+          ids: [claim.ids[0]!, other[0]!.id],
+        }),
+      ).toBe(false);
+      const [committed, released] = await Promise.all([
+        liveTurns.commitInput(claim),
+        second.releaseInput({ consumedBy: claim.consumedBy }),
+      ]);
+      expect(released).toBe(committed ? 0 : first.length);
+      const again = await second.takeInput({
+        scope,
+        consumedBy: 'concurrent-c',
+        limit: 4,
+      });
+      expect(again.map((item) => item.id)).toEqual(committed ? [] : claim.ids);
+      expect(await liveTurns.commitInput(claim)).toBe(false);
+      const competing = {
+        consumedBy: 'concurrent-b',
+        ids: other.map((item) => item.id),
+      };
+      const commits = await Promise.all([
+        liveTurns.commitInput(competing),
+        second.commitInput(competing),
+      ]);
+      expect(commits.sort()).toEqual([false, true]);
+      expect(await liveTurns.releaseInput({ consumedBy: 'concurrent-b' })).toBe(
+        0,
+      );
     } finally {
       await secondService.close();
     }

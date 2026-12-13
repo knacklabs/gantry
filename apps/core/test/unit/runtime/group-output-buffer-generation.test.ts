@@ -47,7 +47,10 @@ describe('streamed generation persistence', () => {
     const order: string[] = [];
     const buffer = createGroupOutputBuffer({
       channelRuntime: {
-        sendStreamingChunk: vi.fn(async () => true),
+        sendStreamingChunk: vi.fn(async () => {
+          order.push('send');
+          return true;
+        }),
       } as never,
       chatJid: 'sl:C1',
       groupName: 'group',
@@ -55,6 +58,9 @@ describe('streamed generation persistence', () => {
       buildStreamingOptions: () => ({}) as never,
       buildMessageOptions: () => undefined,
       sendMessageToChannel: async () => {},
+      beforeVisibleDelivery: async () => {
+        order.push('commit');
+      },
       applyDeliverySettlement: () => {
         order.push('settlement');
       },
@@ -72,7 +78,35 @@ describe('streamed generation persistence', () => {
 
     await buffer.appendRawOutput('visible output '.repeat(20));
 
-    expect(order).toEqual(['settlement', 'hook']);
+    expect(order).toEqual(['commit', 'send', 'settlement', 'hook']);
+  });
+
+  it('does not send a visible chunk when committing its input fails', async () => {
+    const sendStreamingChunk = vi.fn(async () => true);
+    const buffer = createGroupOutputBuffer({
+      channelRuntime: { sendStreamingChunk } as never,
+      chatJid: 'sl:C1',
+      groupName: 'group',
+      supportsStreamingChunks: true,
+      buildStreamingOptions: () => ({}) as never,
+      buildMessageOptions: () => undefined,
+      sendMessageToChannel: async () => {},
+      beforeVisibleDelivery: async () => {
+        throw new Error('input commit refused');
+      },
+      applyDeliverySettlement: () => {},
+      getStreamedTranscriptDeliveryStatus: () => 'none',
+      persistStreamedGeneration: async () => {},
+      log: {
+        info: vi.fn(),
+        warn: vi.fn(),
+      },
+    });
+
+    await expect(
+      buffer.appendRawOutput('visible output '.repeat(20)),
+    ).rejects.toThrow('input commit refused');
+    expect(sendStreamingChunk).not.toHaveBeenCalled();
   });
 
   it('persists the WHOLE generation, not just its final flush', async () => {

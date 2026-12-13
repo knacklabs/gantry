@@ -257,7 +257,8 @@ maybeDescribe(
         maxMessageRuns: 2,
         maxRetries: 0,
         runnerControlPort: {
-          writeContinuationInput: ({ text }) => {
+          writeContinuationInput: async ({ text, commitInput }) => {
+            await commitInput?.();
             midTurn.push(text);
           },
           writeCloseSignal: () => undefined,
@@ -333,9 +334,7 @@ maybeDescribe(
       queue.setLiveTurnRunnerRegistrar((jid, hooks, routing) =>
         owner.authority.registerLocalRunner(jid, hooks, routing),
       );
-      queue.setProcessMessagesFn((jid, context) =>
-        owner.processor(jid, context),
-      );
+      queue.setProcessMessagesFn((jid) => owner.processor(jid));
       const queueJids = new Set<string>();
       const save = async (
         message: Pick<NewMessage, 'id' | 'content'> & Partial<NewMessage>,
@@ -593,7 +592,7 @@ maybeDescribe(
       queue.setLiveTurnRunnerRegistrar((jid, hooks, routing) =>
         authority.registerLocalRunner(jid, hooks, routing),
       );
-      queue.setProcessMessagesFn((jid, context) => processor(jid, context));
+      queue.setProcessMessagesFn((jid) => processor(jid));
       const ingress = telegramIngress(runtime, app, appId);
       const helperQueue = queueFor('helper_agent');
       const plannerQueue = queueFor('planner_agent');
