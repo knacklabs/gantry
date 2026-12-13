@@ -1,6 +1,13 @@
 {
   "base": "761645600322e6aeb174bd6a731e3dcb34e77fa9",
   "branch": "fix/the-sign-in-screens-use-the-old-gold-acc",
+  "chat": {
+    "approval": null,
+    "claude": null,
+    "conversation": "01a26f05-7f81-7122-983c-126739dff176",
+    "head": null,
+    "start": "43c43d7ef287cdd9bd263feaad073a4d670fe08f"
+  },
   "done_when": "Sign-in and local authorization use shared green theme tokens in light and dark, the Google button shows its label, and a valid link authorizes once even when the effect runs twice; the ten-minute expiry stays unchanged, with light and dark screenshots of both screens in the UI pull request.",
   "fix_kind": "ui",
   "fix_kind_explicit": true,
