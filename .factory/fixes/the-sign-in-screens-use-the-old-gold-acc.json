@@ -1,0 +1,25 @@
+{
+  "base": "761645600322e6aeb174bd6a731e3dcb34e77fa9",
+  "branch": "fix/the-sign-in-screens-use-the-old-gold-acc",
+  "done_when": "Sign-in and local authorization use shared green theme tokens in light and dark, the Google button shows its label, and a valid link authorizes once even when the effect runs twice; the ten-minute expiry stays unchanged, with light and dark screenshots of both screens in the UI pull request.",
+  "fix_kind": "ui",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "scope": [
+    "apps/web/src/features/auth/auth-card.tsx",
+    "apps/web/src/features/auth/auth-pages.test.tsx",
+    "apps/web/src/features/auth/auth-pages.tsx",
+    "apps/web/src/features/auth/google-sign-in-button.tsx",
+    "apps/web/src/styles.css"
+  ],
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-13T10:47:39.372299+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true,
+  "why": "The sign-in screens use the old gold accent, the Google button has no visible label, and a repeated effect can mishandle a valid local authorization link."
+}
