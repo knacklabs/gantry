@@ -145,15 +145,10 @@ export class DiscordInteractionHandler {
         sourceAgentFolder: request.sourceAgentFolder,
         interactionId: request.requestId,
       },
-      matchKind: request.permissionBatch
-        ? ('batch' as const)
-        : ('individual' as const),
+      matchKind: 'individual' as const,
     };
     const modes = permissionDecisionOptions(request);
-    const parts = buildPermissionPromptParts(
-      request,
-      PERMISSION_APPROVAL_TIMEOUT_MS,
-    );
+    const parts = buildPermissionPromptParts(request);
     const buttons = [
       ...(parts.fullView
         ? [
@@ -167,8 +162,8 @@ export class DiscordInteractionHandler {
           ]
         : []),
       ...modes.map((mode) => ({
-        label: permissionButtonLabel(mode, request),
-        style: mode === 'cancel' || mode === 'remember_deny_exact' ? 4 : 1,
+        label: permissionButtonLabel(mode),
+        style: mode === 'cancel' ? 4 : 1,
         custom_id: permissionCustomId(callback.providerAlias, mode),
       })),
     ];
@@ -352,7 +347,6 @@ export class DiscordInteractionHandler {
           customId,
           appId: this.input.opts.appId || 'default',
           applicationId: this.input.applicationId,
-          timeoutMs: PERMISSION_APPROVAL_TIMEOUT_MS,
           pendingPermissions: this.pendingPermissions,
           resolveConversationContext: (channelId) =>
             this.input.resolveInteractionConversationContext(channelId),

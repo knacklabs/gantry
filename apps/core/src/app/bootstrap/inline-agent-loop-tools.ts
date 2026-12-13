@@ -11,6 +11,7 @@ import {
   type CallableAgentToolManifestEntry,
 } from '../../application/core-tools/callable-agent-tools.js';
 import { runDurablePermissionInteraction } from '../../application/interactions/durable-interaction-handler.js';
+import { permissionTurnIntent } from '../../application/interactions/pending-interaction-permission-envelope.js';
 import { executionAdmissionForAgent } from '../../application/agents/agent-execution-admission.js';
 import { reviewedMcpReadBindingsForRuntimeAccess } from '../../application/agents/agent-tool-runtime-rules.js';
 import { synthesizeHostPermissionSuggestions } from '../../application/permissions/permission-suggestion-synthesis.js';
@@ -224,6 +225,7 @@ export function createInlineCoreTools(
       memoryDefaultScope: run.memoryDefaultScope,
       memoryUserId: run.memoryUserId,
       memoryBlock: run.memoryContextBlock,
+      turnPrompt: run.prompt,
       allowedToolRules: run.toolPolicyRules,
       ...(toolSuccessLedger
         ? { toolRules: run.toolRules, toolSuccessLedger }
@@ -408,6 +410,7 @@ export function createInlineCoreTools(
         toolName: name,
         displayName: name,
         description: 'Call a selected remote MCP tool.',
+        ...permissionTurnIntent(run.prompt),
         decisionReason: decision.reason,
         closestRule: decision.closestRule,
         toolInput: toolInput as Record<string, unknown>,
