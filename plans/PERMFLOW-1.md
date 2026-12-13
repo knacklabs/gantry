@@ -30,6 +30,7 @@ In the last 30 days people were asked 110 times, and the safety judge was overru
 No one-way steps: no data is deleted and nothing is migrated.
 
 ## For the builders
+Owner: kl-ashirwad
 
 ### Done-when details
 

@@ -1,3 +1,7 @@
+import {
+  completeShellActions,
+  inspectShellAction,
+} from '../domain/permission-deterministic-rails.js';
 import { isPlainObject } from '../shared/object.js';
 import {
   redactCredentials,
@@ -163,5 +167,62 @@ export function sanitizeIpcToolInput(
     // Only genuine content-removal paths — a redact-only path is NOT truncated,
     // and a path that is both redacted and truncated still counts as truncated.
     truncatedPaths: [...state.truncatedPaths],
+  };
+}
+
+export const PERMISSION_CLASSIFIER_MAX_STRING_LENGTH = 16_000;
+export function permissionInputViews(
+  toolName: string,
+  decisionToolInput: unknown,
+) {
+  const shell =
+    (toolName === 'Bash' || toolName === 'RunCommand') &&
+    isPlainObject(decisionToolInput)
+      ? decisionToolInput
+      : undefined;
+  const command = shell?.command ?? shell?.cmd;
+  // Check the original command before shortening either view.
+  const full =
+    shell &&
+    typeof command === 'string' &&
+    command.length > TOOL_INPUT_MAX_STRING_LENGTH
+      ? inspectShellAction(shell)
+      : undefined;
+  const {
+    toolInput,
+    altered: toolInputSanitized,
+    alteredPaths: toolInputSanitizedPaths,
+  } = sanitizeIpcToolInputForTool(toolName, decisionToolInput);
+  const {
+    toolInput: classifierToolInput,
+    redactedPaths: toolInputRedactedPaths,
+    truncatedPaths: toolInputTruncatedPaths,
+  } = sanitizeIpcToolInputForTool(
+    toolName,
+    decisionToolInput,
+    PERMISSION_CLASSIFIER_MAX_STRING_LENGTH,
+  );
+
+  if (
+    full &&
+    classifierToolInput &&
+    !toolInputRedactedPaths.some((path) => path === 'command' || path === 'cmd')
+  ) {
+    // A shortened classifier view cannot prove read-only access. A display-only
+    // cut still leaves the complete command available for normal path checks.
+    completeShellActions.set(
+      classifierToolInput,
+      JSON.stringify(command).length > PERMISSION_CLASSIFIER_MAX_STRING_LENGTH
+        ? { decision: full.decision, summary: full.summary }
+        : full,
+    );
+  }
+  return {
+    ...(toolInput ? { toolInput } : {}),
+    ...(toolInputSanitized ? { toolInputSanitized: true } : {}),
+    ...(toolInputSanitizedPaths.length > 0 ? { toolInputSanitizedPaths } : {}),
+    ...(classifierToolInput ? { classifierToolInput } : {}),
+    ...(toolInputRedactedPaths.length > 0 ? { toolInputRedactedPaths } : {}),
+    ...(toolInputTruncatedPaths.length > 0 ? { toolInputTruncatedPaths } : {}),
   };
 }

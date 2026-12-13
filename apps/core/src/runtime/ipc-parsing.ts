@@ -33,8 +33,7 @@ export {
   parseQuestionCancellationIpcRequest,
 };
 import { stripShellCommandEnvPrefix } from './ipc-shell-command-prefix.js';
-import { sanitizeIpcToolInputForTool } from './ipc-tool-input-sanitization.js';
-import { PERMISSION_CLASSIFIER_MAX_STRING_LENGTH } from './permission-classifier-prompt.js';
+import { permissionInputViews } from './ipc-tool-input-sanitization.js';
 import { capturePermissionInvocationAction } from './permission-invocation-id.js';
 
 const IPC_REQUEST_ID_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/;
@@ -440,20 +439,7 @@ export function parsePermissionIpcRequest(
     toolName,
     toolInput: decisionToolInput,
   });
-  const {
-    toolInput,
-    altered: toolInputSanitized,
-    alteredPaths: toolInputSanitizedPaths,
-  } = sanitizeIpcToolInputForTool(toolName, decisionToolInput);
-  const {
-    toolInput: classifierToolInput,
-    redactedPaths: toolInputRedactedPaths,
-    truncatedPaths: toolInputTruncatedPaths,
-  } = sanitizeIpcToolInputForTool(
-    toolName,
-    decisionToolInput,
-    PERMISSION_CLASSIFIER_MAX_STRING_LENGTH,
-  );
+  const views = permissionInputViews(toolName, decisionToolInput);
   const suggestions = parsePermissionApprovalUpdates(raw.suggestions);
   const semanticCapabilityDefinitions =
     parseSemanticCapabilityDefinitionsRecord(raw.semanticCapabilityDefinitions);
@@ -490,14 +476,9 @@ export function parsePermissionIpcRequest(
     ...(decisionReason ? { decisionReason } : {}),
     ...(closestRule ? { closestRule } : {}),
     ...(blockedPath ? { blockedPath } : {}),
-    ...(toolInput ? { toolInput } : {}),
+    ...views,
     ...(attachmentOpenIds ? { attachmentOpenIds } : {}),
     ...(hostInjectedCommandPrefix ? { hostInjectedCommandPrefix } : {}),
-    ...(toolInputSanitized ? { toolInputSanitized: true } : {}),
-    ...(toolInputSanitizedPaths.length > 0 ? { toolInputSanitizedPaths } : {}),
-    ...(classifierToolInput ? { classifierToolInput } : {}),
-    ...(toolInputRedactedPaths.length > 0 ? { toolInputRedactedPaths } : {}),
-    ...(toolInputTruncatedPaths.length > 0 ? { toolInputTruncatedPaths } : {}),
     ...(semanticCapabilityDefinitions ? { semanticCapabilityDefinitions } : {}),
     ...(suggestions ? { suggestions } : {}),
     ...(decisionOptions ? { decisionOptions } : {}),
