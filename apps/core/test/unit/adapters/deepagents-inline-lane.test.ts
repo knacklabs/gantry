@@ -1524,6 +1524,16 @@ Always mention the migration impact.
       newSessionId: expect.any(String),
     });
     expect(remote.Client.instances).toHaveLength(0);
+    expect(deep.createAgent).not.toHaveBeenCalled();
+    expect(checkpoint.Saver.instances[0]?.end).toHaveBeenCalledOnce();
+
+    // A failed model setup is still a startup error, not a cancelled run.
+    const startupError = new Error('model setup failed');
+    model.build.mockRejectedValueOnce(startupError);
+    await expect(lane(laneInput())).rejects.toBe(startupError);
+    expect(deep.createAgent).not.toHaveBeenCalled();
+    expect(remote.Client.instances).toHaveLength(0);
+    expect(checkpoint.Saver.instances[1]?.end).toHaveBeenCalledOnce();
   });
 
   it('filters remote MCP tools with reviewed wildcard scopes', async () => {
