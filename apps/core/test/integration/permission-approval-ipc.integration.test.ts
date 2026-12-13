@@ -98,7 +98,7 @@ describe('permission approval IPC boundary', () => {
 
     vi.resetModules();
     const { requestPermissionApproval } =
-      await import('@core/adapters/llm/anthropic-claude-agent/runner/permission-callback.js');
+      await import('@core/runner/permission-ipc-client.js');
     const { parsePermissionIpcRequest } =
       await import('@core/runtime/ipc-parsing.js');
     const { writePermissionIpcResponse } =
@@ -107,7 +107,7 @@ describe('permission approval IPC boundary', () => {
     const pendingDecision = requestPermissionApproval({
       appId: 'app:team',
       agentId: 'agent:team-main',
-      workspaceFolder: workspaceFolder,
+      agentFolder: workspaceFolder,
       toolName: 'Bash',
       closestRule: {
         rule: 'RunCommand(/Users/example/bin/post-lead *)',
@@ -201,7 +201,7 @@ describe('permission approval IPC boundary', () => {
 
     vi.resetModules();
     const { requestPermissionApproval } =
-      await import('@core/adapters/llm/anthropic-claude-agent/runner/permission-callback.js');
+      await import('@core/runner/permission-ipc-client.js');
     const { parsePermissionIpcRequest } =
       await import('@core/runtime/ipc-parsing.js');
     const { writePermissionIpcResponse } =
@@ -210,7 +210,7 @@ describe('permission approval IPC boundary', () => {
     const pendingDecision = requestPermissionApproval({
       appId: 'app:team',
       agentId: 'agent:team-main',
-      workspaceFolder: workspaceFolder,
+      agentFolder: workspaceFolder,
       threadId,
       toolName: 'WebFetch',
       title: 'Fetch internal dashboard',
@@ -333,12 +333,12 @@ describe('permission approval IPC boundary', () => {
 
     vi.resetModules();
     const { requestPermissionApproval } =
-      await import('@core/adapters/llm/anthropic-claude-agent/runner/permission-callback.js');
+      await import('@core/runner/permission-ipc-client.js');
 
     const pendingDecision = requestPermissionApproval({
       appId: 'app:team',
       agentId: 'agent:team-main',
-      workspaceFolder: workspaceFolder,
+      agentFolder: workspaceFolder,
       toolName: 'edit_file',
     });
     const pendingRequest = await waitForPermissionRequest(

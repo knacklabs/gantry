@@ -1,0 +1,82 @@
+{
+  "branch": "task/PERMFLOW-1-T2",
+  "chat": {
+    "approval": "a8127a5dead643aa9b7d4145654ee65f02e9e3c6d3a496d4beeca7c693dd2349",
+    "claude": null,
+    "conversation": "01a26be7-6db9-7a03-bb67-e77febe08206",
+    "head": null,
+    "start": "7575038a28257017e21e8558cb139429dc2e8422"
+  },
+  "human_touches": 0,
+  "known": [
+    {
+      "area": "apps/core/test/unit/application/jobperm-edges.test.ts",
+      "file": "apps/core/test/unit/application/jobperm-edges.test.ts",
+      "gain": 3,
+      "harm": 3,
+      "line": 21,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Gate: jobperm-edges permission client mock drops an export",
+      "work": 1
+    }
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "3a58c0e7d25fc0a129ad8f49993ad426c5edd41b608d5b51fd5f6dab12109662",
+    "changed": "93dbfbcf5e47b9bf273d3242b7461a51fbcd833ac479cc4a3b83d387cfb37841",
+    "commit": "1497935c31f14afce22aef73f422165f4efb0ade",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "0a982608-1476-4db0-8506-20badcf5d5ba",
+    "last_finding_number": 1,
+    "status": "clean"
+  },
+  "round": 3,
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-12T20:15:53.843529+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-12T20:17:37.599215+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-12T20:35:23.963763+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-12T20:35:38.403503+00:00",
+      "round": 2,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-12T20:37:27.763905+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-12T20:55:03.532005+00:00",
+      "round": 3,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-12T20:58:54.198395+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": "527b34b3-c4a6-464d-b7a4-8d774f5cdd1b",
+    "head": "8f1e9cae3f2c78cded78ab308a66dc15b95da26f",
+    "keys": {},
+    "round": 2
+  },
+  "touch_tracking": true,
+  "worker": "codex"
+}
