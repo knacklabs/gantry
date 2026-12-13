@@ -1,11 +1,13 @@
 # Make console dialogs fit their content
 
-<n> parts · Risks: ... · New moving parts: ...
+2 parts · Risks: none · New moving parts: none
 
 ## What changes for you
 
 - Console dialogs use consistent sizes, spacing, corners and footer layouts.
 - Dialog content scrolls within the screen, and footer buttons wrap or stack when needed.
+
+Design: none (only the layout and labels of existing dialogs change, with the same screens and actions)
 
 ## Why
 
@@ -21,49 +23,29 @@ Dialogs have inconsistent sizes, and their content and controls can extend beyon
 
 ## Risks
 
-<!-- Each one-way step: deleting data, a destructive migration, a new vendor. -->
-
 Risks: none
 
 ## For the builders
 
-<!-- Everything from here down is for the agents. The owner doesn't see it when approving, and
-tightening it needs no new approval. -->
-
 ### Done-when details
 
-<!-- Under each Done-when item's number: its evidence, edge cases and the tests that prove it.
-Workers and reviewers get the entries of the items they cover. An item with nothing to add has
-no entry. -->
-
-1. <Evidence, edge cases and the tests that prove item 1.>
+1. In the existing employee tabs browser test, open the access editor and the availability confirmation at 360 × 640 and 1280 × 800. Check that the panel fits the viewport, the title clears the close control, and neither the body nor the footer overflows horizontally. Check the action bounds and cancel back to the opener. Include the access editor’s help text alongside its buttons.
+2. In the MCP connect browser test, expand Advanced on a short screen. Scroll inside the dialog to the last field without moving the page. Reach the footer’s Close and Connect server buttons by keyboard, close and reopen, then complete the existing connection and attachment flow. Check that wrapped or stacked actions remain fully readable and clickable, including in the attachment picker.
+3. Use the same sizing and footer rules for ordinary dialogs and alerts. In the existing MCP attachment flow, compare the server detail, employee picker and detach confirmation on a wide screen and a phone. Check rendered width limits, panel corners, content insets and footer alignment against the shared variants. Review all centered callers for local width and footer overrides, including the ready provider form where three actions must wrap even on desktop if their row exceeds the panel width.
+4. In the employee test from item 1, check the visible action labels including Cancel, Save capabilities and the availability action. Audit console dialog buttons in both parts and remove sentence-ending periods at the source. Keep explanatory sentences, user-provided names and progress ellipses intact.
+5. Attach light and dark screenshots of the finished dialogs directly to the pull request. Show the same open state in both themes, including the footer at narrow width and the panel at desktop width. Verify the attachments open from the pull request. This is a review check, separate from automated layout coverage.
 
 ## Tasks
 
-<!-- One row per task. Covers: the Done-when numbers it delivers, at most three. Scope: the paths
-it may change. Before writing each Scope, search the code for the files the task needs. The plan
-check refuses two tasks whose Scope paths have the same prefix up to the first wildcard, unless
-one waits for the other through After, directly or through another task; it names both tasks.
-Paths with a segment named `tests`, `test`, `__tests__` or `spec` do not cause Scope overlaps
-and can be shared without an After link. Explicit After links still apply.
-When tasks need the same production file, put it in the first task's Scope with the shared names and stubs;
-tasks that need them wait for that task through After and then own only their files. Keep a file
-that a script can make at build time out of the repo and out of every Scope; when the repo keeps such
-a file on purpose, give its change to one part that the others wait for. Tests: the
-tests it adds or changes. After: the tasks it waits for. When two tasks share a function, field,
-file format or command, the first task pins it: it commits the shared names and stubs plus one
-test that crosses both sides, and the tasks that use it list it under After. Split tasks so each
-owns its files; shared lines (command table, guide list, registry) go to one task or a small last
-wiring task; After only when a task needs another task's code. The
-Developer column is optional: the lead fills or changes a GitHub username here, below For the
-builders, without another approval. Leave it blank for an unassigned part. Forge next uses
-the caller's GitHub login; another developer may start it with a warning. Existing tables
-without Developer still work. The moving-parts line stays last: "none", or each new dependency, service, datastore,
-queue, background job or abstraction layer, with the Done-when item that needs it. -->
-
 | ID | Name | What it delivers | Covers | Scope | Tests | After | User-facing | Developer |
 |---|---|---|---|---|---|---|---|---|
+| W1 | Employee dialogs fit the screen | Employee forms and confirmations stay inside the panel. Action labels have no final period. | 1, 4 | `apps/web/src/ui/primitives/dialog.tsx`, `apps/web/src/ui/primitives/alert-dialog.tsx`, `apps/web/src/styles.css`, `apps/web/src/features/agents/routes/agent-create-route.tsx`, `apps/web/src/features/agents/components/role-editor-dialog.tsx`, `apps/web/src/features/agents/detail/agent-role-assignment.tsx`, `apps/web/src/features/agents/detail/agent-status-dialog.tsx`, `apps/web/src/features/agents/detail/tabs/agent-access-tab.tsx`, `apps/core/test/e2e/console-employee-tabs.postgres.e2e.test.ts` | Extend the employee tabs walk with “Employee dialogs fit both widths and show plain action labels” (1, 4). | - | Yes | |
+| W2 | Long console dialogs keep actions within reach | Operations dialogs use the shared sizes and footer layout. Long forms scroll and actions remain usable. Both themes are visible on the pull request. | 2, 3, 5 | `apps/web/src/features/operations/routes/provider-dialogs.tsx`, `apps/web/src/features/operations/routes/mcp-connect-server-dialog.tsx`, `apps/web/src/features/operations/routes/mcp-server-detail.tsx`, `apps/web/src/features/operations/routes/mcp-agent-attachments-dialog.tsx`, `apps/web/src/features/operations/routes/skills-admin-dialogs.tsx`, `apps/web/src/features/operations/routes/skill-detail-dialog.tsx`, `apps/web/src/features/operations/routes/skill-attachments-dialog.tsx`, `apps/web/src/features/operations/routes/skill-install-attachments.tsx`, `apps/core/test/e2e/console-mcp-connect.postgres.e2e.test.ts`, `apps/core/test/e2e/console-mcp-attachments.postgres.e2e.test.ts` | Extend the connect success case with “Advanced fields scroll and footer actions work” (2) and the attachment walk with “Details, picker and confirmation share panel styles” (3). Check light and dark pull request attachments (5). | W1 | Yes | |
 
 New moving parts: none
 
 ## Notes
+
+- Extend the existing primitives. W1 owns the shared `size` prop on both content components and the shared footer styles, including a layout for full-width footers with status text. Use existing console tokens and map current widths to named sizes. Exercise both primitives through the employee flow before W2 adopts them. Default callers inherit the changes.
+- Keep drawers, phone navigation and the full-screen workflow map at their current dimensions. Preserve form submission, focus return, pending states and the existing scroll regions for tables and file previews. Limit wrapping changes to dialog actions.
+- No started part of another story reserves these paths. W1 and W2 each have eight hand-edited production files. Estimate about 250–350 changed lines for W1 and 300–400 for W2, including about 75 and 120 new test lines respectively. Reuse the signed-in browser setup and existing journeys. Keep screenshot files out of the repository.
