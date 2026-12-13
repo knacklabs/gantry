@@ -1,5 +1,12 @@
 {
   "branch": "task/PERMFLOW-1-T6",
+  "chat": {
+    "approval": "a8127a5dead643aa9b7d4145654ee65f02e9e3c6d3a496d4beeca7c693dd2349",
+    "claude": null,
+    "conversation": "01a26e65-90e8-7791-92a1-e5f1149ef6dc",
+    "head": null,
+    "start": "4020d147c56816b8432494d9f9b4f850b8d4b5a6"
+  },
   "human_touches": 0,
   "round": 1,
   "status": "working",
