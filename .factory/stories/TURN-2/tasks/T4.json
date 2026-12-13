@@ -1,12 +1,25 @@
 {
   "branch": "task/TURN-2-T4",
   "human_touches": 0,
-  "status": "started",
+  "round": 1,
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-13T10:52:00.693567+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-13T10:56:32.344084+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
-  "touch_tracking": true
+  "stuck": {
+    "close": null,
+    "head": "875bdb8bfc2dcd76b6829131208f5c3f782eabae",
+    "keys": {},
+    "round": null
+  },
+  "touch_tracking": true,
+  "worker": "codex"
 }
