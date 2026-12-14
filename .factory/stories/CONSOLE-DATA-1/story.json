@@ -1,5 +1,15 @@
 {
   "accounting_since": "2026-12-14T11:48:04.244923+00:00",
+  "approval": {
+    "at": "2026-12-14T12:13:23.227881+00:00",
+    "by": "human-via-Claude",
+    "event": "toolu_01Y9yWZiLbLjxzE5V3DyY6Yt",
+    "hash": "ccce6d004a37b8e02a667363911130e39c7296b45a577452d258338f06bd5dae",
+    "login": "kl-ashirwad",
+    "round": 2,
+    "runtime": "claude",
+    "session": "60b48be2-704c-4672-9604-007ea5418c59"
+  },
   "chat": {
     "approval": null,
     "claude": null,
@@ -8,8 +18,8 @@
     "start": "d17f9d3092924fa2171f9b3722208e21f1d1ab9c"
   },
   "doc": "plans/CONSOLE-DATA-1.md",
-  "human_touches": 0,
-  "status": "read",
+  "human_touches": 1,
+  "status": "approved",
   "steps": [
     {
       "at": "2026-12-14T11:48:04.221212+00:00",
@@ -22,9 +32,16 @@
     {
       "at": "2026-12-14T12:09:37.282815+00:00",
       "step": "read"
+    },
+    {
+      "at": "2026-12-14T12:13:23.826986+00:00",
+      "step": "approved"
     }
   ],
   "title": "Connect console screens to real data",
+  "touch_ids": [
+    "59fb6dcd4ad2de2b576f34fe"
+  ],
   "touch_tracking": true,
-  "touches": 0
+  "touches": 1
 }
