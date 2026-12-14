@@ -160,7 +160,8 @@ export function McpServerDetail({
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
       <DialogContent
-        className="flex max-h-[calc(100dvh-32px)] w-[calc(100%_-_2rem)] max-w-[760px] flex-col gap-0 overflow-y-auto p-0 sm:max-w-[760px]"
+        size="detail"
+        className="gap-0 p-0"
         onCloseAutoFocus={onCloseAutoFocus}
         onEscapeKeyDown={(event) => {
           if (detachTarget) {

@@ -11,6 +11,7 @@ import {
   DialogClose,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogTitle,
 } from '../../../ui/primitives/dialog';
 import {
@@ -171,7 +172,8 @@ export function McpAgentAttachmentsDialog({
       }}
     >
       <DialogContent
-        className="grid h-[min(560px,calc(100dvh-32px))] max-w-[calc(100%-2rem)] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 p-0 sm:max-w-[640px]"
+        size="picker"
+        className="h-[560px] grid-rows-[auto_minmax(8rem,1fr)_auto] gap-0 p-0"
         onOpenAutoFocus={() => {
           opener.current =
             document.activeElement instanceof HTMLElement
@@ -187,7 +189,7 @@ export function McpAgentAttachmentsDialog({
           })
         }
       >
-        <header className="grid gap-1 border-b border-border px-5 py-5 pr-12">
+        <header className="grid gap-1 border-b border-border px-5 py-4 pr-12">
           <DialogTitle className="text-section">
             Attach AI employees
           </DialogTitle>
@@ -209,7 +211,7 @@ export function McpAgentAttachmentsDialog({
             />
           ) : null}
         </div>
-        <footer className="grid gap-2 rounded-b-panel border-t border-border bg-surface-muted px-5 py-3">
+        <DialogFooter layout="full">
           {feedback ? (
             <p
               className={
@@ -222,7 +224,7 @@ export function McpAgentAttachmentsDialog({
               {feedback.message}
             </p>
           ) : null}
-          <div className="flex flex-wrap justify-end gap-2">
+          <div>
             <DialogClose asChild>
               <Button disabled={saving} variant="secondary">
                 {feedback?.kind === 'confirmed' ? 'Close' : 'Cancel'}
@@ -243,7 +245,7 @@ export function McpAgentAttachmentsDialog({
               </Button>
             ) : null}
           </div>
-        </footer>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/web/src/features/operations/routes/provider-dialogs.tsx\tNot done: The pull request includes light and dark screenshots as attachments.\tDIALOG-1/W2",
+      "kind": "bug",
+      "path": "apps/web/src/features/operations/routes/provider-dialogs.tsx",
+      "line": 302,
+      "text": "Not done: The pull request includes light and dark screenshots as attachments.",
+      "from": "blocking",
+      "item": "DIALOG-1/W2",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

@@ -1,7 +1,12 @@
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 
-import { chromium, type Browser, type Page } from 'playwright-core';
+import {
+  chromium,
+  type Browser,
+  type Locator,
+  type Page,
+} from 'playwright-core';
 import { createServer, type ViteDevServer } from 'vite';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -84,7 +89,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       vi.unstubAllEnvs();
     }, 60_000);
 
-    it('item 5 shows attachment status and lets an administrator attach and detach AI employees', async () => {
+    it('item 5 shows attachment status and lets an administrator attach and detach AI employees. Details, picker and confirmation share panel styles', async () => {
       const csrf = (await page.context().cookies()).find(
         (cookie) => cookie.name === 'gantry_csrf',
       )?.value;
@@ -143,6 +148,48 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       const checkbox = (name: string) =>
         row(name).getByRole('checkbox', { name: `Select ${name}` });
 
+      async function checkPanel(
+        panel: Locator,
+        limit: number,
+        action?: string,
+      ) {
+        for (const width of [320, 1440]) {
+          await page.setViewportSize({
+            width,
+            height: width === 320 ? 640 : 900,
+          });
+          const box = await panel.evaluate(async (element) => {
+            await document.fonts.ready;
+            await Promise.all(
+              element.getAnimations().map((animation) => animation.finished),
+            );
+            const rect = element.getBoundingClientRect();
+            return {
+              left: rect.left,
+              right: rect.right,
+              width: rect.width,
+              radius: getComputedStyle(element).borderRadius,
+              overflow: element.scrollWidth - element.clientWidth,
+            };
+          });
+          expect(box.width).toBe(Math.min(width - 32, limit));
+          expect(box.radius).toBe('11px');
+          expect(box.overflow).toBeLessThanOrEqual(1);
+          const title = await panel.getByRole('heading').first().boundingBox();
+          // The shared inset is 1.25rem plus the panel border.
+          expect(title!.x - box.left).toBeCloseTo(18.5);
+          if (action) {
+            const button = panel.getByRole('button', {
+              name: action,
+              exact: true,
+            });
+            await button.click({ trial: true });
+            const end = await button.boundingBox();
+            expect(box.right - end!.x - end!.width).toBeCloseTo(18.5);
+          }
+        }
+      }
+
       // Use hosted browser error handling with the real local sign-in session.
       const sessionPath = `${origin}/ui/api/auth/session`;
       await page.route(sessionPath, async (route) => {
@@ -152,6 +199,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       });
       await page.goto(detailUrl);
       await employees.getByText('Cedar', { exact: true }).waitFor();
+      await checkPanel(detail, 760);
       await attach.press('Enter');
       await row('Cedar').getByText('Attached', { exact: true }).waitFor();
       await row('Maple').getByText('Eligible', { exact: true }).waitFor();
@@ -168,6 +216,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       await search.fill('Maple');
       await row('Cedar').waitFor({ state: 'hidden' });
       await checkbox('Maple').press('Space');
+      await checkPanel(picker, 680, 'Attach 1 AI employee');
 
       await page.route(
         attachmentPath,
@@ -231,6 +280,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         name: 'Detach Research tools from Maple?',
       });
       await confirm.getByRole('button', { name: 'Cancel' }).waitFor();
+      await checkPanel(confirm, 336, 'Detach source');
       await page.keyboard.press('Escape');
       await confirm.waitFor({ state: 'hidden' });
       await expect
