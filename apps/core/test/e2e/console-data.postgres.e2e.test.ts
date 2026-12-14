@@ -292,5 +292,69 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         }),
       120_000,
     );
+
+    it(
+      'Capacity totals limits across healthy workers and counts each job once',
+      () =>
+        withSignedInConsole(
+          async ({ page, runtime, origin }) => {
+            const { pool } = runtime.service;
+            await pool.query(`
+              INSERT INTO worker_instances
+                (id, boot_nonce, process_role, status, heartbeat_at, last_seen_at, created_at)
+              VALUES
+                ('mixed', 'a', 'all', 'healthy', now(), now(), now()),
+                ('live', 'b', 'live-worker', 'healthy', now(), now(), now()),
+                ('jobs', 'c', 'job-worker', 'healthy', now(), now(), now()),
+                ('stale', 'd', 'job-worker', 'healthy', now() - interval '5 minutes', now(), now());
+
+              INSERT INTO run_slots
+                (slot_key, holder_id, worker_instance_id, acquired_at, expires_at)
+              SELECT key, holder, worker, now(), now() + interval '5 minutes'
+              FROM (VALUES
+                ('workspace:default', 'job', 'jobs'),
+                ('host:execution:jobs', 'job', 'jobs'),
+                ('host:execution:jobs:background', 'job', 'jobs'),
+                ('live:messages:live', 'turn', 'live'),
+                ('host:execution:live:interactive', 'turn', 'live')
+              ) AS slots(key, holder, worker);
+
+              INSERT INTO live_admission_work_items
+                (id, app_id, conversation_id, queue_jid, message_id, message_cursor,
+                 idempotency_key, state, created_at, updated_at)
+              VALUES ('waiting', 'default', 'room', 'room', 'message', 'cursor',
+                      'waiting', 'queued', now() - interval '2 minutes', now());
+            `);
+            const path = origin + '/ui/runtime/capacity';
+            await page.goto(path);
+            for (const [label, detail] of [
+              ['Live slots in use', 'Limit as configured: 10'],
+              ['Job slots in use', 'Limit as configured: 14'],
+              ['Messages waiting', 'Oldest wait: 2 min'],
+            ]) {
+              const tile = page.locator('section').filter({
+                has: page.getByText(label, { exact: true }),
+              });
+              await tile.getByText('1', { exact: true }).waitFor();
+              await tile.getByText(detail, { exact: true }).waitFor();
+            }
+            await checkScreen(page, { name: 'console-capacity', path });
+
+            await pool.query(
+              "UPDATE worker_instances SET status = 'draining' WHERE process_role IN ('all', 'job-worker')",
+            );
+            await page.reload();
+            await page.getByText('No job workers are reporting').waitFor();
+            await page
+              .getByText('Limit as configured: 5', { exact: true })
+              .waitFor();
+          },
+          ({ runtime }) => {
+            runtime.queue.maxMessageRuns = 5;
+            runtime.queue.maxJobRuns = 7;
+          },
+        ),
+      120_000,
+    );
   },
 );

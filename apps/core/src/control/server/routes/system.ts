@@ -47,7 +47,7 @@ function shippedMigrationCount(): number {
 }
 
 /** Runs a parameterless query against the runtime pool; throws when down. */
-async function runtimeQuery<T>(sql: string): Promise<T[]> {
+export async function runtimeQuery<T>(sql: string): Promise<T[]> {
   const result = await getRuntimeStorage().service.pool.query(sql);
   return result.rows as T[];
 }

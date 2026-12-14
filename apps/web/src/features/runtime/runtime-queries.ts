@@ -2,7 +2,7 @@ import { queryOptions } from '@tanstack/react-query';
 
 import { browserFetch } from '../../lib/auth/browser-auth';
 import type { JobStatus } from './runtime-search';
-import { capacity, memoryPipeline, memoryStores } from './runtime-preview';
+import { memoryPipeline, memoryStores } from './runtime-preview';
 
 export const runtimeQueryKeys = {
   all: ['runtime'] as const,
@@ -96,11 +96,27 @@ export const memoryEnginePreviewQuery = queryOptions({
   queryFn: () => ({ stores: memoryStores, pipeline: memoryPipeline }),
   initialData: { stores: memoryStores, pipeline: memoryPipeline },
 });
-export const capacityPreviewQuery = queryOptions({
+
+type Capacity = {
+  liveLimit: number | null;
+  jobLimit: number | null;
+  liveInUse: number;
+  jobsInUse: number;
+  waiting: number;
+  oldestWaitSeconds: number;
+};
+
+export const capacityQuery = queryOptions({
   queryKey: runtimeQueryKeys.capacity(),
-  queryFn: () => capacity,
-  initialData: capacity,
+  gcTime: 0,
+  queryFn: async ({ signal }): Promise<Capacity | null> => {
+    const response = await browserFetch('/ui/api/capacity', { signal });
+    if (response.status === 403) return null;
+    if (!response.ok) throw new Error('Could not load capacity.');
+    return response.json();
+  },
 });
+
 type Guardrails = {
   blockedHostCount: number;
   trustedFolderCount: number;

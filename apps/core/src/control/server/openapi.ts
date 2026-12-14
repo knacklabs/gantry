@@ -21,6 +21,7 @@ import {
   auditPageParameter,
   auditPageResponseSchema,
 } from './routes/browser-activity.js';
+import { capacityOperation, capacityPath } from './routes/browser-capacity.js';
 import { guardrailsSchema } from './routes/browser-guardrails.js';
 import { questionAnswerSchema } from './routes/browser-questions.js';
 import { onboardingOpenApiPaths } from './openapi-onboarding-routes.js';
@@ -219,6 +220,7 @@ function buildPaths(): Record<string, Record<string, Record<string, unknown>>> {
         },
       },
     },
+    [capacityPath]: { get: capacityOperation },
     '/ui/api/guardrails': {
       get: {
         operationId: 'getBrowserGuardrails',
