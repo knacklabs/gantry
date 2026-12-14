@@ -17,6 +17,10 @@ import { llmOpenApiSchemas } from './openapi-schemas-llm.js';
 import { controlOpenApiSchemas } from './openapi-schemas-control.js';
 import { openApiSchemas } from './openapi-schemas.js';
 import { includeInactiveSchema } from './routes/provider-conversation-mappers.js';
+import {
+  auditPageParameter,
+  auditPageResponseSchema,
+} from './routes/browser-activity.js';
 import { guardrailsSchema } from './routes/browser-guardrails.js';
 import { questionAnswerSchema } from './routes/browser-questions.js';
 import { onboardingOpenApiPaths } from './openapi-onboarding-routes.js';
@@ -29,6 +33,12 @@ const routeDocs: RouteDoc[] = [
 function response(description: string, schema: JsonSchema) {
   return { description, content: { 'application/json': { schema } } };
 }
+
+const auditPageResponses = {
+  '200': response('Recorded events, newest first.', auditPageResponseSchema),
+  '400': response('Invalid or repeated page number.', { type: 'object' }),
+  '401': response('Sign in is required.', { type: 'object' }),
+};
 
 function requestBody(kind: BodyKind | undefined): JsonSchema | undefined {
   if (!kind || kind === 'none') return undefined;
@@ -191,6 +201,20 @@ function buildPaths(): Record<string, Record<string, Record<string, unknown>>> {
             },
           ),
           '401': response('Sign in is required.', { type: 'object' }),
+          '403': response('Access denied.', { type: 'object' }),
+        },
+      },
+    },
+    '/ui/api/activity': {
+      get: {
+        operationId: 'listBrowserActivity',
+        summary:
+          'List recorded events in the signed-in workspace, newest first, for administrators and viewers.',
+        security: [{ browserSession: [] }, { hostedBrowserSession: [] }],
+        'x-gantry-required-scopes': ['sessions:read'],
+        parameters: [auditPageParameter],
+        responses: {
+          ...auditPageResponses,
           '403': response('Access denied.', { type: 'object' }),
         },
       },
@@ -400,33 +424,10 @@ function buildPaths(): Record<string, Record<string, Record<string, unknown>>> {
             required: true,
             schema: { type: 'string' },
           },
-          {
-            name: 'page',
-            in: 'query',
-            schema: {
-              type: 'integer',
-              minimum: 1,
-              maximum: 42949673,
-              default: 1,
-            },
-          },
+          auditPageParameter,
         ],
         responses: {
-          '200': response('Audit page with page, pageSize and hasNext.', {
-            type: 'object',
-            required: ['events', 'page', 'pageSize', 'hasNext'],
-            properties: {
-              events: { type: 'array', items: { type: 'object' } },
-              page: { type: 'integer' },
-              pageSize: { type: 'integer', const: 50 },
-              hasNext: { type: 'boolean' },
-            },
-          }),
-          '400': response(
-            'Page must be a positive whole number within the supported range.',
-            { type: 'object' },
-          ),
-          '401': response('Sign in is required.', { type: 'object' }),
+          ...auditPageResponses,
           '403': response(
             'Administrator and same-origin access are required.',
             { type: 'object' },

@@ -31,11 +31,5 @@ export const modelSearchSchema = z.object({
 });
 
 export const activitySearchSchema = z.object({
-  q: z.string().catch(''),
-  type: z
-    .enum(['all', 'agent', 'job', 'permission', 'provider', 'settings'])
-    .catch('all'),
-  outcome: z.enum(['all', 'success', 'attention', 'failed']).catch('all'),
-  page: z.coerce.number().int().min(1).catch(1),
-  selected: z.string().optional().catch(undefined),
+  page: z.coerce.number().int().min(1).max(42_949_673).catch(1),
 });

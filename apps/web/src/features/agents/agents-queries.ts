@@ -1,3 +1,4 @@
+import type { RuntimeEventPage } from '../runtime/runtime-queries';
 import { queryOptions } from '@tanstack/react-query';
 
 import { browserCsrfHeader, browserFetch } from '../../lib/auth/browser-auth';
@@ -270,33 +271,17 @@ export function agentWorkflowMapQuery(agentId: string) {
   });
 }
 
-type AgentAuditPage = {
-  page: number;
-  pageSize: number;
-  hasNext: boolean;
-  events: Array<{
-    eventId: number;
-    eventType: string;
-    actor:
-      | { kind: 'human'; personId: string; aliasId?: string }
-      | { kind: 'service'; personId: string; aliasId?: string }
-      | { kind: 'system'; source: string };
-    conversationId: string | null;
-    createdAt: string;
-  }>;
-};
-
 export function agentAuditQuery(agentId: string, page: number) {
   return queryOptions({
     queryKey: [...agentQueryKeys.all, 'audit', agentId, page] as const,
-    queryFn: async ({ signal }): Promise<AgentAuditPage> => {
+    queryFn: async ({ signal }): Promise<RuntimeEventPage> => {
       const response = await browserFetch(
         `/ui/api/agents/${encodeURIComponent(agentId)}/audit?page=${page}`,
         { credentials: 'same-origin', signal },
       );
       if (!response.ok)
         throw new Error('AI employee audit could not be loaded.');
-      return response.json() as Promise<AgentAuditPage>;
+      return response.json() as Promise<RuntimeEventPage>;
     },
   });
 }
