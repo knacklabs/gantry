@@ -1,6 +1,13 @@
 {
   "accounting_since": "2026-12-14T13:14:04.679029+00:00",
   "branch": "task/CONSOLE-DATA-1-T3",
+  "chat": {
+    "approval": "ccce6d004a37b8e02a667363911130e39c7296b45a577452d258338f06bd5dae",
+    "claude": null,
+    "conversation": "01a274b0-86b6-7dc1-b0a8-50976c750d1d",
+    "head": null,
+    "start": "08853865ff09f09eb5e09f5bd05062edb4b8541c"
+  },
   "human_touches": 0,
   "round": 1,
   "status": "working",
