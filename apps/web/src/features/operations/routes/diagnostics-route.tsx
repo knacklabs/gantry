@@ -1,165 +1,177 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
-import {
-  AlertTriangle,
-  CheckCircle2,
-  CircleDot,
-  ListFilter,
-  RefreshCw,
-  XCircle,
-} from 'lucide-react';
+import { ListFilter, Lock, RefreshCw } from 'lucide-react';
 
-import { useConnectionGate } from '../../../ui/compositions/connection-gate';
 import { PageHeader } from '../../../ui/compositions/page-header';
+import { PageState } from '../../../ui/compositions/page-state';
 import { Panel } from '../../../ui/compositions/panel';
+import { SelectField } from '../../../ui/compositions/select-field';
 import { StatusBadge } from '../../../ui/compositions/status-badge';
+import { StatusList } from '../../../ui/compositions/status-list';
 import { Badge } from '../../../ui/primitives/badge';
 import { Button } from '../../../ui/primitives/button';
-import {
-  ToggleGroup,
-  ToggleGroupItem,
-} from '../../../ui/primitives/toggle-group';
-import { diagnosticPreviewQuery } from '../operations-queries';
+import { AgentDetailReadState } from '../../agents/detail/agent-detail-read-state';
+import { diagnosticsQuery, type Diagnostics } from '../operations-queries';
 
-const filterOptions = [
-  { value: 'all', label: 'All', icon: ListFilter },
-  { value: 'passing', label: 'Passing', icon: CheckCircle2 },
-  { value: 'warning', label: 'Warnings', icon: AlertTriangle },
-  { value: 'failing', label: 'Failing', icon: XCircle },
-] as const;
+const labels: Record<string, string> = {
+  database: 'Database',
+  migrations: 'Migrations',
+  settings: 'Settings',
+  api_auth: 'API authentication',
+  worker_registered: 'Worker registration',
+  scheduler: 'Scheduler',
+};
+
+export function RuntimeHealth({
+  query,
+}: {
+  query: UseQueryResult<Diagnostics | null>;
+}) {
+  if (!query.isSuccess || query.fetchStatus === 'paused') {
+    return <AgentDetailReadState label="diagnostics" query={query} />;
+  }
+  if (!query.data) {
+    return (
+      <PageState
+        kind="error"
+        icon={<Lock aria-hidden="true" />}
+        title="Access restricted"
+        description="Ask your administrator for access to diagnostics."
+      />
+    );
+  }
+  const { ready, draining, checks, liveCapacity } = query.data;
+  const passing = checks.filter((check) => check.status === 'pass').length;
+  return (
+    <StatusList
+      items={[
+        {
+          id: 'readiness',
+          label: 'Runtime',
+          tone: ready ? 'success' : 'attention',
+          action: (
+            <Badge
+              className="text-text"
+              variant={ready ? 'success' : 'attention'}
+            >
+              {ready ? 'Ready' : 'Not ready'}
+            </Badge>
+          ),
+        },
+        {
+          id: 'draining',
+          label: 'Shutdown',
+          action: (
+            <Badge
+              className="text-text"
+              variant={draining ? 'attention' : 'neutral'}
+            >
+              {draining ? 'Draining' : 'Not draining'}
+            </Badge>
+          ),
+        },
+        ...(liveCapacity
+          ? [
+              {
+                id: 'capacity',
+                label: 'Live capacity',
+                action: <StatusBadge status={liveCapacity} />,
+              },
+            ]
+          : []),
+        {
+          id: 'checks',
+          label: 'Checks',
+          action: (
+            <span className="text-ui tabular-nums">
+              {checks.length
+                ? `${passing}/${checks.length} passing`
+                : 'No checks reported'}
+            </span>
+          ),
+        },
+      ]}
+    />
+  );
+}
 
 export function DiagnosticsRoute() {
-  const search = useSearch({ from: '/diagnostics' });
+  const { status } = useSearch({ from: '/diagnostics' });
   const navigate = useNavigate({ from: '/diagnostics' });
-  const { data } = useQuery(diagnosticPreviewQuery);
-  const { requestConnection } = useConnectionGate();
-  const visible = data.filter(
-    (item) => search.status === 'all' || item.status === search.status,
+  const query = useQuery(diagnosticsQuery);
+  const data =
+    query.isSuccess && query.fetchStatus !== 'paused' ? query.data : null;
+  const visible = data?.checks.filter(
+    (check) => status === 'all' || check.status === status,
   );
-  const passing = data.filter((item) => item.status === 'passing').length;
 
   return (
     <div className="mx-auto grid w-full max-w-[1120px] gap-6">
       <PageHeader
         eyebrow="Operations"
         title="Diagnostics"
-        description="Readiness checks and redacted evidence for operator troubleshooting."
+        description="Check whether the runtime is ready to accept work."
         action={
           <Button
-            variant="secondary"
-            onClick={() => requestConnection('Run diagnostics')}
+            className="pointer-coarse:min-h-11"
+            disabled={query.isFetching}
+            onClick={() => void query.refetch()}
           >
-            <RefreshCw size={16} aria-hidden="true" />
-            Run checks
+            Refresh
           </Button>
         }
       />
-
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Summary label="Passing" value={passing} variant="success" />
-        <Summary
-          label="Warnings"
-          value={data.filter((item) => item.status === 'warning').length}
-          variant="attention"
-        />
-        <Summary
-          label="Failing"
-          value={data.filter((item) => item.status === 'failing').length}
-          variant="destructive"
-        />
-      </div>
-
-      <ToggleGroup
-        aria-label="Diagnostic status"
-        type="single"
-        value={search.status}
-        onValueChange={(status) =>
-          status &&
-          void navigate({ search: { status: status as typeof search.status } })
-        }
-      >
-        {filterOptions.map(({ icon: Icon, label, value }) => (
-          <ToggleGroupItem key={value} value={value} aria-label={label}>
-            <Icon size={15} aria-hidden="true" />
-            {label}
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
-
-      <Panel
-        title="Health checks"
-        description={`${visible.length} checks match the current filter. Secret values are always redacted.`}
-      >
-        <div className="divide-y divide-border">
-          {visible.map((diagnostic) => (
-            <article
-              className="grid gap-4 px-5 py-5 md:grid-cols-[minmax(0,1fr)_auto]"
-              key={diagnostic.id}
-            >
-              <div className="flex min-w-0 gap-3">
-                <span className={iconTone(diagnostic.status)}>
-                  <CircleDot size={17} aria-hidden="true" />
-                </span>
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="m-0 text-sm font-semibold text-text">
-                      {diagnostic.check}
-                    </h2>
-                    <StatusBadge status={diagnostic.status} />
-                    <Badge>{diagnostic.area}</Badge>
-                  </div>
-                  <p className="mt-2 mb-0 text-[13px] font-medium text-text">
-                    {diagnostic.summary}
-                  </p>
-                  <p className="mt-1 mb-0 max-w-2xl text-xs leading-5 text-text-secondary">
-                    {diagnostic.detail}
-                  </p>
-                  <p className="mt-2 mb-0 font-mono text-[10px] text-text-muted">
-                    check:{diagnostic.id} · {diagnostic.checkedAt} ·
-                    secrets:[redacted]
-                  </p>
-                </div>
-              </div>
-              {diagnostic.status !== 'passing' ? (
-                <Button
-                  variant="secondary"
-                  onClick={() =>
-                    requestConnection(`Resolve ${diagnostic.check}`)
-                  }
-                >
-                  Review
-                </Button>
-              ) : null}
-            </article>
-          ))}
-        </div>
+      <Panel title="System health">
+        <RuntimeHealth query={query} />
       </Panel>
+      {data && (
+        <Panel
+          title="Readiness checks"
+          action={
+            <div className="w-40">
+              <SelectField
+                label="Status"
+                value={status}
+                options={
+                  [
+                    { value: 'all', label: 'All checks' },
+                    { value: 'pass', label: 'Passing' },
+                    { value: 'fail', label: 'Failing' },
+                  ] as const
+                }
+                onValueChange={(value) =>
+                  void navigate({ search: { status: value } })
+                }
+              />
+            </div>
+          }
+        >
+          {visible?.length ? (
+            <StatusList
+              items={visible.map(({ name, status }) => ({
+                id: name,
+                label: labels[name] ?? name.replaceAll('_', ' '),
+                tone: status === 'pass' ? 'success' : 'danger',
+                action: <StatusBadge status={status} />,
+              }))}
+            />
+          ) : data.checks.length ? (
+            <PageState
+              kind="empty"
+              title="No matching checks"
+              description="Select All checks to see every result."
+              icon={<ListFilter aria-hidden="true" />}
+            />
+          ) : (
+            <PageState
+              kind="empty"
+              title="No checks reported"
+              description="Refresh to check again."
+              icon={<RefreshCw aria-hidden="true" />}
+            />
+          )}
+        </Panel>
+      )}
     </div>
   );
-}
-
-function Summary({
-  label,
-  value,
-  variant,
-}: {
-  label: string;
-  value: number;
-  variant: 'success' | 'attention' | 'destructive';
-}) {
-  return (
-    <div className="rounded-md border border-border bg-surface p-4 shadow-panel">
-      <p className="m-0 text-xs font-semibold text-text-secondary">{label}</p>
-      <div className="mt-2 flex items-center justify-between">
-        <strong className="text-2xl text-text">{value}</strong>
-        <Badge variant={variant}>{label.toLowerCase()}</Badge>
-      </div>
-    </div>
-  );
-}
-
-function iconTone(status: 'passing' | 'warning' | 'failing') {
-  if (status === 'passing') return 'text-status-success';
-  if (status === 'warning') return 'text-status-attention';
-  return 'text-danger';
 }

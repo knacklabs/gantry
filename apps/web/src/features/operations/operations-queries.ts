@@ -2,7 +2,6 @@ import { queryOptions } from '@tanstack/react-query';
 
 import { browserCsrfHeader, browserFetch } from '../../lib/auth/browser-auth';
 import type { ChannelConversation } from '../channel-accounts/channel-account-queries';
-import { diagnostics } from './operations-preview';
 
 export const operationsQueryKeys = {
   all: ['operations'] as const,
@@ -215,8 +214,20 @@ export async function answerQuestion(input: AnswerQuestionInput) {
   if (!response.ok) throw new Error('The answer could not be saved.');
 }
 
-export const diagnosticPreviewQuery = queryOptions({
+export type Diagnostics = {
+  ready: boolean;
+  draining: boolean;
+  liveCapacity?: 'available' | 'saturated';
+  checks: { name: string; status: 'pass' | 'fail' }[];
+};
+
+export const diagnosticsQuery = queryOptions({
   queryKey: operationsQueryKeys.diagnostics(),
-  queryFn: () => diagnostics,
-  initialData: diagnostics,
+  staleTime: 0,
+  queryFn: async ({ signal }): Promise<Diagnostics | null> => {
+    const response = await browserFetch('/ui/api/diagnostics', { signal });
+    if (response.status === 403) return null;
+    if (!response.ok) throw new Error('Diagnostics could not be loaded.');
+    return response.json();
+  },
 });

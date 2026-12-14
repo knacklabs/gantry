@@ -155,6 +155,45 @@ function buildPaths(): Record<string, Record<string, Record<string, unknown>>> {
   return {
     ...paths,
     ...onboardingOpenApiPaths,
+    '/ui/api/diagnostics': {
+      get: {
+        operationId: 'getBrowserDiagnostics',
+        summary:
+          'Read runtime readiness and checks for the signed-in Console, including while draining.',
+        security: [{ browserSession: [] }, { hostedBrowserSession: [] }],
+        'x-gantry-required-scopes': ['sessions:read'],
+        responses: {
+          '200': response(
+            'Current process checks, even when the runtime is not ready.',
+            {
+              type: 'object',
+              required: ['ready', 'draining', 'checks'],
+              properties: {
+                ready: { type: 'boolean' },
+                draining: { type: 'boolean' },
+                liveCapacity: {
+                  type: 'string',
+                  enum: ['available', 'saturated'],
+                },
+                checks: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    required: ['name', 'status'],
+                    properties: {
+                      name: { type: 'string' },
+                      status: { type: 'string', enum: ['pass', 'fail'] },
+                    },
+                  },
+                },
+              },
+            },
+          ),
+          '401': response('Sign in is required.', { type: 'object' }),
+          '403': response('Access denied.', { type: 'object' }),
+        },
+      },
+    },
     '/ui/api/jobs': {
       get: {
         operationId: 'listBrowserJobs',
