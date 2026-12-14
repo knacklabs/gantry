@@ -4,6 +4,14 @@ import path from 'node:path';
 
 import { vi } from 'vitest';
 
+import {
+  createIpcAuthEnvelope,
+  getIpcResponseSigningPrivateKey,
+} from '@core/runtime/ipc-auth.js';
+import { parsePermissionIpcRequest } from '@core/runtime/ipc-parsing.js';
+import { resolvePermissionIpcDecision } from '@core/runtime/ipc-permission-classifier-decision.js';
+import { writePermissionIpcResponse } from '@core/runtime/ipc-interaction-handler.js';
+
 import { runDeepAgentTurn } from '@core/adapters/llm/deepagents-langchain/runner/deep-agent-runner.js';
 
 // The real runner and graph talk only to fake external MCP/model endpoints.
@@ -25,6 +33,9 @@ export async function runToolResultRecoveryScenario(input: {
 }) {
   const root = fs.mkdtempSync(path.resolve('apps/core/test/recovery-'));
   const requests: GatewayRequest[] = [];
+  let permissionWatcher: fs.FSWatcher | undefined;
+  let permissionWork = Promise.resolve();
+  let permissionError: unknown;
   const server = http.createServer((req, res) => {
     let body = '';
     req.on('data', (chunk) => (body += chunk));
@@ -84,6 +95,82 @@ await server.connect(new StdioServerTransport());
     vi.stubEnv('GANTRY_MCP_CONFIG_FILE', '');
     vi.stubEnv('GANTRY_DEEPAGENTS_SHELL_ENABLED', '0');
     vi.stubEnv('GANTRY_DEEPAGENTS_FILESYSTEM_ENABLED', '0');
+    const ipcBaseDir = path.join(root, 'ipc');
+    const requestsDir = path.join(
+      ipcBaseDir,
+      'recovery',
+      'permission-requests',
+    );
+    fs.mkdirSync(requestsDir, { recursive: true });
+    const auth = createIpcAuthEnvelope('recovery', undefined, {
+      appId: 'default',
+      agentId: 'agent:recovery',
+      origin: { chatJid: 'app:recovery' },
+    });
+    const signingKey = getIpcResponseSigningPrivateKey(
+      'recovery',
+      undefined,
+      auth.responseKeyId,
+    );
+    if (!signingKey) throw new Error('No permission response signing key');
+    vi.stubEnv('GANTRY_IPC_DIR', ipcBaseDir);
+    vi.stubEnv('GANTRY_IPC_AUTH_TOKEN', auth.authToken);
+    vi.stubEnv('GANTRY_IPC_RESPONSE_VERIFY_KEY', auth.responseVerifyKey);
+    vi.stubEnv('GANTRY_IPC_RESPONSE_KEY_ID', auth.responseKeyId);
+    vi.stubEnv('GANTRY_CHAT_JID', 'app:recovery');
+    vi.stubEnv('GANTRY_AGENT_ID', 'agent:recovery');
+    vi.stubEnv('GANTRY_PERMISSION_MODE', 'ask');
+    vi.stubEnv('GANTRY_PERMISSION_LANE', 'interactive');
+    const handled = new Set<string>();
+    permissionWatcher = fs.watch(requestsDir, () => {
+      permissionWork = permissionWork
+        .then(async () => {
+          for (const file of fs.readdirSync(requestsDir)) {
+            if (!file.endsWith('.json') || handled.has(file)) continue;
+            handled.add(file);
+            const request = parsePermissionIpcRequest(
+              JSON.parse(fs.readFileSync(path.join(requestsDir, file), 'utf8')),
+              'recovery',
+            );
+            const decision = await resolvePermissionIpcDecision({
+              request,
+              sourceAgentFolder: 'recovery',
+              deps: {
+                conversationRoutes: () => ({
+                  'app:recovery': {
+                    agentId: 'agent:recovery',
+                    folder: 'recovery',
+                    agentConfig: { permissionMode: 'ask' },
+                  },
+                }),
+                getPermissionRuntimeSettings: () => ({
+                  agents: { recovery: { permissionMode: 'ask' } },
+                  permissions: { autoMode: {}, trustedRoots: [] },
+                }),
+                requestPermissionApproval: async () => {
+                  throw new Error(
+                    'Memory reads must not prompt for permission',
+                  );
+                },
+              } as never,
+            });
+            writePermissionIpcResponse(
+              ipcBaseDir,
+              'recovery',
+              {
+                ...decision,
+                requestId: request.requestId,
+                responseNonce: request.responseNonce,
+              },
+              signingKey,
+            );
+            fs.unlinkSync(path.join(requestsDir, file));
+          }
+        })
+        .catch((error) => {
+          permissionError = error;
+        });
+    });
     await new Promise<void>((resolve) =>
       server.listen(0, '127.0.0.1', resolve),
     );
@@ -131,8 +218,12 @@ await server.connect(new StdioServerTransport());
       signal: AbortSignal.timeout(25_000),
       emit: () => {},
     });
+    await permissionWork;
+    if (permissionError) throw permissionError;
     return { result, requests };
   } finally {
+    permissionWatcher?.close();
+    await permissionWork;
     server.closeAllConnections();
     if (server.listening)
       await new Promise<void>((resolve) => server.close(() => resolve()));
