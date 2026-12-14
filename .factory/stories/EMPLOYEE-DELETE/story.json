@@ -2,11 +2,19 @@
   "accounting_since": "2026-12-14T19:00:24.907634+00:00",
   "doc": "plans/EMPLOYEE-DELETE.md",
   "human_touches": 0,
-  "status": "planning",
+  "status": "read",
   "steps": [
     {
       "at": "2026-12-14T19:00:24.880706+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-14T19:19:36.366667+00:00",
+      "step": "read"
+    },
+    {
+      "at": "2026-12-14T19:22:20.427278+00:00",
+      "step": "read"
     }
   ],
   "title": "Delete an AI employee",

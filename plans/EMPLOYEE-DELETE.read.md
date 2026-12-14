@@ -1,18 +1,18 @@
 ---
 reader: codex (gpt-6.1-sol)
-read_at: 2026-12-14T19:19:36.344526+00:00
-seconds: 209.173
-read_hash: fe37b34396a8b985dd875352383e117de3192294
-round: 1
-passed: no
-doc_seen: fe37b34396a8b985dd875352383e117de3192294
+read_at: 2026-12-14T19:22:20.403812+00:00
+seconds: 86.579
+read_hash: 049d1cbf79b29bccf1d1a8dd10cfb6bdae957803
+round: 2
+passed: yes
+doc_seen: 049d1cbf79b29bccf1d1a8dd10cfb6bdae957803
 spec_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
-notes_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+notes_seen: c74573169398c3cf26d13002fef7b6142bcd994d
 answers_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
 conversation: 01a275fb-d5bb-7762-9c6c-e5cb1f3b52dc
 session:
-loop_choice:
-loop_reason:
+loop_choice: accept
+loop_reason: round limit: builders must prove the open notes
 read_bar: narrow
 ---
 # Cold read notes
@@ -68,3 +68,19 @@ Only a genuine trade-off goes to the human, as a question with options.
    Case: normal use - an administrator confirms permanent deletion from Settings.
    Gain 4, Work 2, Harm 3
    Disposition: keep No new layout: the deletion reuses the AgentStatusDialog confirmation, the Settings tab Availability panel, the existing toast and the dialog's error line; the Design line now says so.
+
+## Round 2
+
+5. Disputed keep 1: The replacement lookup hashes qualified route keys and misses the employee’s current browser logins.
+   Raise: Security. `plans/EMPLOYEE-DELETE.md:48` passes each route’s `jid` directly as `conversationId`. [desired-state-service.ts:332](/apps/core/src/config/settings/desired-state-service.ts:332) creates route keys containing agent and account qualifiers. The actual browser finalizer strips those qualifiers before deriving the profile name at [live-turn-browser-finalizer.ts:68](/apps/core/src/app/bootstrap/live-turn-browser-finalizer.ts:68). The repair therefore computes a different hash and leaves the real profile row and stored credentials behind.
+   Case: normal use - deleting an employee with a Slack conversation installed through settings reconciliation.
+   B2 must derive the name from the parsed `chatJid`, as the finalizer does. Its proof must seed a profile with the runtime’s inputs, independently of the deletion lookup.
+   Gain 5, Work 2, Harm 4
+   Disposition: keep - must prove all: add a test that proves it
+
+6. Disputed keep 3: A reported settings-file cleanup failure still causes the subsequent projection sync to return an error.
+   Raise: Not done. `plans/EMPLOYEE-DELETE.md:55` now catches a failed `settings.yaml` write, then unconditionally calls `syncSettingsFromProjection`. New evidence: [restart-sync.ts:173](/apps/core/src/config/settings/restart-sync.ts:173) reloads that unchanged file and passes it as `previousSettings`. [settings-import-service.ts:295](/apps/core/src/config/settings/settings-import-service.ts:295) rejects it because it differs from the committed deletion revision. Retrying reads the same file and eventually throws.
+   Case: rare - the settings-file write fails after deletion commits.
+   The handler then returns 400 instead of the promised 200 warning, although permanent deletion succeeded. B2 must handle this subsequent sync failure within its committed-result contract; the browser-store failure test does not exercise it.
+   Gain 4, Work 2, Harm 4
+   Disposition: keep - must prove all: add a test that proves it
