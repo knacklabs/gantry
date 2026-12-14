@@ -1,11 +1,12 @@
 {
   "accounting_since": "2026-12-14T18:55:51.174629+00:00",
+  "allow_large": "Owner asked to fix the misaligned fields and every other place with the same pattern; the 9 files are those places.",
   "base": "2405a957ccc1b90ae7f2b19117a66a7679c49e17",
   "branch": "fix/messages-make-some-side-by-side-fields-s",
   "done_when": "Form controls stay aligned when a neighboring field shows a message, including the employee name error beside Model.",
   "fix_kind": "ui",
   "fix_kind_explicit": true,
-  "human_touches": 0,
+  "human_touches": 1,
   "kind": "fix",
   "scope": [
     "apps/web/src/features/agents/components/agent-model-select.tsx",
@@ -26,22 +27,10 @@
       "step": "start"
     }
   ],
-  "stop": {
-    "at": "2026-12-14T18:55:50.399773+00:00",
-    "predicted_files": [
-      "apps/web/src/features/agents/components/agent-model-select.tsx",
-      "apps/web/src/features/agents/components/agent-role-selector.tsx",
-      "apps/web/src/features/agents/routes/agent-create-route.tsx",
-      "apps/web/src/features/auth/authentication-access-panels.tsx",
-      "apps/web/src/features/auth/console-access-panel.tsx",
-      "apps/web/src/features/operations/routes/mcp-connect-server-dialog.tsx",
-      "apps/web/src/features/operations/routes/mcp-eligible-agents-picker.tsx",
-      "apps/web/src/features/operations/routes/provider-dialogs.tsx",
-      "apps/web/src/features/operations/routes/skills-admin-dialogs.tsx"
-    ],
-    "question": "Allow this fix to change 9 code files: apps/web/src/features/agents/components/agent-model-select.tsx, apps/web/src/features/agents/components/agent-role-selector.tsx, apps/web/src/features/agents/routes/agent-create-route.tsx, apps/web/src/features/auth/authentication-access-panels.tsx, apps/web/src/features/auth/console-access-panel.tsx, apps/web/src/features/operations/routes/mcp-connect-server-dialog.tsx, apps/web/src/features/operations/routes/mcp-eligible-agents-picker.tsx, apps/web/src/features/operations/routes/provider-dialogs.tsx, apps/web/src/features/operations/routes/skills-admin-dialogs.tsx?",
-    "wait_id": "43ab1d6f-f888-4db1-be98-7e1366380ac2"
-  },
+  "touch_ids": [
+    "87772e85f64e89a75a8e5ac2"
+  ],
   "touch_tracking": true,
+  "touches": 1,
   "why": "Messages make some side-by-side fields stretch, moving their controls out of line."
 }
