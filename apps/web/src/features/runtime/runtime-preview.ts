@@ -99,40 +99,6 @@ export const capacity = {
   ],
 } as const;
 
-export const guardrails = [
-  {
-    id: 'sandbox',
-    name: 'Execution sandbox',
-    status: 'ready',
-    summary:
-      'Protected paths and process boundaries are represented as active.',
-    detail:
-      'Exact sandbox rules and host paths are redacted from browser previews.',
-  },
-  {
-    id: 'egress',
-    name: 'Outbound egress',
-    status: 'ready',
-    summary: 'Approved tool traffic uses the Gantry egress boundary.',
-    detail: 'Broker addresses, tokens, and decision rules are redacted.',
-  },
-  {
-    id: 'permissions',
-    name: 'Permission evaluation',
-    status: 'ready',
-    summary: 'Risky actions require deterministic policy and owner approval.',
-    detail: 'No raw permission grants or transient tokens are exposed.',
-  },
-  {
-    id: 'denylist',
-    name: 'Auto-approval denylist',
-    status: 'attention',
-    summary: 'Two recent actions returned to explicit owner approval.',
-    detail:
-      'Matched rules are redacted; owner-visible outcomes remain available in activity.',
-  },
-] as const;
-
 export const activities: ActivityPreview[] = [
   {
     id: 'evt-1018',

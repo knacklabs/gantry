@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { resolve } from 'node:path';
 
 import { describe, expect, it, vi } from 'vitest';
 
@@ -146,6 +147,88 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
             .waitFor();
           await checkScreen(page, { name: 'console-models', path });
         }),
+      120_000,
+    );
+
+    it(
+      'Guardrails shows configured counts and settings without revealing patterns',
+      () =>
+        withSignedInConsole(
+          async ({ page, runtime, origin }) => {
+            const path = origin + '/ui/runtime/guardrails';
+            const url = origin + '/ui/api/guardrails';
+            const [response] = await Promise.all([
+              page.waitForResponse(url),
+              page.goto(path),
+            ]);
+            expect(response.status()).toBe(200);
+            // An exact allowlist also rules out raw patterns and folder paths.
+            expect(await response.json()).toEqual({
+              blockedHostCount: 3,
+              blockedPatternCount: 2,
+              trustedFolderCount: 4,
+              autoApprove: false,
+              sandboxProvider: 'sandbox_runtime',
+              cpuSeconds: 45,
+              memoryMb: 512,
+              maxProcesses: 16,
+            });
+            for (const [label, value] of [
+              ['Blocked outbound hosts', '3'],
+              ['Blocked patterns', '2'],
+              ['Trusted folders', '4'],
+              ['Auto-approve', 'Off'],
+              ['Sandbox type', 'Sandbox runtime'],
+              ['CPU time (seconds)', '45'],
+              ['Memory (MB)', '512'],
+              ['Maximum processes', '16'],
+            ]) {
+              const row = page
+                .locator('section, li')
+                .filter({ has: page.getByText(label, { exact: true }) });
+              await row.waitFor();
+              expect((await row.innerText()).split(/\s*\n\s*/)).toContain(
+                value,
+              );
+            }
+            await checkScreen(page, { name: 'console-guardrails', path });
+            await runtime.service.pool.query(
+              "UPDATE console_access_grants SET role = 'viewer' WHERE app_id = $1",
+              ['default'],
+            );
+            const [denied] = await Promise.all([
+              page.waitForResponse(url),
+              page.reload(),
+            ]);
+            expect(denied.status()).toBe(403);
+            await page
+              .getByText('Access restricted', { exact: true })
+              .waitFor();
+          },
+          ({ permissions, runtime }) => {
+            permissions.egress.denylist = [
+              'one.example',
+              'two.example',
+              'three.example',
+            ];
+            permissions.yoloMode = {
+              enabled: false,
+              denylist: ['private-command *'],
+              denylistPaths: ['private-path/**'],
+            };
+            permissions.trustedRoots = [1, 2, 3, 4].map((n) =>
+              resolve(process.env.GANTRY_HOME!, 'trusted-' + n),
+            );
+            runtime.sandbox = {
+              provider: 'sandbox_runtime',
+              resourceLimits: {
+                cpuSeconds: 45,
+                memoryMb: 512,
+                maxProcesses: 16,
+              },
+            };
+          },
+        ),
       120_000,
     );
   },

@@ -5,7 +5,6 @@ import type { JobStatus } from './runtime-search';
 import {
   activities,
   capacity,
-  guardrails,
   memoryPipeline,
   memoryStores,
 } from './runtime-preview';
@@ -106,11 +105,28 @@ export const capacityPreviewQuery = queryOptions({
   queryFn: () => capacity,
   initialData: capacity,
 });
-export const guardrailPreviewQuery = queryOptions({
+type Guardrails = {
+  blockedHostCount: number;
+  trustedFolderCount: number;
+  autoApprove: boolean;
+  blockedPatternCount: number;
+  sandboxProvider: 'direct' | 'sandbox_runtime';
+  cpuSeconds: number;
+  memoryMb: number;
+  maxProcesses: number;
+};
+
+export const guardrailsQuery = queryOptions({
   queryKey: runtimeQueryKeys.guardrails(),
-  queryFn: () => guardrails,
-  initialData: guardrails,
+  gcTime: 0,
+  queryFn: async ({ signal }): Promise<Guardrails | null> => {
+    const response = await browserFetch('/ui/api/guardrails', { signal });
+    if (response.status === 403) return null;
+    if (!response.ok) throw new Error('Could not load guardrails.');
+    return response.json();
+  },
 });
+
 export const activityPreviewQuery = queryOptions({
   queryKey: runtimeQueryKeys.activity(),
   queryFn: () => activities,
