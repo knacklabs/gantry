@@ -39,6 +39,7 @@ import { handleModelRoutes } from '@core/control/server/routes/models.js';
 import { handleOpenApiRoutes } from '@core/control/server/routes/openapi.js';
 import { handleBrowserChannelAccountRoutes } from '@core/control/server/routes/browser-channel-accounts.js';
 import { handleBrowserAgentRoutes } from '@core/control/server/routes/browser-agents.js';
+import { handleBrowserModels } from '@core/control/server/routes/browser-models.js';
 import { handleBrowserDiagnostics } from '@core/control/server/routes/browser-diagnostics.js';
 import { handleBrowserJobRoutes } from '@core/control/server/routes/browser-jobs.js';
 import { handleBrowserQuestionRoutes } from '@core/control/server/routes/browser-questions.js';
@@ -74,6 +75,7 @@ const expectedControlRoutes = [
   'GET /ui/api/conversations',
   'GET /ui/api/conversations/{conversationId}/messages',
   'GET /ui/api/diagnostics',
+  'GET /ui/api/models',
   'GET /ui/api/jobs',
   'GET /ui/api/jobs/{jobId}',
   'GET /ui/api/questions',
@@ -423,6 +425,10 @@ async function isRecognizedByRuntime(method: string, pathname: string) {
     () =>
       handleBrowserOnboardingRoutes(req, res, ctx, pathname, {
         authentication: { mode: 'local', canonicalOrigin: 'http://localhost' },
+      }),
+    () =>
+      handleBrowserModels(req, res, pathname, {
+        authentication: { mode: 'local' },
       }),
     () =>
       handleBrowserDiagnostics(req, res, ctx, pathname, {
