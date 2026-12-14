@@ -51,10 +51,9 @@ known limit with a `ponytail: <limit>, <upgrade path>` comment, so it reads as i
 
 ## How to work
 
-- **Think before you code.** State your assumptions, and never pick silently. If the brief can be
-  read two ways and both readings can be undone, pick the one closer to Done-when and write
-  `Ruling: <what> - <why>` in the commit body, so the reviewer sees it. Stop and say so only for a
-  one-way step, a security question or a new moving part. A file outside your Scope that the
+- **Think before you code.** State your assumptions. Ask only when the answer changes the
+  approved outcome, authority, risk or a one-way step. Otherwise decide, record
+  `Ruling: <what> - <why>` in the commit body and continue. A file outside your Scope that the
   change needs you may change; name it and why in your handoff.
 - **Touch only what the task needs.** Match the existing style, don't tidy neighbouring code, and
   mention unrelated dead code instead of deleting it. Remove what your own change left unused.
@@ -65,9 +64,9 @@ known limit with a `ponytail: <limit>, <upgrade path>` comment, so it reads as i
   value works. A new reader can answer "where does X come from?" and "what can change X?" in about
   30 seconds. Keep structure a real concern requires below. Review reports reader load under its
   Simpler rule and normal Gain/Work/Harm bar, not as a P1 Standard finding on its own.
-- **Fix the root cause.** Reproduce the bug before you change the code. Find the first place the
-  code goes wrong. Fix it in the shared function that every affected caller uses. Check sibling
-  callers for the same fault. A guard is a fix only when it handles a valid state.
+- **Fix the root cause.** Reproduce the bug before you change the code. Find the cause with evidence
+  and fix it where it lives. Check every affected path through callers, callees, config, schemas
+  and tests. Show that each passes. A guard is a fix only when it handles a valid state.
 - **Compatibility is a requirement, not a reflex.** Unless the story names live users, API
   consumers or production data, a replacement deletes the old path: no shims, aliases, fallbacks
   or versioned migrations for data nobody has. When consumers are live, the story says so.
@@ -75,8 +74,7 @@ known limit with a `ponytail: <limit>, <upgrade path>` comment, so it reads as i
   reason and how sure you are. A list of options without a stance leaves the work to the reader.
 - **Choose technology on purpose.** Use the stack already in the repo first, then the boring,
   widely used option. Anything new goes in the story's `New moving parts` line with the Done-when
-  item that needs it. Ask the human only when the options differ in cost, lock-in or
-  reversibility.
+  item that needs it.
 
 ## Structure only where its concern exists
 
@@ -247,6 +245,8 @@ A Python app writes these names in snake_case (payment_transaction, created_at_u
   `<button>` or a link, never a clickable `<div>`.
 
 ## Tests
+
+Follow the brief's test mode. Its browser-only proof replaces automated tests for sample data.
 
 Windows checklist:
 - A path written into a file or compared as text goes through `json.dumps` or `as_posix`.

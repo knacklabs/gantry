@@ -49,6 +49,20 @@ Store a sign-in email in lower case, with `<table>_email_lower CHECK (email = lo
 The shared `set_updated_at()` BEFORE UPDATE trigger sets the last-changed time, including raw SQL updates. Use `updatedAtUtc` in Prisma and `updated_at_utc` in Python.
 Every tenant table has the organisation column. One data layer scopes each query to the caller's organisation, with one refusal test per endpoint. Row-level security is not a default; a regulated client gets it as its own story.
 
+### Access across modules
+
+Read and write another module's data through its public service. In changed module files,
+`forge close` checks Prisma and SQLAlchemy model access and raw SQL, including joins.
+It uses the table declaration's module or schema to identify a single owner. If a query
+crosses that boundary, close reports the file, line and table. Untouched files do not block close.
+
+For an exception, put `forge-db-ignore: <reason>` in a comment at the end of the reported line.
+Use `//` in TypeScript, `#` in Python or `--` in SQL. Replace `<reason>` with the reason
+for direct access. The waiver covers only that line and needs a nonempty reason.
+
+New starter tests discover schemas in Postgres and reject foreign keys between distinct
+non-core schemas. Upgrading Forge leaves existing tests and schemas in place.
+
 ## Migrations
 
 Expand, then contract. Add a new table or column before code uses it. Keep the old table or column for two releases, and remove it only when no live release uses it. Mainline rollback restores the previous release's code and keeps the database, so every migration must work with that code still running.

@@ -3,7 +3,7 @@
     "SessionStart": [
       {
         "type": "command",
-        "command": "sh -c '. \"$(git -C \"${CLAUDE_PROJECT_DIR:-.}\" rev-parse --show-toplevel)/.forge/hooks.sh\" && forge hook context || exit 2' || exit 2"
+        "command": "git -c \"alias.forge-hook=!. ./.forge/hooks.sh && forge hook context || exit 2\" forge-hook || exit 2"
       }
     ],
     "PreToolUse": [
@@ -12,7 +12,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh -c '. \"$(git -C \"${CLAUDE_PROJECT_DIR:-.}\" rev-parse --show-toplevel)/.forge/hooks.sh\" && forge hook deny || exit 2' || exit 2"
+            "command": "git -c \"alias.forge-hook=!. ./.forge/hooks.sh && forge hook deny || exit 2\" forge-hook || exit 2"
           }
         ]
       },
@@ -21,9 +21,15 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh -c '. \"$(git -C \"${CLAUDE_PROJECT_DIR:-.}\" rev-parse --show-toplevel)/.forge/hooks.sh\" && forge hook deny || exit 2' || exit 2"
+            "command": "git -c \"alias.forge-hook=!. ./.forge/hooks.sh && forge hook deny || exit 2\" forge-hook || exit 2"
           }
         ]
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "git -c \"alias.forge-hook=!. ./.forge/hooks.sh && forge hook approval || exit 2\" forge-hook || exit 2"
       }
     ]
   }
