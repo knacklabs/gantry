@@ -40,6 +40,7 @@ import { handleOpenApiRoutes } from '@core/control/server/routes/openapi.js';
 import { handleBrowserChannelAccountRoutes } from '@core/control/server/routes/browser-channel-accounts.js';
 import { handleBrowserAgentRoutes } from '@core/control/server/routes/browser-agents.js';
 import { handleBrowserActivity } from '@core/control/server/routes/browser-activity.js';
+import { handleBrowserMemory } from '@core/control/server/routes/browser-memory.js';
 import { handleBrowserCapacity } from '@core/control/server/routes/browser-capacity.js';
 import { handleBrowserGuardrails } from '@core/control/server/routes/browser-guardrails.js';
 import { handleBrowserModels } from '@core/control/server/routes/browser-models.js';
@@ -81,6 +82,7 @@ const expectedControlRoutes = [
   'GET /ui/api/models',
   'GET /ui/api/activity',
   'GET /ui/api/capacity',
+  'GET /ui/api/memory-engine',
   'GET /ui/api/guardrails',
   'GET /ui/api/jobs',
   'GET /ui/api/jobs/{jobId}',
@@ -436,6 +438,8 @@ async function isRecognizedByRuntime(method: string, pathname: string) {
       handleBrowserActivity(req, res, pathname, url, {
         authentication: { mode: 'local' },
       }),
+    () =>
+      handleBrowserMemory(req, res, pathname, createDefaultRuntimeSettings()),
     () =>
       handleBrowserCapacity(req, res, pathname, createDefaultRuntimeSettings()),
     () =>

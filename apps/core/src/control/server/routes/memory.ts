@@ -170,6 +170,10 @@ function toPublicMemoryItem<T extends { userId?: string | null }>(item: T) {
   return userId ? { ...publicItem, personId: userId } : publicItem;
 }
 
+export function getMemoryService() {
+  return AppMemoryService.getInstance();
+}
+
 export async function handleMemoryRoutes(
   req: IncomingMessage,
   res: ServerResponse,
@@ -179,7 +183,7 @@ export async function handleMemoryRoutes(
 ): Promise<boolean> {
   if (!pathname.startsWith('/v1/memory')) return false;
 
-  const service = AppMemoryService.getInstance();
+  const service = getMemoryService();
 
   if (pathname === '/v1/memory' && req.method === 'POST') {
     const auth = authorizeControlRequest(req, res, ctx.keys, ['memory:admin']);
