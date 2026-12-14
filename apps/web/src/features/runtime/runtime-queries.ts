@@ -2,12 +2,7 @@ import { queryOptions } from '@tanstack/react-query';
 
 import { browserFetch } from '../../lib/auth/browser-auth';
 import type { JobStatus } from './runtime-search';
-import {
-  activities,
-  capacity,
-  memoryPipeline,
-  memoryStores,
-} from './runtime-preview';
+import { capacity, memoryPipeline, memoryStores } from './runtime-preview';
 
 export const runtimeQueryKeys = {
   all: ['runtime'] as const,
@@ -17,7 +12,8 @@ export const runtimeQueryKeys = {
   memory: () => [...runtimeQueryKeys.all, 'memory'] as const,
   capacity: () => [...runtimeQueryKeys.all, 'capacity'] as const,
   guardrails: () => [...runtimeQueryKeys.all, 'guardrails'] as const,
-  activity: () => [...runtimeQueryKeys.all, 'activity'] as const,
+  activity: (page: number) =>
+    [...runtimeQueryKeys.all, 'activity', page] as const,
 };
 
 export type Job = {
@@ -127,8 +123,33 @@ export const guardrailsQuery = queryOptions({
   },
 });
 
-export const activityPreviewQuery = queryOptions({
-  queryKey: runtimeQueryKeys.activity(),
-  queryFn: () => activities,
-  initialData: activities,
-});
+export type RuntimeEventPage = {
+  page: number;
+  pageSize: number;
+  hasNext: boolean;
+  events: Array<{
+    eventId: number;
+    eventType: string;
+    actor:
+      | { kind: 'human'; personId: string; aliasId?: string }
+      | { kind: 'service'; personId: string; aliasId?: string }
+      | { kind: 'system'; source: string };
+    conversationId: string | null;
+    createdAt: string;
+  }>;
+};
+
+export function activityQuery(page: number) {
+  return queryOptions({
+    queryKey: runtimeQueryKeys.activity(page),
+    gcTime: 0,
+    queryFn: async ({ signal }): Promise<RuntimeEventPage | null> => {
+      const response = await browserFetch(`/ui/api/activity?page=${page}`, {
+        signal,
+      });
+      if (response.status === 403) return null;
+      if (!response.ok) throw new Error('Could not load activity.');
+      return response.json();
+    },
+  });
+}

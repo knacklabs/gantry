@@ -19,6 +19,10 @@ import {
   handleBrowserChannelAccountRoutes,
   isBrowserChannelAccountsPath,
 } from './routes/browser-channel-accounts.js';
+import {
+  activityPath,
+  handleBrowserActivity,
+} from './routes/browser-activity.js';
 import { handleBrowserModels, modelsPath } from './routes/browser-models.js';
 import {
   handleBrowserGuardrails,
@@ -65,6 +69,7 @@ import {
 type BrowserSettings = Parameters<typeof handleBrowserOnboardingRoutes>[4] &
   Parameters<typeof handleBrowserAgentRoutes>[5] &
   Parameters<typeof handleBrowserModels>[3] &
+  Parameters<typeof handleBrowserActivity>[4] &
   Parameters<typeof handleBrowserGuardrails>[3] &
   Parameters<typeof handleBrowserDiagnostics>[4] &
   Parameters<typeof handleBrowserChannelAccountRoutes>[4] &
@@ -87,6 +92,7 @@ function isBrowserControlPath(pathname: string): boolean {
     isBrowserChannelAccountsPath(pathname) ||
     isBrowserPeoplePath(pathname) ||
     pathname === modelsPath ||
+    pathname === activityPath ||
     pathname === guardrailsPath ||
     pathname === diagnosticsPath ||
     isBrowserJobPath(pathname) ||
@@ -182,6 +188,16 @@ export async function handleBrowserControlRoutes(input: {
       input.url,
       settings,
     ))
+  )
+    return true;
+  if (
+    await handleBrowserActivity(
+      input.req,
+      input.res,
+      input.pathname,
+      input.url,
+      settings,
+    )
   )
     return true;
   if (await handleBrowserModels(input.req, input.res, input.pathname, settings))

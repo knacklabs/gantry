@@ -12,6 +12,8 @@ import { ModelCredentialService } from '@core/application/model-credentials/mode
 import { listModelCatalogEntries } from '@core/shared/model-catalog.js';
 import type { AppId } from '@core/domain/app/app.js';
 import type { ConversationId } from '@core/domain/conversation/conversation.js';
+import { RUNTIME_EVENT_TYPES } from '@core/domain/events/runtime-event-types.js';
+import { systemPrincipal } from '@core/domain/identity/principal-ref.js';
 import type { ProviderAccountId } from '@core/domain/provider/provider.js';
 import { hasPostgresIntegrationDatabase } from '../harness/postgres-integration-runtime.js';
 import {
@@ -229,6 +231,65 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
             };
           },
         ),
+      120_000,
+    );
+
+    it(
+      'Activity lists this app’s recorded events newest first, also for a viewer',
+      () =>
+        withSignedInConsole(async ({ page, runtime, origin }) => {
+          const appId = 'default' as AppId;
+          const otherApp = 'app:other' as AppId;
+          const now = new Date().toISOString();
+          await runtime.repositories.apps.saveApp({
+            id: otherApp,
+            slug: 'other',
+            name: 'Other workspace',
+            status: 'active',
+            createdAt: now,
+            updatedAt: now,
+          });
+          // Insert out of time order so sorting by event ID alone would fail.
+          for (const [workspace, eventType, source, age] of [
+            [appId, RUNTIME_EVENT_TYPES.JOB_COMPLETED, 'reporter', 1000],
+            [appId, RUNTIME_EVENT_TYPES.JOB_STARTED, 'scheduler', 2000],
+            [otherApp, RUNTIME_EVENT_TYPES.JOB_FAILED, 'other-worker', 0],
+          ] as const) {
+            await runtime.repositories.runtimeEvents.appendRuntimeEvent({
+              appId: workspace,
+              eventType,
+              actor: systemPrincipal(source),
+              payload: {},
+              createdAt: new Date(Date.parse(now) - age).toISOString(),
+            });
+          }
+
+          const path = origin + '/ui/activity?page=1';
+          const checkEvents = async () => {
+            const table = page.getByRole('table');
+            await table
+              .getByRole('cell', { name: 'System · scheduler' })
+              .waitFor();
+            const rows = await table.getByRole('row').allInnerTexts();
+            const events = rows.filter((row) =>
+              /reporter|scheduler|other-worker/.test(row),
+            );
+            expect(events).toEqual([
+              expect.stringMatching(/job\.completed.*System · reporter/),
+              expect.stringMatching(/job\.started.*System · scheduler/),
+            ]);
+          };
+          await page.goto(path);
+          await checkEvents();
+          const grant = await runtime.service.pool.query(
+            "UPDATE console_access_grants SET role = 'viewer' WHERE app_id = $1",
+            [appId],
+          );
+          expect(grant.rowCount).toBe(1);
+          await page.reload();
+          await checkEvents();
+          await checkScreen(page, { name: 'console-activity', path });
+        }),
       120_000,
     );
   },
