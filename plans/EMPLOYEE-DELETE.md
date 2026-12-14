@@ -1,68 +1,101 @@
 # Delete an AI employee
 
-<n> parts · Risks: ... · New moving parts: ...
+3 parts · Risks: permanent deletion of an employee's credentials and data · New moving parts: none
 
 ## What changes for you
 
-- Let a person delete any AI employee from the console after a confirmation that names the employee.
-- Follow the Roster, Tools, and Onboarding design language and use a shared confirmation dialog.
+- Each AI employee's Settings tab gets a Delete button. Offboarded employees can be deleted too. The default employee cannot be deleted, and its Settings tab says why.
+- Before anything is removed, a confirmation names the employee and lists what will be deleted and what will be kept.
+- Deleting removes the employee's settings entry, its channel accounts and the tokens Gantry saved for them, its conversation links, schedules, webhooks, open approval requests, remembered approval choices, memory, profile files, private skills and saved browser logins.
+- Messages received through the employee's own channel accounts are deleted with those accounts.
+- Gantry keeps activity and audit history, finished approvals, and the employee's name on past conversations. Credentials, tools, model keys and MCP servers that other employees use also stay.
+- Gantry does not change tokens stored outside it (environment variables or AWS Secrets Manager) or the bot apps in Slack or Telegram. It only stops using them. To make a token unusable, revoke it on that platform.
+- An employee cannot be deleted while it is doing work. The console says to disable it first and try again when it is idle.
+
+Design: none (no new design; reuses the Roster, employee pages, Tools and Onboarding look and the shared confirmation dialog)
 
 ## Why
 
-Offboarding stops an AI employee but retains its secrets and other stored resources, and the console cannot fully delete it.
+Offboarding stops an AI employee but keeps its secrets and stored data, and the console cannot remove an employee completely.
 
 ## Done when
 
-1. **A person can confirm or cancel deletion of any AI employee, including the default employee.**
-2. **Confirmed deletion removes the employee’s settings, owned credentials and secrets, channel accounts, conversation links, approvals, schedules, and jobs.**
-3. **After deletion, the employee and its owned resources cannot keep working or return after settings reload.**
-4. **The console reports whether deletion succeeded and makes any failure clear.**
+1. **A person can delete any AI employee except the default one from its Settings tab, after a confirmation that names the employee. Cancel changes nothing.**
+2. **Deleting removes the employee's settings, its channel accounts and the credentials Gantry stored for them, its conversation links, schedules, open approvals, memory and files. Credentials and tools that other employees use stay.**
+3. **After deletion the employee is gone from the Roster, gets no new messages or scheduled work, and does not come back after a settings reload or restart.**
+4. **The console confirms a successful deletion. If deletion fails or is refused, it says why and the employee stays unchanged.**
 
 ## Risks
 
-<!-- Each one-way step: deleting data, a destructive migration, a new vendor. -->
-
-Risks: none
+- Deleting an employee permanently removes its stored credentials and data. It cannot be undone.
+- Messages received through the employee's own channel accounts are deleted with those accounts.
+- If the employee's Slack or Telegram connection is open, it stays open until the next restart, with its token in memory. Its routes, account records and the employee itself are gone, so no employee answers through it.
+- Browser logins that a worker has already unpacked to its own disk are not removed by this change. The saved copy that workers restore from is removed.
 
 ## For the builders
 
-<!-- Everything from here down is for the agents. The owner doesn't see it when approving, and
-tightening it needs no new approval. -->
-
 ### Done-when details
 
-<!-- Under each Done-when item's number: its evidence, edge cases and the tests that prove it.
-Workers and reviewers get the entries of the items they cover. An item with nothing to add has
-no entry. -->
+1. The Settings tab's Availability panel (`apps/web/src/features/agents/components/agent-settings.tsx`) gets a separate "Delete AI employee" section. It shows for active, paused and offboarded employees. For the default employee, `agentView` returns `isDefault: true` (`agent.id === 'agent:main_agent'`, the same id as `DEFAULT_AGENT_ID` in `apps/core/src/adapters/storage/postgres/seeds.ts`). The section then shows a disabled button and the sentence "The default AI employee cannot be deleted." The confirmation uses the shared `AlertDialog` primitive (`apps/web/src/ui/primitives/alert-dialog.tsx`) through a new reusable confirmation composition. Extract it from `AgentStatusDialog` (eyebrow, named title, description, impact list, callout, inline error, Cancel and a confirm action with a variant), then move `AgentStatusDialog` onto it so the two dialogs share one component. The title is "Delete {name}?", and the destructive confirm button reads "Delete AI employee" ("Deleting…" while the request runs). The impact list says what is removed and what is kept, in the same terms as "What changes for you". Cancel and Escape close the dialog, send no request and return focus to the opener. Button labels have no trailing periods. Proof: the e2e test in item 4.
+2. One Postgres transaction removes everything the employee owns, in a new `PostgresAgentDeletionRepository` that sits next to `PostgresAgentOffboardingRepository` (`apps/core/src/adapters/storage/postgres/repositories/agent-offboarding-repository.postgres.ts`) and follows its shape. Do not rely on the cascade from the `agents` row alone. The latest schema snapshot (`apps/core/src/adapters/storage/postgres/schema/migrations/meta/20261213085000_snapshot.json`) shows these problems:
+   - Blocking (no action) foreign keys make the delete fail. Clear or delete these first: `jobs.lease_run_id`, `job_triggers.run_id`, `agent_async_tasks.parent_run_id` and `parent_job_id`, `permission_decisions.run_id`, and `agent_runs.message_id` on other employees' runs that point at messages received through this employee's accounts. Every one of these columns is nullable.
+   - `runtime_events.run_id` cascades from `agent_runs`. Set it to null for this employee's runs before the delete, or the activity history is lost.
+   - Set-null leaks: `jobs.agent_id` would leave orphan schedules, and `skill_catalog.agent_id` would turn private skills into app-wide skills. Delete those rows. Delete this employee's `outbound_deliveries` that are not delivered yet; delivered ones keep their history with `agent_id` set to null.
+   - Tables without a foreign key need explicit deletes: the `memory_*` tables by `agent_id`, including `memory_item_embeddings` for the deleted items (rows with a null `agent_id` are shared memory and stay), `control_http_webhooks`, `pending_access_requests`, `proactive_surfacing_opt_ins`, `pattern_candidates` and `live_admission_work_items` by `agent_id`. `permission_decision_memory` and `permission_promotion_counters` use the folder (the agent id without `agent:`).
+   - Open approvals: set this employee's folder's `pending_interactions` with status `pending` to `cancelled`. `pending_interactions.envelope_id` blocks deleting prompts, and finished prompts are audit history.
+   - Secrets: an owned secret is a `gantry-secret:` name in this employee's `provider_accounts.runtime_secret_refs_json` (reconcile writes the refs there through `normalizeRuntimeSecretRefs` in `desired-state-service.ts`, and the console create flow in `browser-channel-accounts.ts` updates them) or in the current settings `providerAccounts` entries whose `agentId` is the folder. Exclude any name that another provider account's refs (database or settings) or any `mcp_servers.credential_refs_json` still uses. Delete owned secrets from `capability_secrets` in the same transaction. Do not touch `model_credentials`, which are app-wide. `env:` and `aws-sm:` refs are only forgotten.
+   - Saved browser logins: `browser_profiles` rows for this employee's conversations are named by `resolveConversationBrowserProfile` (`apps/core/src/shared/browser-profile-scope.ts`) as `c-<folder>-<hash>`, and the folder is passed as the agent id (`apps/core/src/app/bootstrap/live-turn-browser-finalizer.ts`). Delete rows whose name starts with that prefix and return their `storage_ref` values for cleanup after the commit. The shared default profile `gantry` stays.
+   - Service person: keep the `users` row with `agent_id` set to this employee. Mark it `offboarded` and retire its aliases, as offboarding does. `user_aliases`, `conversation_participants`, `conversation_approvers` and `memory_items` point to it with blocking keys.
+   - Kept as history: `runtime_events` (run link cleared), `permission_decisions`, finished `permission_prompts`, `identity_offboarding_audit`, `mcp_server_audit_events`, delivered `outbound_deliveries`, `runtime_dependencies`, and app-level MCP servers, tools, skills and secrets.
+   - Then delete the `agents` row. Its cascade removes config versions, tool, skill and MCP bindings, tool sources, runs, sessions, summaries and digests, provider accounts (with their messages, history coverage and group-join onboarding), conversation installs, file artifact rows, onboarding setups and verifications, control HTTP sessions and amendment proposals.
+   - Write a runtime event of the new type `identity.deleted` with a null `agent_id`. Its payload holds the agent id, the name and the removed counts, so Activity shows the deletion.
 
-1. <Evidence, edge cases and the tests that prove item 1.>
+   Proof: `apps/core/test/integration/agent-deletion.postgres.integration.test.ts`. Seed the employees, accounts and secret refs through settings and `SettingsDesiredStateService.reconcile`, as `seedHistoryAccount` in `apps/core/test/harness/signed-in-console.ts` does, so the test uses the same data production writes. Seed two employees. The one being deleted gets a channel account that refs its own secret and also a secret shared with the second employee's account, plus an install, a job with a trigger, a finished run with a runtime event and a permission decision, a pending approval, a remembered decision, memory, a file artifact, a private skill, a saved browser profile, a webhook and a pending delivery. It is also installed in a conversation hosted by the second employee's account. Seed shared memory and the second employee's memory as well. Assert that the deleted employee's rows and its own secret are gone, and that the shared secret, the second employee's rows, shared memory, the runtime event (with a null run link) and the service person (offboarded) remain.
+3. The settings entry is removed in the same transaction. Reconcile saves every folder in `settings.agents` as an active agent (`SettingsDesiredStateService.reconcile`, `apps/core/src/config/settings/desired-state-service.ts`), so a leftover entry would bring the employee back. Build the next settings with `removeAgentFromRuntimeSettings` (`apps/core/src/config/settings/agent-settings-removal.ts`). Extend that helper to also drop every `installedAgents` entry whose `agentId` is the folder in all conversations (today it only drops entries inside its loop over the employee's own accounts), drop top-level `bindings` for the folder, and remove the folder from other employees' `delegates`. The repository takes `expectedSettingsRevision`, `settingsDocument` and `minReaderVersion` and appends the revision with `appendSettingsRevisionWithExecutor`, like offboarding. Routes cannot import `config/`, so B2 adds one method, `deleteAgent({ runtimeHome, appId, agentId, actor })`, to `ControlAgentSettingsPort` (`apps/core/src/application/control-plane/control-plane-storage-model.ts`). Implement it in `createControlAgentSettingsPort` (`apps/core/src/app/bootstrap/fleet-boot.ts`) next to `writeAgentModelSetting`, and add a throwing stub to the unavailable port in `apps/core/src/control/server/index.ts`. It loads the settings, removes the employee with the helper, serializes the revision document, reads the latest revision and `currentSettingsReaderVersion()`, and calls the B1 use case. After the commit it writes `settings.yaml` (as `runOffboard` does in `apps/core/src/cli/group-offboard.ts`), removes the employee's file-artifact folder (`app_<app>/agent_<id>` under the `LocalFileArtifactBytes` root, `apps/core/src/adapters/artifacts/files/local-file-artifact-bytes.ts`), and deletes the returned browser profile snapshots through a new `deleteBrowserProfile(storageRef)` on `BrowserProfileArtifactStore` (`apps/core/src/domain/ports/browser-profile-artifact-store.ts`, with local and S3 implementations). The route then calls `ctx.syncSettingsFromProjection(appId)` to reload the runtime routes. A refused deletion changes nothing, because the refusal checks run inside the transaction before any write:
+   - the default employee: the storage readiness check needs `agent:main_agent` (`apps/core/src/adapters/storage/postgres/storage-service.ts`), and the internal app channel is bound to `main_agent` (`apps/core/src/channels/provider-account-channel-connect.ts`)
+   - a run in progress (a `leased` `agent_runs` row)
+   - a conversation that other employees still use and that only this employee's account owns (`removeAgentFromRuntimeSettings` throws there)
+   - a changed settings revision
+
+   Proof, in the item 2 test file:
+   - "a settings reload after deletion does not bring the employee back": decode the appended revision and run reconcile and `exportCurrentDesiredState` on it. The agent row stays absent, the folder is missing from `agents`, `providerAccounts` and `bindings`, and the second employee's delegates no longer list it.
+   - "refuses the default employee and an employee with work in progress and changes nothing".
+
+   Route proof: `apps/core/test/integration/agent-deletion-route.postgres.integration.test.ts` calls `handleBrowserAgentRoutes` the way `console-agent-reads.postgres.integration.test.ts` does. It checks that `DELETE /ui/api/agents/{id}` removes the employee, its `settings.yaml` entry, its profile files and its browser profile snapshot, and that the list no longer includes it.
+4. `DELETE /ui/api/agents/{agentId}` goes on the existing mutation path in `apps/core/src/control/server/routes/browser-agents.ts`, which already checks the session, origin, `agents:admin` and hosted reauthentication. Responses:
+   - 404: an unknown employee or one in another app
+   - 409 `CONFLICT`, with a plain sentence for each refusal in item 3: "The default AI employee cannot be deleted.", "{name} is working. Disable it and try again when its work stops.", "{name} owns the channel connection for a conversation other employees still use. Remove them from that conversation first.", "Settings changed while deleting. Try again."
+   - 200 `{ deleted: { id, name, counts } }` on success
+
+   The catch-all at the end of that handler turns errors into 400, so map the refusals before it. Add the path to `apps/core/src/control/server/openapi.ts` and its unit test. In the web app, a successful delete closes the dialog, invalidates the agent and navigation queries, opens the Roster and shows `toast.success('{name} was deleted')` through the existing `sonner` toaster. A failed delete keeps the dialog open and shows the server's sentence in the dialog's alert line, and the employee stays in place.
+
+   Proof: `apps/core/test/e2e/console-employee-delete.postgres.e2e.test.ts`, which reuses `withSignedInConsole` and the seeding pattern from `apps/core/test/harness/signed-in-console.ts`, plus the Roster checks from `console-roster.postgres.e2e.test.ts`. Test name: "items 1, 3 and 4 delete an employee from its Settings tab after a named confirmation". The test seeds an employee with a Slack account whose token is a Gantry secret, plus a second employee. It opens the employee's Settings tab, opens the dialog, cancels, and checks that the employee is still listed. It opens the dialog again, confirms, waits for the toast and the Roster, and checks that the row is gone. Then it reloads and checks that the row is still gone. It checks that the default employee's button is disabled with its reason, and that the dialog shows the refusal sentence when the employee has a leased run. `startTestControlServer` passes no `agentSettings` port, and the fallback in `apps/core/src/control/server/index.ts` throws. So add an optional `agentSettings` input to `apps/core/test/harness/control-http-server.ts` and have `withSignedInConsole` pass the real `createControlAgentSettingsPort()`. `syncSettingsFromProjection` calls `app.loadState()`, and the harness default `app` stub has no `loadState`, so `withSignedInConsole` also passes a real runtime app, as `console-mcp-attachments.postgres.e2e.test.ts` does with `getDefaultRuntimeApp()`.
 
 ## Tasks
 
-<!-- One row per task. Covers: the Done-when numbers it delivers, at most three. Scope: the paths
-it may change. Before writing each Scope, search the code for the files the task needs. The plan
-check refuses two tasks whose Scope paths have the same prefix up to the first wildcard, unless
-one waits for the other through After, directly or through another task; it names both tasks.
-Paths with a segment named `tests`, `test`, `__tests__` or `spec` do not cause Scope overlaps
-and can be shared without an After link. Explicit After links still apply.
-When tasks need the same production file, put it in the first task's Scope with the shared names and stubs;
-tasks that need them wait for that task through After and then own only their files. Keep a file
-that a script can make at build time out of the repo and out of every Scope; when the repo keeps such
-a file on purpose, give its change to one part that the others wait for. Tests: the
-tests it adds or changes. After: the tasks it waits for. When two tasks share a function, field,
-file format or command, the first task pins it: it commits the shared names and stubs plus one
-test that crosses both sides, and the tasks that use it list it under After. Split tasks so each
-owns its files; shared lines (command table, guide list, registry) go to one task or a small last
-wiring task; After only when a task needs another task's code. The
-Developer column is optional: the lead fills or changes a GitHub username here, below For the
-builders, without another approval. Leave it blank for an unassigned part. Forge next uses
-the caller's GitHub login; another developer may start it with a warning. Existing tables
-without Developer still work. The moving-parts line stays last: "none", or each new dependency, service, datastore,
-queue, background job or abstraction layer, with the Done-when item that needs it. -->
-
 | ID | Name | What it delivers | Covers | Scope | Tests | After | User-facing | Developer |
 |---|---|---|---|---|---|---|---|---|
+| B1 | Remove everything an employee owns | One transaction deletes or clears the employee's stored data, its own Gantry secrets and its settings entry. It keeps shared credentials and history, and it refuses the default employee and employees that are working. | 2, 3 | `apps/core/src/adapters/storage/postgres/repositories/agent-deletion-repository.postgres.ts`, `apps/core/src/application/agents/delete-agent.ts`, `apps/core/src/config/settings/agent-settings-removal.ts`, `apps/core/src/domain/events/runtime-event-types.ts`, `apps/core/test/integration/agent-deletion.postgres.integration.test.ts` | Add "deletes an employee's own records and stored secrets and keeps shared credentials and history" (2), "a settings reload after deletion does not bring the employee back" (3) and "refuses the default employee and an employee with work in progress and changes nothing" (3). | - | No | |
+| B2 | Delete an employee through the console API | `DELETE /ui/api/agents/{agentId}` runs the deletion. It writes `settings.yaml`, removes profile files and saved browser logins, reloads runtime routes and answers each refusal with a plain reason. Employee views report whether an employee is the default. | 2, 3, 4 | `apps/core/src/control/server/routes/browser-agents.ts`, `apps/core/src/control/server/routes/browser-agents-helpers.ts`, `apps/core/src/application/control-plane/control-plane-storage-model.ts`, `apps/core/src/app/bootstrap/fleet-boot.ts`, `apps/core/src/control/server/index.ts`, `apps/core/src/adapters/artifacts/files/local-file-artifact-bytes.ts`, `apps/core/src/domain/ports/browser-profile-artifact-store.ts`, `apps/core/src/adapters/artifacts/browser-profiles/local-browser-profile-artifact-store.ts`, `apps/core/src/adapters/artifacts/browser-profiles/s3-browser-profile-artifact-store.ts`, `apps/core/src/control/server/openapi.ts`, `apps/core/test/integration/agent-deletion-route.postgres.integration.test.ts`, `apps/core/test/unit/control/openapi.test.ts` | Add "deleting through the console removes the employee, its settings entry, its profile files and its saved browser logins" (2, 3) and "refused deletions explain why and change nothing" (4). Extend the OpenAPI path test. | B1 | No | |
+| W1 | Confirm and delete from the employee page | A Delete section on the Settings tab and a named confirmation built on a shared confirmation dialog (the availability dialog moves onto it). On success it opens the Roster with a toast. Refusals show inside the dialog. | 1, 3, 4 | `apps/web/src/ui/compositions/confirm-dialog.tsx`, `apps/web/src/features/agents/detail/agent-status-dialog.tsx`, `apps/web/src/features/agents/detail/agent-delete-dialog.tsx`, `apps/web/src/features/agents/components/agent-settings.tsx`, `apps/web/src/features/agents/detail/tabs/agent-settings-tab.tsx`, `apps/web/src/features/agents/routes/agent-detail-route.tsx`, `apps/web/src/features/agents/agents-queries.ts`, `apps/core/test/e2e/console-employee-delete.postgres.e2e.test.ts`, `apps/core/test/harness/control-http-server.ts`, `apps/core/test/harness/signed-in-console.ts` | Add "items 1, 3 and 4 delete an employee from its Settings tab after a named confirmation" (1, 3, 4). The existing employee-tabs e2e test keeps passing with the availability dialog on the shared component. | B2 | Yes | |
 
 New moving parts: none
 
 ## Notes
+
+- Ruling: Offboarded employees can be deleted - deletion is how an owner clears the secrets and data that offboarding keeps.
+- Ruling: The default employee cannot be deleted - the storage readiness check requires `agent:main_agent`, and the internal app channel is bound to it, so deleting it would stop the runtime from starting. This narrows the owner's "any employee" and is the one question for the owner.
+- Ruling: Activity and audit history stay - the owner asked to remove what the employee owns and keeps working, and history is a record, not a capability. Run links in history are cleared first, because `runtime_events.run_id` cascades.
+- Ruling: The employee's service person record stays, marked offboarded with retired aliases - past conversations and approvers point to it with blocking keys, and it holds no credentials.
+- Ruling: Messages received through the employee's own channel accounts are deleted - they cascade with the account rows, and keeping them would need a schema change.
+- Ruling: Only Gantry-stored secrets that no other channel account or MCP server references are deleted - shared credentials must stay. `env:` and `aws-sm:` values live outside Gantry, and model keys are app-wide.
+- Ruling: App-level MCP servers, tools, skills and tool secrets stay, and only the employee's bindings go - those resources belong to the Tools screen. The exception is private skills (`skill_catalog.agent_id`), which are deleted because the foreign key would otherwise make them app-wide.
+- Ruling: Open approval requests are cancelled, not deleted, and remembered approval choices are deleted - cancelled requests cannot be answered, and finished prompts stay as audit.
+- Ruling: Deleting is refused while a run is in progress - removing rows under a live lease makes that run fail mid-write. Disabling first and retrying is a simple path. Pending runs that have not started are removed.
+- Ruling: Other employees' delegate lists drop the deleted employee - blocking deletion as the CLI remove command does would contradict the request.
+- Ruling: Deletion is refused when the employee's channel account is the only owner of a conversation that other employees still use - choosing a new owner account is out of scope.
+- Ruling: A Slack or Telegram connection that is already open stays open until the next restart - channels connect at startup and disconnect only at shutdown (`apps/core/src/app/bootstrap/channel-wiring.ts`). After deletion no route, account row or agent exists, so nothing is acted on or sent. A live disconnect can be a follow-up if the owner wants it.
+- Ruling: Saved browser logins for the employee's conversations are deleted, and the shared default browser profile stays - a profile holds logged-in sessions, which are credentials, and only the per-conversation profiles carry the employee's folder in their name.
+- Ruling: The person does not type the name to confirm - the title and button name the employee, as the availability dialog already does.
+- W1 follows the Roster, Tools and Onboarding design language. It builds the confirmation as one reusable composition with variants instead of a second copy of the dialog, and runs unslop and simplify on the changed screens. The pull request includes light and dark screenshots of the Settings section and the dialog.
+- No started part of another story reserves these paths. Estimated changes outside tests: B1 about 380 lines (the repository is the bulk), B2 about 260, W1 about 300.
