@@ -20,13 +20,18 @@ import {
 } from '../operations-preview';
 import {
   diagnosticPreviewQuery,
-  interactionPreviewQuery,
   modelProviderQuery,
+  questionCountLabel,
+  questionsQuery,
 } from '../operations-queries';
 
 export function OverviewRoute() {
   const { data: providers = [] } = useQuery(modelProviderQuery);
-  const { data: interactions } = useQuery(interactionPreviewQuery);
+  const {
+    data: pendingQuestions,
+    isError: questionsError,
+    isPending: questionsPending,
+  } = useQuery(questionsQuery);
   const { data: diagnostics } = useQuery(diagnosticPreviewQuery);
   const { requestConnection } = useConnectionGate();
   const healthyChecks = diagnostics.filter(
@@ -113,8 +118,14 @@ export function OverviewRoute() {
               healthy={false}
             />
             <HealthRow
-              label="Waiting interactions"
-              detail={`${interactions.length} decisions need review`}
+              label="Waiting questions"
+              detail={
+                questionsPending
+                  ? 'Loading questions'
+                  : questionsError
+                    ? 'Question count unavailable'
+                    : questionCountLabel(pendingQuestions.questions.length)
+              }
               healthy={false}
             />
           </div>

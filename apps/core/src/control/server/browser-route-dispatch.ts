@@ -37,6 +37,10 @@ import {
   isBrowserPeoplePath,
 } from './routes/browser-people.js';
 import {
+  handleBrowserQuestionRoutes,
+  isBrowserQuestionPath,
+} from './routes/browser-questions.js';
+import {
   handleBrowserRuntimeStatus,
   isBrowserRuntimeStatusPath,
 } from './routes/browser-runtime-status.js';
@@ -52,6 +56,7 @@ type BrowserSettings = Parameters<typeof handleBrowserOnboardingRoutes>[4] &
   Parameters<typeof handleBrowserModelProviderRoutes>[3] &
   Parameters<typeof handleBrowserNavigationSummary>[4] &
   Parameters<typeof handleBrowserPeopleRoutes>[3] &
+  Parameters<typeof handleBrowserQuestionRoutes>[3] &
   Parameters<typeof handleBrowserRuntimeStatus>[4] &
   Parameters<typeof handleBrowserSkillRoutes>[4];
 
@@ -65,6 +70,7 @@ function isBrowserControlPath(pathname: string): boolean {
     isBrowserAgentsPath(pathname) ||
     isBrowserChannelAccountsPath(pathname) ||
     isBrowserPeoplePath(pathname) ||
+    isBrowserQuestionPath(pathname) ||
     pathname.startsWith('/ui/api/model-providers') ||
     isBrowserMcpServerPath(pathname) ||
     isBrowserSkillsPath(pathname)
@@ -156,6 +162,15 @@ export async function handleBrowserControlRoutes(input: {
       input.url,
       settings,
     ))
+  )
+    return true;
+  if (
+    await handleBrowserQuestionRoutes(
+      input.req,
+      input.res,
+      input.pathname,
+      settings,
+    )
   )
     return true;
   if (
