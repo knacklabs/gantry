@@ -1,11 +1,12 @@
 {
   "accounting_since": "2026-12-14T18:59:43.011448+00:00",
+  "allow_large": "Owner approved this fix; the six files are the create route, its helpers, the settings sync it must undo, the server context that wires it, and the dialog.",
   "base": "2405a957ccc1b90ae7f2b19117a66a7679c49e17",
   "branch": "fix/a-failed-settings-validation-can-leave-a",
   "done_when": "Failed creation or editing leaves the previous employee and settings state unchanged, the dialog shows the server\u2019s reason, and a duplicate name returns a conflict message.",
   "fix_kind": "backend",
   "fix_kind_explicit": true,
-  "human_touches": 0,
+  "human_touches": 1,
   "kind": "fix",
   "scope": [
     "apps/core/src/config/settings/restart-sync.ts",
@@ -24,19 +25,10 @@
       "step": "start"
     }
   ],
-  "stop": {
-    "at": "2026-12-14T18:59:42.377970+00:00",
-    "predicted_files": [
-      "apps/core/src/config/settings/restart-sync.ts",
-      "apps/core/src/control/server/handler-context.ts",
-      "apps/core/src/control/server/index.ts",
-      "apps/core/src/control/server/routes/browser-agents-helpers.ts",
-      "apps/core/src/control/server/routes/browser-agents.ts",
-      "apps/web/src/features/agents/routes/agent-create-route.tsx"
-    ],
-    "question": "Allow this fix to change 6 code files: apps/core/src/config/settings/restart-sync.ts, apps/core/src/control/server/handler-context.ts, apps/core/src/control/server/index.ts, apps/core/src/control/server/routes/browser-agents-helpers.ts, apps/core/src/control/server/routes/browser-agents.ts, apps/web/src/features/agents/routes/agent-create-route.tsx?",
-    "wait_id": "a32d4c9f-d0ab-4109-ad43-0f66d8f9123f"
-  },
+  "touch_ids": [
+    "5516c621f23fa248ac510238"
+  ],
   "touch_tracking": true,
+  "touches": 1,
   "why": "A failed settings validation can leave an employee partly saved, while the dialog hides the reason."
 }
