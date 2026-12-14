@@ -20,6 +20,10 @@ import {
   isBrowserChannelAccountsPath,
 } from './routes/browser-channel-accounts.js';
 import {
+  handleBrowserJobRoutes,
+  isBrowserJobPath,
+} from './routes/browser-jobs.js';
+import {
   handleBrowserMcpServerRoutes,
   isBrowserMcpServerPath,
 } from './routes/browser-mcp-servers.js';
@@ -70,6 +74,7 @@ function isBrowserControlPath(pathname: string): boolean {
     isBrowserAgentsPath(pathname) ||
     isBrowserChannelAccountsPath(pathname) ||
     isBrowserPeoplePath(pathname) ||
+    isBrowserJobPath(pathname) ||
     isBrowserQuestionPath(pathname) ||
     pathname.startsWith('/ui/api/model-providers') ||
     isBrowserMcpServerPath(pathname) ||
@@ -162,6 +167,16 @@ export async function handleBrowserControlRoutes(input: {
       input.url,
       settings,
     ))
+  )
+    return true;
+  if (
+    await handleBrowserJobRoutes(
+      input.req,
+      input.res,
+      input.ctx,
+      input.pathname,
+      settings,
+    )
   )
     return true;
   if (
