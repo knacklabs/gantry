@@ -2629,6 +2629,11 @@
       "key": "FULLTEST-1",
       "title": "Restore the full test run",
       "order": 169
+    },
+    {
+      "key": "CONSOLEDATA-1",
+      "title": "Connect console activity to real data",
+      "order": 170
     }
   ],
   "epics": [

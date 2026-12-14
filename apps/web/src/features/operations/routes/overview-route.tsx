@@ -20,13 +20,18 @@ import {
 } from '../operations-preview';
 import {
   diagnosticPreviewQuery,
-  interactionPreviewQuery,
   modelProviderQuery,
+  questionCountLabel,
+  questionsQuery,
 } from '../operations-queries';
 
 export function OverviewRoute() {
   const { data: providers = [] } = useQuery(modelProviderQuery);
-  const { data: interactions } = useQuery(interactionPreviewQuery);
+  const {
+    data: pendingQuestions,
+    isError: questionsError,
+    isPending: questionsPending,
+  } = useQuery(questionsQuery);
   const { data: diagnostics } = useQuery(diagnosticPreviewQuery);
   const { requestConnection } = useConnectionGate();
   const healthyChecks = diagnostics.filter(
@@ -69,7 +74,7 @@ export function OverviewRoute() {
                     <AlertTriangle size={17} aria-hidden="true" />
                   </span>
                   <div className="min-w-0">
-                    <p className="m-0 text-[13px] font-semibold text-text">
+                    <p className="m-0 text-[13px] font-medium text-text">
                       {blocker.title}
                     </p>
                     <p className="mt-1 mb-0 text-xs leading-5 text-text-secondary">
@@ -113,13 +118,19 @@ export function OverviewRoute() {
               healthy={false}
             />
             <HealthRow
-              label="Waiting interactions"
-              detail={`${interactions.length} decisions need review`}
+              label="Waiting questions"
+              detail={
+                questionsPending
+                  ? 'Loading questions'
+                  : questionsError
+                    ? 'Question count unavailable'
+                    : questionCountLabel(pendingQuestions.questions.length)
+              }
               healthy={false}
             />
           </div>
           <Link
-            className="flex min-h-11 items-center justify-between border-t border-border px-4 text-[13px] font-semibold text-text no-underline hover:bg-surface-muted"
+            className="flex min-h-11 items-center justify-between border-t border-border px-4 text-[13px] font-medium text-text no-underline hover:bg-surface-muted"
             search={{ status: 'all' }}
             to="/diagnostics"
           >
@@ -134,7 +145,7 @@ export function OverviewRoute() {
         description="The channels and direct conversations with the latest activity."
         action={
           <Link
-            className="text-xs font-semibold text-text no-underline hover:underline"
+            className="text-xs font-medium text-text no-underline hover:underline"
             search={{
               q: '',
               status: 'all',
@@ -157,7 +168,7 @@ export function OverviewRoute() {
               to="/conversations/$conversationId"
             >
               <span className="min-w-0">
-                <span className="block truncate text-[13px] font-semibold">
+                <span className="block truncate text-[13px] font-medium">
                   {conversation.name}
                 </span>
                 <span className="mt-1 block truncate text-xs text-text-secondary">
@@ -196,9 +207,7 @@ function HealthRow({
         )}
       </span>
       <span className="min-w-0">
-        <span className="block text-[13px] font-semibold text-text">
-          {label}
-        </span>
+        <span className="block text-[13px] font-medium text-text">{label}</span>
         <span className="mt-0.5 block text-xs text-text-secondary">
           {detail}
         </span>
