@@ -1,37 +1,18 @@
-import path from 'node:path';
-
 import { eq } from 'drizzle-orm';
-import { chromium, type Browser, type Page } from 'playwright-core';
-import { createServer, type ViteDevServer } from 'vite';
-import { describe, expect, it, vi } from 'vitest';
-
+import { describe, expect, it } from 'vitest';
 import { checkScreen } from '../../../../.forge/design/render-check.mjs';
-import { _setRuntimeStorageForTest } from '@core/adapters/storage/postgres/runtime-store.js';
 import { pendingInteractionsPostgres } from '@core/adapters/storage/postgres/schema/worker-coordination.js';
 import { beginDurableQuestionInteraction } from '@core/application/interactions/durable-interaction-handler.js';
-import {
-  configurePendingInteractionDurability,
-  recordDurableQuestionAnswerProgress,
-} from '@core/application/interactions/pending-interaction-durability.js';
-import { SettingsDesiredStateService } from '@core/config/settings/desired-state-service.js';
+import { recordDurableQuestionAnswerProgress } from '@core/application/interactions/pending-interaction-durability.js';
 import type { ConversationId } from '@core/domain/conversation/conversation.js';
 import type { MessageId } from '@core/domain/messages/messages.js';
 import type { ProviderAccountId } from '@core/domain/provider/provider.js';
-import {
-  ensureConfiguredAgent,
-  createDefaultRuntimeSettings,
-  saveRuntimeSettings,
-} from '@core/config/settings/runtime-settings.js';
 import type { AppId } from '@core/domain/app/app.js';
+import { hasPostgresIntegrationDatabase } from '../harness/postgres-integration-runtime.js';
 import {
-  reserveControlPort,
-  startTestControlServer,
-} from '../harness/control-http-server.js';
-import {
-  createPostgresIntegrationRuntime,
-  hasPostgresIntegrationDatabase,
-  type PostgresIntegrationRuntime,
-} from '../harness/postgres-integration-runtime.js';
+  seedHistoryAccount,
+  withSignedInConsole,
+} from '../harness/signed-in-console.js';
 
 const appId = 'default' as AppId;
 const targetRequestId = 'console-question-release-plan';
@@ -79,62 +60,6 @@ async function seedWaitingQuestions() {
     appId,
     answers: { [savedQuestion]: 'Canary' },
   });
-}
-
-async function withSignedInConsole(
-  run: (input: {
-    page: Page;
-    runtime: PostgresIntegrationRuntime;
-    origin: string;
-  }) => Promise<void>,
-) {
-  const runtime = await createPostgresIntegrationRuntime({
-    schemaPrefix: 'console_activity',
-  });
-  let api: Awaited<ReturnType<typeof startTestControlServer>> | undefined;
-  let web: ViteDevServer | undefined;
-  let browser: Browser | undefined;
-  try {
-    // Binding the server storage also configures question durability for this database.
-    _setRuntimeStorageForTest(runtime.storageRuntime);
-    const port = await reserveControlPort();
-    const origin = `http://127.0.0.1:${port}`;
-    const settings = createDefaultRuntimeSettings();
-    settings.authentication.canonicalOrigin = origin;
-    saveRuntimeSettings(process.env.GANTRY_HOME!, settings);
-    api = await startTestControlServer({
-      token: 'console-activity-test',
-      appId,
-      scopes: ['memory:read'],
-    });
-    vi.stubEnv('GANTRY_LOCAL_CORE_ORIGIN', api.baseUrl);
-    web = await createServer({
-      configFile: path.resolve('apps/web/vite.config.ts'),
-      root: path.resolve('apps/web'),
-      server: { host: '127.0.0.1', port, strictPort: true },
-    });
-    await web.listen();
-    browser = await chromium.launch({ headless: true });
-    const context = await browser.newContext({
-      viewport: { width: 1440, height: 900 },
-    });
-    const page = await context.newPage();
-    context.setDefaultTimeout(10_000);
-    const { createLocalAuthorizationUrl } =
-      await import('@core/control/server/routes/browser-auth.js');
-    await page.goto(
-      await createLocalAuthorizationUrl({ canonicalOrigin: origin }),
-    );
-    await page.waitForURL(`${origin}/ui`);
-    await run({ page, runtime, origin });
-  } finally {
-    configurePendingInteractionDurability(null);
-    await browser?.close();
-    await web?.close();
-    await api?.close();
-    vi.unstubAllEnvs();
-    await runtime.cleanup();
-  }
 }
 
 // reason: the signed-in Console needs a real isolated Postgres database.
@@ -309,24 +234,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       () =>
         withSignedInConsole(async ({ page, runtime, origin }) => {
           const now = '2026-07-01T09:00:00.000Z';
-          const settings = createDefaultRuntimeSettings();
-          ensureConfiguredAgent(settings, {
-            agentId: 'reader',
-            agentFolder: 'reader',
-            agentName: 'History reader',
-          });
-          settings.providers.slack.enabled = true;
-          settings.providerAccounts.history = {
-            agentId: 'reader',
-            provider: 'slack',
-            label: 'History workspace',
-            runtimeSecretRefs: { bot_token: 'gantry-secret:HISTORY_TOKEN' },
-          };
-          await new SettingsDesiredStateService({
-            ops: runtime.ops,
-            repositories: runtime.repositories,
-            clock: { now: () => now },
-          }).reconcile(settings);
+          await seedHistoryAccount(runtime, now);
           const updates = Array.from(
             { length: 51 },
             (_, i) => 'Dispatch update ' + (i + 1),

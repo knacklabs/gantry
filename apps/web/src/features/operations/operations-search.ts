@@ -45,5 +45,5 @@ export const interactionSearchSchema = z.object({
 });
 
 export const diagnosticSearchSchema = z.object({
-  status: z.enum(['all', 'passing', 'warning', 'failing']).catch('all'),
+  status: z.enum(['all', 'pass', 'fail']).catch('all'),
 });

@@ -20,6 +20,10 @@ import {
   isBrowserChannelAccountsPath,
 } from './routes/browser-channel-accounts.js';
 import {
+  diagnosticsPath,
+  handleBrowserDiagnostics,
+} from './routes/browser-diagnostics.js';
+import {
   handleBrowserJobRoutes,
   isBrowserJobPath,
 } from './routes/browser-jobs.js';
@@ -55,6 +59,7 @@ import {
 
 type BrowserSettings = Parameters<typeof handleBrowserOnboardingRoutes>[4] &
   Parameters<typeof handleBrowserAgentRoutes>[5] &
+  Parameters<typeof handleBrowserDiagnostics>[4] &
   Parameters<typeof handleBrowserChannelAccountRoutes>[4] &
   Parameters<typeof handleBrowserMcpServerRoutes>[4] &
   Parameters<typeof handleBrowserModelProviderRoutes>[3] &
@@ -74,6 +79,7 @@ function isBrowserControlPath(pathname: string): boolean {
     isBrowserAgentsPath(pathname) ||
     isBrowserChannelAccountsPath(pathname) ||
     isBrowserPeoplePath(pathname) ||
+    pathname === diagnosticsPath ||
     isBrowserJobPath(pathname) ||
     isBrowserQuestionPath(pathname) ||
     pathname.startsWith('/ui/api/model-providers') ||
@@ -167,6 +173,16 @@ export async function handleBrowserControlRoutes(input: {
       input.url,
       settings,
     ))
+  )
+    return true;
+  if (
+    await handleBrowserDiagnostics(
+      input.req,
+      input.res,
+      input.ctx,
+      input.pathname,
+      settings,
+    )
   )
     return true;
   if (

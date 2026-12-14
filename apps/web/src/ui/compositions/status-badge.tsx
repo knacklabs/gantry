@@ -8,6 +8,9 @@ const toneByStatus: Record<string, BadgeVariant> = {
   deployed: 'success',
   draft: 'neutral',
   enabled: 'success',
+  fail: 'danger',
+  pass: 'success',
+  warn: 'attention',
   failed: 'danger',
   failing: 'danger',
   healthy: 'success',
@@ -28,7 +31,12 @@ const toneByStatus: Record<string, BadgeVariant> = {
 
 export function StatusBadge({ status }: { status: string }) {
   return (
-    <Badge variant={toneByStatus[status] ?? 'neutral'}>
+    <Badge
+      className={
+        ['pass', 'fail', 'warn'].includes(status) ? 'text-text' : undefined
+      }
+      variant={toneByStatus[status] ?? 'neutral'}
+    >
       {formatStatus(status)}
     </Badge>
   );
