@@ -8,11 +8,10 @@ import {
   guardrails,
   memoryPipeline,
   memoryStores,
-  models,
 } from './runtime-preview';
 
 export const runtimeQueryKeys = {
-  all: ['runtime-preview'] as const,
+  all: ['runtime'] as const,
   jobs: () => ['jobs'] as const,
   job: (id: string) => [...runtimeQueryKeys.jobs(), id] as const,
   models: () => [...runtimeQueryKeys.all, 'models'] as const,
@@ -80,11 +79,23 @@ export function jobSchedule(job: Job) {
   }
 }
 
-export const modelPreviewQuery = queryOptions({
+type CatalogModel = {
+  id: string;
+  displayName: string;
+  routeLabel: string;
+  available: boolean;
+};
+
+export const modelsQuery = queryOptions({
   queryKey: runtimeQueryKeys.models(),
-  queryFn: () => models,
-  initialData: models,
+  queryFn: async ({ signal }): Promise<{ models: CatalogModel[] } | null> => {
+    const response = await browserFetch('/ui/api/models', { signal });
+    if (response.status === 403) return null;
+    if (!response.ok) throw new Error('Could not load models.');
+    return response.json();
+  },
 });
+
 export const memoryEnginePreviewQuery = queryOptions({
   queryKey: runtimeQueryKeys.memory(),
   queryFn: () => ({ stores: memoryStores, pipeline: memoryPipeline }),

@@ -1,10 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { randomBytes } from 'node:crypto';
+
+import { describe, expect, it, vi } from 'vitest';
 
 import { checkScreen } from '../../../../.forge/design/render-check.mjs';
 import {
   markDraining,
   _resetDrainingStateForTest,
 } from '@core/app/bootstrap/draining-state.js';
+import { ModelCredentialService } from '@core/application/model-credentials/model-credential-service.js';
+import { listModelCatalogEntries } from '@core/shared/model-catalog.js';
 import type { AppId } from '@core/domain/app/app.js';
 import type { ConversationId } from '@core/domain/conversation/conversation.js';
 import type { ProviderAccountId } from '@core/domain/provider/provider.js';
@@ -87,6 +91,60 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           } finally {
             _resetDrainingStateForTest();
           }
+        }),
+      120_000,
+    );
+
+    it(
+      'Models reflects a saved provider credential',
+      () =>
+        withSignedInConsole(async ({ page, runtime, origin }) => {
+          const entry = listModelCatalogEntries().find(
+            (model) => model.modelRoute.id === 'anthropic',
+          )!;
+          const path = origin + '/ui/runtime/models';
+          await page.goto(path);
+          const model = page
+            .getByRole('listitem')
+            .filter({ has: page.getByText(entry.displayName, { exact: true }) })
+            .filter({
+              has: page.getByText(entry.modelRoute.label, { exact: true }),
+            });
+          await model.getByText('Not configured', { exact: true }).waitFor();
+
+          vi.stubEnv(
+            'SECRET_ENCRYPTION_KEY',
+            randomBytes(32).toString('base64'),
+          );
+          vi.stubEnv('SECRET_ENCRYPTION_KEYRING_JSON', '');
+          await new ModelCredentialService(
+            runtime.repositories.modelCredentials,
+          ).set({
+            appId: 'default' as AppId,
+            providerId: 'anthropic',
+            authMode: 'api_key',
+            payload: { apiKey: 'console-model-test-key' },
+          });
+          const [response] = await Promise.all([
+            page.waitForResponse(origin + '/ui/api/models'),
+            page.reload(),
+          ]);
+          expect(response.ok()).toBe(true);
+          const { models } = await response.json();
+          expect(models).toContainEqual({
+            id: entry.id,
+            displayName: entry.displayName,
+            routeLabel: entry.modelRoute.label,
+            available: true,
+          });
+          await model.getByText('Configured', { exact: true }).waitFor();
+          await page
+            .getByRole('listitem')
+            .filter({ has: page.getByText('OpenAI', { exact: true }) })
+            .first()
+            .getByText('Not configured', { exact: true })
+            .waitFor();
+          await checkScreen(page, { name: 'console-models', path });
         }),
       120_000,
     );

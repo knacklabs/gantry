@@ -27,7 +27,7 @@ export const jobDetailSearchSchema = z.object({
 });
 
 export const modelSearchSchema = z.object({
-  family: z.enum(['all', 'Anthropic', 'OpenAI', 'OpenRouter']).catch('all'),
+  family: z.string().min(1).catch('all'),
 });
 
 export const activitySearchSchema = z.object({

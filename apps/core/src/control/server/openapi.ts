@@ -194,6 +194,38 @@ function buildPaths(): Record<string, Record<string, Record<string, unknown>>> {
         },
       },
     },
+    '/ui/api/models': {
+      get: {
+        operationId: 'listBrowserModels',
+        summary:
+          'List catalog models and routes with active credentials for the signed-in app.',
+        security: [{ browserSession: [] }, { hostedBrowserSession: [] }],
+        'x-gantry-required-scopes': ['sessions:read'],
+        responses: {
+          '200': response('Catalog entries and their configuration status.', {
+            type: 'object',
+            required: ['models'],
+            properties: {
+              models: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  required: ['id', 'displayName', 'routeLabel', 'available'],
+                  properties: {
+                    id: { type: 'string' },
+                    displayName: { type: 'string' },
+                    routeLabel: { type: 'string' },
+                    available: { type: 'boolean' },
+                  },
+                },
+              },
+            },
+          }),
+          '401': response('Sign in is required.', { type: 'object' }),
+          '403': response('Access denied.', { type: 'object' }),
+        },
+      },
+    },
     '/ui/api/jobs': {
       get: {
         operationId: 'listBrowserJobs',

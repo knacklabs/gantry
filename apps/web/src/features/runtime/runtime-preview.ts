@@ -1,13 +1,3 @@
-export type ModelPreview = {
-  alias: string;
-  family: string;
-  compatibleHarnesses: string[];
-  readiness: 'ready' | 'attention';
-  requests24h: number;
-  tokens24h: string;
-  cost24h: string;
-};
-
 export type ActivityPreview = {
   id: string;
   time: string;
@@ -18,45 +8,6 @@ export type ActivityPreview = {
   detail: string;
   outcome: 'success' | 'attention' | 'failed';
 };
-
-export const models: ModelPreview[] = [
-  {
-    alias: 'sonnet',
-    family: 'Anthropic',
-    compatibleHarnesses: ['auto', 'anthropic_sdk'],
-    readiness: 'ready',
-    requests24h: 92,
-    tokens24h: '1.8M',
-    cost24h: '$8.42',
-  },
-  {
-    alias: 'opus',
-    family: 'Anthropic',
-    compatibleHarnesses: ['auto', 'anthropic_sdk'],
-    readiness: 'ready',
-    requests24h: 31,
-    tokens24h: '840K',
-    cost24h: '$3.76',
-  },
-  {
-    alias: 'gpt-5',
-    family: 'OpenAI',
-    compatibleHarnesses: ['auto', 'deepagents'],
-    readiness: 'ready',
-    requests24h: 19,
-    tokens24h: '310K',
-    cost24h: '$0.22',
-  },
-  {
-    alias: 'openrouter-reasoning',
-    family: 'OpenRouter',
-    compatibleHarnesses: ['auto', 'deepagents'],
-    readiness: 'attention',
-    requests24h: 0,
-    tokens24h: '0',
-    cost24h: '$0.00',
-  },
-];
 
 export const memoryStores = [
   {
