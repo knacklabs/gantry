@@ -9,11 +9,19 @@
   },
   "doc": "plans/CONSOLE-DATA-1.md",
   "human_touches": 0,
-  "status": "planning",
+  "status": "read",
   "steps": [
     {
       "at": "2026-12-14T11:48:04.221212+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-14T12:04:45.694259+00:00",
+      "step": "read"
+    },
+    {
+      "at": "2026-12-14T12:09:37.282815+00:00",
+      "step": "read"
     }
   ],
   "title": "Connect console screens to real data",
