@@ -39,6 +39,15 @@ describe('GroupQueue', () => {
     vi.useRealTimers();
   });
 
+  function observeRunnerControl() {
+    const control = {
+      writeContinuationInput: vi.fn(),
+      writeCloseSignal: vi.fn(),
+    };
+    queue = new GroupQueue({ runnerControlPort: control });
+    return control;
+  }
+
   // --- Single group at a time ---
 
   it('selects priority task groups from large backlogs without rotating the queue', () => {
@@ -676,7 +685,7 @@ describe('GroupQueue', () => {
   });
 
   it('preempts idle agent run when task is enqueued', async () => {
-    const fs = await import('fs');
+    const control = observeRunnerControl();
     let resolveProcess: () => void;
 
     const processMessages = vi.fn(async () => {
@@ -696,25 +705,22 @@ describe('GroupQueue', () => {
     queue.registerProcess('group1@g.us', {} as any, 'run-1', 'test-group');
     queue.notifyIdle('group1@g.us');
 
-    // Clear previous writes, then enqueue a task
-    const writeFileSync = vi.mocked(fs.default.writeFileSync);
-    writeFileSync.mockClear();
-
+    // Enqueue a task after the message run becomes idle.
     const taskFn = vi.fn(async () => {});
     queue.enqueueTask('group1@g.us', 'task-1', taskFn);
 
-    // _close SHOULD have been written (agent run is idle)
-    const closeWrites = writeFileSync.mock.calls.filter(
-      (call) => typeof call[0] === 'string' && call[0].endsWith('_close'),
-    );
-    expect(closeWrites).toHaveLength(1);
+    // An idle run yields to the queued task through the runner control port.
+    expect(control.writeCloseSignal).toHaveBeenCalledExactlyOnceWith({
+      workspaceFolder: 'test-group',
+      threadId: null,
+    });
 
     resolveProcess!();
     await vi.advanceTimersByTimeAsync(10);
   });
 
   it('pipes follow-up messages into an idle-waiting live run', async () => {
-    const fs = await import('fs');
+    const control = observeRunnerControl();
     let resolveProcess: () => void;
 
     const processMessages = vi.fn(async () => {
@@ -735,25 +741,25 @@ describe('GroupQueue', () => {
     // A new user message continues the live SDK stream after the prior turn.
     const piped = queue.sendMessage('group1@g.us', 'hello');
     expect(piped).toBe(true);
+    expect(control.writeContinuationInput).toHaveBeenCalledExactlyOnceWith({
+      workspaceFolder: 'test-group',
+      text: 'hello',
+      sequence: 0,
+      threadId: null,
+    });
 
     // enqueueMessageCheck while active records pending work without closing the
     // stream; task runs still preempt when the live run is idle again.
-    const writeFileSync = vi.mocked(fs.default.writeFileSync);
-    writeFileSync.mockClear();
     queue.notifyIdle('group1@g.us');
     queue.enqueueMessageCheck('group1@g.us');
-    const closeFromPendingMessage = writeFileSync.mock.calls.filter(
-      (call) => typeof call[0] === 'string' && call[0].endsWith('_close'),
-    );
-    expect(closeFromPendingMessage).toHaveLength(0);
+    expect(control.writeCloseSignal).not.toHaveBeenCalled();
 
-    writeFileSync.mockClear();
     const taskFn = vi.fn(async () => {});
     queue.enqueueTask('group1@g.us', 'task-1', taskFn);
-    const closeWritesAfterTask = writeFileSync.mock.calls.filter(
-      (call) => typeof call[0] === 'string' && call[0].endsWith('_close'),
-    );
-    expect(closeWritesAfterTask).toHaveLength(1);
+    expect(control.writeCloseSignal).toHaveBeenCalledExactlyOnceWith({
+      workspaceFolder: 'test-group',
+      threadId: null,
+    });
 
     resolveProcess!();
     await vi.advanceTimersByTimeAsync(10);
@@ -808,7 +814,7 @@ describe('GroupQueue', () => {
   });
 
   it('task enqueue after queued idle messages preempts with a single close write', async () => {
-    const fs = await import('fs');
+    const control = observeRunnerControl();
     let resolveProcess: () => void;
 
     const processMessages = vi.fn(async () => {
@@ -824,21 +830,15 @@ describe('GroupQueue', () => {
     queue.registerProcess('group1@g.us', {} as any, 'run-1', 'test-group');
     queue.notifyIdle('group1@g.us');
 
-    const writeFileSync = vi.mocked(fs.default.writeFileSync);
-    writeFileSync.mockClear();
     queue.enqueueMessageCheck('group1@g.us');
-    const firstCloseWrites = writeFileSync.mock.calls.filter(
-      (call) => typeof call[0] === 'string' && call[0].endsWith('_close'),
-    );
-    expect(firstCloseWrites).toHaveLength(0);
+    expect(control.writeCloseSignal).not.toHaveBeenCalled();
 
-    writeFileSync.mockClear();
     const taskFn = vi.fn(async () => {});
     queue.enqueueTask('group1@g.us', 'task-1', taskFn);
-    const secondCloseWrites = writeFileSync.mock.calls.filter(
-      (call) => typeof call[0] === 'string' && call[0].endsWith('_close'),
-    );
-    expect(secondCloseWrites).toHaveLength(1);
+    expect(control.writeCloseSignal).toHaveBeenCalledExactlyOnceWith({
+      workspaceFolder: 'test-group',
+      threadId: null,
+    });
 
     resolveProcess!();
     await vi.advanceTimersByTimeAsync(10);
@@ -1057,7 +1057,7 @@ describe('GroupQueue', () => {
   // --- Coverage for shutdown with active processes (lines 355-356) ---
 
   it('shutdown signals active message runs to close before waiting', async () => {
-    const fs = await import('fs');
+    const control = observeRunnerControl();
     let resolveProcess: () => void;
     const processMessages = vi.fn(async () => {
       await new Promise<void>((resolve) => {
@@ -1074,16 +1074,13 @@ describe('GroupQueue', () => {
     const mockProcess = { killed: false } as any;
     queue.registerProcess('group1@g.us', mockProcess, 'run-active', 'team');
 
-    const writeFileSync = vi.mocked(fs.default.writeFileSync);
-    writeFileSync.mockClear();
-
     // Shutdown should request a graceful runner close without killing the process.
     await queue.shutdown(0);
 
-    const closeWrites = writeFileSync.mock.calls.filter(
-      (call) => typeof call[0] === 'string' && call[0].endsWith('_close'),
-    );
-    expect(closeWrites).toHaveLength(1);
+    expect(control.writeCloseSignal).toHaveBeenCalledExactlyOnceWith({
+      workspaceFolder: 'team',
+      threadId: null,
+    });
     expect(mockProcess.killed).toBe(false);
 
     // After shutdown, new enqueues should be ignored
@@ -1143,7 +1140,7 @@ describe('GroupQueue', () => {
   });
 
   it('preempts when idle arrives with pending tasks', async () => {
-    const fs = await import('fs');
+    const control = observeRunnerControl();
     let resolveProcess: () => void;
 
     const processMessages = vi.fn(async () => {
@@ -1162,25 +1159,18 @@ describe('GroupQueue', () => {
     // Register process and enqueue a task (no idle yet — no preemption)
     queue.registerProcess('group1@g.us', {} as any, 'run-1', 'test-group');
 
-    const writeFileSync = vi.mocked(fs.default.writeFileSync);
-    writeFileSync.mockClear();
-
     const taskFn = vi.fn(async () => {});
     queue.enqueueTask('group1@g.us', 'task-1', taskFn);
 
-    let closeWrites = writeFileSync.mock.calls.filter(
-      (call) => typeof call[0] === 'string' && call[0].endsWith('_close'),
-    );
-    expect(closeWrites).toHaveLength(0);
+    expect(control.writeCloseSignal).not.toHaveBeenCalled();
 
     // Now agent run becomes idle — should preempt because task is pending
-    writeFileSync.mockClear();
     queue.notifyIdle('group1@g.us');
 
-    closeWrites = writeFileSync.mock.calls.filter(
-      (call) => typeof call[0] === 'string' && call[0].endsWith('_close'),
-    );
-    expect(closeWrites).toHaveLength(1);
+    expect(control.writeCloseSignal).toHaveBeenCalledExactlyOnceWith({
+      workspaceFolder: 'test-group',
+      threadId: null,
+    });
 
     resolveProcess!();
     await vi.advanceTimersByTimeAsync(10);

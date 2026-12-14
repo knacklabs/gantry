@@ -1931,8 +1931,16 @@ describe('createGroupProcessor', () => {
     });
 
     it('drains visible error output before terminalizing delivery hooks', async () => {
-      const onFirstVisibleOutput = vi.fn();
       const { deps, channel } = setupHappyPath();
+      const inputRepository = deps.getInputRepository!();
+      const onFirstVisibleOutput = vi.fn(() => {
+        expect(channel.sendMessage).toHaveBeenCalledWith(
+          'group1@g.us',
+          'I could not finish this request.',
+        );
+        expect(inputRepository.commitInput).toHaveBeenCalledOnce();
+        expect(inputRepository.releaseInput).not.toHaveBeenCalled();
+      });
       const errorOutput: AgentOutput = {
         status: 'error',
         result: 'I could not finish this request.',
@@ -1959,7 +1967,12 @@ describe('createGroupProcessor', () => {
         'group1@g.us',
         'I could not finish this request.',
       );
-      expect(deps.getInputRepository?.().releaseInput).not.toHaveBeenCalled();
+      // Cleanup releases only unconfirmed input; the visible reply keeps this
+      // input committed and therefore cannot replay it in the next turn.
+      expect(inputRepository.releaseInput).toHaveBeenCalledOnce();
+      await expect(
+        vi.mocked(inputRepository.releaseInput).mock.results[0]?.value,
+      ).resolves.toBe(0);
       expect(onFirstVisibleOutput).toHaveBeenCalledOnce();
       expect(channel.setTyping).toHaveBeenLastCalledWith('group1@g.us', false);
     });
