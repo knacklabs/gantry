@@ -2,11 +2,19 @@
   "accounting_since": "2026-12-14T16:34:11.644168+00:00",
   "doc": "plans/CONSOLE-WIDTH-1.md",
   "human_touches": 0,
-  "status": "planning",
+  "status": "read",
   "steps": [
     {
       "at": "2026-12-14T16:34:11.620393+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-14T18:27:17.096854+00:00",
+      "step": "read"
+    },
+    {
+      "at": "2026-12-14T18:45:09.902719+00:00",
+      "step": "read"
     }
   ],
   "title": "Make console page widths consistent",

@@ -1,13 +1,13 @@
 ---
 reader: codex (gpt-6.1-sol)
-read_at: 2026-12-14T18:27:17.074873+00:00
-seconds: 58.789
-read_hash: 74387e7e08bc85910a619642dcf136fec5d5dd5e
-round: 1
-passed: no
-doc_seen: 74387e7e08bc85910a619642dcf136fec5d5dd5e
+read_at: 2026-12-14T18:45:09.877814+00:00
+seconds: 36.475
+read_hash: 06d6bf113e85ccea79b48af590c5596cf8b3c47b
+round: 2
+passed: yes
+doc_seen: 06d6bf113e85ccea79b48af590c5596cf8b3c47b
 spec_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
-notes_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+notes_seen: e3953f1a679f33bceec2b913beffb524c71180c7
 answers_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
 conversation: 01a275ce-3a77-7230-b497-e02d97eca310
 session:
@@ -56,3 +56,11 @@ Only a genuine trade-off goes to the human, as a question with options.
    `plans/CONSOLE-WIDTH-1.md:17` requires a shared page layout, but `apps/web/src/features/agents/routes/agent-create-route.tsx:62` renders only the onboarding dialog. Its content uses a portal (`apps/web/src/ui/primitives/dialog.tsx:70`), so wrapping it in a page container adds no visible page content. Define what occupies that container so the builder can deliver item 3 without inventing a screen.
    Gain 4, Work 1, Harm 3
    Disposition: cut New employee is a dialog, not a page; item removed
+
+## Round 2
+
+4. Advisory: The desktop proof requires 1240px where only 1164px fits.
+   Raise: Test.
+   Case: normal use - running the planned test with the desktop sidebar expanded.
+   `plans/CONSOLE-WIDTH-1.md:29` requires an exact 1240px width at a 1440px viewport. The existing sidebar takes 232px (`apps/web/src/styles.css:455`), and content padding takes another 44px (`apps/web/src/styles.css:505`), leaving 1164px. The new test would reject a correct shrinking container. Use a wider viewport to prove the 1240px maximum.
+   Gain 3, Work 1, Harm 3
