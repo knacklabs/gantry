@@ -35,6 +35,7 @@ export class ConversationControlService {
 
   async list(input: {
     appId: AppId;
+    includeInactive?: boolean;
     providerAccountId?: ProviderAccountId;
   }): Promise<Conversation[]> {
     return await this.deps.conversations.listConversations(input);
@@ -60,6 +61,19 @@ export class ConversationControlService {
   }): Promise<ConversationThread[]> {
     const conversation = await this.get(input);
     return await this.deps.conversations.listThreads(conversation.id);
+  }
+
+  async listRecentMessages(input: {
+    appId: AppId;
+    conversationId: ConversationId;
+    limit: number;
+  }): Promise<Message[]> {
+    const conversation = await this.get(input);
+    return await this.deps.messages.listRecentMessages({
+      appId: input.appId,
+      conversationId: conversation.id,
+      limit: input.limit,
+    });
   }
 
   async listMessages(input: {

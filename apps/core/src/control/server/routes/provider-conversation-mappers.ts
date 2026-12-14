@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 import type { AppId } from '../../../domain/app/app.js';
 import type {
   ConversationInstall,
@@ -23,6 +25,15 @@ import type { AgentId } from '../../../domain/agent/agent.js';
 import type { ExternalRef } from '../../../shared/ids/branded-id.js';
 import { ApplicationError } from '../../../application/common/application-error.js';
 import type { ConversationInstallPatch } from '../../../application/provider-conversations/provider-conversation-control-use-cases.js';
+
+export const includeInactiveSchema = z.enum(['true', 'false']);
+
+export function parseIncludeInactive(url: string | undefined) {
+  const params = new URL(url || '/', 'http://localhost').searchParams;
+  return includeInactiveSchema.safeParse(
+    params.get('includeInactive') ?? 'false',
+  );
+}
 
 export function parseLimit(raw: string | null): number | undefined {
   if (!raw) return undefined;
@@ -209,6 +220,28 @@ function messagePartToResponse(part: MessagePart, ordinal: number) {
     case 'redacted':
       return { ordinal, kind: 'redacted', payload: { reason: part.reason } };
   }
+}
+
+export function browserMessageToResponse(message: Message) {
+  return {
+    id: message.id,
+    sender: message.senderDisplayName?.trim() || message.direction,
+    createdAt: message.createdAt,
+    text: message.parts
+      .flatMap((part) => {
+        switch (part.kind) {
+          case 'text':
+            return [part.text];
+          case 'markdown':
+            return [part.markdown];
+          case 'code':
+            return [part.code];
+          default:
+            return [];
+        }
+      })
+      .join('\n'),
+  };
 }
 
 export function messageToResponse(message: Message) {

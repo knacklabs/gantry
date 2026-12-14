@@ -33,10 +33,10 @@ export const providerSearchSchema = z.object({
 
 export const conversationSearchSchema = z.object({
   q: z.string().catch(''),
-  status: z.enum(['all', 'active', 'quiet', 'blocked']).catch('all'),
+  status: z.enum(['all', 'active', 'archived', 'disabled']).catch('all'),
   page,
-  sort: z.enum(['name', 'provider', 'activity', 'status']).catch('activity'),
-  desc: descending,
+  sort: z.enum(['title', 'status', 'updated']).catch('updated'),
+  desc: z.boolean().catch(true),
 });
 
 export const interactionSearchSchema = z.object({

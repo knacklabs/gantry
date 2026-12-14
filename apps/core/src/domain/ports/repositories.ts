@@ -248,6 +248,7 @@ export interface ProviderAccountRepository {
 export interface ConversationRepository {
   listConversations(input: {
     appId: AppId;
+    includeInactive?: boolean;
     providerAccountId?: ProviderAccountId;
   }): Promise<Conversation[]>;
   getConversation(id: ConversationId): Promise<Conversation | null>;
@@ -304,6 +305,7 @@ export interface MessageRepository {
     limit?: number;
   }): Promise<Message[]>;
   listRecentMessages(input: {
+    appId?: AppId;
     conversationId: ConversationId;
     threadId?: ConversationThreadId;
     after?: string;

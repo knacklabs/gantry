@@ -60,6 +60,8 @@ export function DataTable<TData>({
     data,
     // The route owns pagination. Resetting it internally can loop on a sort change.
     autoResetPageIndex: false,
+    // The URL always names a sort column, so toggle between the two directions.
+    enableSortingRemoval: false,
     getCoreRowModel: getCoreRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
     getSortedRowModel: getSortedRowModel(),

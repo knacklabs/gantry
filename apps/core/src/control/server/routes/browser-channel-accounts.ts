@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 
 import { getRuntimeStorage } from '../../../adapters/storage/postgres/runtime-store.js';
 import { CapabilitySecretService } from '../../../application/capability-secrets/capability-secret-service.js';
+import { ConversationControlService } from '../../../application/conversations/conversation-control-use-cases.js';
 import { ConversationAdministrationService } from '../../../application/provider-conversations/conversation-administration-service.js';
 import {
   ConversationInstallControlService,
@@ -25,7 +26,11 @@ import {
   discoverBrowserConversations,
   joinBrowserConversation,
 } from './browser-channel-conversation-discovery.js';
-import { browserConversationToResponse } from './provider-conversation-mappers.js';
+import {
+  browserConversationToResponse,
+  browserMessageToResponse,
+  parseIncludeInactive,
+} from './provider-conversation-mappers.js';
 import { browserRoleAllowsScope } from '../browser-scope-policy.js';
 import type { ControlRouteContext } from '../handler-context.js';
 import {
@@ -53,6 +58,8 @@ type BrowserChannelAccountSettings = {
 
 const CHANNEL_PROVIDERS_PATH = '/ui/api/channel-providers';
 const CHANNEL_ACCOUNTS_PATH = '/ui/api/channel-accounts';
+const CONVERSATION_MESSAGES_PATH =
+  /^\/ui\/api\/conversations\/([^/]+)\/messages$/;
 const CONVERSATIONS_PATH = '/ui/api/conversations';
 const AGENT_INSTALLS_PATH =
   /^\/ui\/api\/agents\/([^/]+)\/conversation-installs$/;
@@ -84,6 +91,7 @@ export function isBrowserChannelAccountsPath(pathname: string): boolean {
     pathname === CHANNEL_PROVIDERS_PATH ||
     pathname === CHANNEL_ACCOUNTS_PATH ||
     pathname === CONVERSATIONS_PATH ||
+    CONVERSATION_MESSAGES_PATH.test(pathname) ||
     AGENT_INSTALLS_PATH.test(pathname) ||
     ACCOUNT_DISCOVERY_PATH.test(pathname) ||
     ACCOUNT_CONVERSATION_JOIN_PATH.test(pathname) ||
@@ -176,11 +184,14 @@ export async function handleBrowserChannelAccountRoutes(
     AGENT_INSTALLS_PATH.test(pathname) ||
     AGENT_INSTALL_PATH.test(pathname) ||
     CONVERSATION_MEMBERS_PATH.test(pathname);
-  const requiredScope = needsAgentAdministration
-    ? 'agents:admin'
-    : pathname === CONVERSATIONS_PATH
-      ? 'conversations:read'
-      : 'providers:read';
+  const messagesMatch = pathname.match(CONVERSATION_MESSAGES_PATH);
+  const requiredScope = messagesMatch
+    ? 'messages:read'
+    : needsAgentAdministration
+      ? 'agents:admin'
+      : pathname === CONVERSATIONS_PATH
+        ? 'conversations:read'
+        : 'providers:read';
   if (!browserRoleAllowsScope(role, requiredScope)) {
     sendError(
       res,
@@ -229,12 +240,33 @@ export async function handleBrowserChannelAccountRoutes(
     });
     return true;
   }
+  const history = new ConversationControlService(storage.repositories);
   if (pathname === CONVERSATIONS_PATH) {
-    const conversations =
-      await storage.repositories.conversations.listConversations({ appId });
+    const includeInactive = parseIncludeInactive(req.url);
+    if (!includeInactive.success) {
+      sendError(res, 400, 'INVALID_REQUEST', 'Use true or false.');
+      return true;
+    }
+    const conversations = await history.list({
+      appId,
+      includeInactive: includeInactive.data === 'true',
+    });
     sendJson(res, 200, {
       conversations: conversations.map(browserConversationToResponse),
     });
+    return true;
+  }
+  if (messagesMatch) {
+    try {
+      const messages = await history.listRecentMessages({
+        appId,
+        conversationId: decodeURIComponent(messagesMatch[1]!) as ConversationId,
+        limit: 50,
+      });
+      sendJson(res, 200, { messages: messages.map(browserMessageToResponse) });
+    } catch (error) {
+      if (!sendApplicationError(res, error)) throw error;
+    }
     return true;
   }
   const approverSummaryMatch = pathname.match(CONVERSATION_APPROVERS_PATH);

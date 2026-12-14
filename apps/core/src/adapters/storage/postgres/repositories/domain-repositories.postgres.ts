@@ -855,6 +855,7 @@ export class PostgresConversationRepository implements ConversationRepository {
   constructor(private readonly db: CanonicalDb) {}
   async listConversations(input: {
     appId: Conversation['appId'];
+    includeInactive?: boolean;
     providerAccountId?: ProviderAccount['id'];
   }): Promise<Conversation[]> {
     const rows = await this.db
@@ -863,7 +864,9 @@ export class PostgresConversationRepository implements ConversationRepository {
       .where(
         and(
           eq(pgSchema.conversationsPostgres.appId, input.appId),
-          eq(pgSchema.conversationsPostgres.status, 'active'),
+          input.includeInactive
+            ? undefined
+            : eq(pgSchema.conversationsPostgres.status, 'active'),
           input.providerAccountId
             ? eq(
                 pgSchema.conversationsPostgres.providerAccountId,
@@ -1442,6 +1445,7 @@ export class PostgresMessageRepository implements MessageRepository {
     return this.listMessagePage(input, false);
   }
   async listRecentMessages(input: {
+    appId?: AppId;
     conversationId: Conversation['id'];
     threadId?: ConversationThread['id'];
     after?: string;
@@ -1450,7 +1454,7 @@ export class PostgresMessageRepository implements MessageRepository {
     return this.listMessagePage(input, true);
   }
   private async listMessagePage(
-    input: Parameters<MessageRepository['listMessages']>[0],
+    input: Parameters<MessageRepository['listRecentMessages']>[0],
     latest: boolean,
   ): Promise<Message[]> {
     const m = pgSchema.messagesPostgres;
@@ -1475,6 +1479,7 @@ export class PostgresMessageRepository implements MessageRepository {
       .where(
         and(
           eq(m.conversationId, input.conversationId),
+          input.appId ? eq(m.appId, input.appId) : undefined,
           input.threadId ? eq(m.threadId, input.threadId) : undefined,
           afterFilter,
         ),

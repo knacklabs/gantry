@@ -13,7 +13,12 @@ import {
   configurePendingInteractionDurability,
   recordDurableQuestionAnswerProgress,
 } from '@core/application/interactions/pending-interaction-durability.js';
+import { SettingsDesiredStateService } from '@core/config/settings/desired-state-service.js';
+import type { ConversationId } from '@core/domain/conversation/conversation.js';
+import type { MessageId } from '@core/domain/messages/messages.js';
+import type { ProviderAccountId } from '@core/domain/provider/provider.js';
 import {
+  ensureConfiguredAgent,
   createDefaultRuntimeSettings,
   saveRuntimeSettings,
 } from '@core/config/settings/runtime-settings.js';
@@ -295,6 +300,118 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
             path: page.url(),
           });
           await checkScreen(page, { name: 'console-jobs', path });
+        }),
+      120_000,
+    );
+
+    it(
+      'Conversations opens the selected conversation and shows only its messages in order',
+      () =>
+        withSignedInConsole(async ({ page, runtime, origin }) => {
+          const now = '2026-07-01T09:00:00.000Z';
+          const settings = createDefaultRuntimeSettings();
+          ensureConfiguredAgent(settings, {
+            agentId: 'reader',
+            agentFolder: 'reader',
+            agentName: 'History reader',
+          });
+          settings.providers.slack.enabled = true;
+          settings.providerAccounts.history = {
+            agentId: 'reader',
+            provider: 'slack',
+            label: 'History workspace',
+            runtimeSecretRefs: { bot_token: 'gantry-secret:HISTORY_TOKEN' },
+          };
+          await new SettingsDesiredStateService({
+            ops: runtime.ops,
+            repositories: runtime.repositories,
+            clock: { now: () => now },
+          }).reconcile(settings);
+          const updates = Array.from(
+            { length: 51 },
+            (_, i) => 'Dispatch update ' + (i + 1),
+          );
+          const other = 'Invoices approved';
+          for (const room of [
+            { title: 'Dispatch', status: 'active', texts: updates },
+            { title: 'Billing', status: 'archived', texts: [other] },
+          ] as const) {
+            const conversationId = ('conversation:history:' +
+              room.title) as ConversationId;
+            await runtime.repositories.conversations.saveConversation({
+              id: conversationId,
+              appId,
+              providerAccountId: 'history' as ProviderAccountId,
+              kind: 'channel',
+              title: room.title,
+              status: room.status,
+              createdAt: now,
+              updatedAt:
+                room.title === 'Dispatch' ? '2026-07-01T09:50:00Z' : now,
+            });
+            for (const [index, text] of room.texts.entries()) {
+              await runtime.repositories.messages.saveMessage({
+                id: (room.title + '-' + index) as MessageId,
+                appId,
+                conversationId,
+                direction: 'inbound',
+                senderDisplayName: 'Sam Lee',
+                trust: 'untrusted',
+                createdAt: new Date(
+                  Date.parse(now) + index * 60000,
+                ).toISOString(),
+                parts: [{ kind: 'text', text }],
+                attachments: [],
+              });
+            }
+          }
+          const path = origin + '/ui/conversations';
+          await page.goto(path);
+          const firstTitle = page.getByRole('table').getByRole('link').first();
+          const updated = page.getByRole('button', { name: 'Updated' });
+          await firstTitle.filter({ hasText: 'Dispatch' }).waitFor();
+          await updated.click();
+          await firstTitle.filter({ hasText: 'Billing' }).waitFor();
+          await updated.click();
+          await firstTitle.filter({ hasText: 'Dispatch' }).waitFor();
+          await page
+            .getByRole('link', { name: 'Dispatch', exact: true })
+            .click();
+          const messages = page.getByRole('article');
+          await page.getByText('Dispatch update 51', { exact: true }).waitFor();
+          expect(
+            await messages.getByRole('paragraph').allTextContents(),
+          ).toEqual(updates.slice(1));
+          expect(await messages.last().innerText()).toContain('Sam Lee');
+          const sentAt = await messages
+            .last()
+            .getByRole('time')
+            .getAttribute('datetime');
+          expect(Date.parse(sentAt!)).toBe(Date.parse('2026-07-01T09:50:00Z'));
+          expect(await page.getByText(other).count()).toBe(0);
+          const detail = page.url();
+          await page
+            .getByRole('link', { name: 'Conversations', exact: true })
+            .last()
+            .click();
+          await page
+            .getByRole('link', { name: 'Billing', exact: true })
+            .click();
+          await page.getByText(other, { exact: true }).waitFor();
+          expect(
+            await messages.getByRole('paragraph').allTextContents(),
+          ).toEqual([other]);
+          await page.goto(origin + '/ui/overview');
+          await page.getByRole('link', { name: /Dispatch/ }).waitFor();
+          await checkScreen(page, {
+            name: 'console-overview',
+            path: page.url(),
+          });
+          await checkScreen(page, { name: 'console-conversations', path });
+          await checkScreen(page, {
+            name: 'console-conversation-history',
+            path: detail,
+          });
         }),
       120_000,
     );

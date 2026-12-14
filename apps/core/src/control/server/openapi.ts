@@ -16,6 +16,7 @@ import { extensionOpenApiSchemas } from './openapi-schemas-extensions.js';
 import { llmOpenApiSchemas } from './openapi-schemas-llm.js';
 import { controlOpenApiSchemas } from './openapi-schemas-control.js';
 import { openApiSchemas } from './openapi-schemas.js';
+import { includeInactiveSchema } from './routes/provider-conversation-mappers.js';
 import { questionAnswerSchema } from './routes/browser-questions.js';
 import { onboardingOpenApiPaths } from './openapi-onboarding-routes.js';
 
@@ -347,6 +348,78 @@ function buildPaths(): Record<string, Record<string, Record<string, unknown>>> {
           '404': response('Employee not found in this app.', {
             type: 'object',
           }),
+        },
+      },
+    },
+    '/ui/api/conversations': {
+      get: {
+        operationId: 'listBrowserConversations',
+        summary:
+          'List active conversations for the signed-in app. Include archived and disabled conversations on request.',
+        security: [{ browserSession: [] }, { hostedBrowserSession: [] }],
+        'x-gantry-required-scopes': ['conversations:read'],
+        parameters: [
+          {
+            name: 'includeInactive',
+            in: 'query',
+            schema: includeInactiveSchema.toJSONSchema(),
+          },
+        ],
+        responses: {
+          '200': response('Conversations in this app.', {
+            type: 'object',
+            required: ['conversations'],
+            properties: {
+              conversations: { type: 'array', items: { type: 'object' } },
+            },
+          }),
+          '400': response('Invalid filter.', { type: 'object' }),
+          '401': response('Sign in is required.', { type: 'object' }),
+          '403': response('Viewer access is required.', { type: 'object' }),
+        },
+      },
+    },
+    '/ui/api/conversations/{conversationId}/messages': {
+      get: {
+        operationId: 'listBrowserConversationMessages',
+        summary:
+          'Read the latest 50 messages in the selected conversation, oldest first.',
+        security: [{ browserSession: [] }, { hostedBrowserSession: [] }],
+        'x-gantry-required-scopes': ['messages:read'],
+        parameters: [
+          {
+            name: 'conversationId',
+            in: 'path',
+            required: true,
+            schema: { type: 'string' },
+          },
+        ],
+        responses: {
+          '200': response('Recent messages for display.', {
+            type: 'object',
+            required: ['messages'],
+            properties: {
+              messages: {
+                type: 'array',
+                maxItems: 50,
+                items: {
+                  type: 'object',
+                  required: ['id', 'sender', 'createdAt', 'text'],
+                  properties: {
+                    id: { type: 'string' },
+                    sender: { type: 'string' },
+                    createdAt: { type: 'string', format: 'date-time' },
+                    text: { type: 'string' },
+                  },
+                },
+              },
+            },
+          }),
+          '401': response('Sign in is required.', { type: 'object' }),
+          '403': response('Access to this conversation is required.', {
+            type: 'object',
+          }),
+          '404': response('Conversation not found.', { type: 'object' }),
         },
       },
     },
