@@ -2,12 +2,25 @@
   "accounting_since": "2026-12-14T12:52:48.905230+00:00",
   "branch": "task/CONSOLE-DATA-1-T2",
   "human_touches": 0,
-  "status": "started",
+  "round": 1,
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-14T12:52:48.881813+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-14T12:53:05.192924+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
-  "touch_tracking": true
+  "stuck": {
+    "close": null,
+    "head": "051e8b97d8e5ff1a6d462b179bbe8d6b10055594",
+    "keys": {},
+    "round": null
+  },
+  "touch_tracking": true,
+  "worker": "codex"
 }
