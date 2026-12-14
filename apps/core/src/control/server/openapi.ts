@@ -17,6 +17,7 @@ import { llmOpenApiSchemas } from './openapi-schemas-llm.js';
 import { controlOpenApiSchemas } from './openapi-schemas-control.js';
 import { openApiSchemas } from './openapi-schemas.js';
 import { includeInactiveSchema } from './routes/provider-conversation-mappers.js';
+import { guardrailsSchema } from './routes/browser-guardrails.js';
 import { questionAnswerSchema } from './routes/browser-questions.js';
 import { onboardingOpenApiPaths } from './openapi-onboarding-routes.js';
 
@@ -189,6 +190,20 @@ function buildPaths(): Record<string, Record<string, Record<string, unknown>>> {
               },
             },
           ),
+          '401': response('Sign in is required.', { type: 'object' }),
+          '403': response('Access denied.', { type: 'object' }),
+        },
+      },
+    },
+    '/ui/api/guardrails': {
+      get: {
+        operationId: 'getBrowserGuardrails',
+        summary:
+          'Show administrators configured guardrail counts, auto-approve mode and sandbox limits without rules or paths.',
+        security: [{ browserSession: [] }, { hostedBrowserSession: [] }],
+        'x-gantry-required-scopes': ['agents:admin'],
+        responses: {
+          '200': response('Configured guardrail settings.', guardrailsSchema),
           '401': response('Sign in is required.', { type: 'object' }),
           '403': response('Access denied.', { type: 'object' }),
         },
