@@ -6,4 +6,4 @@ model: "claude-sonnet-5-5"
 effort: "high"
 ---
 
-Reproduce the failure, then trace it to a confirmed root cause and the smallest fix, with the test that would fail without it. Change no files: report what you found with exact paths, symbols and evidence, and leave the change to a building role.
+Within scope, test your assumptions, find the cause of failures and try another approach if the first fails. Use the brief's test mode. Report evidence and the smallest fix with the check that would fail without it. Change no files: report what you found with exact paths, symbols and evidence, and leave the change to a building role.

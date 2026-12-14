@@ -30,7 +30,6 @@ applies the policy above. Forge asks the owner to choose one more round, split o
 An open P1 finding with a title that starts with `Test:` waits for the same choice at the
 review limit. This is one full review for a fix and the configured limit for a story part.
 Accept makes the open findings follow-ups in Known issues with the owner's reason.
-A coordinator cannot dismiss a P0 or required finding.
 
 From the second review round, close checks the previous round's findings and new P0s that
 happen in normal use. The reviewer says fixed or not fixed for each previous finding.
@@ -39,14 +38,14 @@ This rule applies only after a real blocked model review, never after a skipped 
 Fixes and story parts keep these follow-ups as advice in every later round.
 It matches earlier findings by title and file. Must and Gate findings keep their usual rules.
 A round-one fix that breaks the main path counts as a P0 (Harm 4 or more).
-A `Case: rare` finding does not block unless it names a kind the owner requires.
+A `Case: rare` finding blocks only if the reviewer rates it P0 or it breaks a required rule.
 A security hole or data loss that any user can reach is normal use. Reviewers and readers do not
 raise questions that Review rules or recorded owner
 decisions (`docs/decisions/`, `Decided:` or `Ruling:`) already settle.
 A worker can decline a finding in a commit body with
 `Declined: <title> (<file>): not worth the code - <reason>`, using its exact title and file.
 An empty commit is fine. Close applies it even to a reused review and keeps it as a follow-up.
-A P0 stays open. Later rounds receive the decline as settled. Only the human dismisses findings.
+A P0 stays open. Later rounds receive the decline as settled.
 Every `Not done:` finding blocks a fix, including one about builder details.
 For a story task, `Not done` blocks only against a covered numbered owner-approved Done-when
 item. Builder details, Notes and implementation guidance never block a story task as `Not done`.
@@ -126,6 +125,19 @@ Close and `forge next` warn when this item and another open branch add the same 
 number under a `migrations` folder. The warning names both items and the number. It does not
 stop work or need a setting. Forge refreshes origin once and reads its branch snapshot without
 a checkout. Completed items do not cause warnings, even when their branches remain on origin.
+
+`forge close` checks changed module files for reads and writes through Prisma, SQLAlchemy
+and raw SQL. If another module owns the table, close stops and names the file, line and
+table. Use the owner's public service. For an exception, end the reported line with a
+comment containing `forge-db-ignore: <reason>`. Replace `<reason>` with an explanation,
+for example `-- forge-db-ignore: reconcile totals during the billing handover` in SQL.
+The waiver covers only that line. An empty reason or a comment above the line does not count.
+Close ignores untouched files.
+
+New and newly adopted apps with supported module layouts get this check on their first
+close. Existing apps get it with `forge upgrade`. Sync refreshes both hosts' guides.
+Init copies the selected starter's foreign-key tests. Upgrade keeps the app's tests and schemas.
+
 Close checks the tracked guide copies before review or CI waits when this branch changes
 guides or their templates. If they differ from sync's output, run `forge sync` (`uv run --frozen forge sync`
 in Forge's own checkout) in the folder close names, then commit the generated guides and run close again.
@@ -321,7 +333,11 @@ lived with. Harm 4 or 5, or Gain 5 stops the work.
 Otherwise, Gain 4, or Gain 3 with Harm 3, holds the work only with Work 1 or 2. Every other
 Gain 3 or 4 finding becomes a follow-up fix, even at Work 1 or 2 when Gain is 3 and Harm is 1 or 2.
 Gain 1 or 2 is lived with. Never re-score a finding to change its
-outcome. Dismiss only a finding outside the boundary or factually wrong, with
+outcome.
+
+A coordinator cannot dismiss a P0 or required finding. The owner decides those cases.
+For other findings, the coordinator needs `file:line` proof.
+Dismiss only a finding outside the boundary or factually wrong, with
 `forge close <item> --dismiss <n> --because "<file:line> <why>"`, where the why names the Leave
 out line it falls under or the Raise line it lacks, or the file:line is the code that disproves it.
 Use the number of an open finding in the item's saved review. Close checks the number and
@@ -350,8 +366,7 @@ the old and new text. `--done "<done when>"` replaces the whole Done-when. Both 
 the old and new text before writing, and need `--because "<why>"`. Close reads the amended
 Done-when, but after an earlier review it reviews only changes made since that review. An amend
 with no new commit does not recheck existing code against the new text, and an earlier finding
-that quotes the old Done-when can still block: dismiss it with `--dismiss <n> --because "<why>"`
-when the owner agreed the change.
+that quotes the old Done-when can still block. Apply the dismissal rule above.
 If another machine moves the remote branch during review, close stops before publication.
 Run close again to reconcile that work, review and test it before Ready.
 A follow-up replay also waits until the saved review for its one leased push. An interrupted
