@@ -78,7 +78,8 @@ export function SkillDetailDialog({
       }}
     >
       <DialogContent
-        className="max-h-[calc(100dvh-32px)] w-[min(760px,calc(100%-2rem))] max-w-none gap-0 overflow-y-auto p-0 sm:max-w-none"
+        size="detail"
+        className="gap-0 p-0"
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           onReturnFocus();

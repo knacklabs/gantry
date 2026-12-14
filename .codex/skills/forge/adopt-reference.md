@@ -3,6 +3,42 @@
 An app already in production joins Forge through one fix and one pull request the human merges.
 Adopting changes no app code.
 
+### Review setup before adoption
+
+For a repo that Forge does not manage, run bare `forge init` in a terminal that can accept input.
+This flow applies only when you give no setup flags.
+
+Forge checks that the checkout is clean and current. It checks for an adoption branch and
+`forge.toml` before it asks questions or reads GitHub settings.
+
+Forge shows suggestions for the test command, agent tools, builders, merge mode, and main branch.
+It names each source. The test command comes from a declared test script. The tool choice uses
+Forge's defaults and sign-in checks. The main branch comes from Git. Adoption uses human merge mode.
+
+GitHub supplies the Actions status and required checks. Forge reads interface paths from the repo.
+
+Review the values. Press `y` to keep them, or press `e` to edit a value. Forge lists the editable
+values. Select one, enter its new value, and review the list again. If you edit agent tools, Forge
+sets the builder to that tool choice's default. The main branch and human merge mode stay fixed.
+
+Forge asks only for answers it cannot read from the repo or GitHub. It asks if GitHub Actions run
+and which checks they require. It asks for the test command and interface paths. It asks who
+approves plans and who merges pull requests.
+
+Enter `none` when no interface paths exist. A verified empty check list means that no checks are
+required. Forge keeps the checks it adds when Actions run. If a GitHub lookup fails or is
+incomplete, Forge leaves that answer open. Type a person's name or role for the approver and
+merger. The optional `--never-touch` flag keeps its default.
+
+Before it writes to the repo, Forge says that it will make one local commit on `fix/adopt-forge`
+and that `forge close adopt-forge` is the next step. Forge does not push the commit. Press `y` to
+continue. Press `n`, `c`, or Ctrl+C to cancel. Cancellation or end of input before confirmation
+leaves the repo unchanged.
+
+If you give any setup flag, Forge does not start this prompt flow. A partial flag set, such as
+`--tools antigravity` alone, lists the missing flags. Complete explicit flags run without prompts.
+New repos use the new-repo setup flow.
+
 When initializing an existing repo, answer "Does this repo run GitHub Actions?" from the repo's
 settings: `gh api repos/{owner}/{repo}/actions/permissions` gives `enabled`. Ask the human only
 if the settings do not answer it. Pass
@@ -29,8 +65,8 @@ keep existing settings until that fix changes them. An explicit `test_place` kee
    `Imported from <path>.` Don't rewrite them.
 6. Read the review comments of about the last 100 merged pull requests. Each rule reviewers enforce
    repeatedly becomes a House rule citing the pull requests it came from.
-7. Ask the human three questions, one at a time, with options: who approves stories, who merges,
-   and what must never be touched.
+7. Check who approves stories, who merges pull requests, and what must never be touched.
+   Use the answers from `forge init`. Ask only the remaining questions, one at a time, with options.
 8. Write the answers and the reviewers' rules under `## House rules` in AGENTS.md, outside Forge's
    block. The repo's own rules win where they differ from Forge's default-stack conventions.
    A rule every review must follow, such as which tests a kind of change needs, goes under

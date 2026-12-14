@@ -1,6 +1,7 @@
 import { queryOptions } from '@tanstack/react-query';
 
-import { jobs, runs } from './jobs-preview';
+import { browserFetch } from '../../lib/auth/browser-auth';
+import type { JobStatus } from './runtime-search';
 import {
   activities,
   capacity,
@@ -12,8 +13,8 @@ import {
 
 export const runtimeQueryKeys = {
   all: ['runtime-preview'] as const,
-  jobs: () => [...runtimeQueryKeys.all, 'jobs'] as const,
-  runs: () => [...runtimeQueryKeys.all, 'runs'] as const,
+  jobs: () => ['jobs'] as const,
+  job: (id: string) => [...runtimeQueryKeys.jobs(), id] as const,
   models: () => [...runtimeQueryKeys.all, 'models'] as const,
   memory: () => [...runtimeQueryKeys.all, 'memory'] as const,
   capacity: () => [...runtimeQueryKeys.all, 'capacity'] as const,
@@ -21,16 +22,64 @@ export const runtimeQueryKeys = {
   activity: () => [...runtimeQueryKeys.all, 'activity'] as const,
 };
 
-export const jobPreviewQuery = queryOptions({
+export type Job = {
+  id: string;
+  name: string;
+  status: JobStatus;
+  schedule_type: 'manual' | 'once' | 'cron' | 'interval';
+  schedule_value: string;
+  next_run: string | null;
+};
+
+type JobRun = {
+  run_id: string;
+  started_at: string;
+  ended_at: string | null;
+  status: string;
+  result_summary: string | null;
+  error_summary: string | null;
+};
+
+export const jobsQuery = queryOptions({
   queryKey: runtimeQueryKeys.jobs(),
-  queryFn: () => jobs,
-  initialData: jobs,
+  queryFn: async ({ signal }): Promise<{ jobs: Job[] }> => {
+    const response = await browserFetch('/ui/api/jobs', { signal });
+    if (!response.ok) throw new Error('Could not load jobs.');
+    return response.json();
+  },
 });
-export const runPreviewQuery = queryOptions({
-  queryKey: runtimeQueryKeys.runs(),
-  queryFn: () => runs,
-  initialData: runs,
-});
+
+export function jobDetailQuery(jobId: string) {
+  return queryOptions({
+    queryKey: runtimeQueryKeys.job(jobId),
+    queryFn: async ({
+      signal,
+    }): Promise<{ job: Job; runs: JobRun[] } | null> => {
+      const response = await browserFetch(
+        `/ui/api/jobs/${encodeURIComponent(jobId)}`,
+        { signal },
+      );
+      if (response.status === 404) return null;
+      if (!response.ok) throw new Error('Could not load job history.');
+      return response.json();
+    },
+  });
+}
+
+export function jobSchedule(job: Job) {
+  const value = job.schedule_value;
+  switch (job.schedule_type) {
+    case 'manual':
+      return 'Manual';
+    case 'once':
+      return `Once on ${new Date(value).toLocaleString()}`;
+    case 'cron':
+      return `Cron: ${value}`;
+    case 'interval':
+      return `Every ${Number(value).toLocaleString()} ms`;
+  }
+}
+
 export const modelPreviewQuery = queryOptions({
   queryKey: runtimeQueryKeys.models(),
   queryFn: () => models,

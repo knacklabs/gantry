@@ -16,6 +16,7 @@ import { extensionOpenApiSchemas } from './openapi-schemas-extensions.js';
 import { llmOpenApiSchemas } from './openapi-schemas-llm.js';
 import { controlOpenApiSchemas } from './openapi-schemas-control.js';
 import { openApiSchemas } from './openapi-schemas.js';
+import { questionAnswerSchema } from './routes/browser-questions.js';
 import { onboardingOpenApiPaths } from './openapi-onboarding-routes.js';
 
 const routeDocs: RouteDoc[] = [
@@ -153,6 +154,114 @@ function buildPaths(): Record<string, Record<string, Record<string, unknown>>> {
   return {
     ...paths,
     ...onboardingOpenApiPaths,
+    '/ui/api/jobs': {
+      get: {
+        operationId: 'listBrowserJobs',
+        summary: 'List visible jobs and schedules for the signed-in app.',
+        security: [{ browserSession: [] }, { hostedBrowserSession: [] }],
+        'x-gantry-required-scopes': ['jobs:read'],
+        responses: {
+          '200': response('Up to 500 jobs.', {
+            type: 'object',
+            required: ['jobs'],
+            properties: { jobs: { type: 'array', items: { type: 'object' } } },
+          }),
+          '401': response('Sign in is required.', { type: 'object' }),
+        },
+      },
+    },
+    '/ui/api/jobs/{jobId}': {
+      get: {
+        operationId: 'getBrowserJob',
+        summary: 'Read a job and its recent runs for the signed-in app.',
+        security: [{ browserSession: [] }, { hostedBrowserSession: [] }],
+        'x-gantry-required-scopes': ['jobs:read'],
+        parameters: [
+          {
+            name: 'jobId',
+            in: 'path',
+            required: true,
+            schema: { type: 'string' },
+          },
+        ],
+        responses: {
+          '200': response('Job and up to 50 recent runs, newest first.', {
+            type: 'object',
+            required: ['job', 'runs'],
+            properties: {
+              job: { type: 'object' },
+              runs: { type: 'array', items: { type: 'object' } },
+            },
+          }),
+          '401': response('Sign in is required.', { type: 'object' }),
+          '404': response('Job not found or outside this app.', {
+            type: 'object',
+          }),
+        },
+      },
+    },
+    '/ui/api/questions': {
+      get: {
+        operationId: 'listBrowserQuestions',
+        summary:
+          'List waiting questions, choices and saved progress for the signed-in app.',
+        description:
+          'Viewers and administrators can read questions. Permission requests are excluded.',
+        security: [{ browserSession: [] }, { hostedBrowserSession: [] }],
+        'x-gantry-required-scopes': ['sessions:read'],
+        responses: {
+          '200': response('Pending question requests.', {
+            type: 'object',
+            required: ['role', 'questions'],
+            properties: {
+              role: { enum: ['viewer', 'administrator'] },
+              questions: { type: 'array', items: { type: 'object' } },
+            },
+          }),
+          '401': response('Sign in is required.', { type: 'object' }),
+        },
+      },
+    },
+    '/ui/api/questions/{requestId}/answer': {
+      post: {
+        operationId: 'answerBrowserQuestion',
+        summary: 'Finish a waiting question with the selected choices.',
+        description:
+          'Requires an administrator session, the canonical Origin and a valid CSRF token. Supply zero-based option indexes for every unanswered question. Completed answers are preserved.',
+        security: [{ browserSession: [] }, { hostedBrowserSession: [] }],
+        'x-gantry-required-scopes': ['sessions:write'],
+        parameters: [
+          {
+            name: 'requestId',
+            in: 'path',
+            required: true,
+            schema: { type: 'string' },
+          },
+          {
+            name: 'x-csrf-token',
+            in: 'header',
+            required: true,
+            schema: { type: 'string' },
+          },
+        ],
+        requestBody: jsonRequestBody(questionAnswerSchema.toJSONSchema()),
+        responses: {
+          '200': response('Answer saved.', {
+            type: 'object',
+            required: ['resolved'],
+            properties: { resolved: { const: true } },
+          }),
+          '400': errors['400'],
+          '403': response(
+            'Administrator access, the canonical Origin and a valid CSRF token are required.',
+            { type: 'object' },
+          ),
+          '409': response('The request could not be completed.', {
+            type: 'object',
+          }),
+        },
+      },
+    },
     '/ui/api/agents/{agentId}/workflow-map': {
       get: {
         operationId: 'getBrowserAgentWorkflowMap',

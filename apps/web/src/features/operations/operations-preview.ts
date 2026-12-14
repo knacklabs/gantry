@@ -23,18 +23,6 @@ export type ConversationPreview = {
   status: 'active' | 'quiet' | 'blocked';
 };
 
-export type InteractionPreview = {
-  id: string;
-  kind: 'approval' | 'question';
-  title: string;
-  description: string;
-  agent: string;
-  conversation: string;
-  requestedAt: string;
-  risk: 'low' | 'medium' | 'high';
-  choices: string[];
-};
-
 export type DiagnosticPreview = {
   id: string;
   check: string;
@@ -170,45 +158,6 @@ export const conversations: ConversationPreview[] = [
     members: 1,
     activity: '2 days ago',
     status: 'quiet',
-  },
-];
-
-export const interactions: InteractionPreview[] = [
-  {
-    id: 'approve-export',
-    kind: 'approval',
-    title: 'Export the weekly support report',
-    description:
-      'Support triage wants to create a CSV in the shared reports folder.',
-    agent: 'Support triage',
-    conversation: '#product-support',
-    requestedAt: '3 min ago',
-    risk: 'medium',
-    choices: ['Allow once', 'Allow for future', 'Cancel'],
-  },
-  {
-    id: 'approve-browser',
-    kind: 'approval',
-    title: 'Use Browser for vendor research',
-    description:
-      'Research assistant needs reviewed browser access for this run.',
-    agent: 'Research assistant',
-    conversation: 'Research room',
-    requestedAt: '18 min ago',
-    risk: 'high',
-    choices: ['Allow once', 'Cancel'],
-  },
-  {
-    id: 'question-region',
-    kind: 'question',
-    title: 'Which reporting region should be used?',
-    description:
-      'The scheduled analysis needs one region before it can continue.',
-    agent: 'Operations analyst',
-    conversation: 'Finance review',
-    requestedAt: '1 hr ago',
-    risk: 'low',
-    choices: ['North America', 'Europe', 'Asia Pacific'],
   },
 ];
 

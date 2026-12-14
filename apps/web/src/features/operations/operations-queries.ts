@@ -1,7 +1,7 @@
 import { queryOptions } from '@tanstack/react-query';
 
-import { browserFetch } from '../../lib/auth/browser-auth';
-import { conversations, diagnostics, interactions } from './operations-preview';
+import { browserCsrfHeader, browserFetch } from '../../lib/auth/browser-auth';
+import { conversations, diagnostics } from './operations-preview';
 
 export const operationsQueryKeys = {
   all: ['operations'] as const,
@@ -13,7 +13,7 @@ export const operationsQueryKeys = {
   skillFile: (skillId: string, path: string) =>
     [...operationsQueryKeys.skillFiles(skillId), path] as const,
   conversations: () => [...operationsQueryKeys.all, 'conversations'] as const,
-  interactions: () => [...operationsQueryKeys.all, 'interactions'] as const,
+  questions: () => [...operationsQueryKeys.all, 'questions'] as const,
   diagnostics: () => [...operationsQueryKeys.all, 'diagnostics'] as const,
 };
 
@@ -40,6 +40,31 @@ export type ModelProvider = {
       multiline?: boolean;
     }>;
   }>;
+};
+
+export type PendingQuestion = {
+  id: string;
+  requestId: string;
+  sourceAgentFolder: string;
+  createdAt: string;
+  questions: Array<{
+    question: string;
+    multiSelect: boolean;
+    options: Array<{ label: string; description: string }>;
+    selected: number[];
+    answer?: string | string[];
+  }>;
+};
+
+export type PendingQuestions = {
+  role: 'administrator' | 'viewer';
+  questions: PendingQuestion[];
+};
+
+export type AnswerQuestionInput = {
+  requestId: string;
+  sourceAgentFolder: string;
+  selections: Array<{ questionIndex: number; optionIndexes: number[] }>;
 };
 
 export const modelProviderQuery = queryOptions({
@@ -112,11 +137,43 @@ export const conversationPreviewQuery = queryOptions({
   initialData: conversations,
 });
 
-export const interactionPreviewQuery = queryOptions({
-  queryKey: operationsQueryKeys.interactions(),
-  queryFn: () => interactions,
-  initialData: interactions,
+export function questionCountLabel(count: number): string {
+  return count === 1
+    ? '1 question needs an answer'
+    : `${count} questions need an answer`;
+}
+
+export const questionsQuery = queryOptions({
+  queryKey: operationsQueryKeys.questions(),
+  staleTime: 0,
+  queryFn: async ({ signal }): Promise<PendingQuestions> => {
+    const response = await browserFetch('/ui/api/questions', {
+      credentials: 'same-origin',
+      signal,
+    });
+    if (!response.ok) throw new Error('Questions could not be loaded.');
+    return (await response.json()) as PendingQuestions;
+  },
 });
+
+export async function answerQuestion(input: AnswerQuestionInput) {
+  const response = await browserFetch(
+    `/ui/api/questions/${encodeURIComponent(input.requestId)}/answer`,
+    {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'content-type': 'application/json',
+        ...browserCsrfHeader(),
+      },
+      body: JSON.stringify({
+        sourceAgentFolder: input.sourceAgentFolder,
+        selections: input.selections,
+      }),
+    },
+  );
+  if (!response.ok) throw new Error('The answer could not be saved.');
+}
 
 export const diagnosticPreviewQuery = queryOptions({
   queryKey: operationsQueryKeys.diagnostics(),

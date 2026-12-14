@@ -1,10 +1,24 @@
 import { z } from 'zod';
 
+export const jobStatuses = [
+  'active',
+  'paused',
+  'running',
+  'cancelled',
+  'completed',
+  'dead_lettered',
+] as const;
+export type JobStatus = (typeof jobStatuses)[number];
+
+export function jobStatusLabel(status: JobStatus) {
+  return status === 'dead_lettered' ? 'Stopped after failures' : status;
+}
+
 export const jobSearchSchema = z.object({
   q: z.string().catch(''),
-  status: z.enum(['all', 'enabled', 'paused', 'blocked']).catch('all'),
+  status: z.enum(['all', ...jobStatuses]).catch('all'),
   page: z.coerce.number().int().min(1).catch(1),
-  sort: z.enum(['name', 'status', 'agent', 'nextRun']).catch('name'),
+  sort: z.enum(['name', 'status', 'next_run']).catch('next_run'),
   desc: z.coerce.boolean().catch(false),
 });
 

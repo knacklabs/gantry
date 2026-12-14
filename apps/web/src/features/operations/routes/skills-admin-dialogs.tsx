@@ -7,6 +7,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogTitle,
 } from '../../../ui/primitives/dialog';
 import { agentQueryKeys } from '../../agents/agents-queries';
@@ -53,7 +54,8 @@ export function SkillInstallDialog({
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogContent
-        className="max-h-[calc(100dvh-32px)] w-[min(560px,calc(100vw-32px))] max-w-none overflow-y-auto sm:max-w-none sm:py-7 max-sm:[&>[data-slot=dialog-close]]:size-[44px]"
+        size="form"
+        className="max-sm:[&>[data-slot=dialog-close]]:size-[44px]"
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           returnFocus(returnFocusRef);
@@ -192,7 +194,7 @@ function UploadSkill({
         </DialogDescription>
       </div>
       <form
-        className="grid gap-4"
+        className="grid grid-cols-1 gap-4"
         onSubmit={(event) => {
           event.preventDefault();
           void install();
@@ -281,7 +283,7 @@ function UploadSkill({
             {error}
           </p>
         ) : null}
-        <div className="flex flex-wrap justify-end gap-2 max-sm:[&_button]:min-h-[44px]">
+        <DialogFooter className="max-sm:[&_button]:min-h-[44px]">
           <Button
             disabled={busy}
             onClick={onCancel}
@@ -293,7 +295,7 @@ function UploadSkill({
           <Button disabled={!file || busy} type="submit">
             {busy ? 'Installing…' : 'Install skill'}
           </Button>
-        </div>
+        </DialogFooter>
       </form>
     </>
   );
