@@ -1,5 +1,12 @@
 {
   "accounting_since": "2026-12-14T11:48:04.244923+00:00",
+  "chat": {
+    "approval": null,
+    "claude": null,
+    "conversation": "01a27466-5af2-7603-b199-3517af9e368c",
+    "head": null,
+    "start": "d17f9d3092924fa2171f9b3722208e21f1d1ab9c"
+  },
   "doc": "plans/CONSOLE-DATA-1.md",
   "human_touches": 0,
   "status": "planning",
