@@ -11,18 +11,6 @@ export type ProviderPreview = {
   detail: string;
 };
 
-export type ConversationPreview = {
-  id: string;
-  name: string;
-  provider: string;
-  kind: string;
-  agent: string;
-  policy: string;
-  members: number;
-  activity: string;
-  status: 'active' | 'quiet' | 'blocked';
-};
-
 export type DiagnosticPreview = {
   id: string;
   check: string;
@@ -34,7 +22,6 @@ export type DiagnosticPreview = {
 };
 
 export const overviewMetrics = [
-  { label: 'Conversations', value: '12', detail: '5 active today' },
   { label: 'AI employees', value: '4', detail: '3 deployed' },
   { label: 'Runs · 24h', value: '142', detail: '2 streaming' },
   { label: 'Cost today', value: '$12.40', detail: 'of $50 budget' },
@@ -100,64 +87,6 @@ export const providers: ProviderPreview[] = [
     status: 'offline',
     detail:
       'The preview shows an expired connection that needs owner attention.',
-  },
-];
-
-export const conversations: ConversationPreview[] = [
-  {
-    id: 'ops-alerts',
-    name: '#ops-alerts',
-    provider: 'Acme Slack',
-    kind: 'Channel',
-    agent: 'Not assigned',
-    policy: 'Members can message',
-    members: 34,
-    activity: '4 min ago',
-    status: 'blocked',
-  },
-  {
-    id: 'product-support',
-    name: '#product-support',
-    provider: 'Acme Slack',
-    kind: 'Channel',
-    agent: 'Support triage',
-    policy: 'Mention required',
-    members: 86,
-    activity: '11 min ago',
-    status: 'active',
-  },
-  {
-    id: 'research-room',
-    name: 'Research room',
-    provider: 'Personal Telegram',
-    kind: 'Group',
-    agent: 'Research assistant',
-    policy: 'Approved senders',
-    members: 7,
-    activity: '43 min ago',
-    status: 'active',
-  },
-  {
-    id: 'finance-review',
-    name: 'Finance review',
-    provider: 'Company Teams',
-    kind: 'Channel',
-    agent: 'Operations analyst',
-    policy: 'Mention required',
-    members: 18,
-    activity: 'Yesterday',
-    status: 'quiet',
-  },
-  {
-    id: 'personal-notes',
-    name: 'Personal notes',
-    provider: 'Personal Telegram',
-    kind: 'Direct message',
-    agent: 'Research assistant',
-    policy: 'Owner only',
-    members: 1,
-    activity: '2 days ago',
-    status: 'quiet',
   },
 ];
 

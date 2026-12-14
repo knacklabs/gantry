@@ -13,12 +13,9 @@ import { PageHeader } from '../../../ui/compositions/page-header';
 import { Panel } from '../../../ui/compositions/panel';
 import { Badge } from '../../../ui/primitives/badge';
 import { Button } from '../../../ui/primitives/button';
+import { overviewMetrics, setupBlockers } from '../operations-preview';
 import {
-  conversations,
-  overviewMetrics,
-  setupBlockers,
-} from '../operations-preview';
-import {
+  conversationsQuery,
   diagnosticPreviewQuery,
   modelProviderQuery,
   questionCountLabel,
@@ -32,6 +29,7 @@ export function OverviewRoute() {
     isError: questionsError,
     isPending: questionsPending,
   } = useQuery(questionsQuery);
+  const conversations = useQuery(conversationsQuery);
   const { data: diagnostics } = useQuery(diagnosticPreviewQuery);
   const { requestConnection } = useConnectionGate();
   const healthyChecks = diagnostics.filter(
@@ -50,6 +48,17 @@ export function OverviewRoute() {
         aria-label="Operational metrics"
         className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
       >
+        <MetricTile
+          label="Conversations"
+          value={conversations.isSuccess ? conversations.data.length : '—'}
+          detail={
+            conversations.isPending
+              ? 'Loading conversations'
+              : conversations.isError
+                ? 'Count unavailable'
+                : `${conversations.data.filter((item) => item.status === 'active').length} active`
+          }
+        />
         {overviewMetrics.map((metric) => (
           <MetricTile key={metric.label} {...metric} />
         ))}
@@ -142,7 +151,7 @@ export function OverviewRoute() {
 
       <Panel
         title="Recent conversations"
-        description="The channels and direct conversations with the latest activity."
+        description="Most recently updated conversations."
         action={
           <Link
             className="text-xs font-medium text-text no-underline hover:underline"
@@ -150,8 +159,8 @@ export function OverviewRoute() {
               q: '',
               status: 'all',
               page: 1,
-              sort: 'activity',
-              desc: false,
+              sort: 'updated',
+              desc: true,
             }}
             to="/conversations"
           >
@@ -160,26 +169,36 @@ export function OverviewRoute() {
         }
       >
         <div className="divide-y divide-border">
-          {conversations.slice(0, 4).map((conversation) => (
-            <Link
-              className="grid min-h-16 grid-cols-[minmax(0,1fr)_auto] items-center gap-4 px-4 text-text no-underline hover:bg-surface-muted"
-              key={conversation.id}
-              params={{ conversationId: conversation.id }}
-              to="/conversations/$conversationId"
-            >
-              <span className="min-w-0">
-                <span className="block truncate text-[13px] font-medium">
-                  {conversation.name}
+          {conversations.isSuccess && conversations.data.length ? (
+            conversations.data.slice(0, 4).map((conversation) => (
+              <Link
+                className="grid min-h-16 grid-cols-[minmax(0,1fr)_auto] items-center gap-4 px-4 text-text no-underline hover:bg-surface-muted"
+                key={conversation.id}
+                params={{ conversationId: conversation.id }}
+                to="/conversations/$conversationId"
+              >
+                <span className="min-w-0">
+                  <span className="block truncate text-[13px] font-medium">
+                    {conversation.title || 'Untitled conversation'}
+                  </span>
+                  <span className="mt-1 block truncate text-xs text-text-secondary">
+                    {conversation.kind} · {conversation.status}
+                  </span>
                 </span>
-                <span className="mt-1 block truncate text-xs text-text-secondary">
-                  {conversation.provider} · {conversation.agent}
+                <span className="text-xs text-text-secondary tabular-nums">
+                  {new Date(conversation.updatedAt).toLocaleString()}
                 </span>
-              </span>
-              <span className="text-xs text-text-muted">
-                {conversation.activity}
-              </span>
-            </Link>
-          ))}
+              </Link>
+            ))
+          ) : (
+            <p className="p-4 text-ui text-text-secondary">
+              {conversations.isPending
+                ? 'Loading conversations…'
+                : conversations.isError
+                  ? 'Conversations could not be loaded. Open View all to try again.'
+                  : 'No conversations yet. Connect a channel to see conversations here.'}
+            </p>
+          )}
         </div>
       </Panel>
     </div>

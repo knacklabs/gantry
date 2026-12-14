@@ -1,7 +1,8 @@
 import { queryOptions } from '@tanstack/react-query';
 
 import { browserCsrfHeader, browserFetch } from '../../lib/auth/browser-auth';
-import { conversations, diagnostics } from './operations-preview';
+import type { ChannelConversation } from '../channel-accounts/channel-account-queries';
+import { diagnostics } from './operations-preview';
 
 export const operationsQueryKeys = {
   all: ['operations'] as const,
@@ -131,11 +132,50 @@ export const mcpServerQuery = queryOptions({
   },
 });
 
-export const conversationPreviewQuery = queryOptions({
+export const conversationsQuery = queryOptions({
   queryKey: operationsQueryKeys.conversations(),
-  queryFn: () => conversations,
-  initialData: conversations,
+  staleTime: 0,
+  queryFn: async ({ signal }): Promise<ChannelConversation[]> => {
+    const response = await browserFetch(
+      '/ui/api/conversations?includeInactive=true',
+      { signal },
+    );
+    if (!response.ok) throw new Error('Conversations could not be loaded.');
+    const { conversations } = (await response.json()) as {
+      conversations: ChannelConversation[];
+    };
+    return conversations.sort(
+      (a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt),
+    );
+  },
 });
+
+type ConversationMessage = {
+  id: string;
+  sender: string;
+  createdAt: string;
+  text: string;
+};
+
+export function conversationMessagesQuery(conversationId: string) {
+  return queryOptions({
+    queryKey: [
+      ...operationsQueryKeys.conversations(),
+      conversationId,
+      'messages',
+    ],
+    staleTime: 0,
+    queryFn: async ({ signal }): Promise<ConversationMessage[]> => {
+      const response = await browserFetch(
+        `/ui/api/conversations/${encodeURIComponent(conversationId)}/messages`,
+        { signal },
+      );
+      if (!response.ok) throw new Error('Messages could not be loaded.');
+      return ((await response.json()) as { messages: ConversationMessage[] })
+        .messages;
+    },
+  });
+}
 
 export function questionCountLabel(count: number): string {
   return count === 1
