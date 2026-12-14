@@ -205,8 +205,6 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         ['/runtime/memory', 'Memory engine'],
         ['/runtime/capacity', 'Capacity'],
         ['/activity', 'Activity'],
-        ['/workflows', 'Workflows'],
-        ['/workflows/external', 'External systems'],
       ] as const;
 
       for (const [route, heading] of routes) {

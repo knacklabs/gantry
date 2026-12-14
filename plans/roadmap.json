@@ -2634,6 +2634,11 @@
       "key": "CONSOLEDATA-1",
       "title": "Connect console activity to real data",
       "order": 170
+    },
+    {
+      "key": "CONSOLE-DATA-1",
+      "title": "Connect console screens to real data",
+      "order": 171
     }
   ],
   "epics": [
