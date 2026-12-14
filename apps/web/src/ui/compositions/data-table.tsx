@@ -58,6 +58,8 @@ export function DataTable<TData>({
   const table = useReactTable({
     columns,
     data,
+    // The route owns pagination. Resetting it internally can loop on a sort change.
+    autoResetPageIndex: false,
     getCoreRowModel: getCoreRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
     getSortedRowModel: getSortedRowModel(),

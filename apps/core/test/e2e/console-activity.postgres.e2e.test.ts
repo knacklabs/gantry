@@ -217,5 +217,86 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         }),
       120_000,
     );
+
+    it(
+      'Jobs opens the selected job and shows only its runs',
+      () =>
+        withSignedInConsole(async ({ page, runtime, origin }) => {
+          const name = 'Daily stock review';
+          const otherResult = 'Invoices sent';
+          for (const job of [
+            {
+              id: 'stock:daily',
+              name,
+              results: ['Stock counted', 'Stock updated'],
+            },
+            { id: 'invoices', name: 'Send invoices', results: [otherResult] },
+          ]) {
+            await runtime.ops.upsertJob({
+              id: job.id,
+              name: job.name,
+              prompt: job.name,
+              schedule_type: 'cron',
+              schedule_value: '0 9 * * *',
+              workspace_key: 'warehouse',
+              execution_context: {
+                conversationJid: 'app:warehouse',
+                threadId: null,
+                workspaceKey: 'warehouse',
+              },
+            });
+            for (const [day, result] of job.results.entries()) {
+              const time = new Date(
+                Date.UTC(2026, 6, day + 1, 9),
+              ).toISOString();
+              await runtime.ops.createJobRun({
+                job_id: job.id,
+                run_id: `${job.id}-${day}`,
+                execution_provider_id: 'anthropic:claude-agent-sdk',
+                scheduled_for: time,
+                started_at: time,
+                ended_at: time,
+                status: 'completed',
+                result_summary: result,
+                error_summary: null,
+                retry_count: 0,
+                notified_at: null,
+              });
+            }
+          }
+
+          const path = `${origin}/ui/jobs`;
+          await page.goto(path);
+          await page.getByRole('link', { name: 'Send invoices' }).waitFor();
+          await page.getByLabel('Search jobs').fill('stock');
+          await page
+            .getByRole('button', { name: 'Search', exact: true })
+            .click();
+          await page
+            .getByRole('link', { name: 'Send invoices' })
+            .waitFor({ state: 'hidden' });
+          await page.getByRole('link', { name }).click();
+          const heading = page.getByRole('heading', { name, exact: true });
+          await heading.waitFor();
+          const runs = page
+            .getByRole('group', { name: 'Recent runs' })
+            .getByRole('button');
+          await page.getByText('Stock updated', { exact: true }).waitFor();
+          expect(await runs.count()).toBe(2);
+          await runs.nth(1).click();
+          await page.getByText('Stock counted', { exact: true }).waitFor();
+          expect(await page.getByText(otherResult).count()).toBe(0);
+          await page.reload();
+          await heading.waitFor();
+          await page.getByText('Stock counted', { exact: true }).waitFor();
+          expect(await runs.count()).toBe(2);
+          await checkScreen(page, {
+            name: 'console-job-history',
+            path: page.url(),
+          });
+          await checkScreen(page, { name: 'console-jobs', path });
+        }),
+      120_000,
+    );
   },
 );

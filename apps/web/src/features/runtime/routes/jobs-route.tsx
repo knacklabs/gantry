@@ -1,10 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import type { ColumnDef } from '@tanstack/react-table';
-import { CalendarClock, Plus } from 'lucide-react';
-import { type FormEvent, useMemo } from 'react';
+import { CalendarClock } from 'lucide-react';
+import { type FormEvent } from 'react';
 
-import { useConnectionGate } from '../../../ui/compositions/connection-gate';
+import { AgentDetailReadState } from '../../agents/detail/agent-detail-read-state';
 import { DataTable } from '../../../ui/compositions/data-table';
 import { PageHeader } from '../../../ui/compositions/page-header';
 import { Panel } from '../../../ui/compositions/panel';
@@ -12,24 +12,58 @@ import { SelectField } from '../../../ui/compositions/select-field';
 import { StatusBadge } from '../../../ui/compositions/status-badge';
 import { TextField } from '../../../ui/compositions/text-field';
 import { Button } from '../../../ui/primitives/button';
-import type { JobPreview } from '../jobs-preview';
-import { jobPreviewQuery } from '../runtime-queries';
+import { type Job, jobsQuery, jobSchedule } from '../runtime-queries';
+import { jobStatuses, jobStatusLabel } from '../runtime-search';
 
-const statuses = ['all', 'enabled', 'paused', 'blocked'] as const;
+const statuses = ['all', ...jobStatuses] as const;
+
+const columns: ColumnDef<Job>[] = [
+  {
+    accessorKey: 'name',
+    header: 'Job',
+    cell: ({ row }) => (
+      <Link
+        className="flex min-h-11 items-center text-text wrap-anywhere hover:underline"
+        params={{ jobId: row.original.id }}
+        to="/jobs/$jobId"
+      >
+        {row.original.name}
+      </Link>
+    ),
+  },
+  {
+    accessorKey: 'status',
+    header: 'Status',
+    cell: ({ row }) => (
+      <StatusBadge status={jobStatusLabel(row.original.status)} />
+    ),
+  },
+  { accessorFn: jobSchedule, header: 'Schedule', enableSorting: false },
+  {
+    id: 'next_run',
+    accessorFn: (job) => (job.next_run ? Date.parse(job.next_run) : undefined),
+    header: 'Next run',
+    sortUndefined: 'last',
+    sortDescFirst: false,
+    sortingFn: 'basic',
+    cell: ({ row }) =>
+      row.original.next_run
+        ? new Date(row.original.next_run).toLocaleString()
+        : 'Not scheduled',
+  },
+];
 
 export function JobsRoute() {
   const search = useSearch({ from: '/jobs' });
   const navigate = useNavigate({ from: '/jobs' });
-  const { data } = useQuery(jobPreviewQuery);
-  const { requestConnection } = useConnectionGate();
-  const query = search.q.toLowerCase();
+  const jobs = useQuery(jobsQuery);
+  if (!jobs.data) return <AgentDetailReadState label="jobs" query={jobs} />;
+  const data = jobs.data.jobs;
+  const query = search.q.trim().toLowerCase();
   const visible = data.filter(
     (job) =>
       (search.status === 'all' || job.status === search.status) &&
-      (!query ||
-        `${job.name} ${job.description} ${job.agent}`
-          .toLowerCase()
-          .includes(query)),
+      job.name.toLowerCase().includes(query),
   );
 
   function submitSearch(event: FormEvent<HTMLFormElement>) {
@@ -40,86 +74,34 @@ export function JobsRoute() {
     });
   }
 
-  const columns = useMemo<ColumnDef<JobPreview>[]>(
-    () => [
-      {
-        accessorKey: 'name',
-        header: 'Job',
-        cell: ({ row }) => (
-          <Link
-            className="grid min-h-9 content-center text-text no-underline hover:underline"
-            params={{ jobId: row.original.id }}
-            to="/jobs/$jobId"
-          >
-            <span className="font-semibold">{row.original.name}</span>
-            <span className="max-w-[280px] truncate text-xs font-normal text-text-muted">
-              {row.original.description}
-            </span>
-          </Link>
-        ),
-      },
-      { accessorKey: 'agent', header: 'Agent' },
-      {
-        accessorKey: 'status',
-        header: 'Status',
-        cell: ({ getValue }) => <StatusBadge status={String(getValue())} />,
-      },
-      { accessorKey: 'schedule', header: 'Schedule', enableSorting: false },
-      { accessorKey: 'nextRun', header: 'Next run' },
-      {
-        id: 'action',
-        header: 'Action',
-        enableSorting: false,
-        cell: ({ row }) =>
-          row.original.blocker ? (
-            <Button
-              variant="secondary"
-              onClick={() => requestConnection(row.original.blocker!.action)}
-            >
-              {row.original.blocker.action}
-            </Button>
-          ) : (
-            <Button
-              variant="ghost"
-              onClick={() => requestConnection(`Trigger ${row.original.name}`)}
-            >
-              Run now
-            </Button>
-          ),
-      },
-    ],
-    [requestConnection],
-  );
-
   return (
-    <div className="mx-auto grid w-full max-w-[1280px] gap-6">
+    <div className="mx-auto grid w-full max-w-[1280px] gap-6 [&_[data-slot=badge]]:text-text">
       <PageHeader
-        eyebrow="Runtime"
         title="Jobs"
-        description="Scheduled definitions, notification routes, blockers, and recent run state."
-        action={
-          <Button onClick={() => requestConnection('Create job')}>
-            <Plus size={16} aria-hidden="true" />
-            Create job
-          </Button>
-        }
+        description="Open a job to see its schedule and recent runs."
       />
       <form
         className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_180px_auto]"
         onSubmit={submitSearch}
       >
         <TextField
+          key={search.q}
           defaultValue={search.q}
           id="job-search"
           label="Search jobs"
           name="q"
-          placeholder="Name, agent, or purpose"
+          placeholder="Job name"
         />
         <SelectField
           label="Status"
           value={search.status}
           options={statuses.map((value) => ({
-            label: value === 'all' ? 'All statuses' : value,
+            label:
+              value === 'all'
+                ? 'All statuses'
+                : jobStatusLabel(value).replace(/^./, (letter) =>
+                    letter.toUpperCase(),
+                  ),
             value,
           }))}
           onValueChange={(status) =>
@@ -131,14 +113,19 @@ export function JobsRoute() {
         </Button>
       </form>
       <Panel
-        title="Job definitions"
+        title="Job schedules"
+        className="min-w-0"
         description={`${visible.length} of ${data.length} jobs shown`}
         action={<CalendarClock size={17} aria-hidden="true" />}
       >
         <DataTable
           columns={columns}
           data={visible}
-          emptyMessage="No jobs match these filters."
+          emptyMessage={
+            data.length
+              ? 'No jobs match. Try a different name or status.'
+              : 'No jobs yet. Scheduled and manual jobs will appear here.'
+          }
           page={search.page}
           sort={search.sort}
           descending={search.desc}

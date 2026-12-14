@@ -154,6 +154,52 @@ function buildPaths(): Record<string, Record<string, Record<string, unknown>>> {
   return {
     ...paths,
     ...onboardingOpenApiPaths,
+    '/ui/api/jobs': {
+      get: {
+        operationId: 'listBrowserJobs',
+        summary: 'List visible jobs and schedules for the signed-in app.',
+        security: [{ browserSession: [] }, { hostedBrowserSession: [] }],
+        'x-gantry-required-scopes': ['jobs:read'],
+        responses: {
+          '200': response('Up to 500 jobs.', {
+            type: 'object',
+            required: ['jobs'],
+            properties: { jobs: { type: 'array', items: { type: 'object' } } },
+          }),
+          '401': response('Sign in is required.', { type: 'object' }),
+        },
+      },
+    },
+    '/ui/api/jobs/{jobId}': {
+      get: {
+        operationId: 'getBrowserJob',
+        summary: 'Read a job and its recent runs for the signed-in app.',
+        security: [{ browserSession: [] }, { hostedBrowserSession: [] }],
+        'x-gantry-required-scopes': ['jobs:read'],
+        parameters: [
+          {
+            name: 'jobId',
+            in: 'path',
+            required: true,
+            schema: { type: 'string' },
+          },
+        ],
+        responses: {
+          '200': response('Job and up to 50 recent runs, newest first.', {
+            type: 'object',
+            required: ['job', 'runs'],
+            properties: {
+              job: { type: 'object' },
+              runs: { type: 'array', items: { type: 'object' } },
+            },
+          }),
+          '401': response('Sign in is required.', { type: 'object' }),
+          '404': response('Job not found or outside this app.', {
+            type: 'object',
+          }),
+        },
+      },
+    },
     '/ui/api/questions': {
       get: {
         operationId: 'listBrowserQuestions',
