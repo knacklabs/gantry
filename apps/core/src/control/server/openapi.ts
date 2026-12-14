@@ -23,6 +23,8 @@ import {
   auditPageResponseSchema,
 } from './routes/browser-activity.js';
 import {
+  memoriesOperation,
+  memoriesPath,
   memoryEngineOperation,
   memoryEnginePath,
 } from './routes/browser-memory.js';
@@ -225,6 +227,7 @@ function buildPaths(): Record<string, Record<string, Record<string, unknown>>> {
         },
       },
     },
+    [memoriesPath]: { get: memoriesOperation },
     [memoryEnginePath]: { get: memoryEngineOperation },
     [capacityPath]: { get: capacityOperation },
     '/ui/api/guardrails': {

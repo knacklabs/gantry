@@ -67,16 +67,6 @@ export type InteractionPreview =
       detail: string;
     };
 
-export type MemoryPreview = {
-  id: string;
-  category: 'Preference' | 'Identity' | 'Project' | 'Relationship';
-  statement: string;
-  confidence: 'high' | 'medium' | 'low';
-  provenance: string;
-  learnedAt: string;
-  contradiction?: string;
-};
-
 export const sessions: ChatSessionPreview[] = [
   {
     id: 'weekly-support-review',
@@ -293,41 +283,3 @@ export const messagesBySession: Record<string, ChatMessagePreview[]> = {
     },
   ],
 };
-
-export const memories: MemoryPreview[] = [
-  {
-    id: 'memory-1',
-    category: 'Preference',
-    statement: 'Prefers concise operational summaries with evidence links.',
-    confidence: 'high',
-    provenance: 'Repeated conversation preference',
-    learnedAt: '2 weeks ago',
-  },
-  {
-    id: 'memory-2',
-    category: 'Identity',
-    statement: 'Maya Chen is the primary owner for support operations.',
-    confidence: 'high',
-    provenance: 'Verified provider identity',
-    learnedAt: '1 month ago',
-  },
-  {
-    id: 'memory-3',
-    category: 'Project',
-    statement:
-      'Weekly support reviews use Monday through Sunday reporting periods.',
-    confidence: 'medium',
-    provenance: 'Weekly support review session',
-    learnedAt: '6 days ago',
-  },
-  {
-    id: 'memory-4',
-    category: 'Relationship',
-    statement: 'Jon Bell can approve support report exports.',
-    confidence: 'low',
-    provenance: 'One prior approval',
-    learnedAt: '3 weeks ago',
-    contradiction:
-      'Conversation policy currently lists Maya Chen and Jon Bell as approvers; verify scope before relying on this memory.',
-  },
-];

@@ -9,9 +9,10 @@ import { activeSession } from './browser-auth.js';
 import { getMemoryService } from './memory.js';
 
 export const memoryEnginePath = '/ui/api/memory-engine';
+export const memoriesPath = '/ui/api/memories';
 
 export function isBrowserMemoryPath(pathname: string) {
-  return pathname === memoryEnginePath;
+  return pathname === memoryEnginePath || pathname === memoriesPath;
 }
 
 export const memoryEngineOperation = {
@@ -59,6 +60,47 @@ export const memoryEngineOperation = {
   },
 };
 
+export const memoriesOperation = {
+  operationId: 'getBrowserMemories',
+  summary:
+    'List recent memories shared across the signed-in workspace for each employee.',
+  security: [{ browserSession: [] }, { hostedBrowserSession: [] }],
+  'x-gantry-required-scopes': ['memory:read'],
+  responses: {
+    '200': {
+      description: 'Memory availability and shared statements only.',
+      content: {
+        'application/json': {
+          schema: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['enabled', 'memories'],
+            properties: {
+              enabled: { type: 'boolean' },
+              memories: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  additionalProperties: false,
+                  required: ['agentName', 'value', 'kind', 'confidence'],
+                  properties: {
+                    agentName: { type: 'string' },
+                    value: { type: 'string' },
+                    kind: { type: 'string' },
+                    confidence: { type: 'number' },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    '401': { description: 'Sign in is required.' },
+    '403': { description: 'Access denied.' },
+  },
+};
+
 export async function handleBrowserMemory(
   req: IncomingMessage,
   res: ServerResponse,
@@ -83,13 +125,39 @@ export async function handleBrowserMemory(
 
   const memory = getMemoryService();
   if (!memory.isEnabled()) {
-    sendJson(res, 200, { enabled: false, runs: [] });
+    sendJson(
+      res,
+      200,
+      pathname === memoriesPath
+        ? { enabled: false, memories: [] }
+        : { enabled: false, runs: [] },
+    );
     return true;
   }
 
   const appId = session.appId as AppId;
   const agents =
     await getRuntimeStorage().repositories.agents.listAgents(appId);
+  if (pathname === memoriesPath) {
+    const statements = await Promise.all(
+      agents.map(async ({ id, name }) => {
+        const items = await memory.list({
+          appId,
+          agentId: id,
+          subjectTypes: ['common'],
+        });
+        return items.map(({ value, kind, confidence }) => ({
+          agentName: name,
+          value,
+          kind,
+          confidence,
+        }));
+      }),
+    );
+    sendJson(res, 200, { enabled: true, memories: statements.flat() });
+    return true;
+  }
+
   const recent = await Promise.all(
     agents.map(async ({ id, name }) => {
       const runs = await memory.dreamingStatus({ appId, agentId: id });
