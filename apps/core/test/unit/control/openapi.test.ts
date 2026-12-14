@@ -83,6 +83,7 @@ const expectedControlRoutes = [
   'GET /ui/api/activity',
   'GET /ui/api/capacity',
   'GET /ui/api/memory-engine',
+  'GET /ui/api/memories',
   'GET /ui/api/guardrails',
   'GET /ui/api/jobs',
   'GET /ui/api/jobs/{jobId}',

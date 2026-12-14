@@ -12,9 +12,15 @@ export const chatDetailSearchSchema = z.object({
   inspector: z.enum(['thread', 'timeline', 'files']).catch('thread'),
 });
 
+export const memoryKinds = [
+  'preference',
+  'decision',
+  'fact',
+  'correction',
+  'constraint',
+  'reference',
+] as const;
+
 export const memorySearchSchema = z.object({
-  category: z
-    .enum(['all', 'Preference', 'Identity', 'Project', 'Relationship'])
-    .catch('all'),
-  confidence: z.enum(['all', 'high', 'medium', 'low']).catch('all'),
+  kind: z.enum(['all', ...memoryKinds]).catch('all'),
 });

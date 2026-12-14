@@ -15,6 +15,7 @@ import type { ConversationId } from '@core/domain/conversation/conversation.js';
 import { RUNTIME_EVENT_TYPES } from '@core/domain/events/runtime-event-types.js';
 import { systemPrincipal } from '@core/domain/identity/principal-ref.js';
 import type { ProviderAccountId } from '@core/domain/provider/provider.js';
+import { AppMemoryService } from '@core/memory/app-memory-service.js';
 import { hasPostgresIntegrationDatabase } from '../harness/postgres-integration-runtime.js';
 import {
   seedHistoryAccount,
@@ -409,6 +410,82 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           await run.getByText(`Started ${start}`).waitFor();
           await run.getByText(`Ended ${end}`).waitFor();
           await checkScreen(page, { name: 'console-memory-engine', path });
+        }),
+      120_000,
+    );
+
+    it(
+      'What I remember shows only shared statements from this app',
+      () =>
+        withSignedInConsole(async ({ page, runtime, origin }) => {
+          const path = origin + '/ui/memory';
+          await page.goto(path);
+          await page.getByText('No shared memories yet').waitFor();
+
+          await seedHistoryAccount(runtime, new Date().toISOString());
+          await runtime.service.pool.query(
+            `INSERT INTO users (id, app_id) VALUES ('reader', 'default');
+             INSERT INTO apps (id, slug, name) VALUES ('other', 'other', 'Other')`,
+          );
+          const memory = new AppMemoryService(runtime.service.db);
+          const shared = {
+            appId: 'default',
+            agentId: 'agent:reader',
+            subjectType: 'common',
+            isAdminWrite: true,
+            key: 'delivery',
+            value: 'Send the weekly report on Friday.',
+            kind: 'decision',
+            confidence: 0.875,
+          } as const;
+          await memory.save(shared);
+          await memory.save({
+            ...shared,
+            subjectType: 'user',
+            userId: 'reader',
+            value: 'I prefer a printed copy.',
+          });
+          await memory.save({
+            ...shared,
+            appId: 'other',
+            value: 'Send the report on Monday.',
+          });
+
+          const [response] = await Promise.all([
+            page.waitForResponse(origin + '/ui/api/memories'),
+            page.reload(),
+          ]);
+          expect(await response.json()).toEqual({
+            enabled: true,
+            memories: [
+              {
+                agentName: 'History reader',
+                value: shared.value,
+                kind: 'decision',
+                confidence: 0.875,
+              },
+            ],
+          });
+          await page
+            .getByRole('heading', { name: 'What I remember' })
+            .waitFor();
+          await page
+            .getByRole('heading', {
+              name: 'Recent memories shared across the workspace',
+            })
+            .waitFor();
+          const row = page
+            .getByRole('listitem')
+            .filter({ hasText: shared.value });
+          await row.getByText('History reader').waitFor();
+          await row.getByText('Confidence 0.875').waitFor();
+          await row.getByText('decision', { exact: true }).waitFor();
+          await checkScreen(page, { name: 'console-shared-memories', path });
+
+          await page.getByRole('combobox', { name: 'Kind' }).click();
+          await page.getByRole('option', { name: 'Fact' }).click();
+          await page.getByText('No matching memories').waitFor();
+          expect(await row.count()).toBe(0);
         }),
       120_000,
     );
