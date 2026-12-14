@@ -356,5 +356,61 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         ),
       120_000,
     );
+
+    it(
+      'Memory engine shows a saved maintenance run for an app agent',
+      () =>
+        withSignedInConsole(async ({ page, runtime, origin }) => {
+          const path = origin + '/ui/runtime/memory';
+          await page.goto(path);
+          await page.getByText('No maintenance runs yet').waitFor();
+
+          await seedHistoryAccount(runtime, new Date().toISOString());
+          const startedAt = '2026-05-12T08:00:00.000Z';
+          const completedAt = '2026-05-12T08:04:00.000Z';
+          await runtime.service.pool.query(
+            `INSERT INTO memory_dream_runs
+               (id, app_id, agent_id, subject_type, subject_id, phase, status,
+                summary_json, started_at, completed_at, lease_expires_at)
+             SELECT id, app_id, agent_id, 'user', 'private-person', 'light',
+                    'completed', '{"note":"private summary"}', $1, $2, $2
+             FROM (VALUES
+               ('saved', 'default', 'agent:reader'),
+               ('outside', 'other', 'agent:reader'),
+               ('unlisted', 'default', 'agent:unlisted')
+             ) AS runs(id, app_id, agent_id)`,
+            [startedAt, completedAt],
+          );
+          const [response] = await Promise.all([
+            page.waitForResponse(origin + '/ui/api/memory-engine'),
+            page.reload(),
+          ]);
+          // Only the employee and maintenance metadata can reach the browser.
+          expect(await response.json()).toEqual({
+            enabled: true,
+            runs: [
+              {
+                agentName: 'History reader',
+                status: 'completed',
+                startedAt,
+                completedAt,
+              },
+            ],
+          });
+          await page.getByText('Memory is on').waitFor();
+          const run = page
+            .getByRole('listitem')
+            .filter({ hasText: 'History reader' });
+          await run.getByText('Completed', { exact: true }).waitFor();
+          const [start, end] = await page.evaluate(
+            (times) => times.map((time) => new Date(time).toLocaleString()),
+            [startedAt, completedAt],
+          );
+          await run.getByText(`Started ${start}`).waitFor();
+          await run.getByText(`Ended ${end}`).waitFor();
+          await checkScreen(page, { name: 'console-memory-engine', path });
+        }),
+      120_000,
+    );
   },
 );

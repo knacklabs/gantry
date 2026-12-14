@@ -1,5 +1,6 @@
 import {
   errors,
+  ids,
   type BodyKind,
   type JsonSchema,
   type RouteDoc,
@@ -21,6 +22,10 @@ import {
   auditPageParameter,
   auditPageResponseSchema,
 } from './routes/browser-activity.js';
+import {
+  memoryEngineOperation,
+  memoryEnginePath,
+} from './routes/browser-memory.js';
 import { capacityOperation, capacityPath } from './routes/browser-capacity.js';
 import { guardrailsSchema } from './routes/browser-guardrails.js';
 import { questionAnswerSchema } from './routes/browser-questions.js';
@@ -220,6 +225,7 @@ function buildPaths(): Record<string, Record<string, Record<string, unknown>>> {
         },
       },
     },
+    [memoryEnginePath]: { get: memoryEngineOperation },
     [capacityPath]: { get: capacityOperation },
     '/ui/api/guardrails': {
       get: {
@@ -384,14 +390,7 @@ function buildPaths(): Record<string, Record<string, Record<string, unknown>>> {
           'Requires an administrator browser session. Cross-site reads are refused. The employee must belong to the session app.',
         security: [{ browserSession: [] }, { hostedBrowserSession: [] }],
         'x-gantry-required-scopes': ['agents:admin'],
-        parameters: [
-          {
-            name: 'agentId',
-            in: 'path',
-            required: true,
-            schema: { type: 'string' },
-          },
-        ],
+        parameters: [ids.agent],
         responses: {
           '200': response('Relationships grouped by kind, then label and id.', {
             type: 'object',
@@ -419,15 +418,7 @@ function buildPaths(): Record<string, Record<string, Record<string, unknown>>> {
           'Requires an administrator browser session. Cross-site reads are refused. Returns 50 events per page ordered by creation time and event id descending, without event payloads. Runtime cursor subscriptions keep their ascending order.',
         security: [{ browserSession: [] }, { hostedBrowserSession: [] }],
         'x-gantry-required-scopes': ['agents:admin'],
-        parameters: [
-          {
-            name: 'agentId',
-            in: 'path',
-            required: true,
-            schema: { type: 'string' },
-          },
-          auditPageParameter,
-        ],
+        parameters: [ids.agent, auditPageParameter],
         responses: {
           ...auditPageResponses,
           '403': response(

@@ -2,7 +2,6 @@ import { queryOptions } from '@tanstack/react-query';
 
 import { browserFetch } from '../../lib/auth/browser-auth';
 import type { JobStatus } from './runtime-search';
-import { memoryPipeline, memoryStores } from './runtime-preview';
 
 export const runtimeQueryKeys = {
   all: ['runtime'] as const,
@@ -91,10 +90,25 @@ export const modelsQuery = queryOptions({
   },
 });
 
-export const memoryEnginePreviewQuery = queryOptions({
+type MemoryEngine = {
+  enabled: boolean;
+  runs: Array<{
+    agentName: string;
+    startedAt: string;
+    completedAt: string | null;
+    status: 'running' | 'completed' | 'failed';
+  }>;
+};
+
+export const memoryEngineQuery = queryOptions({
   queryKey: runtimeQueryKeys.memory(),
-  queryFn: () => ({ stores: memoryStores, pipeline: memoryPipeline }),
-  initialData: { stores: memoryStores, pipeline: memoryPipeline },
+  gcTime: 0,
+  queryFn: async ({ signal }): Promise<MemoryEngine | null> => {
+    const response = await browserFetch('/ui/api/memory-engine', { signal });
+    if (response.status === 403) return null;
+    if (!response.ok) throw new Error('Could not load memory maintenance.');
+    return response.json();
+  },
 });
 
 type Capacity = {
