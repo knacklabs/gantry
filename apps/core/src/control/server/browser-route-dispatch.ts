@@ -23,6 +23,10 @@ import {
   activityPath,
   handleBrowserActivity,
 } from './routes/browser-activity.js';
+import {
+  capacityPath,
+  handleBrowserCapacity,
+} from './routes/browser-capacity.js';
 import { handleBrowserModels, modelsPath } from './routes/browser-models.js';
 import {
   handleBrowserGuardrails,
@@ -69,6 +73,7 @@ import {
 type BrowserSettings = Parameters<typeof handleBrowserOnboardingRoutes>[4] &
   Parameters<typeof handleBrowserAgentRoutes>[5] &
   Parameters<typeof handleBrowserModels>[3] &
+  Parameters<typeof handleBrowserCapacity>[3] &
   Parameters<typeof handleBrowserActivity>[4] &
   Parameters<typeof handleBrowserGuardrails>[3] &
   Parameters<typeof handleBrowserDiagnostics>[4] &
@@ -93,6 +98,7 @@ function isBrowserControlPath(pathname: string): boolean {
     isBrowserPeoplePath(pathname) ||
     pathname === modelsPath ||
     pathname === activityPath ||
+    pathname === capacityPath ||
     pathname === guardrailsPath ||
     pathname === diagnosticsPath ||
     isBrowserJobPath(pathname) ||
@@ -198,6 +204,10 @@ export async function handleBrowserControlRoutes(input: {
       input.url,
       settings,
     )
+  )
+    return true;
+  if (
+    await handleBrowserCapacity(input.req, input.res, input.pathname, settings)
   )
     return true;
   if (await handleBrowserModels(input.req, input.res, input.pathname, settings))
