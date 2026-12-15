@@ -12,6 +12,7 @@ import {
   rememberBrowserAuthenticationMode,
   type BrowserAuthenticationMode,
 } from '../lib/auth/browser-auth';
+import { useLocalSessionRenewal } from '../lib/auth/local-session-renewal';
 import { AppShell } from './app-shell';
 import { RouteErrorRecovery } from './error-recovery';
 import { OnboardingLayout } from '../features/onboarding/shell/onboarding-layout';
@@ -74,6 +75,7 @@ function RootLayout() {
     select: (state) => state.location.pathname,
   });
   const { session } = rootRoute.useRouteContext();
+  useLocalSessionRenewal(session?.mode);
   const onboarding = /^\/(?:ui\/)?onboarding(?:\/|$)/.test(pathname);
   const content =
     isPublicAuthPath(pathname) || !session ? (

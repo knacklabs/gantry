@@ -2649,6 +2649,11 @@
       "key": "CONSOLE-WIDTH-1",
       "title": "Make console page widths consistent",
       "order": 172
+    },
+    {
+      "key": "ONBOARD-CONNECT-1",
+      "title": "Restore the Connect workspace experience",
+      "order": 173
     }
   ],
   "epics": [

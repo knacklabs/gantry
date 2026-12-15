@@ -13,6 +13,17 @@ import * as schema from '../schema/schema.js';
 import type { CanonicalDb } from './canonical-graph-repository.postgres.js';
 import { PostgresRuntimeEventRepository } from './runtime-event-repository.postgres.js';
 
+const sessions = schema.browserSessionsPostgres;
+
+function awaitingAccessReference(hash: string, now: string) {
+  const grants = schema.consoleAccessGrantsPostgres;
+  return and(
+    eq(grants.accessReferenceHash, hash),
+    eq(grants.status, 'awaiting_approval'),
+    gt(grants.accessReferenceExpiresAt, now),
+  );
+}
+
 export class PostgresAuthenticationRepository {
   constructor(
     private readonly db: CanonicalDb,
@@ -381,19 +392,7 @@ export class PostgresAuthenticationRepository {
       const [grant] = await tx
         .select()
         .from(schema.consoleAccessGrantsPostgres)
-        .where(
-          and(
-            eq(
-              schema.consoleAccessGrantsPostgres.accessReferenceHash,
-              input.accessReferenceHash,
-            ),
-            eq(schema.consoleAccessGrantsPostgres.status, 'awaiting_approval'),
-            gt(
-              schema.consoleAccessGrantsPostgres.accessReferenceExpiresAt,
-              input.now,
-            ),
-          ),
-        )
+        .where(awaitingAccessReference(input.accessReferenceHash, input.now))
         .for('update');
       if (!grant) return null;
       const [updated] = await tx
@@ -430,16 +429,7 @@ export class PostgresAuthenticationRepository {
         schema.usersPostgres,
         eq(schema.usersPostgres.id, schema.consoleAccessGrantsPostgres.userId),
       )
-      .where(
-        and(
-          eq(
-            schema.consoleAccessGrantsPostgres.accessReferenceHash,
-            accessReferenceHash,
-          ),
-          eq(schema.consoleAccessGrantsPostgres.status, 'awaiting_approval'),
-          gt(schema.consoleAccessGrantsPostgres.accessReferenceExpiresAt, now),
-        ),
-      )
+      .where(awaitingAccessReference(accessReferenceHash, now))
       .limit(1);
     if (!grant?.userId) return null;
     const aliases = await this.db
@@ -590,56 +580,71 @@ export class PostgresAuthenticationRepository {
     });
   }
 
+  async renewRecentSignIn(input: {
+    sessionId: string;
+    now: string;
+    windowMs: number;
+  }): Promise<boolean> {
+    const cutoff = new Date(
+      Date.parse(input.now) - input.windowMs,
+    ).toISOString();
+    const [renewed] = await this.db
+      .update(sessions)
+      .set({ reauthenticatedAt: input.now, updatedAt: input.now })
+      .where(
+        and(
+          eq(sessions.id, input.sessionId),
+          isNull(sessions.revokedAt),
+          gt(sessions.reauthenticatedAt, cutoff),
+        ),
+      )
+      .returning({ id: sessions.id });
+    return Boolean(renewed);
+  }
+
   async getActiveSession(input: {
     sessionHash: string;
     now: string;
     nextIdleExpiresAt: string;
   }) {
+    const { consoleAccessGrantsPostgres: grants, usersPostgres: users } =
+      schema;
     return this.db.transaction(async (tx) => {
       const [session] = await tx
         .select({
-          id: schema.browserSessionsPostgres.id,
-          appId: schema.browserSessionsPostgres.appId,
-          userId: schema.browserSessionsPostgres.userId,
-          csrfHash: schema.browserSessionsPostgres.csrfHash,
-          absoluteExpiresAt: schema.browserSessionsPostgres.absoluteExpiresAt,
-          reauthenticatedAt: schema.browserSessionsPostgres.reauthenticatedAt,
-          role: schema.consoleAccessGrantsPostgres.role,
-          status: schema.consoleAccessGrantsPostgres.status,
-          displayName: schema.usersPostgres.displayName,
+          id: sessions.id,
+          appId: sessions.appId,
+          userId: sessions.userId,
+          csrfHash: sessions.csrfHash,
+          absoluteExpiresAt: sessions.absoluteExpiresAt,
+          reauthenticatedAt: sessions.reauthenticatedAt,
+          role: grants.role,
+          status: grants.status,
+          displayName: users.displayName,
         })
-        .from(schema.browserSessionsPostgres)
+        .from(sessions)
         .innerJoin(
-          schema.consoleAccessGrantsPostgres,
+          grants,
           and(
-            eq(
-              schema.consoleAccessGrantsPostgres.appId,
-              schema.browserSessionsPostgres.appId,
-            ),
-            eq(
-              schema.consoleAccessGrantsPostgres.userId,
-              schema.browserSessionsPostgres.userId,
-            ),
+            eq(grants.appId, sessions.appId),
+            eq(grants.userId, sessions.userId),
           ),
         )
-        .innerJoin(
-          schema.usersPostgres,
-          eq(schema.usersPostgres.id, schema.browserSessionsPostgres.userId),
-        )
+        .innerJoin(users, eq(users.id, sessions.userId))
         .where(
           and(
-            eq(schema.browserSessionsPostgres.sessionHash, input.sessionHash),
-            isNull(schema.browserSessionsPostgres.revokedAt),
-            gt(schema.browserSessionsPostgres.idleExpiresAt, input.now),
-            gt(schema.browserSessionsPostgres.absoluteExpiresAt, input.now),
+            eq(sessions.sessionHash, input.sessionHash),
+            isNull(sessions.revokedAt),
+            gt(sessions.idleExpiresAt, input.now),
+            gt(sessions.absoluteExpiresAt, input.now),
           ),
         )
         .for('update');
       if (!session || session.status !== 'active') return null;
       await tx
-        .update(schema.browserSessionsPostgres)
+        .update(sessions)
         .set({ updatedAt: input.now, idleExpiresAt: input.nextIdleExpiresAt })
-        .where(eq(schema.browserSessionsPostgres.id, session.id));
+        .where(eq(sessions.id, session.id));
       return session;
     });
   }
