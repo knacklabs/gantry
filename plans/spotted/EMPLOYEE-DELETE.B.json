@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "key": "bug\tops/terraform/modules/storage/main.tf\tWorker skill read permissions cover skills/* while private packages use apps/*/skills/*.",
+      "kind": "bug",
+      "path": "ops/terraform/modules/storage/main.tf",
+      "line": 100,
+      "text": "Worker skill read permissions cover skills/* while private packages use apps/*/skills/*.",
+      "from": "worker",
+      "item": "EMPLOYEE-DELETE/B",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}
