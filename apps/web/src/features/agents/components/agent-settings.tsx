@@ -57,7 +57,7 @@ export function AgentSettings({
   return (
     <div className="grid gap-4 p-4 lg:grid-cols-[1.4fr_0.9fr]">
       <section className="rounded-lg border border-border bg-surface p-4">
-        <h2 className="m-0 text-base font-semibold">General settings</h2>
+        <h2 className="m-0 text-base font-medium">General settings</h2>
         <p className="mt-1 mb-4 text-sm text-text-secondary">
           {offboarded
             ? 'You cannot edit an offboarded AI employee.'
@@ -94,7 +94,7 @@ export function AgentSettings({
         </form>
       </section>
       <aside className="rounded-lg border border-border bg-surface p-4">
-        <h2 className="m-0 text-base font-semibold">Availability</h2>
+        <h2 className="m-0 text-base font-medium">Availability</h2>
         <p className="mt-1 mb-4 text-sm text-text-secondary">
           {offboarded
             ? 'This AI employee is permanently unavailable. Its secrets were retained, while accounts and conversation installs were removed.'
@@ -102,7 +102,7 @@ export function AgentSettings({
               ? 'Disable this AI employee to reject new sessions and delegation.'
               : 'Enable this AI employee to accept new sessions and delegation.'}
         </p>
-        <p className="mb-4 text-sm font-semibold capitalize">
+        <p className="mb-4 text-sm font-medium capitalize">
           Current status: {agent.status}
         </p>
         {!offboarded ? (
