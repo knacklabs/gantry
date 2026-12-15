@@ -30,6 +30,7 @@ export class PostgresEmployeeArchiveRepository {
     input: {
       appId: string;
       agentId: string;
+      folder: string;
       name: string;
       deletedAt: string;
       deletedBy: string;
@@ -92,7 +93,8 @@ export class PostgresEmployeeArchiveRepository {
           COALESCE((SELECT string_agg(p.payload_json->>'text', E'\n' ORDER BY p.ordinal)
             FROM message_parts p WHERE p.message_id = m.id AND p.kind = 'text'), ''),
           COALESCE((SELECT jsonb_agg(jsonb_build_object('name', a.file_name,
-            'type', a.content_type, 'storageRef', a.storage_ref) ORDER BY a.id)
+            'type', a.content_type, 'storageRef', a.storage_ref,
+            'workspaceFolder', ${input.folder}::text) ORDER BY a.id)
             FROM message_attachments a WHERE a.message_id = m.id), '[]'::jsonb), m.id
         FROM messages m
         JOIN provider_accounts pa ON pa.id = m.provider_account_id AND pa.app_id = m.app_id
@@ -199,7 +201,9 @@ export class PostgresEmployeeArchiveRepository {
     appId: string,
     archiveId: string,
     kind?: EmployeeArchiveKind,
-  ): Promise<{ attachmentRefs: string[] } | null> {
+  ): Promise<{
+    attachmentRefs: Array<{ storageRef: string; workspaceFolder: string }>;
+  } | null> {
     return this.db.transaction(async (tx) => {
       const [archive] = await tx
         .select()
@@ -207,7 +211,10 @@ export class PostgresEmployeeArchiveRepository {
         .where(and(eq(archives.appId, appId), eq(archives.id, archiveId)))
         .for('update');
       if (!archive) return null;
-      const attachmentRefs: string[] = [];
+      const attachmentRefs: Array<{
+        storageRef: string;
+        workspaceFolder: string;
+      }> = [];
       if (!kind || kind === 'conversations') {
         const removed = await tx
           .delete(messages)
@@ -218,7 +225,10 @@ export class PostgresEmployeeArchiveRepository {
         for (const row of removed)
           for (const attachment of row.attachments) {
             if (attachment.storageRef !== null)
-              attachmentRefs.push(attachment.storageRef);
+              attachmentRefs.push({
+                storageRef: attachment.storageRef,
+                workspaceFolder: attachment.workspaceFolder,
+              });
           }
       }
       if (!kind || kind === 'memory') {
@@ -250,7 +260,7 @@ export class PostgresEmployeeArchiveRepository {
           .set({ kindsKept: remaining })
           .where(eq(archives.id, archiveId));
       else await tx.delete(archives).where(eq(archives.id, archiveId));
-      return { attachmentRefs: [...new Set(attachmentRefs)] };
+      return { attachmentRefs };
     });
   }
 }

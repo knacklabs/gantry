@@ -17,6 +17,10 @@ import {
 // deletion protects exact byte refs and kind ownership against partial erasure.
 // New: closest memory-write-recall-boundary and conversation-history-coverage
 // prove live storage, but neither owns archives or permanent archive deletion.
+// Round two extends the deletion owner test: relative refs must retain their
+// workspace, conversation deletion must hide messages before the header goes,
+// and whole-archive deletion must erase every memory record. The old absolute
+// ref and final-header assertions could not catch these independent failures.
 // Both cases use real repository transactions and Postgres; no test-only seam.
 // The suite needs a disposable Postgres database to prove storage contracts.
 const suite = hasPostgresIntegrationDatabase ? describe : describe.skip;
@@ -45,13 +49,15 @@ suite('employee archive storage', () => {
     await runtime?.cleanup();
   });
 
-  async function seed(folder: string) {
+  async function seed(folder: string, relativeAttachment = false) {
     const db = runtime.service.db;
     const agentId = await graph.ensureAgentExists(folder, 'Sales');
     const accountId = `account:${folder}`;
     const conversationId = `conversation:${folder}`;
     const messageId = `message:${folder}`;
-    const ref = `s3://bucket/exact/${folder}/invoice%20one.pdf?version=7`;
+    const ref = relativeAttachment
+      ? 'attachments/invoice%20one.pdf'
+      : `s3://bucket/exact/${folder}/invoice%20one.pdf?version=7`;
     // One initial fixture includes evidence and embeddings: there is no public
     // write API for these internal memory processing records.
     await db
@@ -154,6 +160,7 @@ suite('employee archive storage', () => {
       const id = await repository.archiveWithExecutor(tx, {
         appId,
         agentId: fixture.agentId,
+        folder: fixture.folder,
         name: 'Sales',
         deletedAt: now,
         deletedBy: 'console:owner',
@@ -310,23 +317,12 @@ suite('employee archive storage', () => {
 
   it('deleting one kept kind or the whole archive removes its records and returns the exact attachment refs', async () => {
     const db = runtime.service.db;
-    for (const firstKind of ['memory', 'conversations'] as const) {
-      const fixture = await seed(`delete-${firstKind}`);
-      const archiveId = await archive(fixture, ['memory', 'conversations']);
-      expect(await repository.delete('other-app', archiveId)).toBeNull();
-      expect(await repository.get(appId, archiveId)).not.toBeNull();
-      expect(await repository.delete(appId, archiveId, firstKind)).toEqual({
-        attachmentRefs: firstKind === 'conversations' ? [fixture.ref] : [],
-      });
-      const remaining = firstKind === 'memory' ? 'conversations' : 'memory';
-      expect(await repository.get(appId, archiveId)).toMatchObject({
-        kindsKept: [remaining],
-        memory: firstKind === 'memory' ? [] : [{ id: fixture.item.id }],
-      });
-      expect(await repository.delete(appId, archiveId, remaining)).toEqual({
-        attachmentRefs: remaining === 'conversations' ? [fixture.ref] : [],
-      });
-      expect(await repository.get(appId, archiveId)).toBeNull();
+    function cleanupRef(fixture: Awaited<ReturnType<typeof seed>>) {
+      return { storageRef: fixture.ref, workspaceFolder: fixture.folder };
+    }
+    async function expectMemoryRemoved(
+      fixture: Awaited<ReturnType<typeof seed>>,
+    ) {
       expect(
         await db
           .select()
@@ -345,6 +341,48 @@ suite('employee archive storage', () => {
           .from(s.memoryItemEmbeddingsPostgres)
           .where(eq(s.memoryItemEmbeddingsPostgres.itemId, fixture.item.id)),
       ).toEqual([]);
+    }
+    for (const firstKind of ['memory', 'conversations'] as const) {
+      const fixture = await seed(`delete-${firstKind}`, true);
+      const archiveId = await archive(fixture, ['memory', 'conversations']);
+      expect(await repository.delete('other-app', archiveId)).toBeNull();
+      expect(await repository.get(appId, archiveId)).not.toBeNull();
+      expect(
+        await repository.getConversation(
+          appId,
+          archiveId,
+          fixture.conversationId,
+        ),
+      ).toMatchObject([{ attachments: [cleanupRef(fixture)] }]);
+      expect(await repository.delete(appId, archiveId, firstKind)).toEqual({
+        attachmentRefs:
+          firstKind === 'conversations' ? [cleanupRef(fixture)] : [],
+      });
+      const remaining = firstKind === 'memory' ? 'conversations' : 'memory';
+      expect(await repository.get(appId, archiveId)).toMatchObject({
+        kindsKept: [remaining],
+        memory: firstKind === 'memory' ? [] : [{ id: fixture.item.id }],
+      });
+      if (firstKind === 'conversations') {
+        expect(
+          await repository.getConversation(
+            appId,
+            archiveId,
+            fixture.conversationId,
+          ),
+        ).toEqual([]);
+        expect((await repository.get(appId, archiveId))?.conversations).toEqual(
+          [],
+        );
+      } else {
+        await expectMemoryRemoved(fixture);
+      }
+      expect(await repository.delete(appId, archiveId, remaining)).toEqual({
+        attachmentRefs:
+          remaining === 'conversations' ? [cleanupRef(fixture)] : [],
+      });
+      expect(await repository.get(appId, archiveId)).toBeNull();
+      await expectMemoryRemoved(fixture);
       expect(
         await repository.getConversation(
           appId,
@@ -353,16 +391,25 @@ suite('employee archive storage', () => {
         ),
       ).toEqual([]);
     }
-    const fixture = await seed('delete-all');
+    const fixture = await seed('delete-all', true);
     const archiveId = await archive(fixture, ['memory', 'conversations']);
     expect(await repository.delete(appId, archiveId)).toEqual({
-      attachmentRefs: [fixture.ref],
+      attachmentRefs: [cleanupRef(fixture)],
     });
     expect(await repository.get(appId, archiveId)).toBeNull();
     expect(await repository.delete(appId, archiveId)).toBeNull();
+    await expectMemoryRemoved(fixture);
+    expect(
+      await repository.getConversation(
+        appId,
+        archiveId,
+        fixture.conversationId,
+      ),
+    ).toEqual([]);
     const input = {
       appId,
       agentId: 'agent:empty',
+      folder: 'empty',
       name: 'Empty',
       deletedAt: now,
       deletedBy: 'console:owner',

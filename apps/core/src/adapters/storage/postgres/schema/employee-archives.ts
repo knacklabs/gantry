@@ -15,6 +15,7 @@ export type EmployeeArchiveAttachment = {
   name: string | null;
   type: string | null;
   storageRef: string | null;
+  workspaceFolder: string;
 };
 
 // Snapshot fields preserve source values without imposing new length limits.
