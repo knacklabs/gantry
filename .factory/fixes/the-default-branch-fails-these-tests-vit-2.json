@@ -1,0 +1,57 @@
+{
+  "accounting_since": "2026-12-15T11:54:20.243788+00:00",
+  "base": "5095b2eed3d23153f4492d232f6ad2d8a9f65a2b",
+  "branch": "fix/the-default-branch-fails-these-tests-vit-2",
+  "chat": {
+    "approval": null,
+    "claude": null,
+    "conversation": "01a2798e-06ec-7560-9dd1-1ba133415e7b",
+    "head": null,
+    "start": "719916af393af0c2641e069ed8957254c86e8dcb"
+  },
+  "done_when": "These tests pass on the default branch: vitest vitest.unit.config.ts apps/core/test/unit/storage/postgres-raw-sql-allowlist.test.ts::Postgres raw SQL allowlist > keeps active raw driver SQL limited to operational primitives",
+  "fix_kind": "backend",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "known": [],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "d6a3e826b8c4d2695f117bf72d0254a08e2d4c7e29eabbedabdb28d2e601987e",
+    "changed": "030e24e77aa9499c21a725ec9e02fbe68e4deb4bab099494a52139a74e76dde0",
+    "commit": "45f065e9ca44371c704a2d4b95ed3db1b1988243",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "405df87b-0db9-4e9e-b195-e82e5cf43499",
+    "last_finding_number": 0,
+    "status": "clean"
+  },
+  "round": 1,
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-15T11:54:20.220484+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-15T11:54:39.256329+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-15T11:58:33.402011+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": null,
+    "head": "35ebd48c57c934070abf0d2d59fffacab58e9c65",
+    "keys": {},
+    "round": null
+  },
+  "touch_tracking": true,
+  "why": "The default branch fails these tests: vitest vitest.unit.config.ts apps/core/test/unit/storage/postgres-raw-sql-allowlist.test.ts::Postgres raw SQL allowlist > keeps active raw driver SQL limited to operational primitives",
+  "worker": "codex"
+}
