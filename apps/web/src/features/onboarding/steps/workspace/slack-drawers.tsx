@@ -142,25 +142,25 @@ export function SlackTokenGuideDrawer() {
             </h2>
           </div>
           <div className="overflow-hidden rounded-[10px] border border-border-strong bg-surface">
-            <div className="flex items-center gap-[5px] border-b border-border bg-surface-strong px-[9px] py-[7px]">
+            <div className="flex items-center gap-1.25 border-b border-border bg-surface-strong px-2.25 py-1.75">
               <span className="size-1.5 rounded-full bg-border-strong" />
               <span className="size-1.5 rounded-full bg-border-strong" />
-              <span className="ml-[5px] font-mono text-[9px] text-text-secondary">
+              <span className="ml-1.25 font-mono text-[9px] text-text-secondary">
                 api.slack.com/apps
               </span>
             </div>
             <div className="grid grid-cols-[78px_minmax(0,1fr)]">
-              <div className="grid content-start gap-[3px] border-r border-border bg-surface-muted p-[7px]">
+              <div className="grid content-start gap-0.75 border-r border-border bg-surface-muted p-1.75">
                 {NAV_ITEMS.map((item) => (
                   <span
-                    className={`rounded-[5px] px-[6px] py-1 text-[8.5px] leading-[1.3] ${item === guide.active ? 'border border-status-attention bg-status-attention-soft text-text' : 'text-text-secondary'}`}
+                    className={`rounded-[5px] px-1.5 py-1 text-[8.5px] leading-[1.3] ${item === guide.active ? 'border border-status-attention bg-status-attention-soft text-text' : 'text-text-secondary'}`}
                     key={item}
                   >
                     {item}
                   </span>
                 ))}
               </div>
-              <div className="grid content-start gap-[7px] p-2.5">
+              <div className="grid content-start gap-1.75 p-2.5">
                 <span className="text-[10px] font-medium text-text">
                   {guide.active}
                 </span>
@@ -170,11 +170,11 @@ export function SlackTokenGuideDrawer() {
                   <span className="relative text-[9px] text-text-secondary">
                     {guide.field}
                   </span>
-                  <span className="relative flex items-center gap-[5px]">
-                    <span className="flex h-[17px] flex-1 items-center overflow-hidden rounded-[5px] border border-border-strong bg-surface px-[6px] font-mono text-[9px] whitespace-nowrap text-text">
+                  <span className="relative flex items-center gap-1.25">
+                    <span className="flex h-[17px] flex-1 items-center overflow-hidden rounded-[5px] border border-border-strong bg-surface px-1.5 font-mono text-[9px] whitespace-nowrap text-text">
                       {guide.sample}
                     </span>
-                    <span className="rounded-[5px] bg-surface-strong px-[6px] py-0.5 text-[8.5px] text-text-secondary">
+                    <span className="rounded-[5px] bg-surface-strong px-1.5 py-0.5 text-[8.5px] text-text-secondary">
                       Copy
                     </span>
                   </span>

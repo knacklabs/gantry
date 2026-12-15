@@ -36,7 +36,7 @@ export function SideDrawer({
         showCloseButton={false}
         className="web-drawer top-0 right-0 left-auto flex h-dvh flex-col translate-x-0 translate-y-0 overflow-hidden rounded-none border-l border-border bg-surface p-0 shadow-popover"
       >
-        <header className="flex items-start justify-between gap-4 border-b border-border px-5 py-[19px]">
+        <header className="flex items-start justify-between gap-4 border-b border-border px-5 py-4.75">
           <div className="grid gap-1">
             <span className="font-mono text-micro tracking-wider text-text-secondary">
               {eyebrow}
