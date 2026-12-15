@@ -3,6 +3,13 @@
   "allow_large": "Owner approved this fix; the six files are the create route, its helpers, the settings sync it must undo, the server context that wires it, and the dialog.",
   "base": "2405a957ccc1b90ae7f2b19117a66a7679c49e17",
   "branch": "fix/a-failed-settings-validation-can-leave-a",
+  "chat": {
+    "approval": null,
+    "claude": null,
+    "conversation": "01a2787e-46ac-7172-a149-37943254cab2",
+    "head": null,
+    "start": "bdf0629cbf37ae2f026a238ee81531bbd518224c"
+  },
   "done_when": "Failed creation or editing leaves the previous employee and settings state unchanged, the dialog shows the server\u2019s reason, and a duplicate name returns a conflict message.",
   "fix_kind": "backend",
   "fix_kind_explicit": true,
