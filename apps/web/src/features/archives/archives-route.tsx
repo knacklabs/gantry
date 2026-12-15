@@ -22,6 +22,7 @@ const columns: ColumnDef<Summary>[] = [
     cell: ({ row: { original } }) => (
       <Link
         className="grid min-h-11 content-center rounded-sm font-medium wrap-anywhere text-text hover:underline"
+        data-archive-id={original.id}
         from={route}
         to={route}
         search={(prev) => ({ ...prev, archive: original.id })}
@@ -66,7 +67,24 @@ export function ArchivesRoute() {
   const { archive, page, sort, desc } = useSearch({ from: route });
   const navigate = useNavigate({ from: route });
   const query = useQuery(archivesQuery);
-  const opener = useRef<HTMLElement | null>(null);
+  const links = () =>
+    Array.from(
+      document.querySelectorAll<HTMLAnchorElement>('a[data-archive-id]'),
+    );
+  const position = useRef(0);
+  const rememberPosition = () => {
+    const rows = links();
+    position.current = rows.findIndex(
+      (link) => link.dataset.archiveId === archive,
+    );
+    return rows.length;
+  };
+  const remove = async () => {
+    // Removing the only row on a later page takes us to the previous page.
+    if (rememberPosition() === 1 && (page ?? 1) > 1) position.current = -1;
+    await query.refetch();
+    close();
+  };
   const close = () =>
     void navigate({
       search: (prev) => ({ ...prev, archive: undefined }),
@@ -75,6 +93,7 @@ export function ArchivesRoute() {
   return (
     <PageContainer>
       <PageHeader
+        id="archives-title"
         eyebrow="Settings"
         title="Archives"
         description="Review or permanently delete data kept from deleted AI employees. You cannot restore it."
@@ -126,17 +145,24 @@ export function ArchivesRoute() {
           drawer
           aria-describedby={undefined}
           className="top-0 right-0 left-auto flex h-dvh w-full max-w-xl translate-x-0 translate-y-0 flex-col gap-5 overflow-y-auto rounded-none bg-surface wrap-anywhere text-text sm:p-6"
-          onOpenAutoFocus={() => {
-            opener.current = document.activeElement as HTMLElement;
-          }}
+          onOpenAutoFocus={rememberPosition}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
-            opener.current?.focus();
+            const rows = links();
+            const row = rows[position.current] ?? rows.at(-1);
+            if (row) row.focus();
+            else {
+              const heading = document.getElementById('archives-title');
+              if (heading) {
+                heading.tabIndex = -1;
+                heading.focus();
+              }
+            }
           }}
         >
           <DialogTitle className="sr-only">Archived data</DialogTitle>
           {archive && (
-            <ArchiveDetails key={archive} id={archive} onClose={close} />
+            <ArchiveDetails key={archive} id={archive} onDeleted={remove} />
           )}
         </DialogContent>
       </Dialog>

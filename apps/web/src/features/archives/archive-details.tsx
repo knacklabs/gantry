@@ -22,10 +22,10 @@ const labels = {
 
 export function ArchiveDetails({
   id,
-  onClose,
+  onDeleted,
 }: {
   id: string;
-  onClose: () => void;
+  onDeleted: () => Promise<void>;
 }) {
   const query = useQuery(detailQuery(id));
   const archive = query.data;
@@ -45,12 +45,13 @@ export function ArchiveDetails({
           ),
         });
       } else toast.success(result);
-      if (kind === 'everything' || archive?.kindsKept.length === 1) onClose();
-      else
-        await client.invalidateQueries({
-          queryKey: detailQuery(id).queryKey,
-          exact: true,
-        });
+      if (kind === 'everything' || archive?.kindsKept.length === 1)
+        return onDeleted();
+
+      await client.invalidateQueries({
+        queryKey: detailQuery(id).queryKey,
+        exact: true,
+      });
       setTarget(undefined);
       void client.invalidateQueries({
         queryKey: archivesQuery.queryKey,
@@ -182,6 +183,8 @@ function Conversations({ archive }: { archive: Details }) {
   );
 }
 
+const messageBatch = 100;
+
 function Messages({
   archive,
   conversation,
@@ -189,35 +192,47 @@ function Messages({
   archive: Details;
   conversation: string;
 }) {
+  const [visible, setVisible] = useState(messageBatch);
   const query = useQuery(conversationQuery(archive.id, conversation));
   if (!query.data || query.isError) return <ArchiveState query={query} />;
   return (
-    <ol className="m-0 list-none divide-y divide-border bg-surface-muted px-4">
-      {query.data.map((message) => (
-        <li key={message.id} className="py-3">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <span className="font-medium">
-              {message.senderDisplayName ||
-                (message.direction === 'outbound'
-                  ? archive.name
-                  : 'Unknown sender')}
-            </span>
-            <span className="text-meta text-text-secondary">
-              <ArchiveTime date={message.sentAt} />
-            </span>
-          </div>
-          <p className="my-1 whitespace-pre-wrap">{message.text}</p>
-          {message.attachments.map(({ name, type }, index) => (
-            <div
-              className="mt-2 flex items-center gap-2 text-text-secondary"
-              key={index}
-            >
-              <Paperclip className="size-4 shrink-0" aria-hidden="true" />
-              {name || type || 'Unnamed attachment'}
+    <>
+      {query.data.length > visible && (
+        <Button
+          variant="ghost"
+          className="min-h-11 w-full"
+          onClick={() => setVisible((count) => count + messageBatch)}
+        >
+          Show earlier messages
+        </Button>
+      )}
+      <ol className="m-0 list-none divide-y divide-border bg-surface-muted px-4">
+        {query.data.slice(-visible).map((message) => (
+          <li key={message.id} className="py-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <span className="font-medium">
+                {message.senderDisplayName ||
+                  (message.direction === 'outbound'
+                    ? archive.name
+                    : 'Unknown sender')}
+              </span>
+              <span className="text-meta text-text-secondary">
+                <ArchiveTime date={message.sentAt} />
+              </span>
             </div>
-          ))}
-        </li>
-      ))}
-    </ol>
+            <p className="my-1 whitespace-pre-wrap">{message.text}</p>
+            {message.attachments.map(({ name, type }, index) => (
+              <div
+                className="mt-2 flex items-center gap-2 text-text-secondary"
+                key={index}
+              >
+                <Paperclip className="size-4 shrink-0" aria-hidden="true" />
+                {name || type || 'Unnamed attachment'}
+              </div>
+            ))}
+          </li>
+        ))}
+      </ol>
+    </>
   );
 }
