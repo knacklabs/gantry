@@ -9,22 +9,73 @@
     "start": "d4c4864d69906ae4f75ec56986931f364d99604c"
   },
   "human_touches": 0,
-  "known": [],
+  "known": [
+    {
+      "area": "apps/core/src/control/server/routes/browser-archives.ts",
+      "file": "apps/core/src/control/server/routes/browser-archives.ts",
+      "gain": 4,
+      "harm": 3,
+      "line": 146,
+      "outcome": "follow-up",
+      "reason": "",
+      "round": 2,
+      "security": false,
+      "title": "Standard: Lists use keyset paging",
+      "work": 3
+    },
+    {
+      "area": "apps/core/src/control/server/routes/browser-archives.ts",
+      "file": "apps/core/src/control/server/routes/browser-archives.ts",
+      "gain": 2,
+      "harm": 2,
+      "line": 140,
+      "outcome": "lived with",
+      "reason": "",
+      "round": 2,
+      "security": false,
+      "title": "Simpler: loading the entire archive for each conversation \u2192 query the conversation directly",
+      "work": 1
+    }
+  ],
   "review": {
     "blocking_level": "P1",
-    "branch_diff": "da21f200d161ebbc90df3c57731426b4452bfa74b8f2db7fe57699682ad60541",
-    "changed": "579133e1d03c64d890a994e28c760d4d5e1f6f79bc5cfedf25af7dac05e1e0fd",
-    "commit": "83c5641231ffb51bfc4d04cb8667b6c42b85ec29",
+    "branch_diff": "f8d92c2b007430453cf85ae0e810c767c4ed3d64c4b29204d39b77d459a241d0",
+    "changed": "1c4e5d7a004a7fd3fa6281abf2f16626bf8bffc22b4fa13638c736064d5ae2f8",
+    "commit": "1e26a82861d4dfa7fc8daaa474095c6198056f57",
     "dismissals": [],
     "family": "codex",
-    "finding_numbers": {},
-    "findings": [],
-    "id": "2a992380-4839-46cb-9331-adb1556975d2",
-    "last_finding_number": 0,
+    "finding_numbers": {
+      "1": 1,
+      "2": 2
+    },
+    "findings": [
+      {
+        "body": "Gain 4, Work 3, Harm 3\nRaise: Scale\nCase: normal use - an administrator opens a long-running archived support conversation.\nThe conversation endpoint retrieves and maps every message into one response. A conversation averaging 100 messages per working day for two years reaches 50,000 messages, or about 49 MiB of text alone at 1 KiB per message. The archive list and detail collections at lines 119 and 170 likewise expose no paging controls. This violates the supplied rule, \u201cLists use keyset paging.\u201d Add bounded cursor-based reads and document the continuation parameters so administrators can inspect the complete history without loading it all at once.\nAdds work: bounded archive reads and continuation parameters; F 2 x H 2 = 4; 2 x C = 4",
+        "file": "apps/core/src/control/server/routes/browser-archives.ts",
+        "gain": 4,
+        "harm": 3,
+        "line": 146,
+        "priority": "P1",
+        "title": "Standard: Lists use keyset paging",
+        "work": 3
+      },
+      {
+        "body": "Gain 2, Work 1, Harm 2\nEvery conversation request first calls repository.get(), loading the archive's conversation summaries and memory items, then discards that data after checking existence. This repeats the full archive read whenever an administrator switches conversations. Handle the conversation branch first using the existing app- and archive-scoped getConversation() call, whose empty-result check already returns 404. Reserve repository.get() for the archive detail endpoint.",
+        "file": "apps/core/src/control/server/routes/browser-archives.ts",
+        "gain": 2,
+        "harm": 2,
+        "line": 140,
+        "priority": "P2",
+        "title": "Simpler: loading the entire archive for each conversation \u2192 query the conversation directly",
+        "work": 1
+      }
+    ],
+    "id": "84cc3e43-0a73-4efe-882c-bd0b5f6b8ee5",
+    "last_finding_number": 2,
     "status": "clean"
   },
   "round": 2,
-  "status": "fixing",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-15T11:26:56.617235+00:00",
@@ -43,6 +94,10 @@
       "at": "2026-12-15T18:39:47.330275+00:00",
       "round": 2,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-15T18:46:59.407946+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
