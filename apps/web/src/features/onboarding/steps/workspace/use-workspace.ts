@@ -9,7 +9,6 @@ import { onboardingApi, OnboardingApiError } from '../../api';
 import type { OnboardingScreenProps } from '../registry';
 
 const credentialsSchema = z.object({
-  label: z.string().trim().min(1, 'Name the workspace.'),
   appToken: z
     .string()
     .trim()
@@ -36,7 +35,6 @@ export function useWorkspace({
   const form = useForm<z.infer<typeof credentialsSchema>>({
     resolver: zodResolver(credentialsSchema),
     defaultValues: {
-      label: status.workspace?.label ?? 'My workspace',
       appToken: '',
       botToken: '',
     },
@@ -47,6 +45,25 @@ export function useWorkspace({
   } | null>(null);
   const error = failure?.error;
   const retry = failure?.retry;
+  const reauth =
+    error instanceof OnboardingApiError &&
+    error.code === 'REAUTHENTICATION_REQUIRED';
+  useEffect(() => {
+    if (!reauth) return;
+    const onReturn = () => {
+      if (document.visibilityState !== 'visible') return;
+      setFailure((current) =>
+        current === failure ? { error: null, retry } : current,
+      );
+      toast.dismiss('onboarding-workspace-error');
+    };
+    window.addEventListener('focus', onReturn);
+    document.addEventListener('visibilitychange', onReturn);
+    return () => {
+      window.removeEventListener('focus', onReturn);
+      document.removeEventListener('visibilitychange', onReturn);
+    };
+  }, [failure, reauth, retry]);
   const [pending, setPending] = useState<'connect' | string | null>(null);
   const [failedJoin, setFailedJoin] = useState<string | null>(null);
   const [joined, setJoined] = useState<Set<string>>(new Set());
@@ -121,7 +138,7 @@ export function useWorkspace({
         { idempotencyKey: connectKey.current },
       );
       // No raw credentials survive a successful save, even if reloading fails.
-      form.reset({ label: values.label, appToken: '', botToken: '' });
+      form.reset();
       connectKey.current = null;
       joinKeys.current.clear();
       setFailedJoin(null);
@@ -240,8 +257,7 @@ export function useWorkspace({
       !channels.isError &&
       choices.some((item) => item.joined),
     ),
-    reauth:
-      error instanceof OnboardingApiError &&
-      error.code === 'REAUTHENTICATION_REQUIRED',
+    reauth,
+    canRetry: reauth || (error === null && !!retry),
   };
 }
