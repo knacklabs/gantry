@@ -200,7 +200,7 @@ function UploadSkill({
           void install();
         }}
       >
-        <div className="grid gap-1.5">
+        <div className="grid content-start gap-1.5">
           <label className="text-xs text-text" htmlFor="skill-zip">
             Choose a skill ZIP
           </label>
