@@ -41,7 +41,8 @@ export function RoleLibraryRoute() {
         builtIns={builtIns.data}
         data={customRoles.data}
         error={builtIns.isError || customRoles.isError}
-        loading={builtIns.isLoading || customRoles.isLoading}
+        builtInsLoading={builtIns.isPending}
+        customRolesLoading={customRoles.isPending}
         search={search.q}
         onSearchChange={(q) =>
           void navigate({ search: { ...search, q, page: 1 } })

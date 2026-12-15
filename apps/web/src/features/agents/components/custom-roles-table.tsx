@@ -5,6 +5,7 @@ import {
   browserCsrfHeader,
   browserFetch,
 } from '../../../lib/auth/browser-auth';
+import { PageState } from '../../../ui/compositions/page-state';
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -54,6 +55,10 @@ export function CustomRolesTable({
     onSuccess: () =>
       queryClient.invalidateQueries({ queryKey: ['agents', 'roles'] }),
   });
+
+  if (loading) {
+    return <PageState kind="loading" title="Loading custom roles" />;
+  }
 
   return (
     <div className="max-h-[calc(100dvh-20rem)] min-h-[330px] overflow-auto">
@@ -159,7 +164,7 @@ export function CustomRolesTable({
               </td>
             </tr>
           ))}
-          {!loading && !data?.data.length ? (
+          {!data?.data.length ? (
             <tr>
               <td
                 className="h-[330px] px-[var(--table-cell-padding-inline)] text-center text-text-secondary"
