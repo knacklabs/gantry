@@ -1,5 +1,4 @@
-import { Toaster } from 'sonner';
-
+import { Toaster } from '../../../ui/primitives/toast';
 import { usePreferences } from '../../preferences/preferences-provider';
 
 export function NotificationHost({ onboarding }: { onboarding: boolean }) {

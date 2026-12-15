@@ -1,31 +1,14 @@
-import { randomBytes } from 'node:crypto';
-import path from 'node:path';
-
+import type { Locator, Page } from 'playwright-core';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  chromium,
-  type Browser,
-  type Page,
-  type Locator,
-} from 'playwright-core';
-import { createServer, type ViteDevServer } from 'vite';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-
+  workspaceBrowser,
+  openWorkspace as openWorkspacePage,
+  APP,
+  BOT,
+  APP_TOKEN,
+} from './support/workspace-browser.js';
 import { PostgresOnboardingSetupRepository } from '@core/adapters/storage/postgres/repositories/onboarding/setup-repository.postgres.js';
-import {
-  createDefaultRuntimeSettings,
-  saveRuntimeSettings,
-} from '@core/config/settings/runtime-settings.js';
-import { SLACK_REQUIRED_BOT_SCOPES } from '@core/cli/slack-install-scopes.js';
-import type { AppId } from '@core/domain/app/app.js';
-import {
-  reserveControlPort,
-  startTestControlServer,
-} from '../harness/control-http-server.js';
-import {
-  createPostgresIntegrationRuntime,
-  hasPostgresIntegrationDatabase,
-  type PostgresIntegrationRuntime,
-} from '../harness/postgres-integration-runtime.js';
+import { hasPostgresIntegrationDatabase } from '../harness/postgres-integration-runtime.js';
 import {
   assertOnboardingVisualBaseline,
   createOnboardingVisualPage,
@@ -35,12 +18,6 @@ import {
   ONBOARDING_VISUAL_VIEWPORTS,
   type OnboardingVisualPage,
 } from './support/onboarding-visual.js';
-
-const APP = 'default' as AppId;
-const BOT = 'xoxb-workspace-browser-fixture';
-const APP_TOKEN = 'xapp-workspace-browser-fixture';
-const PUBLIC = 'CPUBLIC01';
-const PRIVATE = 'GPRIVATE1';
 
 async function expectReadableText(locator: Locator) {
   const ratio = await locator.evaluate((element) => {
@@ -80,187 +57,16 @@ async function expectReadableText(locator: Locator) {
 describe.skipIf(!hasPostgresIntegrationDatabase)(
   'onboarding workspace (Postgres browser)',
   () => {
-    let runtime: PostgresIntegrationRuntime;
-    let api: Awaited<ReturnType<typeof startTestControlServer>>;
-    let web: ViteDevServer;
-    let browser: Browser;
+    const fixture = workspaceBrowser();
     let page: Page;
     let origin: string;
-    let tokenError: string | undefined;
-    let joinError: string | undefined;
-    let secondPageError: boolean;
-    let discovery: 'normal' | 'empty' | 'invalid';
-    let joined: boolean;
-    let privateJoined: boolean;
-    const calls: URL[] = [];
-    const originalFetch = globalThis.fetch;
-
-    beforeEach(async () => {
-      calls.length = 0;
-      tokenError = undefined;
-      joinError = undefined;
-      secondPageError = false;
-      discovery = 'normal';
-      joined = false;
-      privateJoined = false;
-      vi.stubEnv('SECRET_ENCRYPTION_KEY', randomBytes(32).toString('base64'));
-      vi.stubEnv('SECRET_ENCRYPTION_KEYRING_JSON', '');
-      vi.stubEnv('ONBOARDING_SLACK_BOT_TOKEN', BOT);
-      vi.stubEnv('ONBOARDING_SLACK_APP_TOKEN', APP_TOKEN);
-      runtime = await createPostgresIntegrationRuntime({
-        schemaPrefix: 'workspace_browser',
-      });
-      const { _setRuntimeStorageForTest } =
-        await import('@core/adapters/storage/postgres/runtime-store.js');
-      _setRuntimeStorageForTest(runtime.storageRuntime);
-      const port = await reserveControlPort();
-      origin = `http://127.0.0.1:${port}`;
-      const settings = createDefaultRuntimeSettings();
-      settings.authentication.canonicalOrigin = origin;
-      saveRuntimeSettings(process.env.GANTRY_HOME!, settings);
-      vi.stubGlobal(
-        'fetch',
-        async (input: string | URL | Request, init?: RequestInit) => {
-          const url = new URL(
-            typeof input === 'string' || input instanceof URL
-              ? input
-              : input.url,
-          );
-          if (url.origin !== 'https://slack.com')
-            return originalFetch(input, init);
-          calls.push(url);
-          if (url.pathname === '/api/auth.test')
-            return Response.json(
-              tokenError
-                ? { ok: false, error: tokenError }
-                : {
-                    ok: true,
-                    user_id: 'UBOT12345',
-                    team_id: 'T12345678',
-                    bot_id: 'BBOT12345',
-                  },
-              {
-                headers: {
-                  'x-oauth-scopes': SLACK_REQUIRED_BOT_SCOPES.join(','),
-                },
-              },
-            );
-          if (url.pathname === '/api/apps.connections.open')
-            return Response.json({
-              ok: true,
-              url: 'wss://example.invalid/socket',
-            });
-          if (url.pathname === '/api/conversations.list') {
-            const second =
-              url.searchParams.get('cursor') === 'workspace-page-2';
-            if (second && secondPageError)
-              return Response.json({ ok: false, error: 'ratelimited' });
-            return Response.json({
-              ok: true,
-              channels:
-                discovery === 'empty'
-                  ? []
-                  : discovery === 'invalid'
-                    ? [{ id: 'not-a-channel', name: 'invalid' }]
-                    : second
-                      ? [
-                          {
-                            id: 'CSECOND01',
-                            name: 'customer-success',
-                            is_member: true,
-                          },
-                        ]
-                      : [
-                          {
-                            id: PUBLIC,
-                            name: 'team-support',
-                            is_member: joined,
-                          },
-                          {
-                            id: PRIVATE,
-                            name: 'private-project',
-                            is_private: true,
-                            is_member: privateJoined,
-                          },
-                        ],
-              response_metadata: {
-                next_cursor:
-                  discovery === 'normal' && !second ? 'workspace-page-2' : '',
-              },
-            });
-          }
-          if (url.pathname === '/api/conversations.info') {
-            const id = url.searchParams.get('channel');
-            return Response.json({
-              ok: true,
-              channel: {
-                id,
-                name: 'team-support',
-                is_member:
-                  id === 'CSECOND01' ||
-                  (id === PUBLIC && joined) ||
-                  (id === PRIVATE && privateJoined),
-                is_private: id === PRIVATE,
-              },
-            });
-          }
-          if (url.pathname === '/api/conversations.join') {
-            if (joinError)
-              return Response.json({ ok: false, error: joinError });
-            joined = true;
-            return Response.json({
-              ok: true,
-              channel: { id: PUBLIC, name: 'team-support', is_member: true },
-            });
-          }
-          throw new Error(`Unexpected Slack endpoint ${url.pathname}`);
-        },
-      );
-      api = await startTestControlServer({
-        token: 'workspace-browser',
-        appId: APP,
-        scopes: ['memory:read'],
-      });
-      vi.stubEnv('GANTRY_LOCAL_CORE_ORIGIN', api.baseUrl);
-      web = await createServer({
-        configFile: path.resolve('apps/web/vite.config.ts'),
-        root: path.resolve('apps/web'),
-        server: { host: '127.0.0.1', port, strictPort: true },
-      });
-      await web.listen();
-      browser = await chromium.launch({
-        headless: true,
-        args: ['--disable-gpu', '--disable-partial-raster'],
-      });
-      const context = await browser.newContext({
-        viewport: ONBOARDING_VISUAL_VIEWPORTS.compactDesktop,
-      });
-      page = await context.newPage();
-      page.setDefaultTimeout(10_000);
-      const { createLocalAuthorizationUrl } =
-        await import('@core/control/server/routes/browser-auth.js');
-      await page.goto(
-        await createLocalAuthorizationUrl({ canonicalOrigin: origin }),
-      );
-      await page.waitForURL(`${origin}/ui`);
-      // Create Step 1 through its authenticated browser API, never direct inserts.
-      await page.evaluate(`(async () => {
-      const { onboardingApi } = await import('/ui/src/features/onboarding/api.ts');
-      await onboardingApi.checkModel({ providerId: 'anthropic', authMode: 'api_key', modelAlias: 'sonnet', agentHarness: 'auto', credentialPayload: { apiKey: 'sk-ant-workspace-browser' } }, { idempotencyKey: 'workspace-model' });
-      await onboardingApi.setup({ name: 'Alex', jobTitle: 'Support', rolePrompt: 'Help the team.', providerId: 'anthropic', authMode: 'api_key', modelAlias: 'sonnet', agentHarness: 'auto' }, { idempotencyKey: 'workspace-employee' });
-    })()`);
-    }, 60_000);
-
-    afterEach(async () => {
-      vi.useRealTimers();
-      await browser?.close();
-      await web?.close();
-      await api?.close();
-      await runtime?.cleanup();
-      vi.unstubAllGlobals();
-      vi.unstubAllEnvs();
-    }, 60_000);
-
+    let runtime: typeof fixture.current.runtime;
+    let browser: typeof fixture.current.browser;
+    let slack: typeof fixture.current.slack;
+    let calls: URL[];
+    beforeEach(() => {
+      ({ page, origin, runtime, browser, slack, calls } = fixture.current);
+    });
     async function expectSecretsAbsent(target: Page = page) {
       const surfaces = await target.evaluate(() =>
         JSON.stringify({
@@ -281,15 +87,8 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       target.getByLabel('App token', { exact: true });
     const channels = () =>
       calls.filter((url) => url.pathname === '/api/conversations.list');
-    async function openWorkspace(target: Page = page) {
-      await target.goto(`${origin}/ui/onboarding`);
-      await target.locator('.onboarding-content h1').waitFor();
-      const step = target.getByRole('button', { name: /Connect Workspace/ });
-      if ((await step.count()) && (await step.isEnabled())) await step.click();
-      await target
-        .getByRole('button', { name: /^(Connect|Reconnect) workspace$/ })
-        .waitFor();
-    }
+    const openWorkspace = (target: Page = page) =>
+      openWorkspacePage(target, origin);
     async function fillTokens(target: Page = page, refs = false) {
       await bot(target).fill(refs ? 'env:ONBOARDING_SLACK_BOT_TOKEN' : BOT);
       await app(target).fill(
@@ -370,22 +169,37 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         [
           'not_allowed_token_type',
           'SLACK_WRONG_TOKEN_TYPE',
-          /matching fields/i,
+          /app-level Slack token.*bot token/i,
         ],
         ['missing_scope', 'SLACK_MISSING_SCOPE', /permissions.*invite/i],
-        ['token_revoked', 'SLACK_TOKEN_REVOKED', /new Slack tokens/i],
-        ['team_not_found', 'SLACK_UNKNOWN_WORKSPACE', /same Slack workspace/i],
+        ['token_revoked', 'SLACK_TOKEN_REVOKED', /current bot token/i],
+        [
+          'team_not_found',
+          'SLACK_UNKNOWN_WORKSPACE',
+          /Install the Slack app in the workspace/i,
+        ],
       ] as const) {
-        tokenError = upstream;
+        slack.tokenError = upstream;
         const failed = await connect();
         connectKeys.push(failed.request().headers()['idempotency-key']);
-        expect((await failed.json()).error.code).toBe(code);
-        await page.getByRole('alert').filter({ hasText: guidance }).waitFor();
+        const { error } = await failed.json();
+        expect(error.code).toBe(code);
+        expect(error.message).toMatch(guidance);
+        await page
+          .getByRole('alert')
+          .filter({ hasText: error.message })
+          .waitFor();
+        if (code === 'SLACK_MISSING_SCOPE') {
+          await page
+            .locator('[data-sonner-toast]')
+            .getByText(error.message, { exact: true })
+            .waitFor();
+        }
         await expectReadableText(page.getByRole('alert'));
         expect(await next().isDisabled()).toBe(true);
         expect((await saved())?.providerAccountId).toBeNull();
       }
-      tokenError = undefined;
+      slack.tokenError = undefined;
       const connected = await connect();
       expect(connected.status()).toBe(200);
       connectKeys.push(connected.request().headers()['idempotency-key']);
@@ -419,13 +233,13 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       expect(await bot().inputValue()).toBe('');
       expect((await saved())!.providerAccountId).toBe(firstAccount);
       const beforePaging = channels().length;
-      secondPageError = true;
+      slack.secondPageError = true;
       await page
         .getByRole('button', { name: 'Load more channels', exact: true })
         .click();
       await page.getByRole('alert').waitFor();
       expect(channels()).toHaveLength(beforePaging + 1);
-      secondPageError = false;
+      slack.secondPageError = false;
       await page.getByRole('button', { name: /Retry channel page/i }).click();
       await page.getByText('customer-success', { exact: true }).waitFor();
       expect(
@@ -444,7 +258,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       expect((await connect()).status()).toBe(200);
       await page.getByText('team-support', { exact: true }).waitFor();
       expect((await saved())!.providerAccountId).not.toBe(firstAccount);
-      joinError = 'missing_scope';
+      slack.joinError = 'missing_scope';
       const join = page.getByRole('button', { name: /Join.*team-support/i });
       await page.keyboard.press('Tab');
       await join.focus();
@@ -480,7 +294,13 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       expect((await saved())!.providerAccountId).toBe(
         pending!.providerAccountId,
       );
-      joinError = undefined;
+      const otherTab = await page.context().newPage();
+      otherTab.setDefaultTimeout(5000);
+      await openWorkspace(otherTab);
+      await otherTab
+        .getByRole('button', { name: /Join.*team-support/i })
+        .waitFor();
+      slack.joinError = undefined;
       const [joinedResponse] = await Promise.all([
         page.waitForResponse(
           (response) =>
@@ -515,6 +335,17 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       ).toBeGreaterThan(0);
       expect((await saved())!.conversationId).toBeNull();
       await expectReadableText(next());
+      // The other tab should pick up the joined channel without leaving Connect.
+      const refreshed = otherTab.waitForResponse('**/ui/api/onboarding/status');
+      await otherTab.evaluate(() =>
+        window.dispatchEvent(new Event('visibilitychange')),
+      );
+      expect((await (await refreshed).json()).step).toBe('assignment');
+      await otherTab.getByText('Joined', { exact: true }).first().waitFor();
+      await otherTab
+        .getByRole('heading', { name: 'Give Alex a place to work' })
+        .waitFor();
+      await otherTab.close();
       await page.reload();
       await page
         .getByRole('heading', { name: 'Put Alex to work', exact: true })
@@ -522,7 +353,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       // Deliberately return to Step 2 only after proving durable Join resume.
       await openWorkspace();
       // Refresh replaces the local Join receipt with Slack's current membership.
-      joined = false;
+      slack.joined = false;
       await page
         .getByRole('button', { name: 'Refresh channels', exact: true })
         .click();
@@ -616,7 +447,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       await openWorkspace();
       await fillTokens();
       for (const state of ['empty', 'invalid'] as const) {
-        discovery = state;
+        slack.discovery = state;
         const response = await connect();
         expect(response.status()).toBeGreaterThanOrEqual(400);
         await page.getByRole('alert').waitFor();
@@ -628,11 +459,11 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
             .count(),
         ).toBe(0);
       }
-      discovery = 'normal';
+      slack.discovery = 'normal';
       expect((await connect()).status()).toBe(200);
       await page.getByText('team-support', { exact: true }).waitFor();
       expect(await next().isDisabled()).toBe(true);
-      privateJoined = true;
+      slack.privateJoined = true;
       await page
         .getByRole('button', { name: 'Refresh channels', exact: true })
         .click();
@@ -657,6 +488,13 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
     }, 60_000);
 
     it('keeps a connect intent through recent reauthentication and saves only after an explicit retry', async () => {
+      // An open local page now renews. Expire the session with the page closed.
+      const context = page.context();
+      await page.close();
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(Date.now() + 61 * 60_000);
+      page = await context.newPage();
+      page.setDefaultTimeout(10_000);
       await openWorkspace();
       const attempts: string[] = [];
       page.on('request', (request) => {
@@ -666,11 +504,10 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         )
           attempts.push(request.headers()['idempotency-key']);
       });
-      vi.useFakeTimers({ toFake: ['Date'] });
       for (const priorFailure of ['none', 'join', 'confirmation'] as const) {
         const previousAccount = (await saved())!.providerAccountId;
         if (priorFailure === 'join') {
-          joinError = 'missing_scope';
+          slack.joinError = 'missing_scope';
           await page
             .getByRole('button', { name: /Join.*team-support/i })
             .click();
@@ -678,20 +515,22 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
             .getByRole('alert')
             .filter({ hasText: /permissions.*invite/i })
             .waitFor();
-          joinError = undefined;
+          slack.joinError = undefined;
           expect(await next().isDisabled()).toBe(true);
         } else if (priorFailure === 'confirmation') {
-          joined = true;
+          slack.joined = true;
           await page
             .getByRole('button', { name: 'Refresh channels', exact: true })
             .click();
-          await page.waitForFunction(
-            () =>
-              !Array.from(document.querySelectorAll('button')).find(
-                (element) => element.textContent?.trim() === 'Continue',
-              )?.disabled,
+          // Membership changes when confirmation starts, after all list refreshes.
+          await page.route(
+            '**/ui/api/onboarding/slack/channels/join',
+            async (route) => {
+              slack.joined = false;
+              await route.continue();
+            },
+            { times: 1 },
           );
-          joined = false;
           await next().click();
           await page.getByRole('alert').waitFor();
           expect(await next().isDisabled()).toBe(true);
@@ -703,7 +542,8 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         await page
           .getByLabel('Workspace name', { exact: true })
           .fill(`Workspace ${priorFailure}`);
-        vi.setSystemTime(Date.now() + 11 * 60_000);
+        // Keep the in-memory Join or confirmation failure through a long sleep.
+        if (priorFailure !== 'none') vi.setSystemTime(Date.now() + 61 * 60_000);
         const failed = await connect();
         expect((await failed.json()).error.code).toBe(
           'REAUTHENTICATION_REQUIRED',
@@ -725,7 +565,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         if (priorFailure !== 'none') {
           // Authoritative membership can clear the old channel failure, but
           // must not dismiss or reroute the current Connect error.
-          joined = true;
+          slack.joined = true;
           await page
             .getByRole('button', { name: 'Refresh channels', exact: true })
             .click();
@@ -740,7 +580,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
             .filter({ hasText: /sign in again/i })
             .waitFor();
           expect(await next().isDisabled()).toBe(true);
-          joined = false;
+          slack.joined = false;
         }
         const [authorization] = await Promise.all([
           page.waitForEvent('popup'),
@@ -872,10 +712,10 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         ] as const)
           for (const theme of ONBOARDING_VISUAL_THEMES)
             for (const motion of ONBOARDING_VISUAL_MOTIONS) {
-              tokenError = undefined;
-              discovery = 'normal';
-              joined = false;
-              privateJoined = false;
+              slack.tokenError = undefined;
+              slack.discovery = 'normal';
+              slack.joined = false;
+              slack.privateJoined = false;
               const visual = await createOnboardingVisualPage(browser, origin, {
                 viewport: ONBOARDING_VISUAL_VIEWPORTS.compactDesktop,
                 theme,
@@ -907,9 +747,10 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
                   state === 'empty' ||
                   state === 'success'
                 ) {
-                  tokenError = state === 'error' ? 'missing_scope' : undefined;
-                  discovery = state === 'empty' ? 'empty' : 'normal';
-                  joined = state === 'success';
+                  slack.tokenError =
+                    state === 'error' ? 'missing_scope' : undefined;
+                  slack.discovery = state === 'empty' ? 'empty' : 'normal';
+                  slack.joined = state === 'success';
                   await fillTokens(visual.page);
                   await connect(visual.page);
                   if (state === 'success') {

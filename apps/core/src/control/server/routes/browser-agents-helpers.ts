@@ -1,3 +1,7 @@
+import { AgentDeletionRefused } from '../../../application/agents/delete-agent.js';
+import { DeleteEmployeeRequestSchema } from '@gantry/contracts';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { readJson, sendError, sendJson } from '../http.js';
 import { eq } from 'drizzle-orm';
 import {
   agentsPostgres,
@@ -57,6 +61,7 @@ export async function agentView(
     );
   return {
     id: agent.id,
+    isDefault: agent.id === 'agent:main_agent',
     name: agent.name,
     status: agent.status,
     roleId: config?.roleSnapshot?.sourceRoleId ?? null,
@@ -282,5 +287,67 @@ export function isBrowserAgentsPath(pathname: string): boolean {
     pathname.startsWith('/ui/api/agents') ||
     pathname.startsWith('/ui/api/roles') ||
     pathname === '/ui/api/agent-models'
+  );
+}
+
+export async function deleteBrowserAgent(
+  req: IncomingMessage,
+  res: ServerResponse,
+  ctx: ControlRouteContext,
+  appId: AppId,
+  agentId: AgentId,
+  personId: string,
+): Promise<boolean> {
+  const storage = getRuntimeStorage();
+  const body = DeleteEmployeeRequestSchema.safeParse(await readJson(req));
+  if (!body.success) {
+    sendError(
+      res,
+      400,
+      'INVALID_REQUEST',
+      'Choose the conversations or memory to keep.',
+    );
+    return true;
+  }
+
+  const agent = await storage.repositories.agents.getAgent(agentId);
+  if (!agent || agent.appId !== appId)
+    return (sendError(res, 404, 'NOT_FOUND', 'Agent not found.'), true);
+  const result = await ctx.agentSettings.deleteAgent({
+    runtimeHome: ctx.runtimeHome,
+    appId,
+    agentId,
+    keep: body.data.keep,
+    actor: { kind: 'human', personId: personId },
+  });
+  try {
+    await ctx.syncSettingsFromProjection(appId);
+  } catch {
+    result.cleanupFailed.push(
+      'Employee routes could not reload. Reload the console.',
+    );
+  }
+  sendJson(res, 200, result);
+  return true;
+}
+
+export function sendBrowserAgentError(
+  res: ServerResponse,
+  error: unknown,
+): void {
+  if (error instanceof AgentDeletionRefused) {
+    sendError(
+      res,
+      error.reason === 'not_found' ? 404 : 409,
+      error.reason === 'not_found' ? 'NOT_FOUND' : 'CONFLICT',
+      error.message,
+    );
+    return;
+  }
+  sendError(
+    res,
+    error instanceof AgentNameConflictError ? 409 : 400,
+    error instanceof AgentNameConflictError ? 'CONFLICT' : 'INVALID_REQUEST',
+    error instanceof Error ? error.message : 'Invalid request.',
   );
 }

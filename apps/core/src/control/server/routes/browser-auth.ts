@@ -4,6 +4,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   ACCESS_REFERENCE_TTL_MS,
   LOCAL_AUTHORIZATION_TTL_MS,
+  LOCAL_SIGN_IN_RENEW_WINDOW_MS,
   createAccessReference,
   createOpaqueToken,
   expiresAt,
@@ -163,7 +164,12 @@ export async function requireBrowserMutationSession(input: {
     !input.originIsValid ||
     !csrfMatches(csrf, session.csrfHash)
   ) {
-    sendError(input.res, 403, 'FORBIDDEN', 'Request could not be authorized.');
+    sendError(
+      input.res,
+      403,
+      'FORBIDDEN',
+      'This request could not be verified. Reload the page, then try again.',
+    );
     return null;
   }
   return session;
@@ -227,12 +233,15 @@ export async function handleBrowserAuthRoutes(
     authentication.canonicalOrigin,
   );
 
+  function allowMethod(method: string) {
+    if (req.method === method) return true;
+    res.setHeader('Allow', method);
+    sendError(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
+    return false;
+  }
+
   if (pathname === '/auth/local/authorize') {
-    if (req.method !== 'POST') {
-      res.setHeader('Allow', 'POST');
-      sendError(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
-      return true;
-    }
+    if (!allowMethod('POST')) return true;
     if (mode !== 'local') {
       sendError(res, 404, 'NOT_FOUND', 'Route not found');
       return true;
@@ -323,11 +332,7 @@ export async function handleBrowserAuthRoutes(
     return true;
   }
   if (pathname === '/auth/oidc/start') {
-    if (req.method !== 'GET') {
-      res.setHeader('Allow', 'GET');
-      sendError(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
-      return true;
-    }
+    if (!allowMethod('GET')) return true;
     if (mode !== 'hosted' || !authentication.activeOidc) {
       redirect(
         res,
@@ -362,11 +367,7 @@ export async function handleBrowserAuthRoutes(
     return true;
   }
   if (pathname === '/auth/invitations/start') {
-    if (req.method !== 'POST') {
-      res.setHeader('Allow', 'POST');
-      sendError(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
-      return true;
-    }
+    if (!allowMethod('POST')) return true;
     if (mode !== 'hosted' || !authentication.activeOidc || !originIsValid) {
       sendError(res, 403, 'FORBIDDEN', 'Request could not be authorized.');
       return true;
@@ -416,11 +417,7 @@ export async function handleBrowserAuthRoutes(
   }
 
   if (pathname === '/auth/oidc/reauth') {
-    if (req.method !== 'GET') {
-      res.setHeader('Allow', 'GET');
-      sendError(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
-      return true;
-    }
+    if (!allowMethod('GET')) return true;
     const session = await activeSession(req, mode);
     const sessionToken = browserSessionToken(req, 'hosted');
     if (
@@ -462,11 +459,7 @@ export async function handleBrowserAuthRoutes(
   }
 
   if (pathname === '/auth/oidc/callback') {
-    if (req.method !== 'GET') {
-      res.setHeader('Allow', 'GET');
-      sendError(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
-      return true;
-    }
+    if (!allowMethod('GET')) return true;
     const callback = new URL(req.url || '/', authentication.canonicalOrigin);
     const state = callback.searchParams.get('state');
     const code = callback.searchParams.get('code');
@@ -784,11 +777,7 @@ export async function handleBrowserAuthRoutes(
   }
 
   if (pathname === '/ui/api/auth/local/authorize') {
-    if (req.method !== 'POST') {
-      res.setHeader('Allow', 'POST');
-      sendError(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
-      return true;
-    }
+    if (!allowMethod('POST')) return true;
     const session = await requireBrowserMutationSession({
       req,
       res,
@@ -805,11 +794,7 @@ export async function handleBrowserAuthRoutes(
   }
 
   if (pathname === '/ui/api/auth/config') {
-    if (req.method !== 'GET') {
-      res.setHeader('Allow', 'GET');
-      sendError(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
-      return true;
-    }
+    if (!allowMethod('GET')) return true;
     const session = await activeSession(req, mode);
     if (!session || session.role !== 'administrator') {
       sendError(res, 403, 'FORBIDDEN', 'Administrator access is required.');
@@ -825,11 +810,7 @@ export async function handleBrowserAuthRoutes(
   }
 
   if (pathname === '/ui/api/auth/config/candidate') {
-    if (req.method !== 'PUT') {
-      res.setHeader('Allow', 'PUT');
-      sendError(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
-      return true;
-    }
+    if (!allowMethod('PUT')) return true;
     const session = await requireBrowserMutationSession({
       req,
       res,
@@ -983,11 +964,7 @@ export async function handleBrowserAuthRoutes(
     /^\/ui\/api\/auth\/invitations\/([^/]+)$/,
   );
   if (invitationMatch) {
-    if (req.method !== 'DELETE') {
-      res.setHeader('Allow', 'DELETE');
-      sendError(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
-      return true;
-    }
+    if (!allowMethod('DELETE')) return true;
     const session = await requireBrowserMutationSession({
       req,
       res,
@@ -1023,11 +1000,7 @@ export async function handleBrowserAuthRoutes(
     pathname === '/ui/api/auth/config/test' ||
     pathname === '/ui/api/auth/config/activate'
   ) {
-    if (req.method !== 'POST') {
-      res.setHeader('Allow', 'POST');
-      sendError(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
-      return true;
-    }
+    if (!allowMethod('POST')) return true;
     const session = await requireBrowserMutationSession({
       req,
       res,
@@ -1111,11 +1084,7 @@ export async function handleBrowserAuthRoutes(
   }
 
   if (pathname === '/ui/api/auth/access') {
-    if (req.method !== 'GET') {
-      res.setHeader('Allow', 'GET');
-      sendError(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
-      return true;
-    }
+    if (!allowMethod('GET')) return true;
     const session = await activeSession(req, mode);
     if (!session || session.role !== 'administrator') {
       sendError(res, 403, 'FORBIDDEN', 'Administrator access is required.');
@@ -1129,11 +1098,7 @@ export async function handleBrowserAuthRoutes(
 
   const accessMatch = pathname.match(/^\/ui\/api\/auth\/access\/([^/]+)$/);
   if (accessMatch) {
-    if (req.method !== 'PATCH') {
-      res.setHeader('Allow', 'PATCH');
-      sendError(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
-      return true;
-    }
+    if (!allowMethod('PATCH')) return true;
     const session = await requireBrowserMutationSession({
       req,
       res,
@@ -1215,11 +1180,7 @@ export async function handleBrowserAuthRoutes(
   }
 
   if (pathname === '/ui/api/auth/sessions') {
-    if (req.method !== 'GET') {
-      res.setHeader('Allow', 'GET');
-      sendError(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
-      return true;
-    }
+    if (!allowMethod('GET')) return true;
     const session = await activeSession(req, mode);
     if (!session) {
       sendError(res, 401, 'UNAUTHORIZED', 'Sign in is required.');
@@ -1239,11 +1200,7 @@ export async function handleBrowserAuthRoutes(
     /^\/ui\/api\/auth\/sessions\/([^/]+)\/revoke$/,
   );
   if (sessionMatch) {
-    if (req.method !== 'POST') {
-      res.setHeader('Allow', 'POST');
-      sendError(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
-      return true;
-    }
+    if (!allowMethod('POST')) return true;
     const session = await requireBrowserMutationSession({
       req,
       res,
@@ -1268,12 +1225,47 @@ export async function handleBrowserAuthRoutes(
     return true;
   }
 
-  if (pathname === '/ui/api/auth/session') {
-    if (req.method !== 'GET') {
-      res.setHeader('Allow', 'GET');
-      sendError(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
+  if (pathname === '/ui/api/auth/session/renew') {
+    if (mode !== 'local') {
+      sendError(res, 404, 'NOT_FOUND', 'Route not found');
       return true;
     }
+    if (!allowMethod('POST')) return true;
+    const session = await requireBrowserMutationSession({
+      req,
+      res,
+      mode,
+      originIsValid,
+    });
+    if (!session) return true;
+    if (!localHostIsValid(req, authentication.canonicalOrigin)) {
+      sendError(
+        res,
+        403,
+        'LOCAL_AUTHORIZATION_HOST_INVALID',
+        'This authorization link can only be used on this Gantry host.',
+      );
+      return true;
+    }
+    const now = nowIso();
+    const renewed = await repository().renewRecentSignIn({
+      sessionId: session.id,
+      now,
+      windowMs: LOCAL_SIGN_IN_RENEW_WINDOW_MS,
+    });
+    if (renewed) sendJson(res, 200, { renewedAt: now });
+    else
+      sendError(
+        res,
+        403,
+        'REAUTHENTICATION_REQUIRED',
+        'Sign in again, then explicitly retry this request.',
+      );
+    return true;
+  }
+
+  if (pathname === '/ui/api/auth/session') {
+    if (!allowMethod('GET')) return true;
     const session = await activeSession(req, mode);
     if (!session) {
       sendJson(res, 401, { mode });
@@ -1291,11 +1283,7 @@ export async function handleBrowserAuthRoutes(
   }
 
   if (pathname === '/ui/api/auth/events') {
-    if (req.method !== 'GET') {
-      res.setHeader('Allow', 'GET');
-      sendError(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
-      return true;
-    }
+    if (!allowMethod('GET')) return true;
     if (!req.headers.accept?.includes('text/event-stream')) {
       sendError(res, 406, 'NOT_ACCEPTABLE', 'Event stream is required.');
       return true;
@@ -1338,11 +1326,7 @@ export async function handleBrowserAuthRoutes(
     return true;
   }
   if (pathname === '/auth/logout') {
-    if (req.method !== 'POST') {
-      res.setHeader('Allow', 'POST');
-      sendError(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
-      return true;
-    }
+    if (!allowMethod('POST')) return true;
     const sessionToken = browserSessionToken(req, mode);
     const session = await activeSession(req, mode);
     if (

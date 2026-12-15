@@ -31,6 +31,17 @@ export class LocalBrowserProfileArtifactStore
 {
   constructor(private readonly artifactRoot: string) {}
 
+  async deleteBrowserProfile(profileName: string): Promise<void> {
+    const ref = browserProfileStorageRefFor(
+      profileName,
+      `sha256:${'0'.repeat(64)}`,
+    );
+    await fs.rm(path.dirname(this.resolveStoragePath(ref)), {
+      recursive: true,
+      force: true,
+    });
+  }
+
   async putBrowserProfile(input: {
     profileName: string;
     files: BrowserProfileArtifactFile[];

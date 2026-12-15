@@ -2,14 +2,15 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { toast } from 'sonner';
 import { z } from 'zod';
 
+import { toast } from '../../../../ui/primitives/toast';
 import {
   onboardingApi,
   OnboardingApiError,
   type OnboardingModelRequest,
 } from '../../api';
+import { useOnboardingError } from '../../errors';
 import type { OnboardingScreenProps } from '../registry';
 const dutiesSchema = z.object({
   rolePrompt: z
@@ -44,6 +45,12 @@ export function useModelSetup({
   const [aliases, setAliases] = useState<string[]>([]);
   const [modelAlias, setAlias] = useState('');
   const [message, setMessage] = useState('');
+  const catalogError = catalog.isError
+    ? catalog.error instanceof OnboardingApiError
+      ? catalog.error.message
+      : 'Model providers could not load. Retry to choose a model.'
+    : null;
+  useOnboardingError('model', catalogError ?? message);
   const [busy, setBusy] = useState<'check' | 'save' | null>(null);
   const running = useRef(false);
   const saveRequest = useRef<{ payload: string; key: string } | null>(null);
@@ -76,7 +83,6 @@ export function useModelSetup({
         ? error.message
         : 'Setup could not save this request. Please try again.';
     setMessage(text);
-    toast.error(text);
   };
   const check = async () => {
     if (running.current) return;
@@ -126,8 +132,7 @@ export function useModelSetup({
   };
   const resume = async () => {
     try {
-      await refresh();
-      navigate(status.step);
+      navigate((await refresh()).step);
     } catch (error) {
       reportError(error);
     }
@@ -168,6 +173,7 @@ export function useModelSetup({
 
   return {
     catalog,
+    catalogError,
     saved,
     providerId,
     setProviderId,

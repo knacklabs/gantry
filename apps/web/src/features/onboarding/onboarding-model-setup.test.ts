@@ -84,6 +84,22 @@ describe('onboarding step controller', () => {
         status: status('verification', 4),
       })?.step,
     ).toBe('model');
+    for (const step of ['verification', 'complete'] as const) {
+      const newer = status(step, 5);
+      expect(
+        onboardingControllerReducer(editing, { type: 'loaded', status: newer }),
+      ).toEqual({ step: 'model', status: newer });
+    }
+    const workspace = onboardingControllerReducer(loaded, {
+      type: 'navigate',
+      step: 'workspace',
+    });
+    expect(
+      onboardingControllerReducer(workspace, {
+        type: 'loaded',
+        status: status('model', 5),
+      })?.step,
+    ).toBe('model');
     expect(
       onboardingControllerReducer(editing, {
         type: 'loaded',

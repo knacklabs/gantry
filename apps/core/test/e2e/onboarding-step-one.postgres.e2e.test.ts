@@ -11,6 +11,7 @@ import {
 import { createServer, type ViteDevServer } from 'vite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { checkScreen } from '../../../../.forge/design/render-check.mjs';
 import {
   createPostgresIntegrationRuntime,
   hasPostgresIntegrationDatabase,
@@ -465,7 +466,10 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       try {
         await signIn(page);
         await enterIdentity(page);
-        await page.reload();
+        await checkScreen(page, {
+          name: 'onboarding-model',
+          path: `${origin}/ui/onboarding`,
+        });
         await page
           .getByRole('heading', { name: 'Create Employee', exact: true })
           .waitFor();
@@ -525,18 +529,40 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
             }),
           ),
         ).not.toContain('sk-ant-step-one-browser-test');
+        const save = page.getByRole('button', {
+          name: 'Create employee and continue',
+          exact: true,
+        });
+        const csrf = (await context.cookies()).filter(
+          (cookie) => cookie.name === 'gantry_csrf',
+        );
+        await context.clearCookies({ name: 'gantry_csrf' });
+        await save.click();
+        const blocked = page.getByRole('alert');
+        expect(await blocked.textContent()).toBe(
+          'This request could not be verified. Reload the page, then try again.',
+        );
+        await expectReadableText(blocked);
+        expect(
+          await page
+            .locator('[data-sonner-toast]')
+            .filter({ hasText: await blocked.innerText() })
+            .isVisible(),
+        ).toBe(false);
+        await context.addCookies(csrf);
+        await save.click();
         await page
-          .getByRole('button', {
-            name: 'Create employee and continue',
+          .getByRole('heading', {
+            name: 'Give Alex a place to work',
             exact: true,
           })
-          .click();
-        await page
-          .getByRole('heading', { name: 'Connect Workspace', exact: true })
           .waitFor();
         await page.reload();
         await page
-          .getByRole('heading', { name: 'Connect Workspace', exact: true })
+          .getByRole('heading', {
+            name: 'Give Alex a place to work',
+            exact: true,
+          })
           .waitFor();
         const status = await page.request.get(
           `${origin}/ui/api/onboarding/status`,
@@ -586,11 +612,17 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           .getByRole('button', { name: 'Continue to workspace', exact: true })
           .click();
         await page
-          .getByRole('heading', { name: 'Connect Workspace', exact: true })
+          .getByRole('heading', {
+            name: 'Give Alex a place to work',
+            exact: true,
+          })
           .waitFor();
         await page.reload();
         await page
-          .getByRole('heading', { name: 'Connect Workspace', exact: true })
+          .getByRole('heading', {
+            name: 'Give Alex a place to work',
+            exact: true,
+          })
           .waitFor();
         expect(
           (

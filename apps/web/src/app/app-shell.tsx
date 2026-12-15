@@ -1,7 +1,6 @@
 import { Outlet } from '@tanstack/react-router';
 import { Maximize2, Menu, Minimize2, Moon, Sun } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { toast } from 'sonner';
 
 import { ConsoleOnboardingReminder } from '../features/onboarding/reminder/console-onboarding-reminder';
 import { usePreferences } from '../features/preferences/preferences-provider';
@@ -17,6 +16,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '../ui/primitives/dialog';
+import { toast } from '../ui/primitives/toast';
 import { AppNavigation } from './app-navigation';
 
 const sidebarPreference = 'gantry.console.sidebar-collapsed';
