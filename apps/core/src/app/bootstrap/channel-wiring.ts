@@ -75,6 +75,8 @@ import { createChannelWiringStreamReset } from './channel-wiring-stream-reset.js
 import { createChannelWiringLiveUx } from './channel-wiring-live-ux.js';
 import {
   connectEnabledProviderAccountChannels,
+  disconnectProviderAccountChannels,
+  disconnectAllChannels,
   type BoundProviderAccountChannel,
 } from '../../channels/provider-account-channel-connect.js';
 import { createPermissionApprovalRequester } from '../../channels/permission-approval-requester.js';
@@ -104,7 +106,7 @@ export function createChannelWiring(
     ...deps,
   };
   const connectedChannels: BoundProviderAccountChannel[] = [];
-  const connectedChannelLeases: RuntimeLease[] = [];
+  const connectedChannelLeases = new Map<string, RuntimeLease>();
   let enqueueRetryTailRecovery: RetryTailRecoveryEnqueue | undefined;
   let durableOutboundAttemptFactory: DurableOutboundAttemptFactory | undefined;
   const messageActionRouter = createChannelMessageActionRouter();
@@ -269,6 +271,7 @@ export function createChannelWiring(
     options?: { providerInbound?: boolean },
   ): Promise<void> {
     currentRuntimeSettings = runtimeSettings;
+    providerInbound = options?.providerInbound;
     await connectEnabledProviderAccountChannels({
       providers: resolved.providerIds,
       appId: resolved.appId,
@@ -283,7 +286,6 @@ export function createChannelWiring(
       bindInboundConnection: durableInbound.bind,
     });
   }
-  const hasConnectedChannels = (): boolean => connectedChannels.length > 0;
   const describeDestinationJid = (jid: string) =>
     routeProviderAccount.describeProviderDestination(
       providerForJid(jid),
@@ -663,19 +665,7 @@ export function createChannelWiring(
     if (!sink) return false;
     return sink.sendStreamingChunk(jid, text, options);
   }
-  async function disconnectChannels(): Promise<void> {
-    await durableInbound.drain();
-    for (const bound of connectedChannels) {
-      await bound.channel.disconnect();
-    }
-    for (const lease of connectedChannelLeases) {
-      await lease.release();
-    }
-    connectedChannels.length = 0;
-    connectedChannelLeases.length = 0;
-    durableInbound.clear();
-    userQuestionResponder.clear();
-  }
+  let providerInbound: boolean | undefined;
   return {
     getRuntimeAppId: () => resolved.appId,
     normalizeProviderId,
@@ -685,7 +675,7 @@ export function createChannelWiring(
     describeDestinationJid,
     connectEnabledChannels,
     recoverInboundMessages: durableInbound.recover,
-    hasConnectedChannels,
+    hasConnectedChannels: () => connectedChannels.length > 0,
     hasChannel,
     ...liveUx,
     fetchHistoricalAttachment: (input) =>
@@ -768,7 +758,22 @@ export function createChannelWiring(
         providerIdForJid,
       ),
     finalizeAgentTodo: agentTodoRenderer.finalize,
-    disconnectChannels,
+    disconnectChannels: async () => {
+      await durableInbound.drain();
+      await disconnectAllChannels(connectedChannels, connectedChannelLeases);
+      durableInbound.clear();
+      userQuestionResponder.clear();
+    },
+    disconnectProviderAccounts: (ids) =>
+      disconnectProviderAccountChannels({
+        ids,
+        connectedChannels,
+        connectedChannelLeases,
+        untrack: durableInbound.untrack,
+        runtimeSettings: currentRuntimeSettings,
+        reconnect: (settings) =>
+          connectEnabledChannels(settings, { providerInbound }),
+      }),
     isControlApproverAllowed: (input) => {
       const providerId = providerIdForJid(input.conversationJid, '');
       if (!providerId) return Promise.resolve(false);

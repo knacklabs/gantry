@@ -49,11 +49,15 @@ export function createDurableChannelInbound(
     },
     track: (providerAccountId: string) => {
       const scope = scopeFor(providerAccountId);
-      scopes.set(scope.connectionId, scope);
+      scopes.set(providerAccountId, scope);
     },
     clear: () => scopes.clear(),
+    untrack: (providerAccountId: string) => scopes.delete(providerAccountId),
     recover: async () => {
-      for (const scope of scopes.values()) await inbox.recover(scope);
+      for (const scope of new Map(
+        [...scopes.values()].map((scope) => [scope.connectionId, scope]),
+      ).values())
+        await inbox.recover(scope);
     },
   };
 }

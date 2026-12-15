@@ -242,7 +242,7 @@ agents:
       },
       inboundEnabled: true,
       connectedChannels,
-      connectedChannelLeases: [],
+      connectedChannelLeases: new Map(),
       inboundLeasePrefix: 'replay',
       logger,
       bindInboundConnection: wiring.bind,

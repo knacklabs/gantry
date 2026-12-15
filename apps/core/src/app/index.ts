@@ -1,3 +1,4 @@
+import { sweepDeletedEmployeeBrowserProfiles } from '../runtime/browser-profiles.js';
 import {
   installGlobalErrorHandlers,
   logger,
@@ -230,9 +231,32 @@ export async function startGantryRuntime(
   // releases it via onSettingsReady when the first revision is applied.
   let heldSchedulerStart: (() => Promise<void>) | undefined;
   const holdSchedulerUntilSettingsLoaded = isFleet && !fleetSettingsLoaded;
+  const sweepBrowserProfiles = (settings: typeof runtimeSettings) =>
+    sweepDeletedEmployeeBrowserProfiles({
+      appId: 'default' as AppId,
+      events: storage.repositories.runtimeEvents,
+      leases: runtimeLease,
+      currentAgentFolders: Object.keys(settings.agents),
+    });
+  const onSettingsApplied = async (
+    previous: typeof runtimeSettings,
+    next: typeof runtimeSettings,
+  ) => {
+    const removedAccounts = Object.keys(previous.providerAccounts).filter(
+      (id) => !(id in next.providerAccounts),
+    );
+    await channelWiring.disconnectProviderAccounts(removedAccounts);
+    if (
+      Object.keys(previous.agents).some((folder) => !(folder in next.agents))
+    ) {
+      await sweepBrowserProfiles(next);
+    }
+  };
+  await sweepBrowserProfiles(runtimeSettings);
   const settingsWatcher = isFleet
     ? { close: () => {} }
     : startSettingsReloadWatcher({
+        onSettingsApplied,
         runtimeHome: GANTRY_HOME,
         app,
         ops: storage.ops,
@@ -414,6 +438,8 @@ export async function startGantryRuntime(
     // scheduler start above is released by the first applied revision.
     if (isFleet) {
       fleetSubsystems = await startFleetSubsystems({
+        initialSettings: runtimeSettings,
+        onSettingsApplied,
         app,
         appId: 'default' as AppId,
         runtimeHome: GANTRY_HOME,

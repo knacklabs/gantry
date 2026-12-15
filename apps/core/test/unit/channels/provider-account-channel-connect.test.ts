@@ -71,7 +71,7 @@ describe('connectProviderAccountChannels', () => {
     const tryAcquire = vi.fn(async () => lease);
     const connectedChannelLeases: Parameters<
       typeof connectProviderAccountChannels
-    >[0]['connectedChannelLeases'] = [];
+    >[0]['connectedChannelLeases'] = new Map();
 
     await connectProviderAccountChannels({
       provider: { ...provider(create, 'app'), internal: true },
@@ -88,7 +88,7 @@ describe('connectProviderAccountChannels', () => {
     expect(tryAcquire).toHaveBeenCalledOnce();
     expect(generationAtConstruction).toBe(7);
     expect(bindingGeneration?.()).toBe(7);
-    expect(connectedChannelLeases).toEqual([lease]);
+    expect([...connectedChannelLeases.values()]).toEqual([lease]);
   });
 
   it('disconnects the App producer when its durable lease is lost', async () => {
@@ -132,7 +132,7 @@ describe('connectProviderAccountChannels', () => {
       },
       inboundEnabled: true,
       connectedChannels: [],
-      connectedChannelLeases: [],
+      connectedChannelLeases: new Map(),
       inboundLeasePrefix: 'runtime:provider-inbound',
       logger: { info: vi.fn(), warn: vi.fn() },
     });
@@ -191,7 +191,7 @@ describe('connectProviderAccountChannels', () => {
       },
       inboundEnabled: true,
       connectedChannels,
-      connectedChannelLeases: [],
+      connectedChannelLeases: new Map(),
       inboundLeasePrefix: 'runtime:provider-inbound',
       logger: { info: vi.fn(), warn: vi.fn() },
     });
@@ -253,7 +253,7 @@ describe('connectProviderAccountChannels', () => {
       },
       inboundEnabled: false,
       connectedChannels: [],
-      connectedChannelLeases: [],
+      connectedChannelLeases: new Map(),
       inboundLeasePrefix: 'runtime:provider-inbound',
       logger: { info: vi.fn(), warn: vi.fn() },
     });
@@ -296,7 +296,7 @@ describe('connectProviderAccountChannels', () => {
       channelOpts: { ...channelOpts(), distrustHistoryCoverage },
       inboundEnabled: true,
       connectedChannels: [],
-      connectedChannelLeases: [],
+      connectedChannelLeases: new Map(),
       inboundLeasePrefix: 'runtime:provider-inbound',
       logger: { info: vi.fn(), warn: vi.fn() },
     });
@@ -333,7 +333,7 @@ describe('connectProviderAccountChannels', () => {
     >[0]['connectedChannels'] = [];
     const connectedChannelLeases: Parameters<
       typeof connectProviderAccountChannels
-    >[0]['connectedChannelLeases'] = [];
+    >[0]['connectedChannelLeases'] = new Map();
     const logger = { info: vi.fn(), warn: vi.fn() };
     const lossError = new Error('inbound lease lost during connect');
     let settled = false;
@@ -390,7 +390,7 @@ describe('connectProviderAccountChannels', () => {
     expect(settledBeforeDisconnectRelease).toBe(false);
     expect(outcome).toEqual({ status: 'rejected', error: lossError });
     expect(connectedChannels).toEqual([]);
-    expect(connectedChannelLeases).toEqual([]);
+    expect(connectedChannelLeases.size).toBe(0);
     expect(lease.release).toHaveBeenCalledOnce();
     expect(logger.warn).toHaveBeenCalledWith(
       expect.objectContaining({ err: lossError }),
@@ -418,7 +418,7 @@ describe('connectProviderAccountChannels', () => {
     >[0]['connectedChannels'] = [];
     const connectedChannelLeases: Parameters<
       typeof connectProviderAccountChannels
-    >[0]['connectedChannelLeases'] = [];
+    >[0]['connectedChannelLeases'] = new Map();
     const logger = { info: vi.fn(), warn: vi.fn() };
 
     await connectProviderAccountChannels({
@@ -451,7 +451,7 @@ describe('connectProviderAccountChannels', () => {
       inbound: false,
     });
     expect(connectedChannels).toHaveLength(1);
-    expect(connectedChannelLeases).toEqual([]);
+    expect(connectedChannelLeases.size).toBe(0);
     expect(lease.release).toHaveBeenCalledOnce();
     expect(activeChannel.disconnect).not.toHaveBeenCalled();
   });
@@ -490,7 +490,7 @@ describe('connectProviderAccountChannels', () => {
       channelOpts: channelOpts(),
       inboundEnabled: true,
       connectedChannels: [],
-      connectedChannelLeases: [],
+      connectedChannelLeases: new Map(),
       inboundLeasePrefix: 'runtime:provider-inbound',
       logger: { info: vi.fn(), warn: vi.fn() },
     });
@@ -585,7 +585,7 @@ describe('connectProviderAccountChannels', () => {
         channelOpts: channelOpts(),
         inboundEnabled: true,
         connectedChannels: [],
-        connectedChannelLeases: [],
+        connectedChannelLeases: new Map(),
         inboundLeasePrefix: 'runtime:provider-inbound',
         logger: { info: vi.fn(), warn: vi.fn() },
         bindInboundConnection: bind,
@@ -706,7 +706,7 @@ describe('connectProviderAccountChannels', () => {
         channelOpts: channelOpts(),
         inboundEnabled: true,
         connectedChannels: [],
-        connectedChannelLeases: [],
+        connectedChannelLeases: new Map(),
         inboundLeasePrefix: 'runtime:provider-inbound',
         logger: { info: vi.fn(), warn: vi.fn() },
         bindInboundConnection: wiring.bind,
@@ -744,7 +744,7 @@ describe('connectProviderAccountChannels', () => {
         channelOpts: channelOpts(),
         inboundEnabled: true,
         connectedChannels: [],
-        connectedChannelLeases: [],
+        connectedChannelLeases: new Map(),
         inboundLeasePrefix: 'runtime:provider-inbound',
         logger: { info: vi.fn(), warn: vi.fn() },
       }),
@@ -789,7 +789,7 @@ describe('connectProviderAccountChannels', () => {
       },
       inboundEnabled: true,
       connectedChannels: [],
-      connectedChannelLeases: [],
+      connectedChannelLeases: new Map(),
       inboundLeasePrefix: 'runtime:provider-inbound',
       logger: { info: vi.fn(), warn: vi.fn() },
       bindInboundConnection: (scope) => ({
@@ -867,7 +867,7 @@ describe('connectProviderAccountChannels', () => {
       channelOpts: opts,
       inboundEnabled: true,
       connectedChannels: [],
-      connectedChannelLeases: [],
+      connectedChannelLeases: new Map(),
       inboundLeasePrefix: 'runtime:provider-inbound',
       logger: { info: vi.fn(), warn: vi.fn() },
     });
@@ -932,7 +932,7 @@ describe('connectProviderAccountChannels', () => {
       channelOpts: channelOpts(onMessage),
       inboundEnabled: true,
       connectedChannels: [],
-      connectedChannelLeases: [],
+      connectedChannelLeases: new Map(),
       inboundLeasePrefix: 'runtime:provider-inbound',
       logger: { info: vi.fn(), warn: vi.fn() },
     });
@@ -988,7 +988,7 @@ describe('connectProviderAccountChannels', () => {
       },
       inboundEnabled: true,
       connectedChannels: [],
-      connectedChannelLeases: [],
+      connectedChannelLeases: new Map(),
       inboundLeasePrefix: 'runtime:provider-inbound',
       logger: { info: vi.fn(), warn: vi.fn() },
     });
