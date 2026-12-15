@@ -1,3 +1,4 @@
+import { archiveOpenApiPaths } from './openapi-archives.js';
 import { employeeDeletionOpenApiPaths } from './openapi-employee-deletion.js';
 import {
   errors,
@@ -386,6 +387,7 @@ function buildPaths(): Record<string, Record<string, Record<string, unknown>>> {
       },
     },
     ...employeeDeletionOpenApiPaths,
+    ...archiveOpenApiPaths,
     '/ui/api/agents/{agentId}/workflow-map': {
       get: {
         operationId: 'getBrowserAgentWorkflowMap',

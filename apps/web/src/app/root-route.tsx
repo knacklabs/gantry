@@ -8,6 +8,7 @@ import {
 import { NotFoundRoute } from '../routes/not-found-route';
 import { AuthLoadingPage } from '../features/auth/auth-pages';
 import {
+  expiredSessionPath,
   isBrowserAuthenticationMode,
   rememberBrowserAuthenticationMode,
   type BrowserAuthenticationMode,
@@ -141,15 +142,15 @@ export const rootRoute = createRootRoute({
       })
       .catch(() => ({ mode: undefined, session: null }));
     if (!bootstrap.session) {
-      const target = new URL(
-        bootstrap.mode === 'local' ? '/ui/auth/local' : '/ui/auth/sign-in',
-        window.location.origin,
-      );
-      if (bootstrap.mode === 'local') {
-        target.searchParams.set('reason', 'session-expired');
-      }
-      throw redirect({ href: target.toString() });
+      throw redirect({
+        href: new URL(
+          expiredSessionPath(bootstrap.mode),
+          window.location.origin,
+        ).href,
+      });
     }
+    // Once verified, keep the current matches mounted until beforeLoad finishes.
+    rootRoute.update({ pendingMs: Infinity });
     rememberBrowserAuthenticationMode(bootstrap.session.mode);
     return { session: bootstrap.session };
   },
