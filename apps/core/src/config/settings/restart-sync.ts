@@ -39,6 +39,7 @@ import {
 const MAX_STALE_SETTINGS_RETRIES = 3;
 
 type ProjectionSettingsOverrides = {
+  agentModel?: { folder: string; modelAlias: string | null };
   providerAccount?: {
     id: string;
     runtimeSecretRefs: Record<string, string>;
@@ -172,6 +173,11 @@ export async function syncRuntimeSettingsFromProjection(input: {
   for (let attempt = 0; attempt <= MAX_STALE_SETTINGS_RETRIES; attempt += 1) {
     const settings = loadRuntimeSettings(input.runtimeHome);
     const exported = await service.exportCurrent(settings);
+    const agentModel = input.overrides?.agentModel;
+    if (agentModel) {
+      exported.agents[agentModel.folder].model =
+        agentModel.modelAlias ?? undefined;
+    }
     const providerAccountOverride = input.overrides?.providerAccount;
     if (providerAccountOverride) {
       const account = exported.providerAccounts[providerAccountOverride.id];

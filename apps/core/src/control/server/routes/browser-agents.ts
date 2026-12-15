@@ -29,6 +29,8 @@ import {
 import {
   isBrowserAgentsPath,
   agentView,
+  AgentNameConflictError,
+  saveBrowserAgent,
   assertAvailableAgentName,
   builtInRoles,
   capabilityService,
@@ -427,18 +429,7 @@ export async function handleBrowserAgentRoutes(
         permissionPolicyIds: [],
         createdAt: now,
       };
-      await storage.repositories.agents.saveAgent(agent);
-      await storage.repositories.agentConfigs.saveConfigVersion(config);
-      if (modelAlias !== undefined) {
-        await ctx.agentSettings.writeAgentModelSetting({
-          runtimeHome: ctx.runtimeHome,
-          appId,
-          folder: agent.id.replace(/^agent:/, ''),
-          name: agent.name,
-          modelAlias,
-        });
-      }
-      await ctx.syncSettingsFromProjection(appId);
+      await saveBrowserAgent(storage, ctx, agent, config, modelAlias);
       sendJson(res, 201, { agent: await agentView(storage, agent) });
       return true;
     }
@@ -486,6 +477,7 @@ export async function handleBrowserAgentRoutes(
         (currentConfig?.modelAliasSnapshot ?? null) !== modelAlias;
       if (modelChanged)
         await validateModelAlias(ctx, appId, agent.id, modelAlias ?? null);
+      let nextConfig: AgentConfigVersion | undefined;
       if (nameChanged || roleChanged || modelChanged) {
         if (!currentConfig && !roleId)
           return (
@@ -504,7 +496,7 @@ export async function handleBrowserAgentRoutes(
           });
         const nextConfigVersion =
           Math.max(...configVersions.map((version) => version.version), 0) + 1;
-        const nextConfig: AgentConfigVersion = currentConfig
+        nextConfig = currentConfig
           ? {
               ...currentConfig,
               id: `agent-config:${randomUUID()}` as AgentConfigVersionId,
@@ -533,20 +525,15 @@ export async function handleBrowserAgentRoutes(
               permissionPolicyIds: [],
               createdAt: now,
             };
-        await storage.repositories.agentConfigs.saveConfigVersion(nextConfig);
         updated = { ...updated, currentConfigVersionId: nextConfig.id };
       }
-      await storage.repositories.agents.saveAgent(updated);
-      if (modelChanged) {
-        await ctx.agentSettings.writeAgentModelSetting({
-          runtimeHome: ctx.runtimeHome,
-          appId,
-          folder: agent.id.replace(/^agent:/, ''),
-          name: updated.name,
-          modelAlias: modelAlias ?? null,
-        });
-      }
-      await ctx.syncSettingsFromProjection(appId);
+      await saveBrowserAgent(
+        storage,
+        ctx,
+        updated,
+        nextConfig,
+        modelChanged ? modelAlias : undefined,
+      );
       sendJson(res, 200, { agent: await agentView(storage, updated) });
       return true;
     }
@@ -689,8 +676,8 @@ export async function handleBrowserAgentRoutes(
   } catch (error) {
     sendError(
       res,
-      400,
-      'INVALID_REQUEST',
+      error instanceof AgentNameConflictError ? 409 : 400,
+      error instanceof AgentNameConflictError ? 'CONFLICT' : 'INVALID_REQUEST',
       error instanceof Error ? error.message : 'Invalid request.',
     );
     return true;

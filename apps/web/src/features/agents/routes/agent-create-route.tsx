@@ -148,12 +148,19 @@ export function AgentCreateDialog({
           body: JSON.stringify({ name, roleId: selectedRole?.id, modelAlias }),
         },
       );
-      if (!response.ok)
+      if (!response.ok) {
+        const payload = (await response.json().catch(() => null)) as {
+          error?: { message?: unknown };
+        } | null;
+        const reason = payload?.error?.message;
         throw new Error(
-          agentId
-            ? 'AI employee changes could not be saved.'
-            : 'The AI employee could not be created.',
+          typeof reason === 'string' && reason.trim()
+            ? reason
+            : agentId
+              ? 'AI employee changes could not be saved.'
+              : 'The AI employee could not be created.',
         );
+      }
       return response.json() as Promise<{ agent: { id: string } }>;
     },
     onSuccess: ({ agent }) => {
