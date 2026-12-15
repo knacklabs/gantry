@@ -36,6 +36,10 @@ suite('employee archive storage', () => {
     repository = new PostgresEmployeeArchiveRepository(runtime.service.db);
     memory = new AppMemoryService(runtime.service.db);
     graph = new PostgresCanonicalGraphRepository(runtime.service.db);
+    await runtime.service.db
+      .insert(s.providersPostgres)
+      .values({ id: 'slack', displayName: 'Slack' })
+      .onConflictDoNothing();
   }, 60_000);
   afterAll(async () => {
     await runtime?.cleanup();
@@ -110,6 +114,7 @@ suite('employee archive storage', () => {
       appId,
       agentId,
       subjectType: 'common',
+      isAdminWrite: true,
       kind: 'fact',
       key: `report-${folder}`,
       value: `Weekly ${folder} report`,
@@ -294,6 +299,7 @@ suite('employee archive storage', () => {
         appId,
         agentId: fixture.agentId,
         subjectType: 'common',
+        isAdminWrite: true,
         kind: 'fact',
         key: 'report-sales',
         value: 'New report',

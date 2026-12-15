@@ -27,9 +27,9 @@ CREATE TABLE "employee_archives" (
 --> statement-breakpoint
 ALTER TABLE "memory_item_embeddings" ADD COLUMN "agent_id" text;--> statement-breakpoint
 ALTER TABLE "browser_profiles" ADD COLUMN "agent_folder" text;--> statement-breakpoint
-ALTER TABLE "employee_archive_messages" ADD CONSTRAINT "employee_archive_messages_archive_id_employee_archives_id_fk" FOREIGN KEY ("archive_id") REFERENCES "public"."employee_archives"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "employee_archive_messages" ADD CONSTRAINT "employee_archive_messages_app_id_apps_id_fk" FOREIGN KEY ("app_id") REFERENCES "public"."apps"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "employee_archives" ADD CONSTRAINT "employee_archives_app_id_apps_id_fk" FOREIGN KEY ("app_id") REFERENCES "public"."apps"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "employee_archive_messages" ADD CONSTRAINT "employee_archive_messages_archive_id_employee_archives_id_fk" FOREIGN KEY ("archive_id") REFERENCES "employee_archives"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "employee_archive_messages" ADD CONSTRAINT "employee_archive_messages_app_id_apps_id_fk" FOREIGN KEY ("app_id") REFERENCES "apps"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "employee_archives" ADD CONSTRAINT "employee_archives_app_id_apps_id_fk" FOREIGN KEY ("app_id") REFERENCES "apps"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "idx_employee_archive_messages_conversation" ON "employee_archive_messages" USING btree ("archive_id","conversation_id","sent_at");--> statement-breakpoint
 CREATE INDEX "idx_employee_archive_messages_app" ON "employee_archive_messages" USING btree ("app_id");--> statement-breakpoint
 CREATE INDEX "idx_employee_archives_app_deleted" ON "employee_archives" USING btree ("app_id","deleted_at" DESC NULLS LAST,"id");
