@@ -1,0 +1,15 @@
+{
+  "accounting_since": "2026-12-15T09:29:45.455054+00:00",
+  "doc": "plans/ONBOARD-CONNECT-1.md",
+  "human_touches": 0,
+  "status": "planning",
+  "steps": [
+    {
+      "at": "2026-12-15T09:29:45.431479+00:00",
+      "step": "start"
+    }
+  ],
+  "title": "Restore the Connect workspace experience",
+  "touch_tracking": true,
+  "touches": 0
+}
