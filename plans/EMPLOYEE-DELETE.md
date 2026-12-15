@@ -1,6 +1,6 @@
 # Delete an AI employee, with an Archives section
 
-7 parts · Risks: permanent deletion of the data you choose · New moving parts: archive records for kept data
+7 parts · Risks: permanent deletion of the data you choose · New moving parts: archive records for kept data, and an owner on each saved login
 
 ## What changes for you
 
