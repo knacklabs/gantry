@@ -9,8 +9,73 @@
     "start": "502c4a10a7076e67c1dcded27b9c6f0a26bc0d6c"
   },
   "human_touches": 0,
+  "known": [
+    {
+      "area": "apps/core/src/adapters/storage/postgres/repositories/employee-archive-repository.postgres.ts",
+      "file": "apps/core/src/adapters/storage/postgres/repositories/employee-archive-repository.postgres.ts",
+      "gain": 5,
+      "harm": 4,
+      "line": 95,
+      "outcome": "open",
+      "reason": "",
+      "round": 1,
+      "security": true,
+      "title": "Disputed keep 9: Archived Slack attachments lose the workspace needed for deletion",
+      "work": 3
+    },
+    {
+      "area": "apps/core/test/integration/employee-archive.postgres.integration.test.ts",
+      "file": "apps/core/test/integration/employee-archive.postgres.integration.test.ts",
+      "gain": 3,
+      "harm": 3,
+      "line": 322,
+      "outcome": "open",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Test: In Archives a person can view what was kept for each deleted employee and permanently delete any part of it or all of it.",
+      "work": 2
+    }
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "582e61ef68c03b1a43bc60d3badce5299b28dec32da6b47334ebf72e8e5cda32",
+    "changed": "5f4fee7ca9a5c829424c12ccd73e7da47b56ee3bedbb9cee82de442f4b9f6b8d",
+    "commit": "348548b38efaabbaeb4d7731b69c9dc1d5b5e75e",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {
+      "1": 1,
+      "2": 2
+    },
+    "findings": [
+      {
+        "body": "Gain 5, Work 3, Harm 4\nRaise: Security. Case: normal use - permanently deleting an archived Slack conversation containing a downloaded file. The supplied evidence establishes that Slack stores workspace-relative `attachments/...` refs. Unlike the recorded disposition, this copy preserves only name, type and storageRef; neither the archive-message schema nor the deletion result preserves the owning workspace. After deletion removes the original context, Archives cannot resolve those refs to the files it must erase. Bare-string deduplication also collapses identical relative refs from different workspaces. Preserve workspace ownership with each archived attachment and return it with cleanup refs.",
+        "file": "apps/core/src/adapters/storage/postgres/repositories/employee-archive-repository.postgres.ts",
+        "gain": 5,
+        "harm": 4,
+        "line": 95,
+        "priority": "P1",
+        "title": "Disputed keep 9: Archived Slack attachments lose the workspace needed for deletion",
+        "work": 3
+      },
+      {
+        "body": "Gain 3, Work 2, Harm 3\nRaise: Test. Case: normal use - deleting the conversations kind or deleting an entire archive. After deleting conversations first, this assertion checks only the remaining kinds and memory. Conversation absence is checked only after deleting the final kind, whose archive cascade would hide a failure to remove the first kind. The whole-archive case likewise checks the archive header and returned refs without checking memory, evidence or embeddings. The named proof would therefore pass if kind deletion left messages readable, or whole deletion orphaned retained memory. Assert immediate conversation removal and verify memory records are removed by the whole-archive path.",
+        "file": "apps/core/test/integration/employee-archive.postgres.integration.test.ts",
+        "gain": 3,
+        "harm": 3,
+        "line": 322,
+        "priority": "P1",
+        "title": "Test: In Archives a person can view what was kept for each deleted employee and permanently delete any part of it or all of it.",
+        "work": 2
+      }
+    ],
+    "id": "5725e2fe-bee5-4f9c-85f0-ad7847c51ea3",
+    "last_finding_number": 2,
+    "status": "blocked"
+  },
   "round": 1,
-  "status": "working",
+  "status": "fixing",
   "steps": [
     {
       "at": "2026-12-15T08:27:43.129489+00:00",
@@ -20,6 +85,10 @@
       "at": "2026-12-15T08:37:42.630568+00:00",
       "round": 1,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-15T08:50:29.538346+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
