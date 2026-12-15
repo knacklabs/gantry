@@ -1,13 +1,13 @@
 ---
 reader: codex (gpt-6.1-sol)
-read_at: 2026-12-14T19:22:20.403812+00:00
-seconds: 86.579
-read_hash: 049d1cbf79b29bccf1d1a8dd10cfb6bdae957803
-round: 2
+read_at: 2026-12-15T06:46:44.703900+00:00
+seconds: 128.944
+read_hash: da235a965b327059b0c3976345a9450a0c5011b4
+round: 3
 passed: yes
-doc_seen: 049d1cbf79b29bccf1d1a8dd10cfb6bdae957803
+doc_seen: da235a965b327059b0c3976345a9450a0c5011b4
 spec_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
-notes_seen: c74573169398c3cf26d13002fef7b6142bcd994d
+notes_seen: 9f3430e36afd9b18ca7df56c926cb54d6a2f6e0b
 answers_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
 conversation: 01a275fb-d5bb-7762-9c6c-e5cb1f3b52dc
 session:
@@ -83,4 +83,20 @@ Only a genuine trade-off goes to the human, as a question with options.
    Case: rare - the settings-file write fails after deletion commits.
    The handler then returns 400 instead of the promised 200 warning, although permanent deletion succeeded. B2 must handle this subsequent sync failure within its committed-result contract; the browser-store failure test does not exercise it.
    Gain 4, Work 2, Harm 4
+   Disposition: keep - must prove all: add a test that proves it
+
+## Round 3
+
+7. Blocking: Deleting a re-created employee can erase files kept in an earlier archive.
+   Raise: Data loss. [The plan:96](/plans/EMPLOYEE-DELETE.md:96) leaves archived bytes in place, but [item 3:120](/plans/EMPLOYEE-DELETE.md:120) removes the whole employee folder when Files is ticked. [agent-folder-id.ts:3](/apps/core/src/domain/agent/agent-folder-id.ts:3) derives the same employee id from the same folder, and [local-file-artifact-bytes.ts:45](/apps/core/src/adapters/artifacts/files/local-file-artifact-bytes.ts:45) places both generations’ files beneath that same directory.
+   Case: normal use - keep an employee’s files, re-create that employee in the same folder, then delete it with the default choices.
+   The earlier archive remains listed, but its files are permanently erased. Employee deletion must remove only its own indexed bytes when that directory also contains archived files. The named test checks the reverse direction only.
+   Gain 5, Work 2, Harm 5
+   Disposition: keep - must prove all: add a test that proves it
+
+8. Disputed keep 4: P1 — Archives now adds a new screen while retaining `Design: none`.
+   Raise: Gate. The earlier disposition covered reuse within the existing Settings panel. [W2:193](/plans/EMPLOYEE-DELETE.md:193) now adds navigation, an Archives page, a detail view and permanent-deletion confirmations. These screens are absent from [administration-routes.ts:75](/apps/web/src/app/routes/administration-routes.ts:75). Reusing table and page components does not make this a small change to an existing screen.
+   Case: normal use - opening Archives, inspecting retained data and permanently deleting it.
+   The new screen falls outside the stated `Design: none` allowance and needs design evidence before approval.
+   Gain 4, Work 2, Harm 3
    Disposition: keep - must prove all: add a test that proves it
