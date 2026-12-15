@@ -1,4 +1,13 @@
-import { sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm';
+import {
+  agentSessionsPostgres as sessions,
+  browserProfilesPostgres as profiles,
+  canonicalJobsPostgres as jobsTable,
+  conversationInstallsPostgres as installs,
+  conversationsPostgres as conversations,
+  messagesPostgres as messages,
+  providerAccountsPostgres as providerAccounts,
+} from './schema/index.js';
 import type { StorageRuntime } from './factory.js';
 import type { AppId } from '../../../domain/app/app.js';
 import type { AgentId } from '../../../domain/agent/agent.js';
@@ -33,38 +42,103 @@ export async function traceBrowserProfiles(input: {
       .filter((account) => account.agentId === input.agentId)
       .map((account) => account.id),
   ]);
-  const history = await storage.service.db.execute(sql`
-    SELECT c.id, c.external_ref_json, p.provider_id, c.provider_account_id
-    FROM conversations c JOIN provider_accounts p ON p.id = c.provider_account_id
-    WHERE c.app_id = ${input.appId} AND (
-      c.id IN (SELECT conversation_id FROM conversation_installs WHERE app_id = ${input.appId} AND agent_id = ${input.agentId})
-      OR c.id IN (SELECT conversation_id FROM agent_sessions WHERE app_id = ${input.appId} AND agent_id = ${input.agentId})
-      OR c.id IN (SELECT conversation_id FROM jobs WHERE app_id = ${input.appId} AND agent_id = ${input.agentId})
-      OR c.id IN (SELECT m.conversation_id FROM messages m JOIN provider_accounts a ON a.id = m.provider_account_id WHERE m.app_id = ${input.appId} AND a.agent_id = ${input.agentId})
+  const db = storage.service.db;
+  const history = await db
+    .select({
+      id: conversations.id,
+      externalRefJson: conversations.externalRefJson,
+      providerId: providerAccounts.providerId,
+      providerAccountId: conversations.providerAccountId,
+    })
+    .from(conversations)
+    .innerJoin(
+      providerAccounts,
+      eq(providerAccounts.id, conversations.providerAccountId),
     )
-  `);
+    .where(
+      and(
+        eq(conversations.appId, input.appId),
+        or(
+          inArray(
+            conversations.id,
+            db
+              .select({ id: installs.conversationId })
+              .from(installs)
+              .where(
+                and(
+                  eq(installs.appId, input.appId),
+                  eq(installs.agentId, input.agentId),
+                ),
+              ),
+          ),
+          inArray(
+            conversations.id,
+            db
+              .select({ id: sessions.conversationId })
+              .from(sessions)
+              .where(
+                and(
+                  eq(sessions.appId, input.appId),
+                  eq(sessions.agentId, input.agentId),
+                ),
+              ),
+          ),
+          inArray(
+            conversations.id,
+            db
+              .select({ id: jobsTable.conversationId })
+              .from(jobsTable)
+              .where(
+                and(
+                  eq(jobsTable.appId, input.appId),
+                  eq(jobsTable.agentId, input.agentId),
+                ),
+              ),
+          ),
+          inArray(
+            conversations.id,
+            db
+              .select({ id: messages.conversationId })
+              .from(messages)
+              .innerJoin(
+                providerAccounts,
+                eq(providerAccounts.id, messages.providerAccountId),
+              )
+              .where(
+                and(
+                  eq(messages.appId, input.appId),
+                  eq(providerAccounts.agentId, input.agentId),
+                ),
+              ),
+          ),
+        ),
+      ),
+    );
   const jids = new Set<string>();
-  for (const conversation of history.rows) {
-    const ref = conversation.external_ref_json
-      ? (JSON.parse(String(conversation.external_ref_json)) as {
+  for (const conversation of history) {
+    const ref = conversation.externalRefJson
+      ? (JSON.parse(String(conversation.externalRefJson)) as {
           value?: string;
         })
       : undefined;
-    const prefix = `conversation:${String(conversation.provider_account_id)}:`;
+    const prefix = `conversation:${String(conversation.providerAccountId)}:`;
     const id = String(conversation.id);
     jids.add(
       id.startsWith(prefix)
         ? id.slice(prefix.length)
         : input.jidForProviderExternalId(
-            String(conversation.provider_id),
+            String(conversation.providerId),
             ref?.value ?? id,
           ),
     );
   }
-  const routes = await storage.service.db.execute(sql`
-    SELECT id FROM conversation_installs WHERE app_id = ${input.appId} AND agent_id = ${input.agentId}
-  `);
-  for (const route of routes.rows) {
+  const routes = await db
+    .select({ id: installs.id })
+    .from(installs)
+    .where(
+      and(eq(installs.appId, input.appId), eq(installs.agentId, input.agentId)),
+    );
+  for (const route of routes) {
     const id = String(route.id);
     if (id.startsWith('conversation-route:'))
       jids.add(
@@ -72,11 +146,20 @@ export async function traceBrowserProfiles(input: {
           .chatJid,
       );
   }
-  const jobs = await storage.service.db.execute(sql`
-    SELECT target_json #>> '{executionContext,conversationJid}' AS jid
-    FROM jobs WHERE app_id = ${input.appId} AND agent_id = ${input.agentId}
-  `);
-  for (const job of jobs.rows) {
+  const jobs = await db
+    .select({
+      jid: sql<
+        string | null
+      >`${jobsTable.targetJson} #>> '{executionContext,conversationJid}'`,
+    })
+    .from(jobsTable)
+    .where(
+      and(
+        eq(jobsTable.appId, input.appId),
+        eq(jobsTable.agentId, input.agentId),
+      ),
+    );
+  for (const job of jobs) {
     if (typeof job.jid === 'string' && job.jid) jids.add(job.jid);
   }
   const historyNames = [...jids].flatMap((conversationId) =>
@@ -89,14 +172,18 @@ export async function traceBrowserProfiles(input: {
       }),
     ),
   );
-  const stored = await storage.service.db.execute(sql`
-    SELECT profile_name, agent_folder FROM browser_profiles WHERE app_id = ${input.appId} OR app_id IS NULL
-  `);
+  const stored = await db
+    .select({
+      profileName: profiles.profileName,
+      agentFolder: profiles.agentFolder,
+    })
+    .from(profiles)
+    .where(or(eq(profiles.appId, input.appId), isNull(profiles.appId)));
   const candidates = [
     ...historyNames.map((name) => ({ name, owner: null })),
-    ...stored.rows.map((row) => ({
-      name: String(row.profile_name),
-      owner: row.agent_folder as string | null,
+    ...stored.map((row) => ({
+      name: row.profileName,
+      owner: row.agentFolder,
     })),
     ...input.localProfiles,
   ];
