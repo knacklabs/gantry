@@ -15,6 +15,7 @@
   "human_touches": 0,
   "kind": "fix",
   "known": [],
+  "main_red_fix": "the-default-branch-fails-these-tests-vit",
   "review": {
     "blocking_level": "P1",
     "branch_diff": "79a2aa441cbdf6ada4cdf1ab08bb262c64e7daf09799ed54dd15f3ee0a44fc11",
