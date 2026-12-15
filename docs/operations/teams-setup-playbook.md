@@ -193,6 +193,10 @@ The Teams package contains configuration and icons; Gantry runs the bot. [Micros
 
 Mention the bot in every channel message you want it to receive. Plain text that merely looks like a bot name is not a native mention. [Microsoft bot troubleshooting](https://learn.microsoft.com/en-us/microsoftteams/platform/resources/troubleshoot).
 
+### Hide plain progress cards
+
+Set `TEAMS_PROGRESS_MESSAGES=off` in the environment of the Gantry process that runs the Teams adapter, then restart that process. This hides plain status cards while streamed answers still show progress. Leave the variable unset to keep the default behavior.
+
 ## If something goes wrong
 
 | What you see                                                    | What to do                                                                                                                                 |
