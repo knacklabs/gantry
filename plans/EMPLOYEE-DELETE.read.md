@@ -109,6 +109,7 @@ Only a genuine trade-off goes to the human, as a question with options.
    Case: normal use - permanently deleting an archived Slack conversation containing a downloaded document.
    The archive records disappear while the document remains on disk. Specify cleanup for workspace attachments, preserve the owning workspace information, and prove that an actual `attachments/...` file is removed.
    Gain 4, Work 2, Harm 4
+   Disposition: keep cleanup now also removes workspace attachments/ files, keeps the workspace folder on archived messages, and has a named test
    Disposition: keep - must prove all: add a test that proves it
 
 10. Advisory: Split D into connection disconnection and saved-login cleanup.

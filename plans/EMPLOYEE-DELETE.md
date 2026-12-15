@@ -185,7 +185,7 @@ Decided: open Slack or Telegram connections close at once, and saved logins on w
          - each returned `file_artifacts` ref, never the whole `app_<app>/agent_<id>` folder, so a re-created employee's files survive (`apps/core/src/adapters/artifacts/files/local-file-artifact-bytes.ts`)
          - every version of each traced browser profile, plus its local folder
          - each private skill's `apps/<app>/skills/<skillId>/` package (`apps/core/src/adapters/artifacts/skills/local-skill-artifact-store.ts`)
-         - ticked attachment bytes, through the provider attachment reclaimer (`createProviderAttachmentReclaimer`, `apps/core/src/app/bootstrap/startup.ts`)
+         - ticked attachment bytes, through the provider attachment reclaimer (`createProviderAttachmentReclaimer`, `apps/core/src/app/bootstrap/startup.ts`); and workspace-relative `attachments/...` refs from live Slack downloads (`apps/core/src/channels/slack/inbound-attachment-download.ts`), which that reclaimer rejects: resolve them against the owning conversation's workspace folder (store that folder on each archived message so it survives the employee) and unlink the file. The same two paths run when an archived conversation is permanently deleted from Archives. Test: a Postgres integration test seeds a real `attachments/...` file for a Slack message, deletes it (both on delete and from Archives), and asserts the file is gone.
    - **New store methods.** B adds:
      - `deleteBrowserProfile(profileName)` on `BrowserProfileArtifactStore`, with local and S3 implementations
      - `deleteSkillArtifacts(appId, skillId)` on `SkillArtifactStore`, with local and S3 implementations
