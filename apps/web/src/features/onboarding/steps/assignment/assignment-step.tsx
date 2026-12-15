@@ -1,14 +1,15 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { toast } from 'sonner';
+import { useRef, useState, type FormEvent } from 'react';
 
 import { Button } from '../../../../ui/primitives/button';
+import { toast } from '../../../../ui/primitives/toast';
 import {
   onboardingApi,
   OnboardingApiError,
   type OnboardingAssignmentRequest,
 } from '../../api';
+import { useOnboardingError } from '../../errors';
 import type { OnboardingScreenProps } from '../registry';
 import {
   ConversationPicker,
@@ -57,12 +58,6 @@ function AssignmentForm({ status, navigate, refresh }: OnboardingScreenProps) {
   const [error, setError] = useState<string | null>(null);
   const request = useRef<{ payload: string; key: string } | null>(null);
   const busy = useRef(false);
-  useEffect(
-    () => () => {
-      toast.dismiss('onboarding-assignment-error');
-    },
-    [],
-  );
   const channels = useInfiniteQuery({
     queryKey: ['onboarding', 'channels', accountId],
     queryFn: ({ pageParam, signal }) =>
@@ -97,6 +92,9 @@ function AssignmentForm({ status, navigate, refresh }: OnboardingScreenProps) {
     gcTime: 0,
     retry: false,
   });
+  const channelError = channels.isError ? recovery(channels.error) : null;
+  const memberError = members.isError ? recovery(members.error) : null;
+  useOnboardingError('assignment', error ?? memberError ?? channelError);
   const choices = [
     ...new Map(
       channels.data?.pages
@@ -150,13 +148,7 @@ function AssignmentForm({ status, navigate, refresh }: OnboardingScreenProps) {
       navigate('verification');
       toast.success('Conversation and reply access saved.');
     } catch (failure) {
-      const message =
-        failure instanceof OnboardingApiError &&
-        failure.code === 'INVALID_REQUEST'
-          ? 'Check that the approver and selected people are members of this conversation, then retry.'
-          : recovery(failure);
-      setError(message);
-      toast.error(message, { id: 'onboarding-assignment-error' });
+      setError(recovery(failure));
     } finally {
       busy.current = false;
       setSaving(false);
@@ -167,10 +159,7 @@ function AssignmentForm({ status, navigate, refresh }: OnboardingScreenProps) {
     <form
       className="assignment"
       onSubmit={(event) => void save(event)}
-      onChange={() => {
-        setError(null);
-        toast.dismiss('onboarding-assignment-error');
-      }}
+      onChange={() => setError(null)}
       aria-labelledby="assignment-title"
     >
       <header className="assignment-heading">
@@ -216,7 +205,7 @@ function AssignmentForm({ status, navigate, refresh }: OnboardingScreenProps) {
               setError(null);
             }}
             loading={channels.isPending}
-            error={channels.isError ? recovery(channels.error) : null}
+            error={channelError}
             retry={() => void channels.refetch()}
             more={Boolean(channels.hasNextPage)}
             loadingMore={channels.isFetchingNextPage}
@@ -228,7 +217,7 @@ function AssignmentForm({ status, navigate, refresh }: OnboardingScreenProps) {
               direct={direct}
               members={people}
               loading={!direct && members.isPending}
-              error={members.isError ? recovery(members.error) : null}
+              error={memberError}
               manual={manual}
               retry={() => void members.refetch()}
               more={Boolean(members.hasNextPage)}

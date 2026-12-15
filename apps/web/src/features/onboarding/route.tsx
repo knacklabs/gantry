@@ -5,6 +5,7 @@ import { useEffect, useReducer, useState } from 'react';
 import { rootRoute } from '../../app/root-route';
 import { Button } from '../../ui/primitives/button';
 import { onboardingApi, OnboardingApiError } from './api';
+import { useOnboardingError } from './errors';
 import { OnboardingShell, type OnboardingStep } from './shell/onboarding-shell';
 import { onboardingControllerReducer, type OnboardingStage } from './state';
 import { onboardingScreens } from './steps/registry';
@@ -27,27 +28,36 @@ export const onboardingRoute = createRoute({
 function OnboardingRoute() {
   const [identity, setIdentity] = useState(readIdentityDraft);
   const [editingIdentity, setEditingIdentity] = useState(false);
+  const [controller, dispatch] = useReducer(onboardingControllerReducer, null);
   const status = useQuery({
-    queryKey: ['onboarding', 'status'],
-    queryFn: ({ signal }) => onboardingApi.status({ signal }),
+    queryKey: ['onboarding', 'status', 'controller'],
+    queryFn: async ({ signal }) => {
+      const data = await onboardingApi.status({ signal });
+      signal.throwIfAborted();
+      // Apply the new navigation limit before a save or resume can navigate.
+      dispatch({ type: 'loaded', status: data });
+      if (data.setup) saveIdentityDraft(null);
+      return data;
+    },
     staleTime: 0,
     gcTime: 0,
     refetchOnMount: 'always',
     refetchOnWindowFocus: true,
     retry: false,
   });
-  const [controller, dispatch] = useReducer(onboardingControllerReducer, null);
-  useEffect(() => {
-    if (status.data) dispatch({ type: 'loaded', status: status.data });
-    if (status.data?.setup) saveIdentityDraft(null);
-  }, [status.data]);
+  const loadError = status.isError
+    ? status.error instanceof OnboardingApiError
+      ? status.error.message
+      : 'Your setup could not load. Retry to resume your saved progress.'
+    : null;
+  useOnboardingError('status', loadError);
   useEffect(() => {
     document.title = 'Set up your first employee · Gantry';
   }, []);
 
   const refresh = async () => {
     const result = await status.refetch({ throwOnError: true });
-    if (result.data) dispatch({ type: 'loaded', status: result.data });
+    return result.data!;
   };
   const navigate = (step: OnboardingStage) => {
     if (step === 'identity') setEditingIdentity(true);
@@ -72,9 +82,7 @@ function OnboardingRoute() {
           Setup could not load
         </h1>
         <p role="alert" className="my-4 text-muted-foreground">
-          {status.error instanceof OnboardingApiError
-            ? status.error.message
-            : 'Your setup could not load. Retry to resume your saved progress.'}
+          {loadError}
         </p>
         <Button
           disabled={status.isFetching}

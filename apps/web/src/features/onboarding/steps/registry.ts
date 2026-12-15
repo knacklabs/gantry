@@ -13,7 +13,7 @@ import { VerificationScreen } from './verification/verification-screen';
 export type OnboardingScreenProps = {
   status: OnboardingStatusResponse;
   navigate: (step: OnboardingStage) => void;
-  refresh: () => Promise<void>;
+  refresh: () => Promise<OnboardingStatusResponse>;
   identity: EmployeeIdentity | null;
   onIdentity: (identity: EmployeeIdentity) => void;
 };
