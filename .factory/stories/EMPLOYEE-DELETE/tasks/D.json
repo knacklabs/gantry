@@ -16,7 +16,7 @@
       "gain": 5,
       "harm": 4,
       "line": 250,
-      "outcome": "open",
+      "outcome": "fixed in round 2",
       "reason": "",
       "round": 1,
       "security": true,
@@ -26,32 +26,19 @@
   ],
   "review": {
     "blocking_level": "P1",
-    "branch_diff": "e8c56dd66ce961839a32a36a2fbde7d5d90ae4604cca097bebed8d4c279d5e3c",
-    "changed": "76a57970b3cb7c8eca9e0d7180f32da66755ef9c360e6ddf7152ee7ef8a54378",
-    "commit": "fab7e89fd6a97403024df578566aa17d76be47a5",
+    "branch_diff": "9506e079b803816d4fed62f1345eab2476098f2848cc362b64c39a167d2cc595",
+    "changed": "2ef1531c5b04ed940d1234887ddcb15ef057143bc5025115924ad13ef14e9d8a",
+    "commit": "8b3248072595ea252386dc0231ffc335137779d3",
     "dismissals": [],
     "family": "codex",
-    "finding_numbers": {
-      "1": 1
-    },
-    "findings": [
-      {
-        "body": "Gain 5, Work 2, Harm 4\nRaise: Security. The sweep runs only when an agent folder disappears between the two settings snapshots. A running fleet worker can miss the deletion revision during a database outage and next apply settings after an employee with the same folder has been re-created. Its previous and next folder sets then match, so the persisted deletion event is never read and the deleted employee's saved login copies remain available until restart or another employee is removed.\nCase: normal use - a worker reconnects after deletion and recreation of an employee. Run the event sweep on every settings application, retaining the existing creation-time and lock protections. The integration proof exercises folder removal and subsequently calls the sweep directly, so it does not detect this production callback gap.",
-        "file": "apps/core/src/app/index.ts",
-        "gain": 5,
-        "harm": 4,
-        "line": 250,
-        "priority": "P1",
-        "title": "Sweep deletion events when settings retain the same agent folders",
-        "work": 2
-      }
-    ],
-    "id": "2b7e9d4c-6b22-46e0-bab4-a194b70a1ed0",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "1e7e390a-693a-44dc-904e-2209c3a11082",
     "last_finding_number": 1,
-    "status": "blocked"
+    "status": "clean"
   },
   "round": 2,
-  "status": "fixing",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-15T09:20:54.378403+00:00",
@@ -70,6 +57,10 @@
       "at": "2026-12-15T09:48:31.233774+00:00",
       "round": 2,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-15T09:55:32.855242+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
