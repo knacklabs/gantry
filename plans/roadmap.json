@@ -2641,6 +2641,11 @@
       "order": 171
     },
     {
+      "key": "EMPLOYEE-DELETE",
+      "title": "Delete an AI employee",
+      "order": 172
+    },
+    {
       "key": "CONSOLE-WIDTH-1",
       "title": "Make console page widths consistent",
       "order": 172
