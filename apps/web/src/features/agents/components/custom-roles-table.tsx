@@ -5,6 +5,7 @@ import {
   browserCsrfHeader,
   browserFetch,
 } from '../../../lib/auth/browser-auth';
+import { PageState } from '../../../ui/compositions/page-state';
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -55,27 +56,31 @@ export function CustomRolesTable({
       queryClient.invalidateQueries({ queryKey: ['agents', 'roles'] }),
   });
 
+  if (loading) {
+    return <PageState kind="loading" title="Loading custom roles" />;
+  }
+
   return (
     <div className="max-h-[calc(100dvh-20rem)] min-h-[330px] overflow-auto">
       <table className="w-full min-w-[760px] border-collapse text-left text-[length:var(--table-font-size)]">
         <thead className="sticky top-0 z-10 bg-surface-muted text-text-secondary">
           <tr className="border-b border-border">
-            <th className="h-[var(--table-header-height)] px-[var(--table-cell-padding-inline)] font-semibold">
+            <th className="h-[var(--table-header-height)] px-[var(--table-cell-padding-inline)] font-medium">
               Role
             </th>
-            <th className="h-[var(--table-header-height)] px-[var(--table-cell-padding-inline)] font-semibold">
+            <th className="h-[var(--table-header-height)] px-[var(--table-cell-padding-inline)] font-medium">
               Based on
             </th>
-            <th className="h-[var(--table-header-height)] px-[var(--table-cell-padding-inline)] font-semibold">
+            <th className="h-[var(--table-header-height)] px-[var(--table-cell-padding-inline)] font-medium">
               Prompt summary
             </th>
-            <th className="h-[var(--table-header-height)] px-[var(--table-cell-padding-inline)] font-semibold">
+            <th className="h-[var(--table-header-height)] px-[var(--table-cell-padding-inline)] font-medium">
               AI employee copies
             </th>
-            <th className="h-[var(--table-header-height)] px-[var(--table-cell-padding-inline)] font-semibold">
+            <th className="h-[var(--table-header-height)] px-[var(--table-cell-padding-inline)] font-medium">
               Updated
             </th>
-            <th className="h-[var(--table-header-height)] px-[var(--table-cell-padding-inline)] font-semibold">
+            <th className="h-[var(--table-header-height)] px-[var(--table-cell-padding-inline)] font-medium">
               <span className="sr-only">Actions</span>
             </th>
           </tr>
@@ -159,7 +164,7 @@ export function CustomRolesTable({
               </td>
             </tr>
           ))}
-          {!loading && !data?.data.length ? (
+          {!data?.data.length ? (
             <tr>
               <td
                 className="h-[330px] px-[var(--table-cell-padding-inline)] text-center text-text-secondary"

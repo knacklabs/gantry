@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useNavigate, useSearch } from '@tanstack/react-router';
+import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import type { ColumnDef } from '@tanstack/react-table';
 import { RefreshCw, Users } from 'lucide-react';
 import { useMemo, type FormEvent } from 'react';
@@ -25,15 +25,16 @@ const columns: ColumnDef<BrowserPersonDirectoryItem>[] = [
     accessorKey: 'displayName',
     header: 'Person',
     cell: ({ row: { original: person } }) => (
-      <a
+      <Link
         className="grid min-h-9 content-center rounded-sm wrap-anywhere text-text no-underline hover:underline max-md:min-h-11"
-        href={`/ui/people/${encodeURIComponent(person.id)}`}
+        to="/people/$personId"
+        params={{ personId: person.id }}
       >
         <span className="font-medium">{person.displayName}</span>
         <span className="text-xs text-text-secondary">
           {person.kind === 'service' ? 'Service identity' : 'Human'}
         </span>
-      </a>
+      </Link>
     ),
   },
   {
@@ -181,12 +182,7 @@ export function PeopleRoute() {
         action={<Users size={17} aria-hidden="true" />}
       >
         {directory.isPending ? (
-          <PageState
-            kind="loading"
-            icon={<Users size={18} aria-hidden="true" />}
-            title="Loading people"
-            description="Reading recorded identities."
-          />
+          <PageState kind="loading" title="Loading people" />
         ) : null}
         {!directory.isPending && !complete ? (
           <div className="p-4 [&_[data-slot=alert-description]]:text-text-secondary [&_[data-slot=alert-title]]:text-text">
