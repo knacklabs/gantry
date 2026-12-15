@@ -12,6 +12,7 @@ export * from './conversations.js';
 export * from './conversation-history-coverage.js';
 export * from './control-http.js';
 export * from './events.js';
+export * from './employee-archives.js';
 export * from './external-ingress.js';
 export * from './file-artifacts.js';
 export * from './fleet-capability-state.js';
