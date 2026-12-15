@@ -1,4 +1,7 @@
-import { slackCreateManifestUrl } from '../../../channels/control-provider-catalog.js';
+import {
+  slackCreateManifestUrl,
+  slackManifestPermissionGroups,
+} from '../../../channels/control-provider-catalog.js';
 import { PostgresPersonIdentityRepository } from '../../../adapters/storage/postgres/repositories/person-identity-repository.postgres.js';
 import { getRuntimeStorage } from '../../../adapters/storage/postgres/runtime-store.js';
 import { PostgresOnboardingSetupRepository } from '../../../adapters/storage/postgres/repositories/onboarding/setup-repository.postgres.js';
@@ -40,6 +43,7 @@ export async function handleOnboardingStatusRoute(
     agent: null,
     workspace: null,
     slackCreateManifestUrl: null,
+    slackPermissionGroups: slackManifestPermissionGroups(),
     conversation: null,
     verification: null,
     step: 'identity',

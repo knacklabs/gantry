@@ -327,7 +327,6 @@ it.each([
       expectedVersion: 1,
       appToken: 'xapp-test',
       botToken: 'xoxb-test',
-      label: 'Team',
       extra: true,
     },
   ],
@@ -417,7 +416,6 @@ it.each([
       expectedVersion: 1,
       appToken: 'xapp-test',
       botToken: 'xoxb-test',
-      label: 'Team',
     },
   ],
   [

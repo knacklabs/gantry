@@ -1,6 +1,7 @@
 import {
   SLACK_APP_MANIFEST,
   slackBotScopeFailure,
+  slackManifestPermissionGroups,
 } from '../../cli/slack-install-scopes.js';
 import { z } from 'zod';
 import { ApplicationError } from '../../application/common/application-error.js';
@@ -22,6 +23,7 @@ const SlackPayloadSchema = z.object({
   ok: z.boolean(),
   error: z.string().optional(),
   user_id: z.string().optional(),
+  team: z.string().optional(),
   url: z.string().optional(),
   channels: z.array(SlackChannelSchema).optional(),
   channel: SlackChannelSchema.optional(),
@@ -144,7 +146,7 @@ export class SlackSetupDiscoveryClient {
   async identify(input: {
     botToken: string;
     appToken: string;
-  }): Promise<{ externalUserId: string }> {
+  }): Promise<{ externalUserId: string; teamName: string }> {
     if (!input.appToken.trim().startsWith('xapp-'))
       throw new ApplicationError(
         'SLACK_WRONG_TOKEN_TYPE',
@@ -155,7 +157,10 @@ export class SlackSetupDiscoveryClient {
       throw failure('team_not_found');
     const socket = await this.request('apps.connections.open', input);
     if (!socket.url?.startsWith('wss://')) throw failure(undefined);
-    return { externalUserId: payload.user_id };
+    return {
+      externalUserId: payload.user_id,
+      teamName: payload.team?.trim() || 'Slack workspace',
+    };
   }
 
   async discover(input: {
@@ -265,3 +270,5 @@ export class SlackSetupDiscoveryClient {
     return payload;
   }
 }
+
+export { slackManifestPermissionGroups };

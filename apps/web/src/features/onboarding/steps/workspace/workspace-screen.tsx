@@ -45,28 +45,28 @@ function WorkspaceForm(props: OnboardingScreenProps) {
         ))}
       </div>
       <div className="workspace-scroll">
-        <WorkspaceConnect
-          state={state}
-          connected={connected}
-          manifestUrl={status.slackCreateManifestUrl}
-        />
+        <WorkspaceConnect state={state} connected={connected} status={status} />
         {connected && <WorkspaceChannels state={state} />}
-        {state.error != null && (
+        {(state.error != null || state.canRetry) && (
           <div className="workspace-error">
-            <p role="alert">{workspaceError(state.error)}</p>
+            {state.error != null && (
+              <p role="alert">{workspaceError(state.error)}</p>
+            )}
             {state.reauth && (
+              <a
+                href={
+                  session?.mode === 'local'
+                    ? '/ui/auth/local/reauthorize'
+                    : '/ui/auth/reauthenticate'
+                }
+                target="_blank"
+                rel="noreferrer"
+              >
+                Sign in again in a new tab
+              </a>
+            )}
+            {state.canRetry && (
               <>
-                <a
-                  href={
-                    session?.mode === 'local'
-                      ? '/ui/auth/local/reauthorize'
-                      : '/ui/auth/reauthenticate'
-                  }
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Sign in again in a new tab
-                </a>
                 <p>
                   Return here, review your choices and retry. Nothing is
                   submitted automatically.

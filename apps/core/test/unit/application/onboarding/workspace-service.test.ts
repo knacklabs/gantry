@@ -45,7 +45,6 @@ describe('onboarding workspace command validation', () => {
       { expectedVersion: 1.5 },
       { appToken: ' ' },
       { botToken: ' ' },
-      { label: ' ' },
     ]) {
       expect(() =>
         service.connect(context, { ...connect, ...patch }),

@@ -55,7 +55,7 @@ export class PostgresOnboardingWorkspaceStore implements OnboardingWorkspaceStor
     private readonly identify: (input: {
       appToken: string;
       botToken: string;
-    }) => Promise<{ externalUserId: string }>,
+    }) => Promise<{ externalUserId: string; teamName: string }>,
     private readonly editSettings: OnboardingWorkspaceSettingsEditor,
     private readonly providerId: ProviderId,
   ) {}
@@ -172,7 +172,7 @@ export class PostgresOnboardingWorkspaceStore implements OnboardingWorkspaceStor
         appId,
         agentId: setup.agentId as AgentId,
         providerId: this.providerId,
-        label: input.label ?? 'Workspace',
+        label: identity.teamName,
         status: 'active',
         config: {},
         runtimeSecretRefs: refs,
