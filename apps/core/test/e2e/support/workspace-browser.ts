@@ -86,6 +86,7 @@ export function workspaceBrowser() {
                   ok: true,
                   user_id: 'UBOT12345',
                   team_id: 'T12345678',
+                  team: 'Acme Support',
                   bot_id: 'BBOT12345',
                 },
             {

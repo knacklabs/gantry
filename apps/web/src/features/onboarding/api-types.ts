@@ -83,6 +83,11 @@ export interface OnboardingStatusResponse {
   } | null;
   workspace: { id: string; label: string } | null;
   slackCreateManifestUrl: string | null;
+  slackPermissionGroups: Array<{
+    title: string;
+    description: string;
+    scopes: string[];
+  }>;
   conversation: {
     id: string;
     title: string;
@@ -113,7 +118,6 @@ export interface OnboardingWorkspaceDiscoverRequest extends OnboardingPageReques
 export interface OnboardingWorkspaceConnectRequest extends OnboardingVersionRequest {
   appToken: string;
   botToken: string;
-  label: string;
 }
 export type OnboardingWorkspaceConnectResponse = OnboardingOperationResult;
 export interface OnboardingWorkspaceJoinRequest extends OnboardingVersionRequest {

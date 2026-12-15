@@ -1,0 +1,64 @@
+import type { ReactElement, ReactNode } from 'react';
+import { X } from 'lucide-react';
+
+import { Button } from '../primitives/button';
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+  DialogTrigger,
+} from '../primitives/dialog';
+
+export function SideDrawer({
+  trigger,
+  eyebrow,
+  title,
+  description,
+  actions,
+  closeLabel,
+  children,
+}: {
+  trigger: ReactElement;
+  eyebrow: string;
+  title: string;
+  description: string;
+  actions?: ReactNode;
+  closeLabel: string;
+  children: ReactNode;
+}) {
+  return (
+    <Dialog>
+      <DialogTrigger asChild>{trigger}</DialogTrigger>
+      <DialogContent
+        drawer
+        showCloseButton={false}
+        className="web-drawer top-0 right-0 left-auto flex h-dvh flex-col translate-x-0 translate-y-0 overflow-hidden rounded-none border-l border-border bg-surface p-0 shadow-popover"
+      >
+        <header className="flex items-start justify-between gap-4 border-b border-border px-5 py-4.75">
+          <div className="grid gap-1">
+            <span className="font-mono text-micro tracking-wider text-text-secondary">
+              {eyebrow}
+            </span>
+            <DialogTitle className="text-[17px] text-text">{title}</DialogTitle>
+            <DialogDescription className="text-ui text-text-secondary">
+              {description}
+            </DialogDescription>
+          </div>
+          <div className="flex shrink-0 gap-1">
+            {actions}
+            <DialogClose asChild>
+              <Button aria-label={closeLabel} size="icon-sm" variant="ghost">
+                <X aria-hidden="true" size={16} />
+              </Button>
+            </DialogClose>
+          </div>
+        </header>
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-6 overflow-y-auto p-5">
+          {children}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

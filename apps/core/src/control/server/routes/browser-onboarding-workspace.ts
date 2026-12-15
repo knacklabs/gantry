@@ -90,7 +90,7 @@ export async function handleOnboardingWorkspaceRoute(
   const body = await readOnboardingBody(
     input,
     connect
-      ? ['expectedVersion', 'appToken', 'botToken', 'label']
+      ? ['expectedVersion', 'appToken', 'botToken']
       : [
           'expectedVersion',
           'providerAccountId',
@@ -113,7 +113,7 @@ export async function handleOnboardingWorkspaceRoute(
       'Check the channel confirmation.',
     );
   const fields = connect
-    ? ['appToken', 'botToken', 'label']
+    ? ['appToken', 'botToken']
     : ['providerAccountId', 'externalConversationId'];
   if (
     fields.some(
@@ -139,7 +139,6 @@ export async function handleOnboardingWorkspaceRoute(
         ...fence,
         appToken: body.appToken as string,
         botToken: body.botToken as string,
-        label: body.label as string,
       })
     : await service.join(context, {
         ...fence,

@@ -9,7 +9,6 @@ export interface OnboardingWorkspaceConnectInput {
   expectedVersion: number;
   appToken: string;
   botToken: string;
-  label?: string;
 }
 export interface OnboardingWorkspaceJoinInput {
   setupId: string;
@@ -44,18 +43,12 @@ export class OnboardingWorkspaceService {
     input: OnboardingWorkspaceConnectInput,
   ) {
     validateMutation(context, input);
-    if (
-      !input.appToken?.trim() ||
-      !input.botToken?.trim() ||
-      (input.label !== undefined && !input.label.trim())
-    )
-      invalid();
+    if (!input.appToken?.trim() || !input.botToken?.trim()) invalid();
     const choices = {
       setupId: input.setupId,
       expectedVersion: input.expectedVersion,
       appToken: input.appToken.trim(),
       botToken: input.botToken.trim(),
-      label: input.label?.trim() ?? 'Workspace',
     };
     return this.store.connect({
       ...context,

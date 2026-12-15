@@ -48,6 +48,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
     let providerError: string | undefined;
     let appError: string | undefined;
     let identityError: string | undefined;
+    let slackTeamName: string | undefined;
     let botScopes: string[];
     let discoveryPages:
       | Array<{ empty: boolean; nextCursor: string }>
@@ -69,7 +70,6 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       expectedVersion,
       botToken: BOT,
       appToken: APP_TOKEN,
-      label: 'Workspace',
     });
     const query = (sql: string, values: unknown[] = []) =>
       runtime.service.pool.query(sql, values);
@@ -152,6 +152,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       providerError = undefined;
       appError = undefined;
       identityError = undefined;
+      slackTeamName = 'Acme Support';
       botScopes = [...SLACK_REQUIRED_BOT_SCOPES];
       discoveryPages = undefined;
       joinError = undefined;
@@ -175,6 +176,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
                     ok: true,
                     user_id: 'UBOT12345',
                     team_id: 'T12345678',
+                    team: slackTeamName,
                     bot_id: 'BBOT12345',
                   },
               { headers: { 'x-oauth-scopes': botScopes.join(',') } },
@@ -332,9 +334,12 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         first,
       );
       expect(calls).toHaveLength(callCount);
-      expect(
-        await runtime.repositories.providerAccounts.listProviderAccounts(APP),
-      ).toHaveLength(1);
+      const expectAccount = async (label: string) => {
+        expect(
+          await runtime.repositories.providerAccounts.listProviderAccounts(APP),
+        ).toMatchObject([{ id: first.providerAccountId, label }]);
+      };
+      await expectAccount('Acme Support');
       const revision = await revisions.getLatestSettingsRevision(APP);
       const unchanged = await service.connect(
         context('same-choice'),
@@ -343,6 +348,22 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       expect(unchanged.providerAccountId).toBe(first.providerAccountId);
       expect(unchanged.setupVersion).toBe(first.setupVersion);
       expect(await revisions.getLatestSettingsRevision(APP)).toEqual(revision);
+
+      slackTeamName = undefined;
+      const fallback = await service.connect(
+        context('missing-team-name'),
+        input(first.setupVersion),
+      );
+      expect(fallback.providerAccountId).toBe(first.providerAccountId);
+      await expectAccount('Slack workspace');
+
+      slackTeamName = 'Acme Support East';
+      const refreshed = await service.connect(
+        context('refresh-team-name'),
+        input(fallback.setupVersion),
+      );
+      expect(refreshed.providerAccountId).toBe(first.providerAccountId);
+      await expectAccount('Acme Support East');
       await expect(
         service.connect(context('connect'), {
           ...request,

@@ -344,5 +344,6 @@ function canonicalConversationExternalId(
 export {
   SlackSetupDiscoveryClient,
   slackCreateManifestUrl,
+  slackManifestPermissionGroups,
   setupDiscoveryErrorGuidance,
 } from './slack/setup-discovery.js';

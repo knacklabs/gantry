@@ -243,6 +243,14 @@ export const onboardingOpenApiPaths: Record<
             description:
               'Create manifest URL generated locally for the authorized saved employee before workspace tokens exist; null before employee setup.',
           },
+          slackPermissionGroups: {
+            type: 'array',
+            items: object({
+              title: string,
+              description: string,
+              scopes: { type: 'array', items: string },
+            }),
+          },
           conversation: nullable(
             object({
               id: string,
@@ -375,7 +383,6 @@ export const onboardingOpenApiPaths: Record<
           description:
             'Bot token or named env:/aws-sm: runtime secret reference. Raw tokens are ingested securely and never returned.',
         },
-        label: string,
       }),
       response: receipt,
     }),
