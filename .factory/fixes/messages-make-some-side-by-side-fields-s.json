@@ -15,6 +15,20 @@
   "fix_kind_explicit": true,
   "human_touches": 1,
   "kind": "fix",
+  "known": [],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "0d6a84d1a4bfee6b63e03f2279b735e99cebc4b4c6b8d1fa2c2e147a518c86c0",
+    "changed": "28648834245c3b75f7480d87fc9ef0dfa9505fd47c2f934e0df45b608aa4307f",
+    "commit": "81fa068a0b297960112211b25522313fe15c61e8",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "35d04d55-1de1-4ac5-b113-591beb9f69d6",
+    "last_finding_number": 0,
+    "status": "clean"
+  },
   "round": 1,
   "scope": [
     "apps/web/src/features/agents/components/agent-model-select.tsx",
@@ -28,7 +42,7 @@
     "apps/web/src/features/operations/routes/provider-dialogs.tsx",
     "apps/web/src/features/operations/routes/skills-admin-dialogs.tsx"
   ],
-  "status": "working",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-14T18:55:51.150633+00:00",
@@ -38,6 +52,10 @@
       "at": "2026-12-15T06:57:50.747380+00:00",
       "round": 1,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-15T07:10:30.111113+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
