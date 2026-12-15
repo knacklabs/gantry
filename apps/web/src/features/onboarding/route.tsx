@@ -78,6 +78,7 @@ function OnboardingRoute() {
         className="mx-auto max-w-xl px-6 py-16"
         aria-labelledby="onboarding-error"
       >
+        {/* forge-ui-ignore bold-text: DESIGN.md uses bold page titles throughout onboarding. */}
         <h1 id="onboarding-error" className="text-2xl font-semibold">
           Setup could not load
         </h1>
@@ -116,6 +117,7 @@ function OnboardingRoute() {
     />
   ) : (
     <div className="mx-auto max-w-xl py-12">
+      {/* forge-ui-ignore bold-text: DESIGN.md uses bold page titles throughout onboarding. */}
       <h1 className="text-3xl font-semibold">{screen.title}</h1>
       <p className="my-4 text-muted-foreground">
         This setup screen is not available yet. Retry after Gantry has been
