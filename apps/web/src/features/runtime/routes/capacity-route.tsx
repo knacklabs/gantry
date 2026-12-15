@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Lock } from 'lucide-react';
 
 import { MetricTile } from '../../../ui/compositions/metric-tile';
+import { PageContainer } from '../../../ui/compositions/page-container';
 import { PageHeader } from '../../../ui/compositions/page-header';
 import { PageState } from '../../../ui/compositions/page-state';
 import { Panel } from '../../../ui/compositions/panel';
@@ -10,14 +11,14 @@ import { capacityQuery } from '../runtime-queries';
 
 export function CapacityRoute() {
   return (
-    <div className="mx-auto grid w-full min-w-0 max-w-[1120px] gap-6 tabular-nums">
+    <PageContainer className="tabular-nums">
       <PageHeader
         eyebrow="Runtime"
         title="Capacity"
         description="See how much work is running and how long messages have waited across this installation."
       />
       <CapacityFigures />
-    </div>
+    </PageContainer>
   );
 }
 

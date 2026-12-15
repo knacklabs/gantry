@@ -6,6 +6,7 @@ import { type FormEvent } from 'react';
 
 import { AgentDetailReadState } from '../../agents/detail/agent-detail-read-state';
 import { DataTable } from '../../../ui/compositions/data-table';
+import { PageContainer } from '../../../ui/compositions/page-container';
 import { PageHeader } from '../../../ui/compositions/page-header';
 import { Panel } from '../../../ui/compositions/panel';
 import { SelectField } from '../../../ui/compositions/select-field';
@@ -54,6 +55,14 @@ const columns: ColumnDef<Job>[] = [
 ];
 
 export function JobsRoute() {
+  return (
+    <PageContainer className="[&_[data-slot=badge]]:text-text">
+      <JobsContent />
+    </PageContainer>
+  );
+}
+
+function JobsContent() {
   const search = useSearch({ from: '/jobs' });
   const navigate = useNavigate({ from: '/jobs' });
   const jobs = useQuery(jobsQuery);
@@ -75,7 +84,7 @@ export function JobsRoute() {
   }
 
   return (
-    <div className="mx-auto grid w-full max-w-[1280px] gap-6 [&_[data-slot=badge]]:text-text">
+    <>
       <PageHeader
         title="Jobs"
         description="Open a job to see its schedule and recent runs."
@@ -144,6 +153,6 @@ export function JobsRoute() {
           }
         />
       </Panel>
-    </div>
+    </>
   );
 }

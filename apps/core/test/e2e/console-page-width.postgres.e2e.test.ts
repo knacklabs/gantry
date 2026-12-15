@@ -78,6 +78,7 @@ it.skipIf(!hasPostgresIntegrationDatabase)(
         'chat/weekly-support-review',
         'jobs',
         'jobs/stock',
+        'jobs/missing',
         'runtime/models',
         'runtime/guardrails',
         'activity',
@@ -94,7 +95,10 @@ it.skipIf(!hasPostgresIntegrationDatabase)(
         for (const route of routes) {
           const path = `${origin}/ui/${route}`;
           await page.goto(path);
-          const title = container.getByRole('heading', { level: 1 });
+          const title =
+            route === 'jobs/missing'
+              ? container.getByText('Job not found', { exact: true })
+              : container.getByRole('heading', { level: 1 });
           await expect
             .poll(() => title.isVisible(), { message: route, timeout: 10_000 })
             .toBe(true);
