@@ -1,0 +1,13 @@
+{
+  "accounting_since": "2026-12-15T09:20:47.841226+00:00",
+  "branch": "task/EMPLOYEE-DELETE-A2",
+  "human_touches": 0,
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-15T09:20:47.816732+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true
+}
