@@ -7,13 +7,26 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
-  "status": "started",
+  "round": 1,
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-15T10:57:20.944563+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-15T10:57:31.100762+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
+  "stuck": {
+    "close": null,
+    "head": "038bde9d43e3f936575f67b425acbfe8d1bf801e",
+    "keys": {},
+    "round": null
+  },
   "touch_tracking": true,
-  "why": "Use GPT Astra 6.3 for building and review"
+  "why": "Use GPT Astra 6.3 for building and review",
+  "worker": "codex"
 }
