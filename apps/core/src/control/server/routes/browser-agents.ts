@@ -27,9 +27,10 @@ import {
   requireBrowserMutationSession,
 } from './browser-auth.js';
 import {
+  deleteBrowserAgent,
+  sendBrowserAgentError,
   isBrowserAgentsPath,
   agentView,
-  AgentNameConflictError,
   saveBrowserAgent,
   assertAvailableAgentName,
   builtInRoles,
@@ -434,6 +435,16 @@ export async function handleBrowserAgentRoutes(
       return true;
     }
     const agentMatch = pathname.match(AGENT_PATH);
+    if (agentMatch && req.method === 'DELETE') {
+      return await deleteBrowserAgent(
+        req,
+        res,
+        ctx,
+        appId,
+        decodeURIComponent(agentMatch[1]) as AgentId,
+        session.userId,
+      );
+    }
     if (agentMatch && req.method === 'PATCH') {
       const body = await readJson(req);
       if (!object(body) || !validName(body.name))
@@ -674,12 +685,7 @@ export async function handleBrowserAgentRoutes(
     sendError(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed.');
     return true;
   } catch (error) {
-    sendError(
-      res,
-      error instanceof AgentNameConflictError ? 409 : 400,
-      error instanceof AgentNameConflictError ? 'CONFLICT' : 'INVALID_REQUEST',
-      error instanceof Error ? error.message : 'Invalid request.',
-    );
+    sendBrowserAgentError(res, error);
     return true;
   }
 }
