@@ -11,6 +11,7 @@ import {
 } from '../../adapters/storage/postgres/runtime-store.js';
 import {
   ARTIFACTS_DIR,
+  type RuntimeSettings,
   createDefaultRuntimeSettings,
   getRuntimeSettingsForConfig,
   loadRuntimeSettings,
@@ -285,6 +286,8 @@ export async function startFleetSubsystems(input: {
   capabilityReconciliation?: boolean;
   /** Whether a settings revision was applied at boot (prepareFleetSettings). */
   settingsLoaded: boolean;
+  initialSettings?: RuntimeSettings;
+  onSettingsApplied?: import('../../runtime/settings-revision-listener.js').SettingsRevisionListenerDeps['onSettingsApplied'];
   /** Released once, with the held subsystems, on the first applied revision. */
   onSettingsReady?: (
     settings: EffectiveControlRuntimeSettings,
@@ -356,6 +359,9 @@ export async function startFleetSubsystems(input: {
   }
 
   const settingsRevisionListener = new SettingsRevisionListener({
+    initialSettings:
+      input.initialSettings ?? loadRuntimeSettings(input.runtimeHome),
+    onSettingsApplied: input.onSettingsApplied,
     appId: input.appId,
     runtimeHome: input.runtimeHome,
     settingsRevisions: storage.repositories.settingsRevisions,

@@ -19,6 +19,8 @@ import { hashBrowserProfileFileModel } from '../shared/browser-profile-hash.js';
 import { nowIso } from '../shared/time/datetime.js';
 import {
   acquireProfileLock,
+  updateProfileMetadata,
+  getProfile,
   type BrowserProfileLock,
 } from './browser-profiles.js';
 
@@ -53,6 +55,7 @@ export interface SnapshotProfileInput {
   profileDir: string;
   userDataDir: string;
   appId?: string | null;
+  agentFolder?: string | null;
   snapshotRunId?: string | null;
   /** Lease fence of the snapshotting turn; higher == more recent ownership. */
   snapshotFencingVersion?: number;
@@ -105,7 +108,11 @@ const snapshotsSkippedAfterLeaseLoss = new Map<string, number>();
 export function markBrowserProfileActivity(
   profileName: string,
   queueKey: string,
+  agentFolder?: string,
 ): void {
+  if (agentFolder && profileName !== 'gantry' && getProfile(profileName)) {
+    updateProfileMetadata(profileName, { agent_folder: agentFolder });
+  }
   profileActivity.add(activityKey(profileName, queueKey));
 }
 
@@ -300,7 +307,16 @@ export async function snapshotBrowserProfile(
   | { status: 'written'; contentHash: string }
   | { status: 'stale'; contentHash: string }
 > {
+  if (input.agentFolder && input.profileName !== 'gantry') {
+    updateProfileMetadata(input.profileName, {
+      agent_folder: input.agentFolder,
+    });
+  }
   if (!coordinator) return { status: 'noop', reason: 'sync_disabled' };
+  const agentFolder =
+    input.agentFolder ??
+    getProfile(input.profileName)?.metadata.agent_folder ??
+    null;
   // The generation these bytes were produced under. It MUST arrive from the
   // caller, carried out of the session that was closed, and must NOT be read
   // from profile-wide state or from the short lock taken below: a successor can
@@ -364,6 +380,7 @@ export async function snapshotBrowserProfile(
       assertSnapshotLockValid(lock);
       const result = await coordinator.repository.upsertBrowserProfileSnapshot({
         profileName: input.profileName,
+        agentFolder,
         appId: input.appId ?? existing.appId,
         contentHash: existing.contentHash,
         storageRef: existing.storageRef,
@@ -403,6 +420,7 @@ export async function snapshotBrowserProfile(
     const result: UpsertBrowserProfileSnapshotResult =
       await coordinator.repository.upsertBrowserProfileSnapshot({
         profileName: input.profileName,
+        agentFolder,
         appId: input.appId ?? null,
         contentHash: stored.contentHash,
         storageRef: stored.storageRef,
@@ -499,6 +517,11 @@ export async function restoreBrowserProfile(
     input.profileName,
   );
   if (!snapshot) return { status: 'noop', reason: 'no_snapshot' };
+  if (snapshot.agentFolder && input.profileName !== 'gantry') {
+    updateProfileMetadata(input.profileName, {
+      agent_folder: snapshot.agentFolder,
+    });
+  }
 
   const marker = readSnapshotMarker(input.profileDir);
   if (marker && marker.content_hash === snapshot.contentHash) {

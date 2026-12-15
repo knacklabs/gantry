@@ -1,9 +1,11 @@
+import { sweepDeletedEmployeeBrowserProfiles } from '../runtime/browser-profiles.js';
 import {
   installGlobalErrorHandlers,
   logger,
 } from '../infrastructure/logging/logger.js';
 import { createRuntimeInboundWorker } from './bootstrap/runtime-live-stop-message-action.js';
 import { createChannelWiring } from './bootstrap/channel-wiring.js';
+import { createSettingsAppliedHandler } from './bootstrap/settings-applied.js';
 import { createRuntimeBrainChannelHarvestTap } from '../brain/brain-runtime.js';
 import { getDefaultRuntimeApp } from './bootstrap/runtime-app.js';
 import {
@@ -230,9 +232,23 @@ export async function startGantryRuntime(
   // releases it via onSettingsReady when the first revision is applied.
   let heldSchedulerStart: (() => Promise<void>) | undefined;
   const holdSchedulerUntilSettingsLoaded = isFleet && !fleetSettingsLoaded;
+  const profileCleanup = {
+    appId: 'default' as AppId,
+    events: storage.repositories.runtimeEvents,
+    leases: runtimeLease,
+  };
+  const onSettingsApplied = createSettingsAppliedHandler(
+    channelWiring,
+    profileCleanup,
+  );
+  await sweepDeletedEmployeeBrowserProfiles({
+    ...profileCleanup,
+    currentAgentFolders: Object.keys(runtimeSettings.agents),
+  });
   const settingsWatcher = isFleet
     ? { close: () => {} }
     : startSettingsReloadWatcher({
+        onSettingsApplied,
         runtimeHome: GANTRY_HOME,
         app,
         ops: storage.ops,
@@ -414,6 +430,8 @@ export async function startGantryRuntime(
     // scheduler start above is released by the first applied revision.
     if (isFleet) {
       fleetSubsystems = await startFleetSubsystems({
+        initialSettings: runtimeSettings,
+        onSettingsApplied,
         app,
         appId: 'default' as AppId,
         runtimeHome: GANTRY_HOME,

@@ -236,7 +236,7 @@ describe.runIf(hasPostgresIntegrationDatabase)('held deletion recovery', () => {
         },
         inboundEnabled: true,
         connectedChannels,
-        connectedChannelLeases: [],
+        connectedChannelLeases: new Map(),
         inboundLeasePrefix: 'test:deletion',
         logger: { info: () => {}, warn: () => {} },
         bindInboundConnection: wiring.bind,

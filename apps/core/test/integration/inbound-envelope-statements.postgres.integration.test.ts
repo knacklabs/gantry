@@ -1112,7 +1112,7 @@ describe.runIf(hasPostgresIntegrationDatabase)(
         },
         inboundEnabled: true,
         connectedChannels,
-        connectedChannelLeases: [],
+        connectedChannelLeases: new Map(),
         inboundLeasePrefix: 'runtime:provider-inbound',
         logger: { info: () => undefined, warn: () => undefined },
       });

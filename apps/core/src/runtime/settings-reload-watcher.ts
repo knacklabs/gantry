@@ -51,6 +51,10 @@ export interface SettingsReloadWatcherOptions {
   settingsRevisionPool?: SettingsRevisionMirror['pool'];
   leases?: RuntimeLeasePort;
   pollIntervalMs?: number;
+  onSettingsApplied?: (
+    previous: ReturnType<typeof loadRuntimeSettings>,
+    next: ReturnType<typeof loadRuntimeSettings>,
+  ) => Promise<void> | void;
 }
 
 export interface SettingsReloadWatcher {
@@ -255,6 +259,13 @@ export function startSettingsReloadWatcher(
       const classification = lastGoodSettings
         ? classifySettingsChanges(lastGoodSettings, reloaded)
         : { liveApplied: ['settings'], restartRequired: [] };
+      try {
+        if (lastGoodSettings)
+          await options.onSettingsApplied?.(lastGoodSettings, reloaded);
+      } catch (err) {
+        scheduleReloadRetry();
+        throw err;
+      }
       lastGoodSettings = reloaded;
       invalidateSenderAllowlistCache(filePath);
       logger.info(
