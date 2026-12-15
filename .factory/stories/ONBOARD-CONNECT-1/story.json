@@ -9,11 +9,19 @@
   },
   "doc": "plans/ONBOARD-CONNECT-1.md",
   "human_touches": 0,
-  "status": "planning",
+  "status": "read",
   "steps": [
     {
       "at": "2026-12-15T09:29:45.431479+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-15T09:56:11.285611+00:00",
+      "step": "read"
+    },
+    {
+      "at": "2026-12-15T09:57:51.819560+00:00",
+      "step": "read"
     }
   ],
   "title": "Restore the Connect workspace experience",

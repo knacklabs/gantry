@@ -1,13 +1,13 @@
 ---
 reader: codex (gpt-6.1-sol)
-read_at: 2026-12-15T09:56:11.261378+00:00
-seconds: 241.289
-read_hash: 35be3e6b182b82b5f90176ea4c5abd6fc8435a55
-round: 1
-passed: no
-doc_seen: 35be3e6b182b82b5f90176ea4c5abd6fc8435a55
+read_at: 2026-12-15T09:57:51.795937+00:00
+seconds: 30.096
+read_hash: 968c4d6efd5324c7881c0c653814e70e452a43a8
+round: 2
+passed: yes
+doc_seen: 968c4d6efd5324c7881c0c653814e70e452a43a8
 spec_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
-notes_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+notes_seen: 906b85cb6d1a384d42265b12eef37991481889cb
 answers_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
 conversation: 01a2791d-df6c-7172-b310-b15e10e2d356
 session:
@@ -77,4 +77,11 @@ Only a genuine trade-off goes to the human, as a question with options.
 7. Advisory: Token-check timing contradicts the owner-facing promise.
    Raise: Not done.
    `plans/ONBOARD-CONNECT-1.md:12,25,217` promises checks “as you type”, but line 133 specifies only blur and Connect. The reference also validates on blur; its change handler only stores text (`backup/onboarding-ui-v2:apps/web/src/features/onboarding/steps/connect-workspace-step.tsx:246-262`). Following the builder instructions leaves errors unchanged while the user edits. Make the promised timing and builder rule agree.
+   Gain 3, Work 1, Harm 2
+
+## Round 2
+
+8. Advisory: The new refresh result requires a shared type file outside T2’s Scope.
+   Raise: Plan gap.
+   The repair at `plans/ONBOARD-CONNECT-1.md:105` makes `refresh` return status so `resume` can read its step. However, `apps/web/src/features/onboarding/steps/registry.ts:16` declares `refresh: () => Promise<void>`. T2’s Scope excludes that file, so the repaired caller cannot type-check within its allowed files. Add `registry.ts` to T2’s Scope and update the return type.
    Gain 3, Work 1, Harm 2
