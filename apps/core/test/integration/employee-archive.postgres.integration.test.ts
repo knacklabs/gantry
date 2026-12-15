@@ -60,37 +60,31 @@ suite('employee archive storage', () => {
       : `s3://bucket/exact/${folder}/invoice%20one.pdf?version=7`;
     // One initial fixture includes evidence and embeddings: there is no public
     // write API for these internal memory processing records.
-    await db
-      .insert(s.providerAccountsPostgres)
-      .values({
-        id: accountId,
-        appId,
-        agentId,
-        providerId: 'slack',
-        label: folder,
-      });
-    await db
-      .insert(s.conversationsPostgres)
-      .values({
-        id: conversationId,
-        appId,
-        providerAccountId: accountId,
-        kind: 'channel',
-        title: 'Sales room',
-      });
-    await db
-      .insert(s.messagesPostgres)
-      .values({
-        id: messageId,
-        appId,
-        providerId: 'slack',
-        providerAccountId: accountId,
-        conversationId,
-        direction: 'inbound',
-        senderDisplayName: 'Alice',
-        trust: 'untrusted',
-        createdAt: now,
-      });
+    await db.insert(s.providerAccountsPostgres).values({
+      id: accountId,
+      appId,
+      agentId,
+      providerId: 'slack',
+      label: folder,
+    });
+    await db.insert(s.conversationsPostgres).values({
+      id: conversationId,
+      appId,
+      providerAccountId: accountId,
+      kind: 'channel',
+      title: 'Sales room',
+    });
+    await db.insert(s.messagesPostgres).values({
+      id: messageId,
+      appId,
+      providerId: 'slack',
+      providerAccountId: accountId,
+      conversationId,
+      direction: 'inbound',
+      senderDisplayName: 'Alice',
+      trust: 'untrusted',
+      createdAt: now,
+    });
     await db.insert(s.messagePartsPostgres).values([
       {
         messageId,
@@ -105,17 +99,15 @@ suite('employee archive storage', () => {
         payloadJson: { text: 'First line' },
       },
     ]);
-    await db
-      .insert(s.messageAttachmentsPostgres)
-      .values({
-        id: `attachment:${folder}`,
-        messageId,
-        kind: 'file',
-        contentType: 'application/pdf',
-        fileName: 'Invoice one.pdf',
-        storageRef: ref,
-        trust: 'untrusted',
-      });
+    await db.insert(s.messageAttachmentsPostgres).values({
+      id: `attachment:${folder}`,
+      messageId,
+      kind: 'file',
+      contentType: 'application/pdf',
+      fileName: 'Invoice one.pdf',
+      storageRef: ref,
+      trust: 'untrusted',
+    });
     const item = await memory.save({
       appId,
       agentId,
@@ -127,28 +119,24 @@ suite('employee archive storage', () => {
       source: 'integration-test',
       confidence: 1,
     });
-    await db
-      .insert(s.memoryEvidencePostgres)
-      .values({
-        id: `evidence:${folder}`,
-        appId,
-        agentId,
-        subjectType: 'common',
-        subjectId: 'common',
-        sourceType: 'message',
-        text: 'Sales evidence',
-        createdAt: now,
-      });
-    await db
-      .insert(s.memoryItemEmbeddingsPostgres)
-      .values({
-        itemId: item.id,
-        provider: 'openai',
-        model: 'test-model',
-        contentHash: 'hash',
-        createdAt: now,
-        updatedAt: now,
-      });
+    await db.insert(s.memoryEvidencePostgres).values({
+      id: `evidence:${folder}`,
+      appId,
+      agentId,
+      subjectType: 'common',
+      subjectId: 'common',
+      sourceType: 'message',
+      text: 'Sales evidence',
+      createdAt: now,
+    });
+    await db.insert(s.memoryItemEmbeddingsPostgres).values({
+      itemId: item.id,
+      provider: 'openai',
+      model: 'test-model',
+      contentHash: 'hash',
+      createdAt: now,
+      updatedAt: now,
+    });
     return { folder, agentId, accountId, conversationId, messageId, ref, item };
   }
 
@@ -180,20 +168,18 @@ suite('employee archive storage', () => {
     const fixture = await seed('sales');
     const other = await seed('sales-support');
     const db = runtime.service.db;
-    await db
-      .insert(s.memoryItemsPostgres)
-      .values({
-        id: 'memory:shared',
-        appId,
-        agentId: null,
-        subjectType: 'common',
-        subjectId: 'common',
-        kind: 'fact',
-        key: 'shared-report',
-        valueJson: { value: 'Shared report' },
-        createdAt: now,
-        updatedAt: now,
-      });
+    await db.insert(s.memoryItemsPostgres).values({
+      id: 'memory:shared',
+      appId,
+      agentId: null,
+      subjectType: 'common',
+      subjectId: 'common',
+      kind: 'fact',
+      key: 'shared-report',
+      valueJson: { value: 'Shared report' },
+      createdAt: now,
+      updatedAt: now,
+    });
     expect(
       (await memory.list({ appId, agentId: fixture.agentId })).map(
         (row) => row.id,
