@@ -1,3 +1,4 @@
+import { TOKEN_GUIDES } from './slack-tokens';
 import { CircleHelp } from 'lucide-react';
 
 import { SideDrawer } from '../../../../ui/compositions/side-drawer';
@@ -10,7 +11,7 @@ function helpButton(label: string) {
     <Button
       type="button"
       variant="link"
-      className="h-[30px] gap-1.5 p-0 text-[12px] text-text-secondary underline"
+      className="h-[30px] justify-self-start gap-1.5 p-0 text-[12px] text-text-secondary underline"
     >
       <CircleHelp aria-hidden="true" />
       {label}
@@ -96,24 +97,6 @@ export function SlackManifestDrawer({
   );
 }
 
-const TOKEN_GUIDES = [
-  {
-    title: 'App-level token',
-    path: 'Basic Information → App-Level Tokens',
-    field: 'Generate Token and Scopes · connections:write',
-    sample: 'xapp-1-A0••••••••',
-    note: 'Copy it when Slack creates it — the value is shown only once.',
-    active: 'Basic Information',
-  },
-  {
-    title: 'Bot user OAuth token',
-    path: 'OAuth & Permissions → OAuth Tokens for Your Workspace',
-    field: 'Bot User OAuth Token',
-    sample: 'xoxb-2••••••••••',
-    note: 'This appears after Install to Workspace is approved.',
-    active: 'OAuth & Permissions',
-  },
-] as const;
 const NAV_ITEMS = [
   'Basic Information',
   'Collaborators',

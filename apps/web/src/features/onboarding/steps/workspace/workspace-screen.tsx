@@ -1,12 +1,20 @@
-import { ArrowLeft, ArrowRight, MessagesSquare } from 'lucide-react';
+import { slack, teams, discord, telegram } from '../../../../assets/providers';
+import { OnboardingFooter } from '../../shell/onboarding-footer';
 
 import { rootRoute } from '../../../../app/root-route';
 import { Button } from '../../../../ui/primitives/button';
 import type { OnboardingScreenProps } from '../registry';
 import { WorkspaceConnect } from './workspace-connect';
 import { WorkspaceChannels } from './workspace-channels';
-import { useWorkspace, workspaceError } from './use-workspace';
+import { revealWorkspaceError, useWorkspace } from './use-workspace';
 import './workspace.css';
+
+const providers = [
+  ['Slack', slack],
+  ['Microsoft Teams', teams],
+  ['Discord', discord],
+  ['Telegram', telegram],
+];
 
 export function WorkspaceScreen(props: OnboardingScreenProps) {
   return (
@@ -25,12 +33,20 @@ function WorkspaceForm(props: OnboardingScreenProps) {
     <section className="workspace-step" aria-labelledby="workspace-title">
       <header className="workspace-heading">
         <h1 id="workspace-title">
-          Give {status.agent?.name ?? 'your employee'} a place to work
+          Give {status.agent?.name ?? 'your agent'} a place to work
         </h1>
-        <p>Connect Slack, then choose a conversation for your employee.</p>
+        <p>
+          Create a Slack app with everything preconfigured, then paste its two
+          tokens here. Your employee will be ready for the channels you invite
+          it to.
+        </p>
       </header>
-      <div className="workspace-providers" aria-label="Channel providers">
-        {['Slack', 'Microsoft Teams', 'Discord', 'Telegram'].map((name) => (
+      <div
+        className="workspace-providers"
+        role="group"
+        aria-label="Choose a workspace"
+      >
+        {providers.map(([name, logo]) => (
           <Button
             key={name}
             type="button"
@@ -38,9 +54,15 @@ function WorkspaceForm(props: OnboardingScreenProps) {
             aria-pressed={name === 'Slack'}
             disabled={name !== 'Slack'}
           >
-            <MessagesSquare aria-hidden="true" />
-            {name}
-            {name !== 'Slack' && <span>Coming soon</span>}
+            <span className="workspace-logo">
+              <img alt="" width="14" height="14" src={logo} />
+            </span>
+            <span className="workspace-provider-name">
+              {name}
+              {name !== 'Slack' && (
+                <span className="text-[10px]">Coming soon</span>
+              )}
+            </span>
           </Button>
         ))}
       </div>
@@ -50,7 +72,9 @@ function WorkspaceForm(props: OnboardingScreenProps) {
         {(state.error != null || state.canRetry) && (
           <div className="workspace-error">
             {state.error != null && (
-              <p role="alert">{workspaceError(state.error)}</p>
+              <p role="alert" ref={revealWorkspaceError}>
+                {state.error}
+              </p>
             )}
             {state.reauth && (
               <a
@@ -97,25 +121,13 @@ function WorkspaceForm(props: OnboardingScreenProps) {
           </p>
         )}
       </div>
-      <footer className="workspace-navigation">
-        <Button
-          type="button"
-          variant="outline"
-          disabled={Boolean(state.pending) || state.dirty}
-          onClick={() => navigate('model')}
-        >
-          <ArrowLeft aria-hidden="true" />
-          Back
-        </Button>
-        <Button
-          type="button"
-          disabled={!state.canContinue}
-          onClick={() => void state.continue()}
-        >
-          Continue
-          <ArrowRight aria-hidden="true" />
-        </Button>
-      </footer>
+      <OnboardingFooter
+        backDisabled={Boolean(state.pending) || state.dirty}
+        disabled={!state.canContinue}
+        pending={state.pending === 'confirm'}
+        onBack={() => navigate('model')}
+        onNext={() => void state.continue()}
+      />
     </section>
   );
 }

@@ -1,19 +1,58 @@
-import type { MouseEvent } from 'react';
-import { Check, ChevronDown, ExternalLink } from 'lucide-react';
+import { Check, ExternalLink } from 'lucide-react';
+import { useState, type MouseEvent } from 'react';
 
-import { TextField } from '../../../../ui/compositions/text-field';
 import { Button } from '../../../../ui/primitives/button';
+import { Input } from '../../../../ui/primitives/input';
 import type { OnboardingStatusResponse } from '../../api-types';
 import { SlackManifestDrawer, SlackTokenGuideDrawer } from './slack-drawers';
+import { TOKEN_GUIDES } from './slack-tokens';
 import type { useWorkspace } from './use-workspace';
 
-function markPointerOpen(event: MouseEvent<HTMLElement>) {
-  event.currentTarget
-    .closest('details')
-    ?.setAttribute('data-pointer', String(event.detail > 0));
+type WorkspaceState = ReturnType<typeof useWorkspace>;
+
+function TokenForm({ state }: { state: WorkspaceState }) {
+  const { form, pending, connect, edit } = state;
+  const { errors } = form.formState;
+  return (
+    <form noValidate onSubmit={connect} onChange={edit}>
+      <fieldset disabled={Boolean(pending)}>
+        {TOKEN_GUIDES.map(({ key, title, path, prefix }) => {
+          const error = errors[key]?.message;
+          const id = 'workspace-' + key;
+          return (
+            <div className="workspace-token" key={key}>
+              <label htmlFor={id}>{title}</label>
+              <small id={id + '-path'}>{path}</small>
+              <Input
+                id={id}
+                type="password"
+                autoComplete="off"
+                spellCheck={false}
+                placeholder={prefix + '…'}
+                aria-invalid={Boolean(error)}
+                aria-describedby={
+                  id + '-path' + (error ? ' ' + id + '-error' : '')
+                }
+                {...form.register(key)}
+              />
+              {error && (
+                <small id={id + '-error'} role="alert">
+                  {error}
+                </small>
+              )}
+            </div>
+          );
+        })}
+        <SlackTokenGuideDrawer />
+        <Button type="submit" className="workspace-primary">
+          {pending === 'connect' ? 'Validating Slack…' : 'Connect'}
+          <Check aria-hidden />
+        </Button>
+      </fieldset>
+    </form>
+  );
 }
 
-type WorkspaceState = ReturnType<typeof useWorkspace>;
 export function WorkspaceConnect({
   state,
   connected,
@@ -24,33 +63,48 @@ export function WorkspaceConnect({
   status: OnboardingStatusResponse;
 }) {
   const manifestUrl = status.slackCreateManifestUrl;
-  const { form, pending, connect, edit } = state;
-  const { errors } = form.formState;
+  const [created, setCreated] = useState(connected);
+  const [phase, setPhase] = useState(connected ? 2 : 1);
+
+  function selectPhase(event: MouseEvent<HTMLElement>, next: number) {
+    event.preventDefault();
+    event.currentTarget.closest('details')!.dataset.pointer = String(
+      event.detail > 0,
+    );
+    setPhase(next);
+  }
+
   return (
     <>
-      <details className="workspace-phase">
-        <summary onClick={markPointerOpen}>
-          <span className="workspace-number">1</span>
-          <span>
-            <strong>Create a Slack app</strong>
-            <span>Open Slack with the app settings ready.</span>
+      <details className="workspace-phase" open={phase === 1}>
+        <summary onClick={(event) => selectPhase(event, 1)}>
+          <span className="workspace-number" data-connected={created}>
+            {created ? <Check aria-hidden /> : '1'}
           </span>
-          <ChevronDown aria-hidden="true" />
+          <span>
+            <strong>Create the app</strong>
+            <span>One click — Slack opens ready to go</span>
+          </span>
+          <small>20 sec</small>
         </summary>
         <div className="workspace-phase-body">
           <p>
-            Choose your workspace in Slack, create the app, then select Install
-            to Workspace and Allow. If approval is required, ask your Slack
-            administrator to approve it.
+            Choose your workspace and press Create. In Slack, install it to the
+            workspace, approve it, then generate an app-level token and copy the
+            bot token.
           </p>
           {manifestUrl ? (
             <a
-              className="workspace-create"
+              className="workspace-primary"
               href={manifestUrl}
               target="_blank"
               rel="noreferrer"
+              onClick={() => {
+                setCreated(true);
+                setPhase(2);
+              }}
             >
-              Create Slack app <ExternalLink aria-hidden="true" />
+              Create Gantry Slack App <ExternalLink aria-hidden />
             </a>
           ) : (
             <p role="alert">
@@ -58,86 +112,40 @@ export function WorkspaceConnect({
             </p>
           )}
           <SlackManifestDrawer status={status} />
-          <p>
-            The app uses Socket Mode to receive messages. You choose its
-            conversation and approver in the next step.
-          </p>
         </div>
       </details>
-      <details className="workspace-phase" open>
-        <summary onClick={markPointerOpen}>
+      <details className="workspace-phase" open={phase === 2}>
+        <summary onClick={(event) => selectPhase(event, 2)}>
           <span className="workspace-number" data-connected={connected}>
-            {connected ? <Check aria-hidden="true" /> : '2'}
+            {connected ? <Check aria-hidden /> : '2'}
           </span>
           <span>
-            <strong>Connect Slack</strong>
-            <span>
-              {connected
-                ? 'Workspace saved. Enter new tokens to reconnect.'
-                : 'Bring back two tokens from the same Slack app.'}
-            </span>
+            <strong>Connect it</strong>
+            <span>Paste two tokens and you are done</span>
           </span>
-          <ChevronDown aria-hidden="true" />
+          <small>30 sec</small>
         </summary>
-        <form
-          className="workspace-phase-body"
-          noValidate
-          onSubmit={(event) => void connect(event)}
-          onChange={edit}
-        >
-          <div className="workspace-token-guides">
-            <p>
-              <strong>App token</strong>Basic Information → App-Level Tokens.
-              Generate an <code>xapp-</code> token with{' '}
-              <code>connections:write</code>.
-            </p>
-            <p>
-              <strong>Bot token</strong>OAuth &amp; Permissions → Bot User OAuth
-              Token. Copy the <code>xoxb-</code> token after installing the app.
-            </p>
-          </div>
-          <p>
-            Use tokens from the same Slack app and workspace. An app from
-            another setup may need updated permissions and a fresh install.
-          </p>
-          <fieldset disabled={Boolean(pending)}>
-            <div className="workspace-token-fields">
-              <TextField
-                id="workspace-app-token"
-                label="App token"
-                type="password"
-                autoComplete="off"
-                spellCheck={false}
-                error={errors.appToken?.message}
-                {...form.register('appToken')}
-              />
-              <TextField
-                id="workspace-bot-token"
-                label="Bot token"
-                type="password"
-                autoComplete="off"
-                spellCheck={false}
-                error={errors.botToken?.message}
-                {...form.register('botToken')}
-              />
+        <div className="workspace-phase-body">
+          {connected && !state.editing ? (
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="workspace-connected">
+                <Check aria-hidden />
+                Slack connected
+              </span>
+              <Button
+                type="button"
+                variant="link"
+                className="p-0 text-xs text-text-secondary underline"
+                disabled={Boolean(state.pending)}
+                onClick={state.reconnect}
+              >
+                Use different tokens
+              </Button>
             </div>
-            <p>
-              Paste raw tokens or named references such as{' '}
-              <code>env:SLACK_APP_TOKEN</code> and{' '}
-              <code>env:SLACK_BOT_TOKEN</code>. Saved credentials are never
-              shown back.
-            </p>
-            <SlackTokenGuideDrawer />
-            <Button type="submit" disabled={Boolean(pending)}>
-              {pending === 'connect'
-                ? 'Connecting…'
-                : connected
-                  ? 'Reconnect workspace'
-                  : 'Connect workspace'}
-              <Check aria-hidden="true" />
-            </Button>
-          </fieldset>
-        </form>
+          ) : (
+            <TokenForm state={state} />
+          )}
+        </div>
       </details>
     </>
   );

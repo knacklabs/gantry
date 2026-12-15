@@ -321,7 +321,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         });
         await expectReadableText(
           page.getByText(
-            'Connect Slack, then choose a conversation for your employee.',
+            'Create a Slack app with everything preconfigured, then paste its two tokens here. Your employee will be ready for the channels you invite it to.',
             { exact: true },
           ),
         );

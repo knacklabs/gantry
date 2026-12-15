@@ -118,6 +118,11 @@ export function workspaceBrowser() {
                           name: 'customer-success',
                           is_member: true,
                         },
+                        ...Array.from({ length: 12 }, (_, index) => ({
+                          id: 'CPROJECT' + index,
+                          name: 'project-' + index,
+                          is_member: false,
+                        })),
                       ]
                     : [
                         {
@@ -221,10 +226,21 @@ export function workspaceBrowser() {
 
 export async function openWorkspace(target: Page, origin: string) {
   await target.goto(`${origin}/ui/onboarding`);
-  await target.locator('.onboarding-content h1').waitFor();
+  await target
+    .getByRole('heading', {
+      name: /Give Alex a place to work|Put Alex to work/,
+    })
+    .waitFor();
   const step = target.getByRole('button', { name: /Connect Workspace/ });
   if ((await step.count()) && (await step.isEnabled())) await step.click();
-  await target
-    .getByRole('button', { name: /^(Connect|Reconnect) workspace$/ })
-    .waitFor();
+  await target.getByText('Create the app', { exact: true }).waitFor();
+}
+
+export async function showTokenFields(page: Page) {
+  await page.getByText('Connect it', { exact: true }).click();
+  const reconnect = page.getByRole('button', {
+    name: 'Use different tokens',
+    exact: true,
+  });
+  if (await reconnect.isVisible()) await reconnect.click();
 }
