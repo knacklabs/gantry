@@ -50,7 +50,7 @@ export function ConsoleAccessPanel({
       <CardContent>
         <div className="grid max-w-md gap-3">
           <label
-            className="grid gap-1.5 text-sm text-text"
+            className="grid content-start gap-1.5 text-sm text-text"
             htmlFor="invite-email"
           >
             Verified email
