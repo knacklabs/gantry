@@ -2,12 +2,25 @@
   "accounting_since": "2026-12-15T18:25:03.480083+00:00",
   "branch": "task/CONSOLE-LOADING-1-T1",
   "human_touches": 0,
-  "status": "started",
+  "round": 1,
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-15T18:25:03.453610+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-15T18:25:49.478822+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
-  "touch_tracking": true
+  "stuck": {
+    "close": null,
+    "head": "2e3eef7ebb6b2b82ca0c36372eb11d353c99d3ef",
+    "keys": {},
+    "round": null
+  },
+  "touch_tracking": true,
+  "worker": "codex"
 }
