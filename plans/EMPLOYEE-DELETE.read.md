@@ -92,6 +92,7 @@ Only a genuine trade-off goes to the human, as a question with options.
    Case: normal use - keep an employee’s files, re-create that employee in the same folder, then delete it with the default choices.
    The earlier archive remains listed, but its files are permanently erased. Employee deletion must remove only its own indexed bytes when that directory also contains archived files. The named test checks the reverse direction only.
    Gain 5, Work 2, Harm 5
+   Disposition: keep removal now deletes only the deleted generation's indexed files, with a named test for the re-created case
    Disposition: keep - must prove all: add a test that proves it
 
 8. Disputed keep 4: P1 — Archives now adds a new screen while retaining `Design: none`.
