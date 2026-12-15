@@ -52,6 +52,7 @@ export async function withSignedInConsole(
     page: Page;
     runtime: PostgresIntegrationRuntime;
     origin: string;
+    settings: ReturnType<typeof createDefaultRuntimeSettings>;
   }) => Promise<void>,
   configure?: (
     settings: ReturnType<typeof createDefaultRuntimeSettings>,
@@ -63,6 +64,11 @@ export async function withSignedInConsole(
   let api: Awaited<ReturnType<typeof startTestControlServer>> | undefined;
   let web: ViteDevServer | undefined;
   let browser: Browser | undefined;
+  let runtimeApp:
+    | ReturnType<
+        typeof import('@core/app/bootstrap/runtime-app.js').getDefaultRuntimeApp
+      >
+    | undefined;
   try {
     // Binding the server storage also configures question durability for this database.
     _setRuntimeStorageForTest(runtime.storageRuntime);
@@ -72,7 +78,14 @@ export async function withSignedInConsole(
     settings.authentication.canonicalOrigin = origin;
     configure?.(settings);
     saveRuntimeSettings(process.env.GANTRY_HOME!, settings);
+    const { getDefaultRuntimeApp } =
+      await import('@core/app/bootstrap/runtime-app.js');
+    const { createControlAgentSettingsPort } =
+      await import('@core/app/bootstrap/fleet-boot.js');
+    runtimeApp = getDefaultRuntimeApp();
     api = await startTestControlServer({
+      runtimeApp,
+      agentSettings: createControlAgentSettingsPort(),
       token: 'console-activity-test',
       appId,
       scopes: ['memory:read'],
@@ -96,12 +109,13 @@ export async function withSignedInConsole(
       await createLocalAuthorizationUrl({ canonicalOrigin: origin }),
     );
     await page.waitForURL(`${origin}/ui`);
-    await run({ page, runtime, origin });
+    await run({ page, runtime, origin, settings });
   } finally {
     configurePendingInteractionDurability(null);
     await browser?.close();
     await web?.close();
     await api?.close();
+    await runtimeApp?.queue.shutdown(0);
     vi.unstubAllEnvs();
     await runtime.cleanup();
   }
