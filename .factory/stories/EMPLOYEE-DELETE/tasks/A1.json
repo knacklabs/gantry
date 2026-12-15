@@ -74,7 +74,7 @@
     "last_finding_number": 2,
     "status": "blocked"
   },
-  "round": 1,
+  "round": 2,
   "status": "fixing",
   "steps": [
     {
@@ -89,13 +89,20 @@
     {
       "at": "2026-12-15T08:50:29.538346+00:00",
       "step": "review"
+    },
+    {
+      "at": "2026-12-15T08:50:33.163381+00:00",
+      "round": 2,
+      "step": "resume"
     }
   ],
   "stuck": {
-    "close": null,
-    "head": "3ee1da0f6185fbc7dde1eaa7dc15042c04170076",
-    "keys": {},
-    "round": null
+    "close": "e10f3402-dbad-48ea-935e-db1c7e400bf6",
+    "head": "915f002b0249e9ccd8ca5a90c6bb9db4b13f3703",
+    "keys": {
+      "the open P0 disputed keep 9: archived slack attachments lose the workspace needed for deletion in apps/core/src/adapters/storage/postgres/repositories/employee-archive-repository.postgres.ts": 1
+    },
+    "round": 1
   },
   "touch_tracking": true,
   "worker": "codex"
