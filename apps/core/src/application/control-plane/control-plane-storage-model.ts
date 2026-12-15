@@ -1,3 +1,9 @@
+import type { AgentId } from '../../domain/agent/agent.js';
+import type { PrincipalRef } from '../../domain/identity/principal-ref.js';
+import type {
+  AgentDeletionKind,
+  DeleteAgentResult,
+} from '../agents/delete-agent.js';
 import type { AppId } from '../../domain/app/app.js';
 import type {
   ConversationRepository,
@@ -51,7 +57,26 @@ export type ControlAgentSettingsView = {
   >;
 };
 
+export type EmployeeStoredData = {
+  appId: string;
+  fileRefs?: string[];
+  skillIds?: string[];
+  browserProfiles?: string[];
+  attachmentRefs?: Array<{ storageRef: string; workspaceFolder: string }>;
+};
+
 export interface ControlAgentSettingsPort {
+  deleteAgent(input: {
+    runtimeHome: string;
+    appId: AppId;
+    agentId: AgentId;
+    keep: AgentDeletionKind[];
+    actor: PrincipalRef;
+  }): Promise<{
+    deleted: Pick<DeleteAgentResult, 'id' | 'name' | 'counts' | 'archiveId'>;
+    cleanupFailed: string[];
+  }>;
+  removeStoredData(refs: EmployeeStoredData): Promise<string[]>;
   decodeRevisionDocument(
     document: Record<string, unknown>,
   ): ControlAgentSettingsView;

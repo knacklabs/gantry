@@ -1,3 +1,4 @@
+import { PostgresAgentDeletionRepository } from './repositories/agent-deletion-repository.postgres.js';
 import { Client } from 'pg';
 import {
   createStorageRuntime,
@@ -570,4 +571,9 @@ function permissionRememberLearner(
       warn: (context, message) => logger.warn(context, message),
     });
   };
+}
+
+export { traceBrowserProfiles } from './agent-browser-profile-tracing.js';
+export function getRuntimeAgentDeletionRepository(): PostgresAgentDeletionRepository {
+  return new PostgresAgentDeletionRepository(getRuntimeStorage().service.db);
 }

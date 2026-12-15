@@ -1,3 +1,4 @@
+import { employeeDeletionOpenApiPaths } from './openapi-employee-deletion.js';
 import {
   errors,
   ids,
@@ -384,6 +385,7 @@ function buildPaths(): Record<string, Record<string, Record<string, unknown>>> {
         },
       },
     },
+    ...employeeDeletionOpenApiPaths,
     '/ui/api/agents/{agentId}/workflow-map': {
       get: {
         operationId: 'getBrowserAgentWorkflowMap',
