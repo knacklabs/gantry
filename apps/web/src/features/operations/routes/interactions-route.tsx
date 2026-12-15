@@ -3,6 +3,7 @@ import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useState, type FormEvent } from 'react';
 import { CircleHelp } from 'lucide-react';
 
+import { PageContainer } from '../../../ui/compositions/page-container';
 import { PageHeader } from '../../../ui/compositions/page-header';
 import { Panel } from '../../../ui/compositions/panel';
 import { Badge } from '../../../ui/primitives/badge';
@@ -103,7 +104,7 @@ export function InteractionsRoute() {
   }
 
   return (
-    <div className="mx-auto grid w-full max-w-[1240px] gap-6 wrap-anywhere">
+    <PageContainer className="wrap-anywhere">
       <PageHeader
         eyebrow="Operations"
         title="Waiting on you"
@@ -307,7 +308,7 @@ export function InteractionsRoute() {
           </Panel>
         ) : null}
       </div>
-    </div>
+    </PageContainer>
   );
 }
 

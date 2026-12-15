@@ -1,7 +1,10 @@
+// forge-ui-ignore bold-text: Keep the existing table headings and account names at their approved weight.
+// forge-ui-ignore all-caps: DESIGN.md uses uppercase DM Mono for eyebrows and table labels.
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { Link2, RefreshCw } from 'lucide-react';
 
+import { PageContainer } from '../../../ui/compositions/page-container';
 import { PageHeader } from '../../../ui/compositions/page-header';
 import { PageState } from '../../../ui/compositions/page-state';
 import { Panel } from '../../../ui/compositions/panel';
@@ -44,7 +47,7 @@ export function ChannelAccountsRoute() {
   );
 
   return (
-    <div className="mx-auto grid w-full max-w-[1240px] gap-5">
+    <PageContainer>
       <PageHeader
         eyebrow="Configure"
         title="Channel accounts"
@@ -196,6 +199,6 @@ export function ChannelAccountsRoute() {
           </Panel>
         </>
       )}
-    </div>
+    </PageContainer>
   );
 }

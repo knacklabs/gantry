@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { Brain, Lock } from 'lucide-react';
 
+import { PageContainer } from '../../../ui/compositions/page-container';
 import { PageHeader } from '../../../ui/compositions/page-header';
 import { PageState } from '../../../ui/compositions/page-state';
 import { Panel } from '../../../ui/compositions/panel';
@@ -16,14 +17,14 @@ const kinds = ['all', ...memoryKinds] as const;
 
 export function MemoryRoute() {
   return (
-    <div className="mx-auto grid w-full min-w-0 max-w-[1120px] gap-6">
+    <PageContainer>
       <PageHeader
         eyebrow="Workspace"
         title="What I remember"
         description="Only memories shared across this workspace appear here, excluding private memories about one person."
       />
       <SharedMemories />
-    </div>
+    </PageContainer>
   );
 }
 

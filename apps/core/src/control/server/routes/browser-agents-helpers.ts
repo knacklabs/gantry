@@ -1,9 +1,16 @@
+import { eq } from 'drizzle-orm';
+import {
+  agentsPostgres,
+  agentConfigVersionsPostgres,
+  usersPostgres,
+} from '../../../adapters/storage/postgres/schema/schema.js';
 import { getRuntimeStorage } from '../../../adapters/storage/postgres/runtime-store.js';
 import { AgentCapabilityAdministrationService } from '../../../application/agents/agent-capability-administration-service.js';
 import { CustomRoleService } from '../../../application/agents/custom-role-service.js';
 import { builtInRolePrompt } from '../../../application/agents/prompt-profile-service.js';
 import type {
   Agent,
+  AgentConfigVersion,
   AgentId,
   CustomRoleId,
 } from '../../../domain/agent/agent.js';
@@ -142,6 +149,67 @@ export function validName(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0;
 }
 
+export class AgentNameConflictError extends Error {}
+
+// Settings imports already restore their own state. Restore the employee rows
+// written for this attempt as well, including saveAgent's service identity.
+export async function saveBrowserAgent(
+  storage: ReturnType<typeof getRuntimeStorage>,
+  ctx: ControlRouteContext,
+  agent: Agent,
+  config: AgentConfigVersion | undefined,
+  modelAlias: string | null | undefined,
+) {
+  const db = storage.service.db;
+  const [previous] = await db
+    .select()
+    .from(agentsPostgres)
+    .where(eq(agentsPostgres.id, agent.id));
+  const identities = await db
+    .select()
+    .from(usersPostgres)
+    .where(eq(usersPostgres.agentId, agent.id));
+  try {
+    await storage.repositories.agents.saveAgent(agent);
+    if (config)
+      await storage.repositories.agentConfigs.saveConfigVersion(config);
+    await ctx.syncSettingsFromProjection(
+      agent.appId,
+      modelAlias === undefined
+        ? undefined
+        : {
+            agentModel: { folder: agent.id.replace(/^agent:/, ''), modelAlias },
+          },
+    );
+  } catch (error) {
+    await db.transaction(async (tx) => {
+      if (previous)
+        await tx
+          .update(agentsPostgres)
+          .set(previous)
+          .where(eq(agentsPostgres.id, agent.id));
+      else
+        await tx.delete(agentsPostgres).where(eq(agentsPostgres.id, agent.id));
+      if (config)
+        await tx
+          .delete(agentConfigVersionsPostgres)
+          .where(eq(agentConfigVersionsPostgres.id, config.id));
+      // Keep existing identity links; only undo fields that saveAgent updates.
+      if (identities.length) {
+        for (const identity of identities)
+          await tx
+            .update(usersPostgres)
+            .set(identity)
+            .where(eq(usersPostgres.id, identity.id));
+      } else
+        await tx
+          .delete(usersPostgres)
+          .where(eq(usersPostgres.agentId, agent.id));
+    });
+    throw error;
+  }
+}
+
 export async function assertAvailableAgentName(
   storage: ReturnType<typeof getRuntimeStorage>,
   appId: AppId,
@@ -153,7 +221,8 @@ export async function assertAvailableAgentName(
     (agent) =>
       agent.id !== exceptId && agent.name.trim().toLowerCase() === normalized,
   );
-  if (duplicate) throw new Error('An agent with this name already exists.');
+  if (duplicate)
+    throw new AgentNameConflictError('An agent with this name already exists.');
 }
 
 export function object(value: unknown): value is Record<string, unknown> {

@@ -1,0 +1,74 @@
+{
+  "accounting_since": "2026-12-14T18:55:51.174629+00:00",
+  "allow_large": "Owner asked to fix the misaligned fields and every other place with the same pattern; the 9 files are those places.",
+  "base": "2405a957ccc1b90ae7f2b19117a66a7679c49e17",
+  "branch": "fix/messages-make-some-side-by-side-fields-s",
+  "chat": {
+    "approval": null,
+    "claude": null,
+    "conversation": "01a2787e-486c-7733-964d-b8613a75882d",
+    "head": null,
+    "start": "6c6d115db5637dab741b92111ecbdff8d86fd73e"
+  },
+  "done_when": "Form controls stay aligned when a neighboring field shows a message, including the employee name error beside Model.",
+  "fix_kind": "ui",
+  "fix_kind_explicit": true,
+  "human_touches": 1,
+  "kind": "fix",
+  "known": [],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "0d6a84d1a4bfee6b63e03f2279b735e99cebc4b4c6b8d1fa2c2e147a518c86c0",
+    "changed": "28648834245c3b75f7480d87fc9ef0dfa9505fd47c2f934e0df45b608aa4307f",
+    "commit": "81fa068a0b297960112211b25522313fe15c61e8",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "35d04d55-1de1-4ac5-b113-591beb9f69d6",
+    "last_finding_number": 0,
+    "status": "clean"
+  },
+  "round": 1,
+  "scope": [
+    "apps/web/src/features/agents/components/agent-model-select.tsx",
+    "apps/web/src/features/agents/components/agent-role-selector.tsx",
+    "apps/web/src/features/agents/routes/agent-create-route.test.tsx",
+    "apps/web/src/features/agents/routes/agent-create-route.tsx",
+    "apps/web/src/features/auth/authentication-access-panels.tsx",
+    "apps/web/src/features/auth/console-access-panel.tsx",
+    "apps/web/src/features/operations/routes/mcp-connect-server-dialog.tsx",
+    "apps/web/src/features/operations/routes/mcp-eligible-agents-picker.tsx",
+    "apps/web/src/features/operations/routes/provider-dialogs.tsx",
+    "apps/web/src/features/operations/routes/skills-admin-dialogs.tsx"
+  ],
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-14T18:55:51.150633+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-15T06:57:50.747380+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-15T07:10:30.111113+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": null,
+    "head": "4613959798790d771e93469da1d996e7e522cc9f",
+    "keys": {},
+    "round": null
+  },
+  "touch_ids": [
+    "87772e85f64e89a75a8e5ac2"
+  ],
+  "touch_tracking": true,
+  "touches": 1,
+  "why": "Messages make some side-by-side fields stretch, moving their controls out of line.",
+  "worker": "codex"
+}

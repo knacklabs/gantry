@@ -6,6 +6,7 @@ import {
   browserCsrfHeader,
   browserFetch,
 } from '../../../lib/auth/browser-auth';
+import { PageContainer } from '../../../ui/compositions/page-container';
 import { navigationSummaryQuery } from '../../navigation/navigation-summary-query';
 import {
   agentDetailQuery,
@@ -70,7 +71,11 @@ export function AgentDetailRoute() {
     setPendingMapTab(null);
   }, [pendingMapTab, tab]);
   if (!detail.data)
-    return <AgentDetailReadState label="the AI employee" query={detail} />;
+    return (
+      <PageContainer>
+        <AgentDetailReadState label="the AI employee" query={detail} />
+      </PageContainer>
+    );
 
   const agent = detail.data.agent;
   const action =
@@ -112,7 +117,7 @@ export function AgentDetailRoute() {
   };
 
   return (
-    <div ref={detailRef} className="grid w-full min-w-0 gap-4">
+    <PageContainer ref={detailRef}>
       <AgentDetailHeader agent={agent} />
       <AgentWorkflowMapView
         key={`workflow:${agent.id}`}
@@ -151,6 +156,6 @@ export function AgentDetailRoute() {
           }}
         />
       ) : null}
-    </div>
+    </PageContainer>
   );
 }

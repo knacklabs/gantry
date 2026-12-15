@@ -3,6 +3,7 @@ import { rootRoute } from '../../../app/root-route';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useMemo, useState } from 'react';
 
+import { PageContainer } from '../../../ui/compositions/page-container';
 import { PageHeader } from '../../../ui/compositions/page-header';
 import { Panel } from '../../../ui/compositions/panel';
 import { SelectField } from '../../../ui/compositions/select-field';
@@ -35,7 +36,7 @@ export function ProvidersRoute() {
   );
 
   return (
-    <div className="mx-auto grid w-full max-w-[1120px] gap-6">
+    <PageContainer>
       <PageHeader
         eyebrow="Configure"
         title="Model providers"
@@ -105,6 +106,6 @@ export function ProvidersRoute() {
         provider={editing}
         onOpenChange={(open) => !open && setEditing(null)}
       />
-    </div>
+    </PageContainer>
   );
 }
