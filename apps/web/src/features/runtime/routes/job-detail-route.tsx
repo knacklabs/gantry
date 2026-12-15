@@ -7,6 +7,7 @@ import {
 } from '@tanstack/react-router';
 import { ArrowLeft, CalendarClock, SearchX } from 'lucide-react';
 
+import { PageContainer } from '../../../ui/compositions/page-container';
 import { PageHeader } from '../../../ui/compositions/page-header';
 import { PageState } from '../../../ui/compositions/page-state';
 import { Panel } from '../../../ui/compositions/panel';
@@ -17,6 +18,14 @@ import { jobDetailQuery, jobSchedule } from '../runtime-queries';
 import { jobStatusLabel } from '../runtime-search';
 
 export function JobDetailRoute() {
+  return (
+    <PageContainer className="wrap-anywhere [&_[data-slot=badge]]:text-text">
+      <JobDetailContent />
+    </PageContainer>
+  );
+}
+
+function JobDetailContent() {
   const { jobId } = useParams({ from: '/jobs/$jobId' });
   const search = useSearch({ from: '/jobs/$jobId' });
   const navigate = useNavigate({ from: '/jobs/$jobId' });
@@ -49,7 +58,7 @@ export function JobDetailRoute() {
   const run = runs.find((item) => item.run_id === search.run) ?? runs[0];
 
   return (
-    <div className="mx-auto grid w-full max-w-[1180px] gap-4 wrap-anywhere [&_[data-slot=badge]]:text-text">
+    <>
       {back}
       <PageHeader
         title={job.name}
@@ -126,6 +135,6 @@ export function JobDetailRoute() {
           />
         )}
       </div>
-    </div>
+    </>
   );
 }

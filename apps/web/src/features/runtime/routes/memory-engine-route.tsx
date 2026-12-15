@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { BrainCircuit, History, Lock } from 'lucide-react';
 
+import { PageContainer } from '../../../ui/compositions/page-container';
 import { PageHeader } from '../../../ui/compositions/page-header';
 import { PageState } from '../../../ui/compositions/page-state';
 import { Panel } from '../../../ui/compositions/panel';
@@ -17,14 +18,14 @@ const runStatus = {
 
 export function MemoryEngineRoute() {
   return (
-    <div className="mx-auto grid w-full min-w-0 max-w-[1120px] gap-6">
+    <PageContainer>
       <PageHeader
         eyebrow="Runtime"
         title="Memory engine"
         description="Check when memory maintenance last ran for each employee."
       />
       <MaintenanceRuns />
-    </div>
+    </PageContainer>
   );
 }
 
