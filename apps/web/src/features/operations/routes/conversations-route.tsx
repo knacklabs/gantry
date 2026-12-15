@@ -6,6 +6,7 @@ import { type FormEvent, useMemo } from 'react';
 
 import { PageState } from '../../../ui/compositions/page-state';
 import { DataTable } from '../../../ui/compositions/data-table';
+import { PageContainer } from '../../../ui/compositions/page-container';
 import { PageHeader } from '../../../ui/compositions/page-header';
 import { Panel } from '../../../ui/compositions/panel';
 import { SelectField } from '../../../ui/compositions/select-field';
@@ -73,7 +74,7 @@ export function ConversationsRoute() {
   );
 
   return (
-    <div className="mx-auto grid w-full max-w-[1240px] gap-6">
+    <PageContainer>
       <PageHeader
         eyebrow="Operations"
         title="Conversations"
@@ -163,6 +164,6 @@ export function ConversationsRoute() {
           />
         </Panel>
       )}
-    </div>
+    </PageContainer>
   );
 }

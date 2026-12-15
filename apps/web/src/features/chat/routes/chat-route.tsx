@@ -4,6 +4,7 @@ import { MessageSquarePlus, Search } from 'lucide-react';
 import { type FormEvent } from 'react';
 
 import { useConnectionGate } from '../../../ui/compositions/connection-gate';
+import { PageContainer } from '../../../ui/compositions/page-container';
 import { PageHeader } from '../../../ui/compositions/page-header';
 import { Panel } from '../../../ui/compositions/panel';
 import { StatusBadge } from '../../../ui/compositions/status-badge';
@@ -44,7 +45,7 @@ export function ChatRoute() {
   }
 
   return (
-    <div className="mx-auto grid w-full max-w-[1100px] gap-6">
+    <PageContainer>
       <PageHeader
         eyebrow="Conversations"
         title="Chat"
@@ -128,7 +129,7 @@ export function ChatRoute() {
           ) : null}
         </div>
       </Panel>
-    </div>
+    </PageContainer>
   );
 }
 

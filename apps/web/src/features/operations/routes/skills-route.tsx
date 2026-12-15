@@ -11,6 +11,7 @@ import {
 import { useRef, useState } from 'react';
 
 import { titleCaseLabel } from '../../../lib/utils';
+import { PageContainer } from '../../../ui/compositions/page-container';
 import { PageHeader } from '../../../ui/compositions/page-header';
 import { PageState } from '../../../ui/compositions/page-state';
 import { TextField } from '../../../ui/compositions/text-field';
@@ -88,7 +89,7 @@ export function SkillsRoute() {
   }
 
   return (
-    <div className="mx-auto grid w-full max-w-[1240px] gap-6">
+    <PageContainer>
       <PageHeader
         action={
           canManage ? (
@@ -293,6 +294,6 @@ export function SkillsRoute() {
           />
         </>
       ) : null}
-    </div>
+    </PageContainer>
   );
 }

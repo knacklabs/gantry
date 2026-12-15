@@ -6,6 +6,7 @@ import { Bot, Plus, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 
 import { GantryMark } from '../../../ui/compositions/gantry-logo';
+import { PageContainer } from '../../../ui/compositions/page-container';
 import { PageHeader } from '../../../ui/compositions/page-header';
 import { PageState } from '../../../ui/compositions/page-state';
 import { Panel } from '../../../ui/compositions/panel';
@@ -40,7 +41,7 @@ export function AgentsRoute() {
   const employees = roster.data;
 
   return (
-    <div className="mx-auto grid w-full min-w-0 max-w-[1240px] gap-6">
+    <PageContainer>
       <PageHeader
         action={
           <Button onClick={() => setCreateOpen(true)}>
@@ -97,7 +98,7 @@ export function AgentsRoute() {
       {createOpen ? (
         <AgentCreateDialog onClose={() => setCreateOpen(false)} />
       ) : null}
-    </div>
+    </PageContainer>
   );
 }
 

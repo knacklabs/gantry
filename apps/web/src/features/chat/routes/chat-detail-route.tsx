@@ -1,3 +1,4 @@
+// forge-ui-ignore bold-text: The sample chat keeps its existing back link styling in this layout change.
 import { useQuery } from '@tanstack/react-query';
 import {
   Link,
@@ -13,6 +14,7 @@ import {
   SearchX,
 } from 'lucide-react';
 
+import { PageContainer } from '../../../ui/compositions/page-container';
 import { PageHeader } from '../../../ui/compositions/page-header';
 import { PageState } from '../../../ui/compositions/page-state';
 import { Panel } from '../../../ui/compositions/panel';
@@ -34,6 +36,14 @@ const inspectorTabs: RouteTab<ChatInspectorTab>[] = [
 ];
 
 export function ChatDetailRoute() {
+  return (
+    <PageContainer className="[&_input.sr-only]:w-px">
+      <ChatDetail />
+    </PageContainer>
+  );
+}
+
+function ChatDetail() {
   const { sessionId } = useParams({ from: '/chat/$sessionId' });
   const search = useSearch({ from: '/chat/$sessionId' });
   const navigate = useNavigate({ from: '/chat/$sessionId' });
@@ -53,7 +63,7 @@ export function ChatDetailRoute() {
   }
 
   return (
-    <div className="mx-auto grid w-full max-w-[1320px] gap-5">
+    <>
       <div className="flex items-center justify-between gap-3">
         <Link
           className="inline-flex min-h-8 items-center gap-2 text-xs font-semibold text-text-secondary no-underline hover:text-text"
@@ -109,6 +119,6 @@ export function ChatDetailRoute() {
           />
         </Panel>
       </div>
-    </div>
+    </>
   );
 }

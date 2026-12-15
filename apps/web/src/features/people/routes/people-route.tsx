@@ -5,6 +5,7 @@ import { RefreshCw, Users } from 'lucide-react';
 import { useMemo, type FormEvent } from 'react';
 
 import { DataTable } from '../../../ui/compositions/data-table';
+import { PageContainer } from '../../../ui/compositions/page-container';
 import { PageHeader } from '../../../ui/compositions/page-header';
 import { PageState } from '../../../ui/compositions/page-state';
 import { Panel } from '../../../ui/compositions/panel';
@@ -127,7 +128,7 @@ export function PeopleRoute() {
   }
 
   return (
-    <div className="mx-auto grid w-full min-w-0 max-w-[1240px] gap-6 [&_[data-variant=success]]:text-status-attention dark:[&_[data-variant=success]]:text-status-success">
+    <PageContainer className="[&_[data-variant=success]]:text-status-attention dark:[&_[data-variant=success]]:text-status-success">
       <PageHeader
         eyebrow="Relationships"
         title="People"
@@ -245,6 +246,6 @@ export function PeopleRoute() {
           />
         ) : null}
       </Panel>
-    </div>
+    </PageContainer>
   );
 }

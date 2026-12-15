@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { ArrowRight, PlugZap, SearchX, WifiOff } from 'lucide-react';
 import { useRef, useState } from 'react';
 
+import { PageContainer } from '../../../ui/compositions/page-container';
 import { PageHeader } from '../../../ui/compositions/page-header';
 import { PageState } from '../../../ui/compositions/page-state';
 import { SelectField } from '../../../ui/compositions/select-field';
@@ -46,7 +47,7 @@ export function McpServersRoute() {
   const selected = servers.find((server) => server.id === search.server);
 
   return (
-    <div className="mx-auto grid w-full max-w-[1240px] min-w-0 gap-6">
+    <PageContainer>
       <PageHeader
         action={
           canManage ? (
@@ -219,7 +220,7 @@ export function McpServersRoute() {
           }
         }}
       />
-    </div>
+    </PageContainer>
   );
 }
 

@@ -2639,6 +2639,11 @@
       "key": "CONSOLE-DATA-1",
       "title": "Connect console screens to real data",
       "order": 171
+    },
+    {
+      "key": "CONSOLE-WIDTH-1",
+      "title": "Make console page widths consistent",
+      "order": 172
     }
   ],
   "epics": [

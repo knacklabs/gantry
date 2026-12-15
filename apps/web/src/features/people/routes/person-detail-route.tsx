@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from '@tanstack/react-router';
 import { ArrowLeft, RefreshCw, SearchX, UserRound } from 'lucide-react';
 
+import { PageContainer } from '../../../ui/compositions/page-container';
 import { PageHeader } from '../../../ui/compositions/page-header';
 import { PageState } from '../../../ui/compositions/page-state';
 import { Panel } from '../../../ui/compositions/panel';
@@ -115,7 +116,7 @@ export function PersonDetailRoute() {
   }
 
   return (
-    <div className="mx-auto grid w-full min-w-0 max-w-[1120px] gap-6 [&_[data-slot=alert-description]]:text-text-secondary [&_[data-slot=alert-title]]:text-text [&_[data-variant=success]]:text-status-attention dark:[&_[data-variant=success]]:text-status-success">
+    <PageContainer className="[&_[data-slot=alert-description]]:text-text-secondary [&_[data-slot=alert-title]]:text-text [&_[data-variant=success]]:text-status-attention dark:[&_[data-variant=success]]:text-status-success">
       <Link
         className="inline-flex min-h-8 w-fit items-center gap-2 rounded-sm text-xs font-medium text-text-secondary no-underline hover:text-text hover:underline max-md:min-h-11"
         search={defaultPeopleSearch}
@@ -124,6 +125,6 @@ export function PersonDetailRoute() {
         <ArrowLeft size={15} aria-hidden="true" /> People
       </Link>
       {content}
-    </div>
+    </PageContainer>
   );
 }
