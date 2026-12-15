@@ -1,6 +1,14 @@
 import fs from 'fs';
 import path from 'path';
 
+import type { AppId } from '../domain/app/app.js';
+import type { RuntimeEventId } from '../domain/events/events.js';
+import type { RuntimeEventRepository } from '../domain/ports/repositories.js';
+import { RUNTIME_EVENT_TYPES } from '../domain/events/runtime-event-types.js';
+import { isBrowserProfileOwnedByAgent } from './browser-profile-ownership.js';
+import { browserProcessProfileState } from './browser-process.js';
+import { readBrowserSessionRecord } from './browser-session-record.js';
+
 import { DATA_DIR } from '../config/index.js';
 import type { RuntimeLeasePort } from '../domain/ports/runtime-lease.js';
 import { nowIso, nowMs as currentTimeMs } from '../shared/time/datetime.js';
@@ -10,6 +18,7 @@ const PROFILE_LOCK_RETRY_MS = 50;
 const PROFILE_LOCK_TIMEOUT_MS = 30_000;
 
 export interface BrowserProfileMetadata {
+  agent_folder?: string;
   created_at: string;
   last_used: string;
   cdp_port?: number;
@@ -108,6 +117,9 @@ function readMetadata(name: string): BrowserProfileMetadata {
           .slice(0, 100)
       : [];
     return {
+      ...(typeof parsed.agent_folder === 'string'
+        ? { agent_folder: parsed.agent_folder }
+        : {}),
       created_at: createdAt,
       last_used: lastUsed,
       ...(cdpPort !== undefined ? { cdp_port: cdpPort } : {}),
@@ -125,6 +137,7 @@ function writeMetadata(name: string, metadata: BrowserProfileMetadata): void {
   const metadataPath = getProfileMetadataPath(name);
   const tmpPath = `${metadataPath}.tmp`;
   const payload: Record<string, unknown> = {
+    agent_folder: metadata.agent_folder,
     created_at: metadata.created_at,
     last_used: metadata.last_used,
     auth_markers: metadata.auth_markers || [],
@@ -292,4 +305,73 @@ export async function acquireProfileLock(
   }
 
   throw new Error(`Timed out acquiring profile lock for ${normalized}`);
+}
+
+/** Durable deletion events also cover workers that were offline at deletion. */
+export async function sweepDeletedEmployeeBrowserProfiles(input: {
+  appId: AppId;
+  events: Pick<RuntimeEventRepository, 'listRuntimeEvents'>;
+  leases: RuntimeLeasePort;
+  currentAgentFolders: readonly string[];
+}): Promise<void> {
+  let afterEventId: RuntimeEventId | undefined;
+  const limit = 500;
+  for (;;) {
+    const events = await input.events.listRuntimeEvents({
+      appId: input.appId,
+      eventTypes: [RUNTIME_EVENT_TYPES.IDENTITY_DELETED],
+      afterEventId,
+      limit,
+    });
+    for (const event of events) {
+      const payload = event.payload as {
+        folder: string;
+        deletedAt: string;
+        browserProfiles: string[];
+      };
+      const deletedAt = Date.parse(payload.deletedAt);
+      if (!payload.folder || !Number.isFinite(deletedAt)) {
+        throw new Error(
+          'Employee deletion event has no valid folder or deletion time.',
+        );
+      }
+      for (const profile of listProfiles()) {
+        if (
+          !isBrowserProfileOwnedByAgent({
+            profileName: profile.name,
+            agentFolder: payload.folder,
+            recordedAgentFolder: profile.metadata.agent_folder,
+            historyProfileNames: payload.browserProfiles,
+            currentAgentFolders: input.currentAgentFolders,
+          })
+        )
+          continue;
+        const lease = await input.leases.tryAcquire(
+          `browser-profile:${profile.name}`,
+          { shared: true },
+        );
+        if (!lease) continue;
+        try {
+          // Re-read under the same lock used by Chrome launch and snapshots.
+          const current = getProfile(profile.name);
+          if (
+            !current ||
+            !(Date.parse(current.metadata.created_at) < deletedAt)
+          )
+            continue;
+          const pid =
+            readBrowserSessionRecord(current)?.pid ??
+            current.metadata.chrome_pid;
+          if (pid && browserProcessProfileState(pid, current).owned) continue;
+          if (!lease.isValid())
+            throw new Error('Browser profile cleanup lease was lost.');
+          fs.rmSync(current.dir, { recursive: true, force: true });
+        } finally {
+          await lease.release();
+        }
+      }
+    }
+    if (events.length < limit) return;
+    afterEventId = events[events.length - 1].eventId;
+  }
 }

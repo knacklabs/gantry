@@ -100,7 +100,7 @@ export async function connectProviderAccountChannels(input: {
   channelOpts: ChannelOpts;
   inboundEnabled: boolean;
   connectedChannels: BoundProviderAccountChannel[];
-  connectedChannelLeases: RuntimeLease[];
+  connectedChannelLeases: Map<string, RuntimeLease>;
   inboundLeasePrefix: string;
   logger: Pick<typeof logger, 'info' | 'warn'>;
   bindInboundConnection?: (
@@ -152,6 +152,16 @@ export async function connectProviderAccountChannels(input: {
     inboundAccountIdsByKey.set(inboundKey, accountIds);
   }
   const attemptedInboundKeys = new Set<string>();
+  for (const [id, account] of accounts) {
+    if (
+      input.connectedChannels.some(
+        (bound) => bound.providerAccountId === id && bound.interactionCallbacks,
+      )
+    ) {
+      const key = inboundKeyFor(account);
+      if (key) attemptedInboundKeys.add(key);
+    }
+  }
   if (accounts.length === 0) {
     input.logger.warn(
       { channel: input.provider.id },
@@ -160,6 +170,12 @@ export async function connectProviderAccountChannels(input: {
     return;
   }
   for (const [providerAccountId, account] of accounts) {
+    const existing = input.connectedChannels.find(
+      (bound) => bound.providerAccountId === providerAccountId,
+    );
+    if (existing) {
+      continue;
+    }
     const agentId = agentIdForFolder(account.agentId);
     const inboundKey = inboundKeyFor(account);
     const inboundProviderAccountIds =
@@ -436,6 +452,72 @@ export async function connectProviderAccountChannels(input: {
       throw err;
     }
     if (!providerInboundLease) continue;
-    input.connectedChannelLeases.push(providerInboundLease);
+    input.connectedChannelLeases.set(providerAccountId, providerInboundLease);
   }
+}
+
+/** Release removed accounts and shared inbound bindings before reconnecting survivors. */
+export async function disconnectProviderAccountChannels<
+  T extends ProviderAccountRuntimeSettings,
+>({
+  ids,
+  connectedChannels,
+  connectedChannelLeases,
+  untrack,
+  runtimeSettings,
+  reconnect,
+}: {
+  ids: readonly string[];
+  connectedChannels: BoundProviderAccountChannel[];
+  connectedChannelLeases: Map<string, RuntimeLease>;
+  untrack: (providerAccountId: string) => void;
+  runtimeSettings: T | undefined;
+  reconnect: (settings: T) => Promise<void>;
+}): Promise<void> {
+  if (ids.length === 0) return;
+  const removed = new Set(ids);
+  // A shared inbound adapter captured all account ids when it connected.
+  // Rebuild that connection without deleted destinations, even if its owner stays.
+  const affected = connectedChannels.filter(
+    (bound) =>
+      removed.has(bound.providerAccountId) ||
+      (bound.interactionCallbacks &&
+        bound.inboundProviderAccountIds.some((id) => removed.has(id))),
+  );
+  const rebind = new Set(
+    affected.flatMap((bound) =>
+      bound.interactionCallbacks ? bound.inboundProviderAccountIds : [],
+    ),
+  );
+  for (const bound of [...connectedChannels]) {
+    if (!affected.includes(bound) && !rebind.has(bound.providerAccountId))
+      continue;
+    await bound.channel.disconnect();
+    connectedChannels.splice(connectedChannels.indexOf(bound), 1);
+    await connectedChannelLeases.get(bound.providerAccountId)?.release();
+    connectedChannelLeases.delete(bound.providerAccountId);
+    untrack(bound.providerAccountId);
+  }
+  if (runtimeSettings) {
+    const providerAccounts = Object.fromEntries(
+      Object.entries(runtimeSettings.providerAccounts).filter(
+        ([id]) => !removed.has(id),
+      ),
+    );
+    await reconnect({ ...runtimeSettings, providerAccounts });
+  }
+}
+
+export async function disconnectAllChannels(
+  connectedChannels: BoundProviderAccountChannel[],
+  connectedChannelLeases: Map<string, RuntimeLease>,
+): Promise<void> {
+  for (const bound of connectedChannels) {
+    await bound.channel.disconnect();
+  }
+  for (const lease of connectedChannelLeases.values()) {
+    await lease.release();
+  }
+  connectedChannels.length = 0;
+  connectedChannelLeases.clear();
 }

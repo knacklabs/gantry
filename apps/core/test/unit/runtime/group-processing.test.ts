@@ -8075,7 +8075,7 @@ describe('createGroupProcessor', () => {
         },
         inboundEnabled: false,
         connectedChannels: [],
-        connectedChannelLeases: [],
+        connectedChannelLeases: new Map(),
         inboundLeasePrefix: 'runtime:provider-inbound',
         logger: { info: vi.fn(), warn: vi.fn() },
       });
@@ -8206,7 +8206,7 @@ describe('createGroupProcessor', () => {
         },
         inboundEnabled: true,
         connectedChannels: [],
-        connectedChannelLeases: [],
+        connectedChannelLeases: new Map(),
         inboundLeasePrefix: 'runtime:provider-inbound',
         logger: { info: vi.fn(), warn: vi.fn() },
       });

@@ -371,6 +371,7 @@ export interface ChannelWiring {
     decisionPolicy?: 'control_allowlist' | 'same_channel';
   }) => Promise<PrincipalRef | null>;
   disconnectChannels: () => Promise<void>;
+  disconnectProviderAccounts: (ids: readonly string[]) => Promise<void>;
 }
 
 export type {

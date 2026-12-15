@@ -104,6 +104,7 @@ export function buildLiveTurnBrowserFinalizer(deps: {
       }
       await snapshotBrowserProfile({
         profileName,
+        agentFolder: folder,
         profileDir: profile.dir,
         userDataDir: profile.userDataDir,
         snapshotRunId: input.runId ?? null,

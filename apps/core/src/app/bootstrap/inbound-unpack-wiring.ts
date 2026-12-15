@@ -313,6 +313,7 @@ export function createChannelInboundWiring(
   return {
     onMessage: durable.onMessage,
     track: durable.track,
+    untrack: durable.untrack,
     clear: durable.clear,
     bind: unpack.bind,
     recover: async () => {
