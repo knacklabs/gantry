@@ -238,7 +238,6 @@ suite('Archives browser API (Postgres)', () => {
         );
       expect(server?.listening).toBe(false);
     } finally {
-      _setRuntimeStorageForTest(null);
       await runtime?.cleanup();
     }
   });
