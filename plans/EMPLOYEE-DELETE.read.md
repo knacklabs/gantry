@@ -1,13 +1,13 @@
 ---
 reader: codex (gpt-6.1-sol)
-read_at: 2026-12-15T06:46:44.703900+00:00
-seconds: 128.944
-read_hash: da235a965b327059b0c3976345a9450a0c5011b4
-round: 3
+read_at: 2026-12-15T06:59:48.148029+00:00
+seconds: 186.084
+read_hash: 39d8d585c060303c87a6878ea14fc836ecb1e1d7
+round: 4
 passed: yes
-doc_seen: da235a965b327059b0c3976345a9450a0c5011b4
+doc_seen: 39d8d585c060303c87a6878ea14fc836ecb1e1d7
 spec_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
-notes_seen: 9f3430e36afd9b18ca7df56c926cb54d6a2f6e0b
+notes_seen: f16132f7e5c191c595be0725903a2ad4caffbdda
 answers_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
 conversation: 01a275fb-d5bb-7762-9c6c-e5cb1f3b52dc
 session:
@@ -101,3 +101,17 @@ Only a genuine trade-off goes to the human, as a question with options.
    The new screen falls outside the stated `Design: none` allowance and needs design evidence before approval.
    Gain 4, Work 2, Harm 3
    Disposition: keep - must prove all: add a test that proves it
+
+## Round 4
+
+9. Blocking: The chosen attachment cleanup cannot remove downloaded Slack files.
+   Raise: Security. [The plan:188](/plans/EMPLOYEE-DELETE.md:188) uses the provider attachment reclaimer, including when permanently deleting archived attachments. Live Slack downloads instead use workspace-relative `attachments/...` refs: [inbound-attachment-download.ts:26](/apps/core/src/channels/slack/inbound-attachment-download.ts:26). The chosen reclaimer only accepts `provider-attachments/...` and rejects those refs at [provider-attachment-materialization.ts:251](/apps/core/src/shared/provider-attachment-materialization.ts:251).
+   Case: normal use - permanently deleting an archived Slack conversation containing a downloaded document.
+   The archive records disappear while the document remains on disk. Specify cleanup for workspace attachments, preserve the owning workspace information, and prove that an actual `attachments/...` file is removed.
+   Gain 4, Work 2, Harm 4
+   Disposition: keep - must prove all: add a test that proves it
+
+10. Advisory: Split D into connection disconnection and saved-login cleanup.
+    Raise: Plan gap. [D:270](/plans/EMPLOYEE-DELETE.md:270) combines two independently demonstrable outcomes across eleven production files. Connection removal changes [channel-wiring.ts:666](/apps/core/src/app/bootstrap/channel-wiring.ts:666); browser ownership and disk cleanup change [browser-profiles.ts:44](/apps/core/src/runtime/browser-profiles.ts:44). They already have separate proofs.
+    Split D into account disconnection and browser-profile ownership/sweeping. The first task should own and pin the shared settings callback.
+    Gain 2, Work 2, Harm 2
