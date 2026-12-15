@@ -191,11 +191,15 @@ it.runIf(hasPostgresIntegrationDatabase)(
       // deletion settings and next observes the re-created employee instead.
       settings.agents.sales.name = 'Re-created sales';
       saveRuntimeSettings(root, settings);
-      await vi.waitFor(() => expect(profiles.getProfile(recorded)).toBeNull(), {
-        timeout: 5000,
-      });
-      for (const profile of [recorded, historical, byName])
-        expect(profiles.getProfile(profile)).toBeNull();
+      // Each profile takes its own database lease; the first removal does not
+      // mean the rest of the asynchronous settings callback has finished.
+      await vi.waitFor(
+        () => {
+          for (const profile of [recorded, historical, byName])
+            expect(profiles.getProfile(profile)).toBeNull();
+        },
+        { timeout: 5000 },
+      );
       for (const profile of [other, recreated, locked, 'gantry'])
         expect(profiles.getProfile(profile)).not.toBeNull();
       watcher.close();
