@@ -64,7 +64,7 @@ export function McpEligibleAgentsPicker({
 
   return (
     <div className="grid content-start gap-3">
-      <label className="grid gap-1.5 text-meta font-medium">
+      <label className="grid content-start gap-1.5 text-meta font-medium">
         Search AI employees
         <Input
           onChange={(event) => {
