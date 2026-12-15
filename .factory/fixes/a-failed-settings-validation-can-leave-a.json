@@ -8,6 +8,7 @@
   "fix_kind_explicit": true,
   "human_touches": 1,
   "kind": "fix",
+  "round": 1,
   "scope": [
     "apps/core/src/config/settings/restart-sync.ts",
     "apps/core/src/control/server/handler-context.ts",
@@ -18,17 +19,29 @@
     "apps/web/src/features/agents/routes/agent-create-route.test.tsx",
     "apps/web/src/features/agents/routes/agent-create-route.tsx"
   ],
-  "status": "started",
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-14T18:59:42.987475+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-15T06:57:50.197549+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
+  "stuck": {
+    "close": null,
+    "head": "8d129ae4c43836c4b4700ba5a382642c485ce083",
+    "keys": {},
+    "round": null
+  },
   "touch_ids": [
     "5516c621f23fa248ac510238"
   ],
   "touch_tracking": true,
   "touches": 1,
-  "why": "A failed settings validation can leave an employee partly saved, while the dialog hides the reason."
+  "why": "A failed settings validation can leave an employee partly saved, while the dialog hides the reason.",
+  "worker": "codex"
 }
