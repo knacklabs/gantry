@@ -280,7 +280,7 @@ export function ConnectMcpServerDialog({
               Advanced
             </summary>
             <div className="mt-4 grid grid-cols-1 gap-4">
-              <label className="grid gap-1.5 text-xs font-medium">
+              <label className="grid content-start gap-1.5 text-xs font-medium">
                 Allowed tool names (optional)
                 <Textarea
                   defaultValue={replacement?.allowedToolPatterns.join('\n')}
@@ -307,7 +307,7 @@ export function ConnectMcpServerDialog({
                   { value: 'high', label: 'High' },
                 ]}
               />
-              <label className="grid gap-1.5 text-xs font-medium">
+              <label className="grid content-start gap-1.5 text-xs font-medium">
                 Expected network destinations (optional)
                 <Textarea
                   defaultValue={

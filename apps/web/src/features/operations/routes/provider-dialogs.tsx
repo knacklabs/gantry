@@ -358,7 +358,7 @@ export function ProviderDialog({
                   ) : null}
                   {mode.fields.map((field) => (
                     <label
-                      className="grid gap-1.5 text-sm font-medium"
+                      className="grid content-start gap-1.5 text-sm font-medium"
                       key={field.name}
                     >
                       <span>
@@ -479,7 +479,7 @@ export function ProviderDialog({
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-2">
-            <label className="grid gap-1.5 text-sm font-medium">
+            <label className="grid content-start gap-1.5 text-sm font-medium">
               Type {provider?.label} to confirm
               <Input
                 onChange={(event) => setRemovalConfirmation(event.target.value)}

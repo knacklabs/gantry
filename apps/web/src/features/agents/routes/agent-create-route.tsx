@@ -526,7 +526,7 @@ export function AgentCreateDialog({
                       The account is owned by {name || 'this AI employee'}.
                     </p>
                   </div>
-                  <label className="grid gap-1.5 text-xs font-semibold text-text">
+                  <label className="grid content-start gap-1.5 text-xs font-semibold text-text">
                     Provider
                     <select
                       className="h-9 rounded-md border border-border bg-surface px-3 text-[13px] text-text"
@@ -649,7 +649,7 @@ export function AgentCreateDialog({
                       setSlackMemberSearch('');
                     }}
                   />
-                  <label className="grid gap-1.5 text-xs font-semibold text-text">
+                  <label className="grid content-start gap-1.5 text-xs font-semibold text-text">
                     Memory scope
                     <select
                       className="h-9 rounded-md border border-border bg-surface px-3 text-[13px] text-text"

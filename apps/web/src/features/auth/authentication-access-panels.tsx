@@ -111,7 +111,10 @@ export function HostedAuthenticationPanels({
                   ['providerLabel', 'Provider label'],
                 ] as const
               ).map(([key, label]) => (
-                <label className="grid gap-1.5 text-sm text-text" key={key}>
+                <label
+                  className="grid content-start gap-1.5 text-sm text-text"
+                  key={key}
+                >
                   {label}
                   <Input
                     onChange={(event) =>
