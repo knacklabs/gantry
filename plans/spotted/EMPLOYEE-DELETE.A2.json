@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/core/test/harness/postgres-integration-runtime.ts\tThe fixture's declared storage runtime omits four required members and fails a direct test TypeScript check.",
+      "kind": "bug",
+      "path": "apps/core/test/harness/postgres-integration-runtime.ts",
+      "line": 101,
+      "text": "The fixture's declared storage runtime omits four required members and fails a direct test TypeScript check.",
+      "from": "worker",
+      "item": "EMPLOYEE-DELETE/A2",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}
