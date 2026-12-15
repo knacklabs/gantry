@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { and, eq, sql } from 'drizzle-orm';
+import { eq, isNull, sql } from 'drizzle-orm';
 
 import * as s from '@core/adapters/storage/postgres/schema/schema.js';
 import { PostgresAgentDeletionRepository } from '@core/adapters/storage/postgres/repositories/agent-deletion-repository.postgres.js';
@@ -8,7 +8,6 @@ import { PostgresSettingsRevisionRepository } from '@core/adapters/storage/postg
 import { PostgresRuntimeEventRepository } from '@core/adapters/storage/postgres/repositories/runtime-event-repository.postgres.js';
 import {
   deleteAgent,
-  type AgentDeletionKind,
   type DeleteAgentInput,
 } from '@core/application/agents/delete-agent.js';
 import {
@@ -93,15 +92,13 @@ suite('employee data deletion', () => {
     };
     const agentId = 'agent:sales' as DeleteAgentInput['agentId'];
     const otherId = 'agent:sales-support';
-    await db
-      .insert(s.conversationsPostgres)
-      .values({
-        id: 'room',
-        appId,
-        providerAccountId: 'sales-support',
-        kind: 'channel',
-        title: 'Shared room',
-      });
+    await db.insert(s.conversationsPostgres).values({
+      id: 'room',
+      appId,
+      providerAccountId: 'sales-support',
+      kind: 'channel',
+      title: 'Shared room',
+    });
     const install = {
       status: 'active' as const,
       addedAt: now,
@@ -112,7 +109,7 @@ suite('employee data deletion', () => {
       externalId: 'room',
       kind: 'channel',
       displayName: 'Shared room',
-      senderPolicy: '*',
+      senderPolicy: { allow: '*', mode: 'trigger' },
       controlApprovers: [],
       installedAgents: {
         sales: { ...install, agentId: 'sales', providerAccountId: 'sales' },
@@ -137,11 +134,11 @@ suite('employee data deletion', () => {
       providerAccountId: 'sales',
       conversationId: 'room',
     };
-    // Account-free installs must also disappear when the settings helper runs.
-    settings.conversations.room.installedAgents['no-account'] = {
+    // Every install for the employee must disappear, including a second entry.
+    settings.conversations.room.installedAgents['second-sales'] = {
       ...install,
       agentId: 'sales',
-      providerAccountId: 'sales-support',
+      providerAccountId: 'sales',
     };
     await db.insert(s.conversationInstallsPostgres).values([
       {
@@ -151,6 +148,7 @@ suite('employee data deletion', () => {
         conversationId: 'room',
         providerAccountId: 'sales',
         displayName: 'Sales',
+        memorySubjectJson: JSON.stringify({ type: 'conversation', id: 'room' }),
       },
       {
         id: 'install-support',
@@ -159,8 +157,25 @@ suite('employee data deletion', () => {
         conversationId: 'room',
         providerAccountId: 'sales-support',
         displayName: 'Support',
+        memorySubjectJson: JSON.stringify({ type: 'conversation', id: 'room' }),
       },
     ]);
+    await db.insert(s.llmProfilesPostgres).values({
+      id: 'test-model',
+      appId,
+      purpose: 'agent',
+      modelAlias: 'test-model',
+    });
+    await db.insert(s.agentConfigVersionsPostgres).values(
+      [agentId, otherId].map((owner) => ({
+        id: `config-${owner}`,
+        appId,
+        agentId: owner,
+        version: 1,
+        promptProfileRef: 'default',
+        llmProfileId: 'test-model',
+      })),
+    );
     const [config] = await db
       .select()
       .from(s.agentConfigVersionsPostgres)
@@ -172,23 +187,19 @@ suite('employee data deletion', () => {
     await db
       .insert(s.agentSessionsPostgres)
       .values({ id: 'session', appId, agentId, conversationId: 'room' });
-    await db
-      .insert(s.agentSessionSummariesPostgres)
-      .values({
-        id: 'summary',
-        appId,
-        agentSessionId: 'session',
-        summary: 'Runtime state',
-      });
-    await db
-      .insert(s.agentSessionDigestsPostgres)
-      .values({
-        id: 'digest',
-        appId,
-        agentSessionId: 'session',
-        trigger: 'turn',
-        digest: 'Runtime digest',
-      });
+    await db.insert(s.agentSessionSummariesPostgres).values({
+      id: 'summary',
+      appId,
+      agentSessionId: 'session',
+      summary: 'Runtime state',
+    });
+    await db.insert(s.agentSessionDigestsPostgres).values({
+      id: 'digest',
+      appId,
+      agentSessionId: 'session',
+      trigger: 'turn',
+      digest: 'Runtime digest',
+    });
     await db.insert(s.messagesPostgres).values([
       {
         id: 'message',
@@ -212,43 +223,37 @@ suite('employee data deletion', () => {
         createdAt: now,
       },
     ]);
-    await db
-      .insert(s.messagePartsPostgres)
-      .values({
-        messageId: 'message',
-        ordinal: 0,
-        kind: 'text',
-        payloadJson: { text: 'Sales message' },
-      });
-    await db
-      .insert(s.messageAttachmentsPostgres)
-      .values({
-        id: 'attachment',
-        messageId: 'message',
-        kind: 'file',
-        fileName: 'report.txt',
-        contentType: 'text/plain',
-        storageRef: 'attachments/exact-report.txt',
-        trust: 'untrusted',
-      });
+    await db.insert(s.messagePartsPostgres).values({
+      messageId: 'message',
+      ordinal: 0,
+      kind: 'text',
+      payloadJson: { text: 'Sales message' },
+    });
+    await db.insert(s.messageAttachmentsPostgres).values({
+      id: 'attachment',
+      messageId: 'message',
+      kind: 'file',
+      fileName: 'report.txt',
+      contentType: 'text/plain',
+      storageRef: 'attachments/exact-report.txt',
+      trust: 'untrusted',
+    });
     for (const [id, owner, version, messageId] of [
       ['run', agentId, config, 'message'],
       ['other-run', otherId, otherConfig, 'message'],
     ] as const)
-      await db
-        .insert(s.agentRunsPostgres)
-        .values({
-          id,
-          appId,
-          agentId: owner,
-          configVersionId: version.id,
-          llmProfileId: version.llmProfileId,
-          messageId,
-          executionProviderId: 'test-provider',
-          cause: 'message',
-          status: 'completed',
-          createdAt: now,
-        });
+      await db.insert(s.agentRunsPostgres).values({
+        id,
+        appId,
+        agentId: owner,
+        configVersionId: version.id,
+        llmProfileId: version.llmProfileId,
+        messageId,
+        executionProviderId: 'anthropic:claude',
+        cause: 'message',
+        status: 'completed',
+        createdAt: now,
+      });
     const job = {
       appId,
       createdByActorId: 'owner',
@@ -286,25 +291,23 @@ suite('employee data deletion', () => {
         updatedAt: now,
       },
     ]);
-    await db
-      .insert(s.agentAsyncTasksPostgres)
-      .values(
-        ['sales', 'sales-support'].map((folder) => ({
-          id: `task-${folder}`,
-          appId,
-          agentId: `agent:${folder}`,
-          parentRunId: 'run',
-          parentJobId: 'job',
-          kind: 'command',
-          status: 'completed',
-          admissionClass: 'background',
-          authoritySnapshotJson: {},
-          privateCorrelationJson: {},
-          leaseToken: 'token',
-          createdAt: now,
-          updatedAt: now,
-        })),
-      );
+    await db.insert(s.agentAsyncTasksPostgres).values(
+      ['sales', 'sales-support'].map((folder) => ({
+        id: `task-${folder}`,
+        appId,
+        agentId: `agent:${folder}`,
+        parentRunId: 'run',
+        parentJobId: 'job',
+        kind: 'command',
+        status: 'completed',
+        admissionClass: 'background',
+        authoritySnapshotJson: {},
+        privateCorrelationJson: {},
+        leaseToken: 'token',
+        createdAt: now,
+        updatedAt: now,
+      })),
+    );
     await new PostgresRuntimeEventRepository(db).appendRuntimeEvent({
       appId: appId as never,
       agentId,
@@ -314,67 +317,57 @@ suite('employee data deletion', () => {
       payload: { summary: 'Keep history' },
       createdAt: now as never,
     });
-    await db
-      .insert(s.permissionDecisionsPostgres)
-      .values({
-        id: 'decision',
+    await db.insert(s.permissionDecisionsPostgres).values({
+      id: 'decision',
+      appId,
+      runId: 'run',
+      effect: 'allow',
+      reason: 'Approved',
+    });
+    await db.insert(s.permissionPromptsPostgres).values(
+      ['open', 'settled'].map((state) => ({
+        id: `prompt-${state}`,
         appId,
-        runId: 'run',
-        effect: 'allow',
-        reason: 'Approved',
-      });
-    await db
-      .insert(s.permissionPromptsPostgres)
-      .values(
-        ['open', 'settled'].map((state) => ({
-          id: `prompt-${state}`,
-          appId,
-          sourceAgentFolder: 'sales',
-          interactionId: `interaction-${state}`,
-          matchKind: 'individual',
-          memberCount: 1,
-          renderedDecisionOptionsJson: [],
-          renderedRequestJson: {},
-          settlementState: state,
-        })),
-      );
-    await db
-      .insert(s.pendingInteractionsPostgres)
-      .values({
-        id: 'approval',
-        appId,
-        runId: 'run',
-        envelopeId: 'prompt-open',
         sourceAgentFolder: 'sales',
-        kind: 'permission',
-        payloadJson: {},
-        idempotencyKey: 'approval',
-        createdAt: now,
-        expiresAt: '2027-01-01T00:00:00.000Z',
-      });
-    await db
-      .insert(s.permissionDecisionMemoryPostgres)
-      .values({
-        id: 'remembered',
-        appId,
-        agentFolder: 'sales',
-        kind: 'tool',
-        lookupIdentity: 'tool',
-        reason: 'Allow',
-        effectSchemaVersion: 1,
-        railVersion: 1,
-        provenance: 'human',
-        createdAt: now,
-      });
-    await db
-      .insert(s.permissionPromotionCountersPostgres)
-      .values({
-        appId,
-        agentFolder: 'sales',
-        suggestionKey: 'tool',
-        createdAt: now,
-        updatedAt: now,
-      });
+        interactionId: `interaction-${state}`,
+        matchKind: 'individual',
+        memberCount: 1,
+        renderedDecisionOptionsJson: [],
+        renderedRequestJson: {},
+        settlementState: state,
+      })),
+    );
+    await db.insert(s.pendingInteractionsPostgres).values({
+      id: 'approval',
+      appId,
+      runId: 'run',
+      envelopeId: 'prompt-open',
+      sourceAgentFolder: 'sales',
+      kind: 'permission',
+      payloadJson: {},
+      idempotencyKey: 'approval',
+      createdAt: now,
+      expiresAt: '2027-01-01T00:00:00.000Z',
+    });
+    await db.insert(s.permissionDecisionMemoryPostgres).values({
+      id: 'remembered',
+      appId,
+      agentFolder: 'sales',
+      kind: 'tool',
+      lookupIdentity: 'tool',
+      reason: 'Allow',
+      effectSchemaVersion: 1,
+      railVersion: 1,
+      provenance: 'human',
+      createdAt: now,
+    });
+    await db.insert(s.permissionPromotionCountersPostgres).values({
+      appId,
+      agentFolder: 'sales',
+      suggestionKey: 'tool',
+      createdAt: now,
+      updatedAt: now,
+    });
     const memory = new AppMemoryService(db);
     const item = await memory.save({
       appId,
@@ -386,20 +379,18 @@ suite('employee data deletion', () => {
       value: 'Sales memory',
       source: 'test',
     });
-    await db
-      .insert(s.memoryItemsPostgres)
-      .values({
-        id: 'shared-memory',
-        appId,
-        agentId: null,
-        subjectType: 'common',
-        subjectId: 'common',
-        kind: 'fact',
-        key: 'shared',
-        valueJson: { value: 'Shared memory' },
-        createdAt: now,
-        updatedAt: now,
-      });
+    await db.insert(s.memoryItemsPostgres).values({
+      id: 'shared-memory',
+      appId,
+      agentId: null,
+      subjectType: 'common',
+      subjectId: 'common',
+      kind: 'fact',
+      key: 'shared',
+      valueJson: { value: 'Shared memory' },
+      createdAt: now,
+      updatedAt: now,
+    });
     const otherItem = await memory.save({
       appId,
       agentId: otherId,
@@ -410,45 +401,39 @@ suite('employee data deletion', () => {
       value: 'Support memory',
       source: 'test',
     });
-    await db
-      .insert(s.memoryEvidencePostgres)
-      .values({
-        id: 'evidence',
+    await db.insert(s.memoryEvidencePostgres).values({
+      id: 'evidence',
+      appId,
+      agentId,
+      subjectType: 'common',
+      subjectId: 'common',
+      sourceType: 'message',
+      text: 'Sales evidence',
+      createdAt: now,
+    });
+    await db.insert(s.memoryItemEmbeddingsPostgres).values({
+      itemId: item.id,
+      provider: 'openai',
+      model: 'fixture',
+      contentHash: 'hash',
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.insert(s.fileArtifactsPostgres).values(
+      ['sales', 'sales-support'].map((folder) => ({
+        id: `file-${folder}`,
         appId,
-        agentId,
-        subjectType: 'common',
-        subjectId: 'common',
-        sourceType: 'message',
-        text: 'Sales evidence',
-        createdAt: now,
-      });
-    await db
-      .insert(s.memoryItemEmbeddingsPostgres)
-      .values({
-        itemId: item.id,
-        provider: 'openai',
-        model: 'fixture',
+        agentId: `agent:${folder}`,
+        virtualScope: 'workspace',
+        virtualPath: '/report.txt',
+        version: 1,
+        storageType: 'local',
+        storageRef: `exact/${folder}/report-v1`,
         contentHash: 'hash',
-        createdAt: now,
-        updatedAt: now,
-      });
-    await db
-      .insert(s.fileArtifactsPostgres)
-      .values(
-        ['sales', 'sales-support'].map((folder) => ({
-          id: `file-${folder}`,
-          appId,
-          agentId: `agent:${folder}`,
-          virtualScope: 'workspace',
-          virtualPath: '/report.txt',
-          version: 1,
-          storageType: 'local',
-          storageRef: `exact/${folder}/report-v1`,
-          contentHash: 'hash',
-          sizeBytes: 4,
-          contentType: 'text/plain',
-        })),
-      );
+        sizeBytes: 4,
+        contentType: 'text/plain',
+      })),
+    );
     await db.insert(s.skillCatalogPostgres).values([
       { id: 'private-skill', appId, agentId, name: 'Sales private' },
       { id: 'shared-skill', appId, name: 'Shared skill' },
@@ -475,130 +460,112 @@ suite('employee data deletion', () => {
       conversationId: 'recorded',
       providerAccountId: 'sales-support',
     });
-    await db
-      .insert(s.browserProfilesPostgres)
-      .values(
-        [...profiles, otherProfile, 'gantry'].map((profileName, i) => ({
-          profileName,
-          appId,
-          agentFolder: i === 0 ? 'sales' : null,
-          contentHash: 'hash',
-          storageRef: `browser-profiles/${profileName}/v1`,
-          snapshottedAt: now,
-          createdAt: now,
-          updatedAt: now,
-        })),
-      );
-    await db
-      .insert(s.capabilitySecretsPostgres)
-      .values(
-        [
-          'OWNED',
-          'OTHER',
-          'SHARED',
-          'SETTINGS_ONLY',
-          'MCP_SHARED',
-          'SETTINGS_SHARED',
-          'APP_TOOL',
-        ].map((name) => ({
-          id: `secret-${name}`,
-          appId,
-          name,
-          valueEncrypted: 'encrypted',
-        })),
-      );
-    await db
-      .insert(s.mcpServersPostgres)
-      .values({
-        id: 'server',
+    await db.insert(s.browserProfilesPostgres).values(
+      [...profiles, otherProfile, 'gantry'].map((profileName, i) => ({
+        profileName,
         appId,
-        name: 'Shared server',
-        transport: 'stdio',
-        configJson: '{}',
-        credentialRefsJson: JSON.stringify([
-          { name: 'MCP_SHARED', target: 'env', key: 'TOKEN' },
-        ]),
-      });
-    await db
-      .insert(s.controlHttpWebhooksPostgres)
-      .values({
-        webhookId: 'webhook',
-        appId,
-        agentId,
-        name: 'Sales hook',
-        url: 'https://example.com/hook',
-        secret: 'hook-secret',
-      });
-    await db
-      .insert(s.outboundDeliveriesPostgres)
-      .values(
-        ['pending', 'sent'].map((status) => ({
-          id: `delivery-${status}`,
-          appId,
-          conversationId: 'room',
-          agentId,
-          runId: 'run',
-          profileId: 'reply',
-          idempotencyKey: status,
-          idempotencyFingerprint: status,
-          status,
-        })),
-      );
-    await db
-      .insert(s.identityOffboardingAuditPostgres)
-      .values({
-        id: 'audit',
-        appId,
-        idempotencyKey: 'offboard',
-        personId: 'person:history',
-        agentId,
-        actor: JSON.stringify(actor),
-        resultJson: {},
-        createdAt: now,
-      });
-    await db
-      .insert(s.mcpServerAuditEventsPostgres)
-      .values({
-        id: 'mcp-audit',
-        appId,
-        agentId,
-        serverId: 'server',
-        eventType: 'binding.created',
-        actorId: 'owner',
-      });
-    await db
-      .insert(s.runtimeDependenciesPostgres)
-      .values({
-        id: 'dependency',
-        appId,
-        requestedByAgentId: agentId,
-        manifestHash: 'hash',
+        agentFolder: i === 0 ? 'sales' : null,
+        contentHash: 'hash',
+        storageRef: `browser-profiles/${profileName}/v1`,
+        snapshottedAt: now,
         createdAt: now,
         updatedAt: now,
-      });
-    await db
-      .insert(s.conversationHistoryCoveragePostgres)
-      .values({
-        providerAccountId: 'sales',
+      })),
+    );
+    await db.insert(s.capabilitySecretsPostgres).values(
+      [
+        'OWNED',
+        'OTHER',
+        'SHARED',
+        'SETTINGS_ONLY',
+        'MCP_SHARED',
+        'SETTINGS_SHARED',
+        'APP_TOOL',
+      ].map((name) => ({
+        id: `secret-${name}`,
+        appId,
+        name,
+        valueEncrypted: 'encrypted',
+      })),
+    );
+    await db.insert(s.mcpServersPostgres).values({
+      id: 'server',
+      appId,
+      name: 'Shared server',
+      transport: 'stdio',
+      configJson: '{}',
+      credentialRefsJson: JSON.stringify([
+        { name: 'MCP_SHARED', target: 'env', key: 'TOKEN' },
+      ]),
+    });
+    await db.insert(s.controlHttpWebhooksPostgres).values({
+      webhookId: 'webhook',
+      appId,
+      agentId,
+      name: 'Sales hook',
+      url: 'https://example.com/hook',
+      secret: 'hook-secret',
+      eventTypes: ['run.completed'],
+    });
+    await db.insert(s.outboundDeliveriesPostgres).values(
+      ['pending', 'sent'].map((status) => ({
+        id: `delivery-${status}`,
+        appId,
         conversationId: 'room',
-        scopeKind: 'conversation',
-        scopeId: 'room',
-        complete: true,
-        recordedAt: now,
-        updatedAt: now,
-      });
-    await db
-      .insert(s.groupJoinOnboardingPostgres)
-      .values({
-        id: 'join',
-        providerAccountId: 'sales',
-        chatJid: 'slack:room',
-        adder: 'Alice',
-        approver: 'Owner',
-        promptConversationJid: 'slack:owner',
-        promptAgentFolder: 'sales',
-        promptedAt: now,
-      });
+        agentId,
+        runId: 'run',
+        profileId: 'reply',
+        idempotencyKey: status,
+        idempotencyFingerprint: status,
+        status,
+      })),
+    );
+    await db.insert(s.identityOffboardingAuditPostgres).values({
+      id: 'audit',
+      appId,
+      idempotencyKey: 'offboard',
+      personId: 'person:history',
+      agentId,
+      actor: JSON.stringify(actor),
+      resultJson: {},
+      createdAt: now,
+    });
+    await db.insert(s.mcpServerAuditEventsPostgres).values({
+      id: 'mcp-audit',
+      appId,
+      agentId,
+      serverId: 'server',
+      eventType: 'binding.created',
+      actorId: 'owner',
+    });
+    await db.insert(s.runtimeDependenciesPostgres).values({
+      id: 'dependency',
+      appId,
+      requestedByAgentId: agentId,
+      manifestHash: 'hash',
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.insert(s.conversationHistoryCoveragePostgres).values({
+      providerAccountId: 'sales',
+      conversationId: 'room',
+      providerGeneration: 1,
+      scopeKind: 'channel',
+      scopeId: null,
+      complete: true,
+      recordedAt: now,
+      updatedAt: now,
+    });
+    await db.insert(s.groupJoinOnboardingPostgres).values({
+      id: 'join',
+      providerAccountId: 'sales',
+      chatJid: 'slack:room',
+      adder: 'Alice',
+      approver: 'Owner',
+      promptConversationJid: 'slack:owner',
+      promptAgentFolder: 'sales',
+      promptedAt: now,
+    });
     await seedOperationalRows(runtime, agentId);
     const revisions = new PostgresSettingsRevisionRepository(db);
     await revisions.appendSettingsRevision({
@@ -650,6 +617,18 @@ suite('employee data deletion', () => {
         .from(s.usersPostgres)
         .where(eq(s.usersPostgres.agentId, f.input.agentId));
       expect(person).toHaveLength(1);
+      await f.db.insert(s.userAliasesPostgres).values({
+        id: 'sales-alias',
+        appId,
+        userId: person[0].id,
+        provider: 'slack',
+        providerAccountId: 'sales',
+        externalUserId: 'sales-bot',
+      });
+      const sharedSkills = await f.db
+        .select()
+        .from(s.skillCatalogPostgres)
+        .where(isNull(s.skillCatalogPostgres.agentId));
       const result = await deleteAgent({
         ...f.input,
         keep: [kind],
@@ -834,9 +813,9 @@ suite('employee data deletion', () => {
       ).toEqual(
         ['OTHER', 'SHARED', 'MCP_SHARED', 'SETTINGS_SHARED', 'APP_TOOL'].sort(),
       );
-      expect(await f.db.select().from(s.skillCatalogPostgres)).toMatchObject([
-        { id: 'shared-skill', agentId: null },
-      ]);
+      expect(await f.db.select().from(s.skillCatalogPostgres)).toEqual(
+        sharedSkills,
+      );
       expect(
         await f.db.select().from(s.permissionDecisionsPostgres),
       ).toMatchObject([{ id: 'decision', runId: null }]);
@@ -879,6 +858,18 @@ suite('employee data deletion', () => {
           .from(s.usersPostgres)
           .where(eq(s.usersPostgres.id, person[0].id)),
       ).toMatchObject([{ status: 'offboarded' }]);
+      expect(
+        await f.db
+          .select()
+          .from(s.userAliasesPostgres)
+          .where(eq(s.userAliasesPostgres.id, 'sales-alias')),
+      ).toMatchObject([
+        {
+          userId: person[0].id,
+          retiredAt: expect.any(String),
+          retiredBy: expect.any(String),
+        },
+      ]);
       const events = await f.db.select().from(s.runtimeEventsPostgres);
       expect(
         events.find((event) => event.eventType === 'run.completed'),
@@ -1057,117 +1048,99 @@ async function seedOperationalRows(
     subjectType: 'common',
     subjectId: 'common',
   };
-  await db
-    .insert(s.memoryCandidatesPostgres)
-    .values({
-      ...subject,
-      id: 'candidate',
-      kind: 'fact',
-      key: 'key',
-      value: 'candidate',
-      createdAt: now,
-      updatedAt: now,
-    });
-  await db
-    .insert(s.memoryRecallEventsPostgres)
-    .values({
-      appId,
-      agentId,
-      itemId: 'item',
-      queryHash: 'hash',
-      score: 1,
-      subjectJson: '{}',
-      createdAt: now,
-    });
-  await db
-    .insert(s.memoryDreamRunsPostgres)
-    .values({
-      ...subject,
-      id: 'dream',
-      phase: 'extract',
-      status: 'completed',
-      startedAt: now,
-      leaseExpiresAt: now,
-    });
-  await db
-    .insert(s.memoryDreamDecisionsPostgres)
-    .values({
-      appId,
-      agentId,
-      id: 'dream-decision',
-      runId: 'dream',
-      action: 'keep',
-      rationale: 'fact',
-      createdAt: now,
-    });
-  await db
-    .insert(s.memoryReviewRequestsPostgres)
-    .values({
-      ...subject,
-      id: 'review',
-      runId: 'dream',
-      phase: 'extract',
-      proposalJson: '{}',
-      validationSummary: '',
-      reviewSnapshotJson: '{}',
-      createdAt: now,
-      updatedAt: now,
-    });
-  await db
-    .insert(s.memoryEmbeddingBackfillRunsPostgres)
-    .values({
-      id: '415e81db-4ba3-44b0-a139-247e526d72a2',
-      appId,
-      agentId,
-      provider: 'openai',
-      model: 'fixture',
-      dimensions: 3,
-      trigger: 'manual',
-      mode: 'inline',
-      status: 'completed',
-      startedAt: now,
-      updatedAt: now,
-    });
-  await db
-    .insert(s.pendingAccessRequestsPostgres)
-    .values({
-      id: 'access',
-      appId,
-      agentId,
-      requestedBy: 'owner',
-      targetJson: '{}',
-      expiresAt: now,
-    });
+  await db.insert(s.memoryCandidatesPostgres).values({
+    ...subject,
+    id: 'candidate',
+    kind: 'fact',
+    key: 'key',
+    value: 'candidate',
+    createdAt: now,
+    updatedAt: now,
+  });
+  await db.insert(s.memoryRecallEventsPostgres).values({
+    appId,
+    agentId,
+    itemId: 'item',
+    queryHash: 'hash',
+    score: 1,
+    subjectJson: '{}',
+    createdAt: now,
+  });
+  await db.insert(s.memoryDreamRunsPostgres).values({
+    ...subject,
+    id: 'dream',
+    phase: 'extract',
+    status: 'completed',
+    startedAt: now,
+    leaseExpiresAt: now,
+  });
+  await db.insert(s.memoryDreamDecisionsPostgres).values({
+    appId,
+    agentId,
+    id: 'dream-decision',
+    runId: 'dream',
+    action: 'keep',
+    rationale: 'fact',
+    createdAt: now,
+  });
+  await db.insert(s.memoryReviewRequestsPostgres).values({
+    ...subject,
+    id: 'review',
+    runId: 'dream',
+    phase: 'extract',
+    proposalJson: '{}',
+    validationSummary: '',
+    reviewSnapshotJson: '{}',
+    createdAt: now,
+    updatedAt: now,
+  });
+  await db.insert(s.memoryEmbeddingBackfillRunsPostgres).values({
+    id: '415e81db-4ba3-44b0-a139-247e526d72a2',
+    appId,
+    agentId,
+    provider: 'openai',
+    model: 'fixture',
+    dimensions: 3,
+    trigger: 'manual',
+    mode: 'inline',
+    status: 'completed',
+    startedAt: now,
+    updatedAt: now,
+  });
+  await db.insert(s.pendingAccessRequestsPostgres).values({
+    id: 'access',
+    appId,
+    agentId,
+    requestedBy: 'owner',
+    targetJson: '{}',
+    expiresAt: now,
+  });
   await db
     .insert(s.proactiveSurfacingOptInsPostgres)
     .values({ ...subject, id: 'opt-in', createdAt: now, updatedAt: now });
-  await db
-    .insert(s.patternCandidatesPostgres)
-    .values({
-      ...subject,
-      id: 'pattern',
-      folder: 'sales',
-      signature: 'signature',
-      outcomeLabel: 'report',
-      shortAsk: 'report',
-      occurrences: 1,
-      windowStart: now,
-      windowEnd: now,
-      lastDetectedAt: now,
-      createdAt: now,
-      updatedAt: now,
-    });
-  await db
-    .insert(s.liveAdmissionWorkItemsPostgres)
-    .values({
-      id: 'work',
-      appId,
-      agentId,
-      conversationId: 'room',
-      queueJid: 'slack:room',
-      messageId: 'message',
-      messageCursor: 'cursor',
-      idempotencyKey: 'work',
-      updatedAt: now,
-    });
+  await db.insert(s.patternCandidatesPostgres).values({
+    ...subject,
+    id: 'pattern',
+    folder: 'sales',
+    signature: 'signature',
+    outcomeLabel: 'report',
+    shortAsk: 'report',
+    occurrences: 1,
+    windowStart: now,
+    windowEnd: now,
+    lastDetectedAt: now,
+    createdAt: now,
+    updatedAt: now,
+  });
+  await db.insert(s.liveAdmissionWorkItemsPostgres).values({
+    id: 'work',
+    appId,
+    agentId,
+    conversationId: 'room',
+    queueJid: 'slack:room',
+    messageId: 'message',
+    messageCursor: 'cursor',
+    idempotencyKey: 'work',
+    updatedAt: now,
+  });
 }
