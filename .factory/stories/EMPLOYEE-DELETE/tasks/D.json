@@ -37,8 +37,8 @@
     "last_finding_number": 1,
     "status": "clean"
   },
-  "round": 2,
-  "status": "waiting for checks",
+  "round": 3,
+  "status": "fixing",
   "steps": [
     {
       "at": "2026-12-15T09:20:54.378403+00:00",
@@ -61,15 +61,18 @@
     {
       "at": "2026-12-15T09:55:32.855242+00:00",
       "step": "review"
+    },
+    {
+      "at": "2026-12-15T10:08:14.501587+00:00",
+      "round": 3,
+      "step": "resume"
     }
   ],
   "stuck": {
-    "close": "b90fd1fc-2b5e-461b-a3db-aa1919416733",
-    "head": "f19dc05d4a80a0b5e1e42dee928975a4f5e119b0",
-    "keys": {
-      "the open P0 sweep deletion events when settings retain the same agent folders in apps/core/src/app/index.ts": 1
-    },
-    "round": 1
+    "close": "481bba7f-b1b3-41b1-8790-ceed03a43cc2",
+    "head": "3968f97edf3daf901fe0a1ac8db87a8fd4a0b14a",
+    "keys": {},
+    "round": 2
   },
   "touch_tracking": true,
   "worker": "codex"
