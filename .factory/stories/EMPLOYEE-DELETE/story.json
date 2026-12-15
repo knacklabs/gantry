@@ -1,8 +1,18 @@
 {
   "accounting_since": "2026-12-14T19:00:24.907634+00:00",
+  "approval": {
+    "at": "2026-12-15T08:26:48.450516+00:00",
+    "by": "human-via-Claude",
+    "event": "toolu_01HABmb4mbjj9Vmdq3k1QCeH",
+    "hash": "2cc96facfd88dd8bf18ec1177b93d1d5e5a70976c4227798ebb6dac620abf3ad",
+    "login": "kl-ashirwad",
+    "round": 4,
+    "runtime": "claude",
+    "session": "60b48be2-704c-4672-9604-007ea5418c59"
+  },
   "doc": "plans/EMPLOYEE-DELETE.md",
-  "human_touches": 0,
-  "status": "read",
+  "human_touches": 1,
+  "status": "approved",
   "steps": [
     {
       "at": "2026-12-14T19:00:24.880706+00:00",
@@ -23,9 +33,16 @@
     {
       "at": "2026-12-15T06:59:48.173377+00:00",
       "step": "read"
+    },
+    {
+      "at": "2026-12-15T08:26:49.071277+00:00",
+      "step": "approved"
     }
   ],
   "title": "Delete an AI employee",
+  "touch_ids": [
+    "9449da434dab6d63739b3db7"
+  ],
   "touch_tracking": true,
-  "touches": 0
+  "touches": 1
 }
