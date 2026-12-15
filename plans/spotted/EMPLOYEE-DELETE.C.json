@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "key": "simplify\tapps/core/src/control/server/routes/browser-archives.ts\tSimpler: loading the entire archive for each conversation \u2192 query the conversation directly",
+      "kind": "simplify",
+      "path": "apps/core/src/control/server/routes/browser-archives.ts",
+      "line": 140,
+      "text": "Simpler: loading the entire archive for each conversation \u2192 query the conversation directly",
+      "from": "review",
+      "item": "EMPLOYEE-DELETE/C",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

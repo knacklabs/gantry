@@ -1,3 +1,7 @@
+import {
+  handleBrowserArchiveRoutes,
+  isBrowserArchivesPath,
+} from './routes/browser-archives.js';
 import type http from 'node:http';
 
 import type { ControlRouteContext } from './handler-context.js';
@@ -99,6 +103,7 @@ function isBrowserControlPath(pathname: string): boolean {
     isBrowserRuntimeStatusPath(pathname) ||
     isBrowserNavigationSummaryPath(pathname) ||
     isBrowserAgentsPath(pathname) ||
+    isBrowserArchivesPath(pathname) ||
     isBrowserChannelAccountsPath(pathname) ||
     isBrowserPeoplePath(pathname) ||
     pathname === modelsPath ||
@@ -136,6 +141,16 @@ export async function handleBrowserControlRoutes(input: {
     }
   }
   const settings = input.getSettings();
+  if (
+    await handleBrowserArchiveRoutes(
+      input.req,
+      input.res,
+      input.ctx,
+      input.pathname,
+      settings,
+    )
+  )
+    return true;
   if (
     await handleBrowserOnboardingRoutes(
       input.req,
