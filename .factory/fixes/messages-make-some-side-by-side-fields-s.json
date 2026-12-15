@@ -3,6 +3,13 @@
   "allow_large": "Owner asked to fix the misaligned fields and every other place with the same pattern; the 9 files are those places.",
   "base": "2405a957ccc1b90ae7f2b19117a66a7679c49e17",
   "branch": "fix/messages-make-some-side-by-side-fields-s",
+  "chat": {
+    "approval": null,
+    "claude": null,
+    "conversation": "01a2787e-486c-7733-964d-b8613a75882d",
+    "head": null,
+    "start": "6c6d115db5637dab741b92111ecbdff8d86fd73e"
+  },
   "done_when": "Form controls stay aligned when a neighboring field shows a message, including the employee name error beside Model.",
   "fix_kind": "ui",
   "fix_kind_explicit": true,
