@@ -1,0 +1,19 @@
+{
+  "accounting_since": "2026-12-15T10:57:20.965944+00:00",
+  "base": "35f6b4346f1154b43b8b1b32a2957f84d2ca84d6",
+  "branch": "fix/use-gpt-astra-6-3-for-building-and-revie",
+  "done_when": "forge.toml sets [models.build] and [models.fix] to model gpt-6.3-astra with effort medium, and [models.review] to gpt-6.3-astra with effort high",
+  "fix_kind": "mechanical",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-15T10:57:20.944563+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true,
+  "why": "Use GPT Astra 6.3 for building and review"
+}
