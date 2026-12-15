@@ -10,6 +10,17 @@
       "item": "EMPLOYEE-DELETE/B",
       "status": "open",
       "closed_by": null
+    },
+    {
+      "key": "edge\t.github/workflows/forge-review.yml\tReview cannot start while GitHub serves an older pull-request ref than the branch commit.",
+      "kind": "edge",
+      "path": ".github/workflows/forge-review.yml",
+      "line": 84,
+      "text": "Review cannot start while GitHub serves an older pull-request ref than the branch commit.",
+      "from": "worker",
+      "item": "EMPLOYEE-DELETE/B",
+      "status": "open",
+      "closed_by": null
     }
   ]
 }
