@@ -18,6 +18,7 @@ export function ModelScreen(props: OnboardingScreenProps) {
   const { status, navigate } = props;
   const {
     catalog,
+    catalogError,
     saved,
     providerId,
     setProviderId,
@@ -60,7 +61,7 @@ export function ModelScreen(props: OnboardingScreenProps) {
         <p role="status">Loading model providers…</p>
       ) : catalog.isError ? (
         <div role="alert">
-          <p>Model providers could not load. Retry to choose a model.</p>
+          <p>{catalogError}</p>
           <Button onClick={() => void catalog.refetch()}>
             Retry model providers
           </Button>

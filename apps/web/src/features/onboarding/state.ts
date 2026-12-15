@@ -32,14 +32,17 @@ export function onboardingControllerReducer(
       event.status.setup.version < state.status.setup.version
     )
       return state;
-    const changed =
+    const saved = onboardingStageOrder.indexOf(event.status.step);
+    const followServer =
       !state ||
       state.status.setup?.id !== event.status.setup?.id ||
-      state.status.setup?.version !== event.status.setup?.version ||
-      state.status.step !== event.status.step;
+      saved < onboardingStageOrder.indexOf(state.step) ||
+      (saved < onboardingStageOrder.indexOf(state.status.step) &&
+        (event.status.setup?.version ?? 0) >
+          (state.status.setup?.version ?? 0));
     return {
       status: event.status,
-      step: changed ? event.status.step : state.step,
+      step: followServer ? event.status.step : state.step,
     };
   }
   if (

@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
-import { toast } from 'sonner';
 
+import { toast } from '../../../../ui/primitives/toast';
 import { onboardingApi, OnboardingApiError } from '../../api';
+import { useOnboardingError } from '../../errors';
 import type { OnboardingScreenProps } from '../registry';
 
 const REPLY_CHECK_INTERVAL_MS = 2_000;
@@ -49,6 +50,12 @@ export function useVerification({ status, refresh }: OnboardingScreenProps) {
     staleTime: 0,
     retry: false,
   });
+  const checkError = check.isError
+    ? check.error instanceof OnboardingApiError
+      ? check.error.message
+      : 'Reply status could not load. Retry the status check before continuing.'
+    : null;
+  useOnboardingError('verification', message || checkError);
   const verification = check.data;
   const ready = verification?.status === 'satisfied';
   const expired =
@@ -80,7 +87,6 @@ export function useVerification({ status, refresh }: OnboardingScreenProps) {
           : 'Verification could not finish. Retry to check your saved progress.';
       setMessage(text);
       setFailedAction(action);
-      toast.error(text);
       // A lost response may already have saved the challenge or its satisfaction.
       await Promise.allSettled([refresh(), check.refetch()]);
     } finally {
@@ -142,6 +148,7 @@ export function useVerification({ status, refresh }: OnboardingScreenProps) {
     message,
     failedAction,
     check,
+    checkError,
     create,
     project,
   };
