@@ -1,3 +1,5 @@
+// forge-ui-ignore bold-text: Keep the existing table headings and account names at their approved weight.
+// forge-ui-ignore all-caps: DESIGN.md uses uppercase DM Mono for eyebrows and table labels.
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { Link2, RefreshCw } from 'lucide-react';

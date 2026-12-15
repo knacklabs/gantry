@@ -1,3 +1,4 @@
+// forge-ui-ignore bold-text: The sample chat keeps its existing back link styling in this layout change.
 import { useQuery } from '@tanstack/react-query';
 import {
   Link,

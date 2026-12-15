@@ -1,3 +1,5 @@
+// forge-ui-ignore bold-text: Keep the existing account title, labels and values in the approved Console type scale.
+// forge-ui-ignore all-caps: DESIGN.md uses uppercase DM Mono for eyebrows and table labels.
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from '@tanstack/react-router';
 import { ArrowLeft, Link2, RefreshCw } from 'lucide-react';

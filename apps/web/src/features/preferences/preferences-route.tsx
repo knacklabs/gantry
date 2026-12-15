@@ -1,3 +1,4 @@
+// forge-ui-ignore bold-text: The approved Profile section headings use semibold text.
 import { Monitor, Moon, Sun } from 'lucide-react';
 
 import { PageContainer } from '../../ui/compositions/page-container';
