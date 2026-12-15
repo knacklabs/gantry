@@ -9,8 +9,97 @@
     "start": "1954759fa14ec091a5cb12860a73eec5462f4713"
   },
   "human_touches": 0,
+  "known": [
+    {
+      "area": "apps/web/src/features/onboarding/steps/workspace/workspace-screen.tsx",
+      "file": "apps/web/src/features/onboarding/steps/workspace/workspace-screen.tsx",
+      "gain": 4,
+      "harm": 3,
+      "line": 74,
+      "outcome": "open",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Keep short workspace errors visible when the channel list is long",
+      "work": 2
+    },
+    {
+      "area": "apps/core/test/e2e/onboarding-saved-progress.postgres.e2e.test.ts",
+      "file": "apps/core/test/e2e/onboarding-saved-progress.postgres.e2e.test.ts",
+      "gain": 4,
+      "harm": 3,
+      "line": 324,
+      "outcome": "open",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Gate: functional check",
+      "work": 1
+    },
+    {
+      "area": "apps/core/test/e2e/onboarding-workspace.postgres.e2e.test.ts",
+      "file": "apps/core/test/e2e/onboarding-workspace.postgres.e2e.test.ts",
+      "gain": 3,
+      "harm": 3,
+      "line": 90,
+      "outcome": "open",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Standard: Tests check behaviour at the boundary the user touches, never markup",
+      "work": 2
+    }
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "9dc14602201a5f6c8caecabeb877551c99362e9eb668eff5177860e8aaaf273b",
+    "changed": "d84430a4c713e8b0fea84634a2c36e9f650ebdac21547c02d8485ef07771889e",
+    "commit": "cf4d9c242e87b3b10f0d974524a4ac182639afa8",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {
+      "1": 1,
+      "2": 2,
+      "3": 3
+    },
+    "findings": [
+      {
+        "body": "Gain 4, Work 2, Harm 3\nRaise: Functional\nCase: normal use - reconnect Slack or press Continue with a populated channel list and receive a verification failure.\nThe error is rendered after WorkspaceChannels inside the scrolling area, while Continue sits outside it. The previous report function showed every failure in a toast. The new shared helper only toasts long reasons, so a short failure can appear below the visible channels without any visible feedback at the action. Bring the inline error into view when a request fails, or place it beside the action that failed.",
+        "file": "apps/web/src/features/onboarding/steps/workspace/workspace-screen.tsx",
+        "gain": 4,
+        "harm": 3,
+        "line": 74,
+        "priority": "P1",
+        "title": "Keep short workspace errors visible when the channel list is long",
+        "work": 2
+      },
+      {
+        "body": "Gain 4, Work 1, Harm 3\nRaise: Gate\nCase: normal use - return from Slack and reload saved onboarding progress.\nThe recorded functional check confirms that Create the app opened initially, but never says it exercised a saved-progress reload and observed Connect workspace remain open. It also records a long Slack permission error without exercising the covered request-verification failure. Exercise both cases and record their observed outcomes in the functional check.",
+        "file": "apps/core/test/e2e/onboarding-saved-progress.postgres.e2e.test.ts",
+        "gain": 4,
+        "harm": 3,
+        "line": 324,
+        "priority": "P1",
+        "title": "Gate: functional check",
+        "work": 1
+      },
+      {
+        "body": "Gain 3, Work 2, Harm 3\nRaise: Gate\nCase: normal use - change the phase cards' markup while preserving their accessible controls and behaviour.\nThe new phase helper requires details.workspace-phase and summary elements. The story also selects .workspace-heading p and counts img elements, and workspace-browser.ts:231 requires a summary to open the token fields. These checks break on a behaviour-preserving markup change, while counting an image still passes when its logo fails to load. Locate the controls by their user-facing labels, assert the visible phase content and use the rendered checks to verify the logos.",
+        "file": "apps/core/test/e2e/onboarding-workspace.postgres.e2e.test.ts",
+        "gain": 3,
+        "harm": 3,
+        "line": 90,
+        "priority": "P1",
+        "title": "Standard: Tests check behaviour at the boundary the user touches, never markup",
+        "work": 2
+      }
+    ],
+    "id": "6d74db24-c641-416d-9c92-2ec99f4b9b2a",
+    "last_finding_number": 3,
+    "status": "blocked"
+  },
   "round": 1,
-  "status": "working",
+  "status": "fixing",
   "steps": [
     {
       "at": "2026-12-15T19:06:09.371479+00:00",
@@ -20,6 +109,10 @@
       "at": "2026-12-15T19:06:22.527769+00:00",
       "round": 1,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-15T19:37:38.977436+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
