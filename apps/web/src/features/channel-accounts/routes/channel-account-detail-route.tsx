@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from '@tanstack/react-router';
 import { ArrowLeft, Link2, RefreshCw } from 'lucide-react';
 
+import { PageContainer } from '../../../ui/compositions/page-container';
 import { PageState } from '../../../ui/compositions/page-state';
 import { Panel } from '../../../ui/compositions/panel';
 import { StatusBadge } from '../../../ui/compositions/status-badge';
@@ -15,6 +16,14 @@ import {
 } from '../channel-account-queries';
 
 export function ChannelAccountDetailRoute() {
+  return (
+    <PageContainer>
+      <ChannelAccountDetail />
+    </PageContainer>
+  );
+}
+
+function ChannelAccountDetail() {
   const { accountId } = useParams({ from: '/channel-accounts/$accountId' });
   const accounts = useQuery(channelAccountsQuery());
   const providers = useQuery(channelProvidersQuery());
@@ -82,7 +91,7 @@ export function ChannelAccountDetailRoute() {
   );
 
   return (
-    <div className="mx-auto grid w-full max-w-[1240px] gap-4">
+    <>
       <Link
         className="inline-flex w-fit items-center gap-1 text-xs font-semibold text-text-secondary no-underline hover:text-text"
         to="/channel-accounts"
@@ -199,7 +208,7 @@ export function ChannelAccountDetailRoute() {
           </p>
         )}
       </Panel>
-    </div>
+    </>
   );
 }
 

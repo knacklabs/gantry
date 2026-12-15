@@ -2,6 +2,7 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { ListFilter, Lock, RefreshCw } from 'lucide-react';
 
+import { PageContainer } from '../../../ui/compositions/page-container';
 import { PageHeader } from '../../../ui/compositions/page-header';
 import { PageState } from '../../../ui/compositions/page-state';
 import { Panel } from '../../../ui/compositions/panel';
@@ -106,7 +107,7 @@ export function DiagnosticsRoute() {
   );
 
   return (
-    <div className="mx-auto grid w-full max-w-[1120px] gap-6">
+    <PageContainer>
       <PageHeader
         eyebrow="Operations"
         title="Diagnostics"
@@ -172,6 +173,6 @@ export function DiagnosticsRoute() {
           )}
         </Panel>
       )}
-    </div>
+    </PageContainer>
   );
 }

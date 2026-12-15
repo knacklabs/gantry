@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from '@tanstack/react-router';
 import { ArrowLeft, MessagesSquare } from 'lucide-react';
 
+import { PageContainer } from '../../../ui/compositions/page-container';
 import { PageHeader } from '../../../ui/compositions/page-header';
 import { PageState } from '../../../ui/compositions/page-state';
 import { Panel } from '../../../ui/compositions/panel';
@@ -25,7 +26,7 @@ export function ConversationDetailRoute() {
     conversations.isError || messages.isError || !conversation;
 
   return (
-    <div className="mx-auto grid w-full max-w-[1120px] gap-6 wrap-anywhere">
+    <PageContainer className="wrap-anywhere">
       <Link
         className="inline-flex min-h-11 w-fit items-center gap-2 text-ui text-text-secondary no-underline hover:text-text"
         search={{ q: '', status: 'all', page: 1, sort: 'updated', desc: true }}
@@ -85,6 +86,6 @@ export function ConversationDetailRoute() {
           </Panel>
         </>
       )}
-    </div>
+    </PageContainer>
   );
 }

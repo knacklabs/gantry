@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router';
 import { ArrowRight, MessagesSquare } from 'lucide-react';
 
 import { MetricTile } from '../../../ui/compositions/metric-tile';
+import { PageContainer } from '../../../ui/compositions/page-container';
 import { PageHeader } from '../../../ui/compositions/page-header';
 import { PageState } from '../../../ui/compositions/page-state';
 import { Panel } from '../../../ui/compositions/panel';
@@ -23,7 +24,7 @@ export function OverviewRoute() {
   const diagnostics = useQuery(diagnosticsQuery);
 
   return (
-    <div className="mx-auto grid w-full max-w-[1240px] gap-6">
+    <PageContainer>
       <PageHeader
         eyebrow="Operations"
         title="Overview"
@@ -133,6 +134,6 @@ export function OverviewRoute() {
           </div>
         </Panel>
       )}
-    </div>
+    </PageContainer>
   );
 }

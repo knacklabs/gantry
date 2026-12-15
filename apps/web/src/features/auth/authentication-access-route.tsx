@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
+import { PageContainer } from '../../ui/compositions/page-container';
 import { PageHeader } from '../../ui/compositions/page-header';
 import { Button } from '../../ui/primitives/button';
 import {
@@ -140,7 +141,6 @@ export function AuthenticationAccessRoute() {
   const content =
     accessState === 'administrator' ? (
       <Tabs
-        className="mt-7"
         value={mode}
         onValueChange={(value) => setMode(value as typeof mode)}
       >
@@ -191,36 +191,35 @@ export function AuthenticationAccessRoute() {
     );
 
   return (
-    <section
-      aria-labelledby="authentication-access-title"
-      className="mx-auto max-w-[960px]"
-    >
+    <PageContainer role="region" aria-labelledby="authentication-access-title">
       <PageHeader
         eyebrow="Settings"
         id="authentication-access-title"
         title="Authentication & Access"
       />
-      {content}
-      {error ? (
-        <p className="mt-4 text-sm text-danger" role="alert">
-          {error}
-        </p>
-      ) : null}
-      {receipt ? (
-        <p className="mt-4 text-sm text-text" ref={receiptRef} tabIndex={-1}>
-          {receipt}
-        </p>
-      ) : null}
-      {reauthenticationRequired ? (
-        <Button
-          className="mt-4"
-          onClick={() => window.location.assign('/ui/auth/reauthenticate')}
-          variant="outline"
-        >
-          Sign in again
-        </Button>
-      ) : null}
-    </section>
+      <div className="min-w-0 max-w-[960px]">
+        {content}
+        {error ? (
+          <p className="mt-4 text-sm text-danger" role="alert">
+            {error}
+          </p>
+        ) : null}
+        {receipt ? (
+          <p className="mt-4 text-sm text-text" ref={receiptRef} tabIndex={-1}>
+            {receipt}
+          </p>
+        ) : null}
+        {reauthenticationRequired ? (
+          <Button
+            className="mt-4"
+            onClick={() => window.location.assign('/ui/auth/reauthenticate')}
+            variant="outline"
+          >
+            Sign in again
+          </Button>
+        ) : null}
+      </div>
+    </PageContainer>
   );
 }
 
@@ -243,7 +242,7 @@ function UnavailableAccessPanel({
         : 'Loading Authentication & Access…';
   return (
     <>
-      <Card className="mt-7">
+      <Card>
         <CardHeader>
           <CardTitle>Console access</CardTitle>
           <CardDescription>{message}</CardDescription>

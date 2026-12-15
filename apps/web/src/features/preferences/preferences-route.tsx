@@ -1,5 +1,6 @@
 import { Monitor, Moon, Sun } from 'lucide-react';
 
+import { PageContainer } from '../../ui/compositions/page-container';
 import { PageHeader } from '../../ui/compositions/page-header';
 import { Field, FieldLabel } from '../../ui/primitives/field';
 import { Switch } from '../../ui/primitives/switch';
@@ -10,16 +11,13 @@ export function PreferencesRoute() {
   const { preferences, setReduceMotion, setTheme } = usePreferences();
 
   return (
-    <section
-      className="mx-auto max-w-[840px]"
-      aria-labelledby="preferences-title"
-    >
+    <PageContainer role="region" aria-labelledby="preferences-title">
       <PageHeader
         eyebrow="Local preferences"
         title="Profile"
         id="preferences-title"
       />
-      <div className="mt-7 border-t border-border">
+      <div className="min-w-0 max-w-[840px] border-t border-border">
         <section
           aria-labelledby="appearance-title"
           className="flex items-center justify-between gap-6 border-b border-border py-6 max-sm:flex-col max-sm:items-start max-sm:gap-4"
@@ -76,6 +74,6 @@ export function PreferencesRoute() {
           </Field>
         </section>
       </div>
-    </section>
+    </PageContainer>
   );
 }
