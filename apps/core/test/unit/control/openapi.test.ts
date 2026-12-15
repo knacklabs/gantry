@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createHash } from 'node:crypto';
 
 import Ajv from 'ajv';
+import Ajv2020 from 'ajv/dist/2020.js';
 import { describe, expect, it } from 'vitest';
 import {
   AddPersonAliasRequestSchema,
@@ -89,6 +90,7 @@ const expectedControlRoutes = [
   'GET /ui/api/jobs/{jobId}',
   'GET /ui/api/questions',
   'POST /ui/api/questions/{requestId}/answer',
+  'DELETE /ui/api/agents/{agentId}',
   'GET /ui/api/agents/{agentId}/audit',
   'GET /ui/api/agents/{agentId}/workflow-map',
   'POST /ui/api/channel-accounts/{providerAccountId}/conversations/{conversationId}/join',
@@ -498,7 +500,22 @@ async function isRecognizedByRuntime(method: string, pathname: string) {
 
 describe('control OpenAPI documentation', () => {
   it('keeps the OpenAPI route inventory in sync with the control API surface', () => {
+    // Test audit: extend the inventory owner to protect the public deletion
+    // body and browser security contract. A missing path or drifting schema
+    // breaks clients; existing inventory alone cannot catch body drift. No seam.
     expect(documentedRoutes()).toEqual(expectedControlRoutes);
+    const operation =
+      getGantryOpenApiDocument().paths['/ui/api/agents/{agentId}'].delete;
+    expect(operation.security).toEqual([
+      { browserSession: [] },
+      { hostedBrowserSession: [] },
+    ]);
+    expect(operation.responses).toHaveProperty('409');
+    const schema = operation.requestBody.content['application/json'].schema;
+    const validate = new Ajv2020({ strict: false }).compile(schema);
+    expect(validate({ keep: ['memory'] })).toBe(true);
+    for (const body of [{}, { keep: ['files'] }, { keep: [], other: true }])
+      expect(validate(body)).toBe(false);
   });
 
   it('documents observer insight type filtering and structured evidence', () => {
