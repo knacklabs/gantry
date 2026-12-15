@@ -2,12 +2,25 @@
   "accounting_since": "2026-12-15T19:00:56.694775+00:00",
   "branch": "task/EMPLOYEE-DELETE-W2",
   "human_touches": 0,
-  "status": "started",
+  "round": 1,
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-15T19:00:56.673617+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-15T19:01:07.901893+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
-  "touch_tracking": true
+  "stuck": {
+    "close": null,
+    "head": "35575b66899950d0375d59ecbe2eb481cafbbcb8",
+    "keys": {},
+    "round": null
+  },
+  "touch_tracking": true,
+  "worker": "codex"
 }
