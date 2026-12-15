@@ -2,12 +2,25 @@
   "accounting_since": "2026-12-15T10:36:31.834508+00:00",
   "branch": "task/ONBOARD-CONNECT-1-T2",
   "human_touches": 0,
-  "status": "started",
+  "round": 1,
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-15T10:36:31.792103+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-15T10:37:59.214965+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
-  "touch_tracking": true
+  "stuck": {
+    "close": null,
+    "head": "f0a77c70981607d12fdafcadea3772241901a083",
+    "keys": {},
+    "round": null
+  },
+  "touch_tracking": true,
+  "worker": "codex"
 }
