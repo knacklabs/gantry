@@ -10,6 +10,7 @@ import {
 import { createServer, type ViteDevServer } from 'vite';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { checkScreen } from '../../../../.forge/design/render-check.mjs';
 import type {
   OnboardingSetupResponse,
   OnboardingStatusResponse,
@@ -128,8 +129,12 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           body: JSON.stringify({
             error: {
               code: 'UPSTREAM_FAILURE',
-              message: 'SECRET_SENTINEL raw provider failure',
-              details: { token: 'PRIVATE_TOKEN' },
+              // Only the server's public message may appear, never its details.
+              message: '   ',
+              details: {
+                cause: 'SECRET_SENTINEL raw provider failure',
+                token: 'PRIVATE_TOKEN',
+              },
             },
           }),
         });
@@ -232,10 +237,23 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       })()`);
       expect(saved.first).toEqual(saved.repeated);
       expect(saved.conflict).toBe(
-        'This request key was already used. Reload and review your choices before saving again.',
+        'Setup changed or this request key was already used. Reload and retry.',
       );
       expect(saved.status.step).toBe('workspace');
       expect(saved.status.agent?.name).toBe('Alex');
+
+      // Returning from another tab fires visibilitychange in the visible window.
+      async function refocus() {
+        const response = page.waitForResponse(statusPath);
+        await page.evaluate(() =>
+          window.dispatchEvent(new Event('visibilitychange')),
+        );
+        const progress: OnboardingStatusResponse = await (
+          await response
+        ).json();
+        expect(progress.step).toBe('workspace');
+        return progress;
+      }
 
       const writes: string[] = [];
       const recordWrite = (request: import('playwright-core').Request) => {
@@ -255,6 +273,14 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
             exact: true,
           })
           .waitFor();
+        await refocus();
+        await page
+          .getByRole('heading', { name: 'Give Alex a place to work' })
+          .waitFor();
+        await checkScreen(page, {
+          name: 'onboarding-workspace',
+          path: `${origin}/ui/onboarding`,
+        });
         await page.screenshot({
           path: path.resolve('.tmp/onboarding-controller-desktop.png'),
         });
@@ -309,6 +335,28 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       } finally {
         page.off('request', recordWrite);
       }
+
+      // Rechecking with a different key advances the version without changing
+      // the saved step. A focus reload must not interrupt the earlier screen.
+      await page.setViewportSize({ width: 820, height: 900 });
+      await page.getByRole('button', { name: /Create Employee/ }).click();
+      await page
+        .getByLabel('Anthropic key', { exact: true })
+        .fill('sk-ant-updated-test');
+      await page
+        .getByRole('button', { name: 'Validate configuration' })
+        .click();
+      await page
+        .getByText('Configuration validated', { exact: true })
+        .waitFor();
+      const updated = await refocus();
+      expect(updated.setup!.version).toBeGreaterThan(
+        saved.status.setup!.version,
+      );
+      await page.getByRole('button', { name: 'Reload saved progress' }).click();
+      await page
+        .getByRole('heading', { name: 'Give Alex a place to work' })
+        .waitFor();
     }, 60_000);
   },
 );

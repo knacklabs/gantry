@@ -338,12 +338,12 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
             item.request().method() === 'POST',
         );
         await apply.click();
-        expect(await (await response).json()).toMatchObject({
-          error: { code: 'RUNTIME_PROJECTION_FAILED' },
-        });
+        const { error } = await (await response).json();
+        expect(error.code).toBe('RUNTIME_PROJECTION_FAILED');
+        expect(error.message).toContain('Please retry');
         await page
           .getByRole('alert')
-          .filter({ hasText: 'runtime update failed' })
+          .filter({ hasText: error.message })
           .waitFor();
         await page
           .getByRole('button', { name: 'Retry runtime update', exact: true })
@@ -436,12 +436,18 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           .waitFor();
         const lost = (await savedStatus(page)).verification;
         expect(lost?.id).toBeTruthy();
+        const retryResponse = page.waitForResponse(
+          '**/ui/api/onboarding/challenge',
+        );
         await page
           .getByRole('button', { name: 'Retry creating code', exact: true })
           .click();
+        const { error } = await (await retryResponse).json();
+        expect(error.code).toBe('CHALLENGE_ALREADY_ISSUED');
+        expect(error.message).toContain('explicitly request a new code');
         await page
           .getByRole('alert')
-          .filter({ hasText: 'explicitly request a new one' })
+          .filter({ hasText: error.message })
           .waitFor();
         expect(creationKeys).toHaveLength(2);
         expect(creationKeys[0] === creationKeys[1]).toBe(true);

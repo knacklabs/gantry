@@ -33,6 +33,7 @@ function SavedVerification(props: OnboardingScreenProps) {
     message,
     failedAction,
     check,
+    checkError,
     create,
     project,
   } = useVerification(props);
@@ -113,10 +114,7 @@ function SavedVerification(props: OnboardingScreenProps) {
         )}
         {check.isError && (
           <div role="alert" className="verification-error">
-            <p>
-              Reply status could not load. Retry the status check before
-              continuing.
-            </p>
+            <p>{checkError}</p>
             <Button
               variant="outline"
               disabled={checking}

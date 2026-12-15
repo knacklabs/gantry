@@ -133,7 +133,11 @@ export function MemberFields({
                   </p>
                 )
               ))}
-            {error && <p className="assignment-help">{error}</p>}
+            {error && (
+              <p role="alert" className="assignment-help">
+                {error}
+              </p>
+            )}
             {error && (
               <Button type="button" variant="outline" onClick={retry}>
                 Retry members

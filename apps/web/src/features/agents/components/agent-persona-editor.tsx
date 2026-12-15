@@ -1,10 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
-import { toast } from 'sonner';
 
 import { cn } from '../../../lib/utils';
 import { Button } from '../../../ui/primitives/button';
 import { Textarea } from '../../../ui/primitives/textarea';
+import { toast } from '../../../ui/primitives/toast';
 import {
   agentProfileQuery,
   saveAgentProfile,
