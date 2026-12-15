@@ -35,6 +35,7 @@ export async function startTestControlServer(input: {
     appId: string;
   }>;
   runtimeApp?: unknown;
+  agentSettings?: ControlRouteContext['agentSettings'];
   uiDistDir?: string;
   routeProfile?: 'full' | 'ops';
   processRole?: 'all' | 'control' | 'live-worker' | 'job-worker';
@@ -55,6 +56,7 @@ export async function startTestControlServer(input: {
     ...(input.extraKeys ?? []),
   ]);
   const handle = startControlServer({
+    agentSettings: input.agentSettings,
     processTeamsActivity: input.processTeamsActivity,
     app:
       input.runtimeApp ??

@@ -27,6 +27,7 @@ function status(
     agent: null,
     workspace: null,
     slackCreateManifestUrl: null,
+    slackPermissionGroups: [],
     conversation: null,
     verification: null,
   };

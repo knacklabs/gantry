@@ -129,7 +129,13 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       const status = (await page.evaluate(`(async () => {
       const { onboardingApi } = await import('/ui/src/features/onboarding/api.ts');
       return onboardingApi.status();
-    })()`)) as { slackCreateManifestUrl: string };
+    })()`)) as {
+        slackCreateManifestUrl: string;
+        slackPermissionGroups: Array<{
+          title: string;
+          scopes: string[];
+        }>;
+      };
       const createDisclosure = page
         .locator('summary')
         .filter({ hasText: 'Create a Slack app' });
@@ -145,6 +151,48 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         JSON.parse(manifest.searchParams.get('manifest_json')!)
           .display_information.name,
       ).toBe('Alex');
+      expect(status.slackPermissionGroups.length).toBeGreaterThan(0);
+      expect(
+        status.slackPermissionGroups.flatMap((group) => group.scopes),
+      ).toEqual(expect.arrayContaining(['chat:write', 'channels:read']));
+      await page
+        .getByRole('button', { name: 'See what it sets up', exact: true })
+        .click();
+      const manifestDrawer = page.getByRole('dialog', {
+        name: 'What the button sets up in Slack',
+      });
+      expect(await manifestDrawer.locator('pre').textContent()).toBe(
+        JSON.stringify(
+          JSON.parse(manifest.searchParams.get('manifest_json')!),
+          null,
+          2,
+        ),
+      );
+      for (const group of status.slackPermissionGroups) {
+        await manifestDrawer
+          .getByRole('heading', { name: group.title, exact: true })
+          .waitFor();
+        for (const scope of group.scopes)
+          await manifestDrawer.getByText(scope, { exact: true }).waitFor();
+      }
+      await manifestDrawer
+        .getByRole('button', { name: 'Close Slack app manifest', exact: true })
+        .click();
+      await page
+        .getByRole('button', { name: 'Where to find the tokens', exact: true })
+        .click();
+      const tokenDrawer = page.getByRole('dialog', {
+        name: 'Where to find the tokens',
+      });
+      await tokenDrawer
+        .getByRole('heading', { name: 'App-level token', exact: true })
+        .waitFor();
+      await tokenDrawer
+        .getByRole('heading', { name: 'Bot user OAuth token', exact: true })
+        .waitFor();
+      await tokenDrawer
+        .getByRole('button', { name: 'Close token guide', exact: true })
+        .click();
       await createDisclosure.click();
       expect(
         await page
@@ -205,10 +253,19 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       connectKeys.push(connected.request().headers()['idempotency-key']);
       expect(new Set(connectKeys).size).toBe(1);
       expect(connectKeys[0]).toBeTruthy();
-      await page.getByText('team-support', { exact: true }).waitFor();
       expect(await bot().inputValue()).toBe('');
       expect(await app().inputValue()).toBe('');
       await expectSecretsAbsent();
+      await page.goto(`${origin}/ui/channel-accounts`);
+      await page
+        .getByRole('heading', { name: 'Channel accounts', exact: true })
+        .waitFor();
+      await page
+        .getByRole('table')
+        .getByText('Acme Support', { exact: true })
+        .waitFor();
+      await openWorkspace();
+      await page.getByText('team-support', { exact: true }).waitFor();
       expect(await next().isDisabled()).toBe(true);
       await page
         .getByText(/private channels.*invite|invite.*private channel/i)
@@ -539,9 +596,6 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           priorFailure === 'none' ? BOT : `xoxb-replacement-${priorFailure}`;
         await bot().fill(replacement);
         await app().fill(APP_TOKEN);
-        await page
-          .getByLabel('Workspace name', { exact: true })
-          .fill(`Workspace ${priorFailure}`);
         // Keep the in-memory Join or confirmation failure through a long sleep.
         if (priorFailure !== 'none') vi.setSystemTime(Date.now() + 61 * 60_000);
         const failed = await connect();
@@ -603,6 +657,15 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           await authorization.close();
         }
         await page.bringToFront();
+        // Headless Chromium keeps both tabs focused, so fire the return event explicitly.
+        await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+        await page
+          .getByRole('alert')
+          .filter({ hasText: /sign in again/i })
+          .waitFor({ state: 'hidden' });
+        await page
+          .getByRole('link', { name: /sign in again/i })
+          .waitFor({ state: 'hidden' });
         await retry.waitFor();
         expect(attempts).toHaveLength(attemptCount);
         expect(await bot().inputValue()).toBe(replacement);
@@ -728,18 +791,19 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
                   await bot(visual.page).focus();
                 } else if (state === 'validation') {
                   await visual.page
-                    .getByLabel('Workspace name', { exact: true })
-                    .fill('');
-                  await visual.page
                     .getByRole('button', {
                       name: /^(Connect|Reconnect) workspace$/,
                     })
                     .click();
                   await visual.page
-                    .getByText('Name the workspace.', { exact: true })
+                    .getByText('Enter the app token or its named reference.', {
+                      exact: true,
+                    })
                     .waitFor();
                   await visual.page
-                    .getByText('Name the workspace.', { exact: true })
+                    .getByText('Enter the app token or its named reference.', {
+                      exact: true,
+                    })
                     .scrollIntoViewIfNeeded();
                   expect(await next(visual.page).isDisabled()).toBe(true);
                 } else if (

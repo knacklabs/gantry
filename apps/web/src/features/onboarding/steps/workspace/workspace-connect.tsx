@@ -3,6 +3,8 @@ import { Check, ChevronDown, ExternalLink } from 'lucide-react';
 
 import { TextField } from '../../../../ui/compositions/text-field';
 import { Button } from '../../../../ui/primitives/button';
+import type { OnboardingStatusResponse } from '../../api-types';
+import { SlackManifestDrawer, SlackTokenGuideDrawer } from './slack-drawers';
 import type { useWorkspace } from './use-workspace';
 
 function markPointerOpen(event: MouseEvent<HTMLElement>) {
@@ -15,12 +17,13 @@ type WorkspaceState = ReturnType<typeof useWorkspace>;
 export function WorkspaceConnect({
   state,
   connected,
-  manifestUrl,
+  status,
 }: {
   state: WorkspaceState;
   connected: boolean;
-  manifestUrl: string | null;
+  status: OnboardingStatusResponse;
 }) {
+  const manifestUrl = status.slackCreateManifestUrl;
   const { form, pending, connect, edit } = state;
   const { errors } = form.formState;
   return (
@@ -54,6 +57,7 @@ export function WorkspaceConnect({
               Reload saved progress to get your employee’s Slack app link.
             </p>
           )}
+          <SlackManifestDrawer status={status} />
           <p>
             The app uses Socket Mode to receive messages. You choose its
             conversation and approver in the next step.
@@ -97,13 +101,6 @@ export function WorkspaceConnect({
             another setup may need updated permissions and a fresh install.
           </p>
           <fieldset disabled={Boolean(pending)}>
-            <TextField
-              id="workspace-label"
-              label="Workspace name"
-              autoComplete="off"
-              error={errors.label?.message}
-              {...form.register('label')}
-            />
             <div className="workspace-token-fields">
               <TextField
                 id="workspace-app-token"
@@ -130,6 +127,7 @@ export function WorkspaceConnect({
               <code>env:SLACK_BOT_TOKEN</code>. Saved credentials are never
               shown back.
             </p>
+            <SlackTokenGuideDrawer />
             <Button type="submit" disabled={Boolean(pending)}>
               {pending === 'connect'
                 ? 'Connecting…'

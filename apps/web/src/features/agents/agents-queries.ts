@@ -9,6 +9,7 @@ export const agentQueryKeys = {
 };
 
 export type AgentDirectoryItem = {
+  isDefault: boolean;
   id: string;
   name: string;
   status: 'active' | 'disabled' | 'offboarded';
@@ -62,6 +63,37 @@ export function agentDetailQuery(agentId: string) {
       return response.json() as Promise<{ agent: AgentDirectoryItem }>;
     },
   });
+}
+
+export type EmployeeDataKind = 'conversations' | 'memory';
+
+export async function deleteEmployee(
+  agentId: string,
+  keep: EmployeeDataKind[],
+): Promise<{
+  deleted: { name: string; archiveId: string | null };
+  cleanupFailed: string[];
+}> {
+  const response = await browserFetch(
+    `/ui/api/agents/${encodeURIComponent(agentId)}`,
+    {
+      method: 'DELETE',
+      credentials: 'same-origin',
+      headers: { 'content-type': 'application/json', ...browserCsrfHeader() },
+      body: JSON.stringify({ keep }),
+    },
+  ).catch(() => {
+    throw new Error(
+      'Could not reach Gantry. Check your connection and try again.',
+    );
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new Error(
+      body?.error?.message ?? 'Could not delete this AI employee. Try again.',
+    );
+  }
+  return response.json();
 }
 
 export type AgentProfileKind = 'soul' | 'agents';

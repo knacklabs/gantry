@@ -30,6 +30,23 @@ export const SLACK_APP_MANIFEST = {
   },
 } as const;
 
+export function slackManifestPermissionGroups() {
+  return [
+    {
+      title: 'Core messaging',
+      description:
+        'Read invited conversations, receive mentions, and send replies.',
+      scopes: [...SLACK_REQUIRED_BOT_SCOPES],
+    },
+    {
+      title: 'Files and canvases',
+      description:
+        'Read and create files or canvases when your employee needs them.',
+      scopes: [...SLACK_FEATURE_BOT_SCOPES],
+    },
+  ];
+}
+
 export function missingSlackBotScopes(grantedScopes: readonly string[]): {
   core: string[];
   feature: string[];
