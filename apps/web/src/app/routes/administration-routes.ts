@@ -3,6 +3,7 @@ import {
   lazyRouteComponent,
   stripSearchParams,
 } from '@tanstack/react-router';
+import { z } from 'zod';
 
 import {
   agentDetailSearchSchema,
@@ -72,7 +73,23 @@ const personDetailRoute = createRoute({
   ),
 });
 
+const archivesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: 'settings/archives',
+  validateSearch: z.object({
+    archive: z.string().optional(),
+    page: z.number().int().positive().optional(),
+    sort: z.enum(['name', 'deletedAt']).optional(),
+    desc: z.boolean().optional(),
+  }),
+  component: lazyRouteComponent(
+    () => import('../../features/archives/archives-route'),
+    'ArchivesRoute',
+  ),
+});
+
 export const administrationRoutes = [
+  archivesRoute,
   agentsRoute,
   roleLibraryRoute,
   agentCreateRoute,
