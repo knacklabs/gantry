@@ -5,6 +5,7 @@ import { useMemo, useState } from 'react';
 
 import { PageContainer } from '../../../ui/compositions/page-container';
 import { PageHeader } from '../../../ui/compositions/page-header';
+import { PageState } from '../../../ui/compositions/page-state';
 import { Panel } from '../../../ui/compositions/panel';
 import { SelectField } from '../../../ui/compositions/select-field';
 import { TextField } from '../../../ui/compositions/text-field';
@@ -75,15 +76,15 @@ export function ProvidersRoute() {
       </div>
 
       <Panel>
-        {query.isLoading ? (
-          <p className="p-4 text-sm text-text-muted">Loading providers…</p>
+        {query.isPending ? (
+          <PageState kind="loading" title="Loading providers" />
         ) : null}
         {query.isError ? (
           <p className="p-4 text-sm text-danger">
             Model providers could not be loaded.
           </p>
         ) : null}
-        {!query.isLoading && !query.isError ? (
+        {query.data ? (
           <ul className="m-0 grid list-none divide-y divide-border p-0">
             {visible.map((provider) => (
               <ProviderRow
