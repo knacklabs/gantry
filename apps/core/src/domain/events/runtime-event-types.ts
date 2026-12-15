@@ -19,6 +19,7 @@ export const RUNTIME_EVENT_TYPES = {
   IDENTITY_RESOLVED: 'identity.resolved',
   IDENTITY_ALIAS_LINKED: 'identity.alias.linked',
   IDENTITY_ALIAS_RETIRED: 'identity.alias.retired',
+  IDENTITY_DELETED: 'identity.deleted',
   IDENTITY_OFFBOARDED: 'identity.offboarded',
   IDENTITY_DELETED: 'identity.deleted',
   IDENTITY_MERGED: 'identity.merged',
