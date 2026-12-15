@@ -1,5 +1,12 @@
 {
   "accounting_since": "2026-12-15T09:29:45.455054+00:00",
+  "chat": {
+    "approval": null,
+    "claude": null,
+    "conversation": "01a27915-95ed-75c3-9bc8-90ae57407a61",
+    "head": null,
+    "start": "4fc6daa4d10b14a6087b06a214268ace162becab"
+  },
   "doc": "plans/ONBOARD-CONNECT-1.md",
   "human_touches": 0,
   "status": "planning",
