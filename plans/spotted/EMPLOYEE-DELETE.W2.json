@@ -1,0 +1,48 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/core/test/e2e/console-employee-delete.postgres.e2e.test.ts\tTest: 2. Unticked data is kept and listed in Settings \u2192 Archives under that employee.\tEMPLOYEE-DELETE/W2",
+      "kind": "bug",
+      "path": "apps/core/test/e2e/console-employee-delete.postgres.e2e.test.ts",
+      "line": 323,
+      "text": "Test: 2. Unticked data is kept and listed in Settings \u2192 Archives under that employee.",
+      "from": "blocking",
+      "item": "EMPLOYEE-DELETE/W2",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/core/test/e2e/console-employee-delete.postgres.e2e.test.ts\tTest: 4. In Archives a person can view what was kept for each deleted employee and permanently delete any part of it or all of it.\tEMPLOYEE-DELETE/W2",
+      "kind": "bug",
+      "path": "apps/core/test/e2e/console-employee-delete.postgres.e2e.test.ts",
+      "line": 377,
+      "text": "Test: 4. In Archives a person can view what was kept for each deleted employee and permanently delete any part of it or all of it.",
+      "from": "blocking",
+      "item": "EMPLOYEE-DELETE/W2",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/web/src/features/archives/archive-details.tsx\tBound the number of archived messages rendered when opening a conversation\tEMPLOYEE-DELETE/W2",
+      "kind": "bug",
+      "path": "apps/web/src/features/archives/archive-details.tsx",
+      "line": 196,
+      "text": "Bound the number of archived messages rendered when opening a conversation",
+      "from": "blocking",
+      "item": "EMPLOYEE-DELETE/W2",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/web/src/features/archives/archives-route.tsx\tRestore keyboard focus to a surviving control after permanent deletion\tEMPLOYEE-DELETE/W2",
+      "kind": "bug",
+      "path": "apps/web/src/features/archives/archives-route.tsx",
+      "line": 134,
+      "text": "Restore keyboard focus to a surviving control after permanent deletion",
+      "from": "blocking",
+      "item": "EMPLOYEE-DELETE/W2",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

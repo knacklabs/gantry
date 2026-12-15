@@ -9,6 +9,119 @@
     "start": "09c02b62c4046c9a44dfb86b9ab8300f660a3875"
   },
   "human_touches": 0,
+  "known": [
+    {
+      "area": "apps/core/test/e2e/console-employee-delete.postgres.e2e.test.ts",
+      "file": "apps/core/test/e2e/console-employee-delete.postgres.e2e.test.ts",
+      "gain": 4,
+      "harm": 3,
+      "line": 377,
+      "outcome": "open",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Test: 4. In Archives a person can view what was kept for each deleted employee and permanently delete any part of it or all of it.",
+      "work": 2
+    },
+    {
+      "area": "apps/web/src/features/archives/archives-route.tsx",
+      "file": "apps/web/src/features/archives/archives-route.tsx",
+      "gain": 4,
+      "harm": 3,
+      "line": 134,
+      "outcome": "open",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Restore keyboard focus to a surviving control after permanent deletion",
+      "work": 2
+    },
+    {
+      "area": "apps/web/src/features/archives/archive-details.tsx",
+      "file": "apps/web/src/features/archives/archive-details.tsx",
+      "gain": 4,
+      "harm": 3,
+      "line": 196,
+      "outcome": "open",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Bound the number of archived messages rendered when opening a conversation",
+      "work": 2
+    },
+    {
+      "area": "apps/core/test/e2e/console-employee-delete.postgres.e2e.test.ts",
+      "file": "apps/core/test/e2e/console-employee-delete.postgres.e2e.test.ts",
+      "gain": 3,
+      "harm": 3,
+      "line": 323,
+      "outcome": "open",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Test: 2. Unticked data is kept and listed in Settings \u2192 Archives under that employee.",
+      "work": 1
+    }
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "f3c143412c62fa69472d3d4ed3095a762621e80f007c61c69a5ced5dacb989e8",
+    "changed": "1fe11773323e0432952ba4a6bd4fab1f8d8b012ec0d229de1f3ca248e488dd7f",
+    "commit": "95e68f621ff0cec682e51b848b1a17773d71caba",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {
+      "1": 1,
+      "2": 2,
+      "3": 3,
+      "4": 4
+    },
+    "findings": [
+      {
+        "body": "Gain 4, Work 2, Harm 3\nRaise: Test. The journey deletes Billing\u2019s conversations before exercising Delete everything, leaving only memory. Sales also has only memory when Delete memory is exercised. The test would pass if Delete everything deleted only memory, or if Delete memory incorrectly erased the entire archive. Exercise both actions against archives containing both kinds and verify the surviving or removed data after reload.\nCase: normal use - an administrator permanently deletes memory while intending to retain conversations.",
+        "file": "apps/core/test/e2e/console-employee-delete.postgres.e2e.test.ts",
+        "gain": 4,
+        "harm": 3,
+        "line": 377,
+        "priority": "P1",
+        "title": "Test: 4. In Archives a person can view what was kept for each deleted employee and permanently delete any part of it or all of it.",
+        "work": 2
+      },
+      {
+        "body": "Gain 4, Work 2, Harm 3\nRaise: Functional. The drawer always cancels automatic focus restoration and focuses the original opener. Deleting everything or the last kept kind removes that opener from the table when the list refreshes. Keyboard users consequently lose their focus position after completing the destructive action. Restore focus to a surviving row or a stable focusable page heading when the original row is removed.\nCase: normal use - a keyboard user opens an archive with Enter, permanently deletes it and continues reviewing the remaining archives.",
+        "file": "apps/web/src/features/archives/archives-route.tsx",
+        "gain": 4,
+        "harm": 3,
+        "line": 134,
+        "priority": "P1",
+        "title": "Restore keyboard focus to a surviving control after permanent deletion",
+        "work": 2
+      },
+      {
+        "body": "Gain 4, Work 2, Harm 3\nRaise: Scale. Opening a conversation mounts every returned message and its attachments synchronously, including localized date formatting for each message. A channel averaging 50 messages per working day reaches 10,000 messages in 200 days, resulting in tens of thousands of DOM elements in the drawer. Render messages in bounded batches so administrators can open and navigate long conversations without blocking the interface.\nCase: normal use - an administrator opens the retained history of an active team channel.\nAdds work: bounded message rendering; F 2 x H 2 = 4; 2 x C = 4",
+        "file": "apps/web/src/features/archives/archive-details.tsx",
+        "gain": 4,
+        "harm": 3,
+        "line": 196,
+        "priority": "P1",
+        "title": "Bound the number of archived messages rendered when opening a conversation",
+        "work": 2
+      },
+      {
+        "body": "Gain 3, Work 1, Harm 3\nRaise: Test. Billing keeps both kinds, but its table row is checked only for conversations and messages. The memory count is checked on Sales, which keeps memory alone. A table that displays only the first kept kind per employee would pass these assertions even though Billing\u2019s retained memory was missing from its listing. Assert the memory count on Billing\u2019s row as well.\nCase: normal use - an administrator keeps both kinds and checks the archive list to see what was retained.",
+        "file": "apps/core/test/e2e/console-employee-delete.postgres.e2e.test.ts",
+        "gain": 3,
+        "harm": 3,
+        "line": 323,
+        "priority": "P1",
+        "title": "Test: 2. Unticked data is kept and listed in Settings \u2192 Archives under that employee.",
+        "work": 1
+      }
+    ],
+    "id": "8ff45fcd-59a2-4629-beca-47a3b5b29bd7",
+    "last_finding_number": 4,
+    "status": "blocked"
+  },
   "round": 2,
   "status": "fixing",
   "steps": [
@@ -25,6 +138,10 @@
       "at": "2026-12-15T19:16:26.797245+00:00",
       "round": 2,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-15T19:26:07.564320+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
