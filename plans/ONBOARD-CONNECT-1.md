@@ -1,6 +1,6 @@
 # Fix the onboarding Connect workspace step
 
-4 parts · Risks: local installs keep their sign-in fresh while a console page is open · New moving parts: a background sign-in refresh on local installs; a brand-logo package for the workspace choices
+4 parts · Risks: local installs keep their sign-in fresh while a console page is open · New moving parts: a background sign-in refresh on local installs
 
 ## What changes for you
 
@@ -12,7 +12,7 @@
 - The Slack step looks and works like the reference design. It has numbered phase cards, a "See what it sets up" panel for the Slack app, and a "Where to find the tokens" panel. It checks the tokens as you type. It also has the reference's workspace choice chips, wording, and Back and Continue footer.
 - You no longer type a workspace name. Gantry names the connected account after your Slack workspace, or "Slack workspace" if Slack does not give a name.
 
-Design: none (matches the existing reference branch backup/onboarding-ui-v2 screen for screen; no new design)
+Design: none (the approved design basis for the Slack flow and its two panels is the existing reference branch backup/onboarding-ui-v2, which the owner chose: "check the latest one for reference"; this story matches it screen for screen and adds no new design)
 
 ## Why
 
@@ -101,11 +101,16 @@ no entry. -->
    - **Fix.** The visible step changes only on first load, on explicit `navigate`, or when it is ahead of the server's step:
      - Make `loaded` keep `state.step` in every other case.
      - Dispatch `loaded` from one place.
-     - Remove the "refresh, then navigate back" calls in the model step. Part 4 removes the ones in `use-workspace.ts`.
+     - A server step that moved backwards on a newer version is upstream invalidation. The screen follows it, as today.
+     - Keep the explicit "Reload saved progress" button working. `refresh` returns the freshly loaded status. `resume` in `use-model-setup.ts:127-130` navigates to that status's step, not the stale `status.step` captured before the reload.
+     - Remove the other "refresh, then navigate back" calls in the model step. Part 4 removes the ones in `use-workspace.ts`.
    - **First phase card.** "Create the app" is open when the step opens. Part 4 builds the cards.
    - **Tests.**
-     - New unit test `apps/web/src/features/onboarding/state.test.ts` for the reducer rule. A load with a newer version and the same or a later server step keeps the visible step. A load whose server step is behind the visible step moves it back.
-     - End-to-end case in `apps/core/test/e2e/onboarding-saved-progress.postgres.e2e.test.ts`: from a saved step 1, open Connect workspace and cause a status reload, first with a focus change and then with "Reload saved progress". The heading stays on Connect workspace.
+     - Extend the existing owner test `apps/web/src/features/onboarding/onboarding-model-setup.test.ts`. The constitution keeps the web app at its three onboarding unit tests, so add no new web unit test file. Add two expectations to "keeps an earlier screen on an unchanged refresh and follows upstream invalidation":
+       - A newer version whose server step is the same or later keeps the visible step.
+       - A load whose server step is behind the visible step moves the screen to it.
+     - Lines 88-92 (server step moved from verification back to workspace, the visible step follows) stay true under this rule. Update them only if the rule the builder lands differs.
+     - End-to-end case in `apps/core/test/e2e/onboarding-saved-progress.postgres.e2e.test.ts`: from a saved step 1, open Connect workspace and cause a status reload, first with a focus change. The heading stays on Connect workspace. The existing check stays passing: go back to Create Employee, then "Reload saved progress" returns to Connect workspace (`onboarding-saved-progress.postgres.e2e.test.ts:261-275`).
 
 3. Slack step matches the reference.
    - **Reference files.** Copy the reference UI pixel for pixel, but not its server wiring. Read the files with `git show backup/onboarding-ui-v2:<path>`, from `apps/web/src/features/onboarding/`:
@@ -130,13 +135,13 @@ no entry. -->
      - "Connect it" holds the "App-level token" and "Bot user OAuth token" fields, with their path hints and placeholders. It also has "Where to find the tokens", which opens the guide drawer. Its "Connect" button reads "Validating Slack…" while pending.
    - **Token checks.**
      - Copy `slackTokenError`: each token is required, and they start with `xapp-` and `xoxb-`.
-     - The checks run on blur and on Connect. They show inline with `role="alert"`.
+     - The checks run on blur and on Connect, as in the reference. Once a field shows an error, the error updates as the person types, so a fixed token clears it. Errors show inline with `role="alert"`.
      - Main supports named `env:` and `aws-sm:` references, so skip the prefix check for values that start with them.
    - **After connecting.**
      - The Connect card shows the reference's "Slack connected" pill.
      - Keep main's channel list (`workspace-channels.tsx`) below the cards, restyled to the card look. Main needs a joined channel before Continue.
      - Add a quiet "Use different tokens" text button that shows the fields again, so the person can reconnect.
-   - **Workspace chips.** Show Slack, Microsoft Teams, Discord and Telegram in the reference chip style, with brand logos. Only Slack can be selected. The others stay disabled with "Coming soon", because main's onboarding connects only Slack.
+   - **Workspace chips.** Show Slack, Microsoft Teams, Discord and Telegram in the reference chip style, with brand logos from local SVG files in `apps/web/src/assets/providers/`, exported from its `index.ts`. Only Slack can be selected. The others stay disabled with "Coming soon", because main's onboarding connects only Slack.
    - **Footer.** Copy the reference footer into a reusable `OnboardingFooter` in `apps/web/src/features/onboarding/shell/onboarding-footer.tsx`.
      - It shows "Back", and "Continue" with a chevron. While pending, it shows a spinner and "Saving…".
      - Wire it to main's `navigate('model')` and the existing `continue()`, which confirms the joined channel.
@@ -154,7 +159,7 @@ no entry. -->
        5. Connect and see "Slack connected".
        6. Join a channel, then Continue to reach Assign Work.
      - Re-record the workspace visual baselines with `GANTRY_UPDATE_ONBOARDING_BASELINES=1`, and check them by eye against the reference.
-     - New unit test for `slackTokenError` in `apps/web/src/features/onboarding/steps/workspace/workspace-content.test.ts`.
+     - Prove the token rule in the story flow: a wrong prefix, an empty field, a named `env:` reference that is accepted, and an error that clears as the person types. Add no new web unit test file.
 
 4. No workspace name; the account is named from Slack.
    - **What happens today.**
@@ -212,9 +217,9 @@ queue, background job or abstraction layer, with the Done-when item that needs i
 | ID | Name | What it delivers | Covers | Scope | Tests | After | User-facing | Developer |
 |---|---|---|---|---|---|---|---|---|
 | T1 | Keep local sign-in fresh | Renew route for local loopback sessions (60-minute window, one conditional update). Console heartbeat that renews while a page is open. The "could not be verified" copy. About 200 changed lines. | 1 | `apps/core/src/control/server/routes/browser-auth.ts`, `apps/core/src/adapters/storage/postgres/repositories/authentication-repository.postgres.ts`, `apps/core/src/application/auth/auth-foundations.ts`, `apps/web/src/lib/auth/local-session-renewal.ts`, `apps/web/src/app/root-route.tsx` | New `apps/core/test/integration/local-session-renewal.postgres.integration.test.ts` and `apps/core/test/e2e/local-session-renewal.postgres.e2e.test.ts`; the reauthentication case in `apps/core/test/e2e/onboarding-workspace.postgres.e2e.test.ts` changed to more than 60 minutes with no page open | | yes | |
-| T2 | Show server reasons and keep the step | Shared toast wrapper. Server messages in onboarding errors, with the 140-character toast rule. Step reducer fix, so a reload keeps Connect workspace open. About 250 changed lines. | 2, 5 | `apps/web/src/ui/primitives/toast.ts`, `apps/web/src/features/onboarding/api.ts`, `apps/web/src/features/onboarding/errors.ts`, `apps/web/src/features/onboarding/state.ts`, `apps/web/src/features/onboarding/route.tsx`, `apps/web/src/features/onboarding/shell/notification-host.tsx`, `apps/web/src/features/onboarding/steps/model/*`, `apps/web/src/features/onboarding/steps/assignment/*`, `apps/web/src/features/onboarding/steps/verification/*`, `apps/web/src/app/app-shell.tsx`, `apps/web/src/features/agents/components/agent-persona-editor.tsx`, `apps/core/src/control/server/routes/browser-onboarding-status.ts` (only if the reproduction shows the server step drops) | New `apps/web/src/features/onboarding/state.test.ts`; the Connect workspace reload case in `apps/core/test/e2e/onboarding-saved-progress.postgres.e2e.test.ts`; the blocked-request case in `apps/core/test/e2e/onboarding-step-one.postgres.e2e.test.ts`; `apps/web/src/features/onboarding/onboarding-model-setup.test.ts` updated if it asserts old copy | T1 | yes | |
+| T2 | Show server reasons and keep the step | Shared toast wrapper. Server messages in onboarding errors, with the 140-character toast rule. Step reducer fix, so a reload keeps Connect workspace open. About 250 changed lines. | 2, 5 | `apps/web/src/ui/primitives/toast.ts`, `apps/web/src/features/onboarding/api.ts`, `apps/web/src/features/onboarding/errors.ts`, `apps/web/src/features/onboarding/state.ts`, `apps/web/src/features/onboarding/route.tsx`, `apps/web/src/features/onboarding/shell/notification-host.tsx`, `apps/web/src/features/onboarding/steps/model/*`, `apps/web/src/features/onboarding/steps/assignment/*`, `apps/web/src/features/onboarding/steps/verification/*`, `apps/web/src/app/app-shell.tsx`, `apps/web/src/features/agents/components/agent-persona-editor.tsx`, `apps/core/src/control/server/routes/browser-onboarding-status.ts` (only if the reproduction shows the server step drops) | Reducer expectations added to the existing `apps/web/src/features/onboarding/onboarding-model-setup.test.ts`; the Connect workspace reload case, with the existing "Reload saved progress" check kept passing, in `apps/core/test/e2e/onboarding-saved-progress.postgres.e2e.test.ts`; the blocked-request case in `apps/core/test/e2e/onboarding-step-one.postgres.e2e.test.ts` | T1 | yes | |
 | T3 | Name the Slack account and explain the app | Server names the account from the Slack team, or "Slack workspace". Workspace name field and `label` request field removed. Status gains `slackPermissionGroups`, and SDK types are regenerated. The two reference drawers are added to the current screen, on a shared side-drawer composition. The old "Sign in again" alert is dropped when the tab regains focus. About 350 changed lines. | 1, 3, 4 | `apps/core/src/channels/slack/setup-discovery.ts`, `apps/core/src/cli/slack-install-scopes.ts`, `apps/core/src/application/onboarding/workspace-service.ts`, `apps/core/src/adapters/storage/postgres/repositories/onboarding/workspace-store.postgres.ts`, `apps/core/src/control/server/routes/browser-onboarding-workspace.ts`, `apps/core/src/control/server/routes/browser-onboarding-status.ts`, `apps/core/src/control/server/routes/browser-onboarding-contract.ts`, `apps/core/src/control/server/openapi-onboarding-routes.ts`, `packages/sdk/src/generated/openapi.ts`, `apps/web/src/features/onboarding/api-types.ts`, `apps/web/src/ui/compositions/side-drawer.tsx`, `apps/web/src/features/onboarding/steps/workspace/*`, `apps/web/visual-baselines/workspace/*` | Team-name and fallback cases in `apps/core/test/integration/onboarding-workspace.postgres.integration.test.ts`; the label case removed from `apps/core/test/unit/application/onboarding/workspace-service.test.ts` and from other onboarding connect requests in tests; `apps/core/test/e2e/onboarding-workspace.postgres.e2e.test.ts` connects with no name, sees "Acme Support" on `/ui/channel-accounts`, and opens both drawers; in the reauthentication case, after the reauthorize popup the "Sign in again" alert is gone and Retry stays | T1, T2 | yes | |
-| T4 | Rebuild the Slack step from the reference | Phase cards, token checks as you type, workspace chips with logos, the reusable onboarding footer and the reference wording. Channel list restyled under the cards. Workspace errors through the T2 helper and toast wrapper. Re-recorded baselines. About 450 changed lines. | 2, 3, 5 | `apps/web/src/features/onboarding/steps/workspace/*`, `apps/web/src/features/onboarding/shell/onboarding-footer.tsx`, `apps/web/package.json`, `package-lock.json`, `apps/web/visual-baselines/workspace/*` | The main flow of `apps/core/test/e2e/onboarding-workspace.postgres.e2e.test.ts` rewritten as the story test: local install, first card open, both drawers, inline check, connect, the long Slack reason inline and in a toast, join, Continue to Assign Work; new `apps/web/src/features/onboarding/steps/workspace/workspace-content.test.ts` | T2, T3 | yes | |
+| T4 | Rebuild the Slack step from the reference | Phase cards, token checks as you type, workspace chips with logos, the reusable onboarding footer and the reference wording. Channel list restyled under the cards. Workspace errors through the T2 helper and toast wrapper. Re-recorded baselines. About 450 changed lines. | 2, 3, 5 | `apps/web/src/features/onboarding/steps/workspace/*`, `apps/web/src/features/onboarding/shell/onboarding-footer.tsx`, `apps/web/src/assets/providers/*`, `apps/web/visual-baselines/workspace/*` | The main flow of `apps/core/test/e2e/onboarding-workspace.postgres.e2e.test.ts` rewritten as the story test: local install, first card open, both drawers, inline check, connect, the long Slack reason inline and in a toast, token rule cases, join, Continue to Assign Work | T2, T3 | yes | |
 
 New moving parts: background sign-in refresh, made of the local renew route and the console heartbeat (item 1)
 
