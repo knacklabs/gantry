@@ -1,3 +1,4 @@
+import { handleBrowserArchiveRoutes } from '@core/control/server/routes/browser-archives.js';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createHash } from 'node:crypto';
 
@@ -90,6 +91,11 @@ const expectedControlRoutes = [
   'GET /ui/api/jobs/{jobId}',
   'GET /ui/api/questions',
   'POST /ui/api/questions/{requestId}/answer',
+  'GET /ui/api/archives',
+  'GET /ui/api/archives/{archiveId}',
+  'GET /ui/api/archives/{archiveId}/conversations/{conversationId}',
+  'DELETE /ui/api/archives/{archiveId}/kinds/{kind}',
+  'DELETE /ui/api/archives/{archiveId}',
   'DELETE /ui/api/agents/{agentId}',
   'GET /ui/api/agents/{agentId}/audit',
   'GET /ui/api/agents/{agentId}/workflow-map',
@@ -426,6 +432,10 @@ async function isRecognizedByRuntime(method: string, pathname: string) {
   const url = new URL(pathname, 'http://localhost');
   const handlers = [
     () =>
+      handleBrowserArchiveRoutes(req, res, ctx, pathname, {
+        authentication: { mode: 'local', canonicalOrigin: 'http://localhost' },
+      }),
+    () =>
       handleBrowserAgentRoutes(req, res, ctx, pathname, url, {
         authentication: { mode: 'local', canonicalOrigin: 'http://localhost' },
       }),
@@ -504,6 +514,39 @@ describe('control OpenAPI documentation', () => {
     // body and browser security contract. A missing path or drifting schema
     // breaks clients; existing inventory alone cannot catch body drift. No seam.
     expect(documentedRoutes()).toEqual(expectedControlRoutes);
+    // Test audit: extend this public documentation contract. Missing archive
+    // paths, scopes or delete parameters break API clients; HTTP tests cannot
+    // detect documentation drift. No new production seam.
+    for (const [path, method] of [
+      ['/ui/api/archives', 'get'],
+      ['/ui/api/archives/{archiveId}', 'get'],
+      ['/ui/api/archives/{archiveId}/conversations/{conversationId}', 'get'],
+      ['/ui/api/archives/{archiveId}/kinds/{kind}', 'delete'],
+      ['/ui/api/archives/{archiveId}', 'delete'],
+    ]) {
+      const archiveOperation = getGantryOpenApiDocument().paths[path][method];
+      expect(archiveOperation.security).toEqual([
+        { browserSession: [] },
+        { hostedBrowserSession: [] },
+      ]);
+      expect(archiveOperation['x-gantry-required-scopes']).toEqual([
+        'agents:admin',
+      ]);
+      if (method === 'delete')
+        expect(archiveOperation.parameters).toContainEqual(
+          expect.objectContaining({ name: 'X-CSRF-Token', required: true }),
+        );
+    }
+    expect(
+      getGantryOpenApiDocument().paths[
+        '/ui/api/archives/{archiveId}/kinds/{kind}'
+      ].delete.parameters,
+    ).toContainEqual(
+      expect.objectContaining({
+        name: 'kind',
+        schema: { type: 'string', enum: ['conversations', 'memory'] },
+      }),
+    );
     const operation =
       getGantryOpenApiDocument().paths['/ui/api/agents/{agentId}'].delete;
     expect(operation.security).toEqual([
