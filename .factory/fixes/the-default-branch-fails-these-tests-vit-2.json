@@ -1,0 +1,19 @@
+{
+  "accounting_since": "2026-12-15T11:54:20.243788+00:00",
+  "base": "5095b2eed3d23153f4492d232f6ad2d8a9f65a2b",
+  "branch": "fix/the-default-branch-fails-these-tests-vit-2",
+  "done_when": "These tests pass on the default branch: vitest vitest.unit.config.ts apps/core/test/unit/storage/postgres-raw-sql-allowlist.test.ts::Postgres raw SQL allowlist > keeps active raw driver SQL limited to operational primitives",
+  "fix_kind": "backend",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-15T11:54:20.220484+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true,
+  "why": "The default branch fails these tests: vitest vitest.unit.config.ts apps/core/test/unit/storage/postgres-raw-sql-allowlist.test.ts::Postgres raw SQL allowlist > keeps active raw driver SQL limited to operational primitives"
+}
