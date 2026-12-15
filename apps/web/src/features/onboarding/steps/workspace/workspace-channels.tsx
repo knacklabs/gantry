@@ -2,7 +2,11 @@ import { Check, Hash, LockKeyhole } from 'lucide-react';
 
 import { Button } from '../../../../ui/primitives/button';
 import { Skeleton } from '../../../../ui/primitives/skeleton';
-import { workspaceError, type useWorkspace } from './use-workspace';
+import {
+  revealWorkspaceError,
+  workspaceError,
+  type useWorkspace,
+} from './use-workspace';
 
 export function WorkspaceChannels({
   state,
@@ -79,7 +83,9 @@ export function WorkspaceChannels({
             </p>
           )}
           {channels.isError && (
-            <p role="alert">{workspaceError(channels.error)}</p>
+            <p role="alert" ref={revealWorkspaceError}>
+              {workspaceError(channels.error)}
+            </p>
           )}
           {channels.isError ? (
             <Button

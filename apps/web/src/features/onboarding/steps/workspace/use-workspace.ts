@@ -13,6 +13,10 @@ import { credentialsSchema } from './slack-tokens';
 
 type WorkspaceRetry = 'connect' | { id: string; confirmOnly: boolean };
 
+export function revealWorkspaceError(element: HTMLElement | null) {
+  element?.scrollIntoView({ block: 'nearest' });
+}
+
 export function workspaceError(error: unknown) {
   return error instanceof OnboardingApiError
     ? error.message

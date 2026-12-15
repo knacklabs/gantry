@@ -86,10 +86,32 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       target.getByLabel('Bot user OAuth token', { exact: true });
     const app = (target: Page = page) =>
       target.getByLabel('App-level token', { exact: true });
-    const phase = (title: string, target: Page = page) =>
-      target.locator('details.workspace-phase').filter({
-        has: target.locator('summary').getByText(title, { exact: true }),
-      });
+    const intro = (target: Page) =>
+      target.getByText(
+        'Create a Slack app with everything preconfigured, then paste its two tokens here. Your employee will be ready for the channels you invite it to.',
+        { exact: true },
+      );
+    async function reopenWithKeyboard(target: Page) {
+      await target.getByText('Connect it', { exact: true }).click();
+      await app(target).waitFor();
+      await target.keyboard.press('Shift+Tab');
+      await target.keyboard.press('Enter');
+      await target
+        .getByRole('link', { name: 'Create Gantry Slack App' })
+        .waitFor();
+    }
+    const appLinkAnimating = (target: Page) =>
+      target
+        .getByRole('link', { name: 'Create Gantry Slack App' })
+        .evaluate((link) =>
+          document
+            .getAnimations()
+            .some(
+              ({ effect }) =>
+                effect instanceof KeyframeEffect &&
+                effect.target?.contains(link),
+            ),
+        );
     const channels = () =>
       calls.filter((url) => url.pathname === '/api/conversations.list');
     const openWorkspace = (target: Page = page) =>
@@ -137,38 +159,31 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       const createLink = page.getByRole('link', {
         name: 'Create Gantry Slack App',
       });
-      const createPhase = phase('Create the app');
-      const connectPhase = phase('Connect it');
       expect(await createLink.isVisible()).toBe(true);
       expect(await app().isVisible()).toBe(false);
-      expect(await page.locator('.workspace-heading p').textContent()).toBe(
-        'Create a Slack app with everything preconfigured, then paste its two tokens here. Your employee will be ready for the channels you invite it to.',
-      );
-      expect(await createPhase.textContent()).toContain(
+      await intro(page).waitFor();
+      for (const label of [
+        'Create the app',
         'One click — Slack opens ready to go',
-      );
-      expect(await createPhase.textContent()).toContain('20 sec');
-      expect(await connectPhase.textContent()).toContain(
+        '20 sec',
+        'Connect it',
         'Paste two tokens and you are done',
-      );
-      expect(await connectPhase.textContent()).toContain('30 sec');
+        '30 sec',
+      ]) {
+        await page.getByText(label, { exact: true }).waitFor();
+      }
       expect(
         await page
           .getByRole('button', { name: 'Back', exact: true })
           .isVisible(),
       ).toBe(true);
       expect(await next().isVisible()).toBe(true);
-      for (const provider of [
-        'Slack',
-        'Microsoft Teams',
-        'Discord',
-        'Telegram',
-      ]) {
-        const chip = page.getByRole('button', {
-          name: new RegExp(provider, 'i'),
-        });
-        expect(await chip.locator('img').count()).toBe(1);
-      }
+      // The rendered baselines check each provider's artwork.
+      expect(
+        await page
+          .getByRole('button', { name: 'Slack', exact: true })
+          .isEnabled(),
+      ).toBe(true);
       expect(
         await page
           .getByRole('button', { name: /^Slack$/ })
@@ -197,7 +212,9 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       const manifestDrawer = page.getByRole('dialog', {
         name: 'What the button sets up in Slack',
       });
-      expect(await manifestDrawer.locator('pre').textContent()).toBe(
+      expect(
+        await manifestDrawer.getByText(/"display_information"/).textContent(),
+      ).toBe(
         JSON.stringify(
           JSON.parse(manifest.searchParams.get('manifest_json')!),
           null,
@@ -214,12 +231,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       await manifestDrawer
         .getByRole('button', { name: 'Close Slack app manifest', exact: true })
         .click();
-      await connectPhase.locator('summary').click();
-      expect(await app().isVisible()).toBe(true);
-      expect(await createLink.isVisible()).toBe(false);
-      const createSummary = createPhase.locator('summary');
-      await createSummary.focus();
-      await page.keyboard.press('Enter');
+      await reopenWithKeyboard(page);
       expect(await createLink.isVisible()).toBe(true);
       expect(await app().isVisible()).toBe(false);
       const slackCreateUrl = status.slackCreateManifestUrl;
@@ -317,7 +329,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           .waitFor();
         if (code === 'SLACK_MISSING_SCOPE') {
           await page
-            .locator('[data-sonner-toast]')
+            .getByRole('region', { name: /Notifications/i })
             .getByText(error.message, { exact: true })
             .waitFor();
         }
@@ -404,6 +416,31 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       // Reconnect before testing Join so a joined later page cannot allow Continue.
       vi.stubEnv('ONBOARDING_SLACK_BOT_TOKEN', 'xoxb-workspace-replacement');
       await fillTokens(page, true);
+      // A short rejection must be readable without scrolling past every channel.
+      const context = page.context();
+      const csrf = (await context.cookies()).filter(
+        (cookie) => cookie.name === 'gantry_csrf',
+      );
+      await context.clearCookies({ name: 'gantry_csrf' });
+      expect((await connect()).status()).toBe(403);
+      const blocked = page.getByRole('alert').filter({
+        hasText:
+          'This request could not be verified. Reload the page, then try again.',
+      });
+      await blocked.waitFor();
+      expect(
+        await blocked.evaluate(
+          (element) =>
+            new Promise<number>((resolve) => {
+              const observer = new IntersectionObserver(([entry]) => {
+                observer.disconnect();
+                resolve(entry.intersectionRatio);
+              });
+              observer.observe(element);
+            }),
+        ),
+      ).toBe(1);
+      await context.addCookies(csrf);
       expect((await connect()).status()).toBe(200);
       await page.getByText('team-support', { exact: true }).waitFor();
       expect((await saved())!.providerAccountId).not.toBe(firstAccount);
@@ -473,12 +510,9 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       expect(
         calls.filter((url) => url.pathname === '/api/conversations.join'),
       ).toHaveLength(joinCallsAfterSuccess);
-      await page.waitForFunction(
-        () =>
-          !Array.from(document.querySelectorAll('button')).find(
-            (element) => element.textContent?.trim() === 'Continue',
-          )?.disabled,
-      );
+      await expect
+        .poll(() => next(page).isEnabled(), { timeout: 10000 })
+        .toBe(true);
       expect(
         await page.getByText('Joined', { exact: true }).count(),
       ).toBeGreaterThan(0);
@@ -512,12 +546,9 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         (url) => url.pathname === '/api/conversations.join',
       ).length;
       await page.getByRole('button', { name: /Join.*team-support/i }).click();
-      await page.waitForFunction(
-        () =>
-          !Array.from(document.querySelectorAll('button')).find(
-            (element) => element.textContent?.trim() === 'Continue',
-          )?.disabled,
-      );
+      await expect
+        .poll(() => next(page).isEnabled(), { timeout: 10000 })
+        .toBe(true);
       expect(
         calls.filter((url) => url.pathname === '/api/conversations.join'),
       ).toHaveLength(joinCallsBefore + 1);
@@ -539,12 +570,9 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         .getByRole('button', { name: 'Load more channels', exact: true })
         .click();
       await page.getByText('customer-success', { exact: true }).waitFor();
-      await page.waitForFunction(
-        () =>
-          !Array.from(document.querySelectorAll('button')).find(
-            (element) => element.textContent?.trim() === 'Continue',
-          )?.disabled,
-      );
+      await expect
+        .poll(() => next(page).isEnabled(), { timeout: 10000 })
+        .toBe(true);
       expect((await saved())!.version).toBe(beforeDiscovery);
       const [confirmation] = await Promise.all([
         page.waitForResponse(
@@ -620,13 +648,9 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         .getByRole('listitem')
         .filter({ hasText: 'private-project' });
       await privateRow.getByText('Joined', { exact: true }).waitFor();
-      await page.waitForFunction(
-        () =>
-          !Array.from(document.querySelectorAll('button')).find(
-            (element) => element.textContent?.trim() === 'Continue',
-          )?.disabled,
-      );
-      expect(await next().isEnabled()).toBe(true);
+      await expect
+        .poll(() => next(page).isEnabled(), { timeout: 10000 })
+        .toBe(true);
       expect(
         calls.filter((url) => url.pathname === '/api/conversations.join'),
       ).toHaveLength(0);
@@ -817,7 +841,9 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       ).toBe(true);
       if (visual.viewport.width >= 768) {
         for (const locator of [
-          visual.page.locator('.onboarding-content h1'),
+          visual.page.getByRole('heading', {
+            name: 'Give Alex a place to work',
+          }),
           next(visual.page),
           visual.page.getByRole('button', {
             name: /Microsoft Teams.*coming soon/i,
@@ -831,7 +857,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           );
         }
       }
-      await expectReadableText(visual.page.locator('.workspace-heading p'));
+      await expectReadableText(intro(visual.page));
       await assertOnboardingVisualBaseline(visual, {
         screen: 'workspace',
         name,
@@ -919,22 +945,22 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
                       .getByText('Joined', { exact: true })
                       .first()
                       .waitFor();
-                    await visual.page.waitForFunction(
-                      () =>
-                        !Array.from(document.querySelectorAll('button')).find(
-                          (element) =>
-                            element.textContent?.trim() === 'Continue',
-                        )?.disabled,
-                    );
+                    await expect
+                      .poll(() => next(visual.page).isEnabled(), {
+                        timeout: 10000,
+                      })
+                      .toBe(true);
                     await visual.page
                       .getByRole('heading', {
                         name: 'Slack channels',
                         exact: true,
                       })
                       .scrollIntoViewIfNeeded();
-                    expect(await next(visual.page).isEnabled()).toBe(true);
                     await visual.page
-                      .locator('[data-sonner-toast]')
+                      .getByRole('region', { name: /Notifications/i })
+                      .getByText(
+                        'Slack workspace connected. Check its channels to continue.',
+                      )
                       .waitFor({ state: 'hidden' });
                   } else {
                     await visual.page.getByRole('alert').waitFor();
@@ -945,22 +971,15 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
                   }
                 } else if (state === 'accordion') {
                   await freezeOnboardingVisual(visual.page, 0);
-                  const createSummary = phase(
-                    'Create the app',
-                    visual.page,
-                  ).locator('summary');
-                  await phase('Connect it', visual.page)
-                    .locator('summary')
+                  await visual.page
+                    .getByText('Connect it', { exact: true })
                     .click();
-                  await createSummary.click();
-                }
-                if (state === 'accordion') {
-                  const animations = await visual.page
-                    .locator('.workspace-phase')
-                    .first()
-                    .locator('.workspace-phase-body')
-                    .evaluate((element) => element.getAnimations().length);
-                  expect(animations > 0).toBe(motion === 'none');
+                  await visual.page
+                    .getByText('Create the app', { exact: true })
+                    .click();
+                  expect(await appLinkAnimating(visual.page)).toBe(
+                    motion === 'none',
+                  );
                   await capture(visual, 'accordion', 0);
                   await capture(visual, 'accordion', 120);
                   await capture(visual, 'accordion', 240);
@@ -970,20 +989,8 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
                   await visual.page
                     .locator('style[data-onboarding-visual-freeze]')
                     .evaluate((element) => element.remove());
-                  const summary = phase('Create the app', visual.page).locator(
-                    'summary',
-                  );
-                  await phase('Connect it', visual.page)
-                    .locator('summary')
-                    .press('Enter');
-                  await summary.focus();
-                  await visual.page.keyboard.press('Enter');
-                  expect(
-                    await visual.page
-                      .locator('.workspace-phase-body')
-                      .first()
-                      .evaluate((element) => element.getAnimations().length),
-                  ).toBe(0);
+                  await reopenWithKeyboard(visual.page);
+                  expect(await appLinkAnimating(visual.page)).toBe(false);
                 }
               } finally {
                 await visual.context.close();

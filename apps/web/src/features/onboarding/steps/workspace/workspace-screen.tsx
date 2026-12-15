@@ -6,7 +6,7 @@ import { Button } from '../../../../ui/primitives/button';
 import type { OnboardingScreenProps } from '../registry';
 import { WorkspaceConnect } from './workspace-connect';
 import { WorkspaceChannels } from './workspace-channels';
-import { useWorkspace } from './use-workspace';
+import { revealWorkspaceError, useWorkspace } from './use-workspace';
 import './workspace.css';
 
 const providers = [
@@ -71,7 +71,11 @@ function WorkspaceForm(props: OnboardingScreenProps) {
         {connected && <WorkspaceChannels state={state} />}
         {(state.error != null || state.canRetry) && (
           <div className="workspace-error">
-            {state.error != null && <p role="alert">{state.error}</p>}
+            {state.error != null && (
+              <p role="alert" ref={revealWorkspaceError}>
+                {state.error}
+              </p>
+            )}
             {state.reauth && (
               <a
                 href={
