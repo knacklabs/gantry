@@ -15,6 +15,20 @@
   "fix_kind_explicit": true,
   "human_touches": 1,
   "kind": "fix",
+  "known": [],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "cf6453e14817258d986f38735de3fe8507b0ba488544c7e437d1ec5d52c2e602",
+    "changed": "94fbca99874cdced27491892a07d0d4d16cc7a57800567b6d66ceb775c39dbc9",
+    "commit": "64b24f7650a55f3b0baa4b60bfc29e62284a8504",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "da5dde0b-0bee-4853-bc7f-bf62aff4fdfb",
+    "last_finding_number": 0,
+    "status": "clean"
+  },
   "round": 1,
   "scope": [
     "apps/core/src/config/settings/restart-sync.ts",
@@ -26,7 +40,7 @@
     "apps/web/src/features/agents/routes/agent-create-route.test.tsx",
     "apps/web/src/features/agents/routes/agent-create-route.tsx"
   ],
-  "status": "working",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-14T18:59:42.987475+00:00",
@@ -36,6 +50,10 @@
       "at": "2026-12-15T06:57:50.197549+00:00",
       "round": 1,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-15T07:17:27.557339+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
