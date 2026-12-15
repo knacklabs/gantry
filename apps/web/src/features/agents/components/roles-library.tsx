@@ -85,7 +85,7 @@ export function RolesLibrary({
       <section className="grid gap-3">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 className="m-0 text-sm font-semibold">Built-in roles</h2>
+            <h2 className="m-0 text-sm font-medium">Built-in roles</h2>
             <p className="mt-1 mb-0 text-xs text-text-secondary">
               Canonical Gantry role prompts. Visible, stable, and read-only.
             </p>
@@ -105,12 +105,12 @@ export function RolesLibrary({
         )}
       </section>
       <section className="overflow-hidden rounded-lg border border-border bg-surface shadow-panel">
-        <header className="flex min-h-[var(--table-panel-header-height)] items-center justify-between gap-4 border-b border-border px-[var(--table-panel-padding-inline)] py-[13px]">
+        <header className="flex min-h-[var(--table-panel-header-height)] items-center justify-between gap-4 border-b border-border px-[var(--table-panel-padding-inline)] py-3">
           <div>
-            <h2 className="m-0 text-[13px] font-semibold text-text">
+            <h2 className="m-0 text-[13px] font-medium text-text">
               Custom roles
             </h2>
-            <p className="mt-[3px] mb-0 text-[length:var(--table-meta-font-size)] text-text-secondary">
+            <p className="mt-1 mb-0 text-[length:var(--table-meta-font-size)] text-text-secondary">
               Reusable templates · edits affect future AI employees only
             </p>
           </div>
