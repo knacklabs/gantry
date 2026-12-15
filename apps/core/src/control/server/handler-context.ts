@@ -35,6 +35,7 @@ import type { RateLimiter } from './rate-limit.js';
 import type { SessionInteractionModule } from '../../application/sessions/session-interaction-module.js';
 
 type ProjectionSettingsOverrides = {
+  agentModel?: { folder: string; modelAlias: string | null };
   providerAccount?: {
     id: string;
     runtimeSecretRefs: Record<string, string>;
