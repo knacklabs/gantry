@@ -10,13 +10,13 @@ checks = ["ci", "tests", "forge-pr-check"]
 interfaces = ["**/routes/**", "**/*.controller.*", "**/migrations/**", "**/schema.*", "**/*.schema.*", "**/cli.*"]
 
 [models.build]
-model = "gpt-6.1-sol"
+model = "gpt-6.3-astra"
 effort = "medium"
 subagents = "gpt-6-luna"
 subagent_effort = "max"
 
 [models.fix]
-model = "gpt-6.1-sol"
+model = "gpt-6.3-astra"
 effort = "medium"
 subagents = "gpt-6-luna"
 subagent_effort = "max"
@@ -34,5 +34,5 @@ model = "opus"
 effort = "high"
 
 [models.review]
-model = "gpt-6.1-sol"
+model = "gpt-6.3-astra"
 effort = "high"
