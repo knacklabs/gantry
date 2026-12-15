@@ -5,6 +5,7 @@ import {
 } from '../infrastructure/logging/logger.js';
 import { createRuntimeInboundWorker } from './bootstrap/runtime-live-stop-message-action.js';
 import { createChannelWiring } from './bootstrap/channel-wiring.js';
+import { createSettingsAppliedHandler } from './bootstrap/settings-applied.js';
 import { createRuntimeBrainChannelHarvestTap } from '../brain/brain-runtime.js';
 import { getDefaultRuntimeApp } from './bootstrap/runtime-app.js';
 import {
@@ -231,28 +232,19 @@ export async function startGantryRuntime(
   // releases it via onSettingsReady when the first revision is applied.
   let heldSchedulerStart: (() => Promise<void>) | undefined;
   const holdSchedulerUntilSettingsLoaded = isFleet && !fleetSettingsLoaded;
-  const sweepBrowserProfiles = (settings: typeof runtimeSettings) =>
-    sweepDeletedEmployeeBrowserProfiles({
-      appId: 'default' as AppId,
-      events: storage.repositories.runtimeEvents,
-      leases: runtimeLease,
-      currentAgentFolders: Object.keys(settings.agents),
-    });
-  const onSettingsApplied = async (
-    previous: typeof runtimeSettings,
-    next: typeof runtimeSettings,
-  ) => {
-    const removedAccounts = Object.keys(previous.providerAccounts).filter(
-      (id) => !(id in next.providerAccounts),
-    );
-    await channelWiring.disconnectProviderAccounts(removedAccounts);
-    if (
-      Object.keys(previous.agents).some((folder) => !(folder in next.agents))
-    ) {
-      await sweepBrowserProfiles(next);
-    }
+  const profileCleanup = {
+    appId: 'default' as AppId,
+    events: storage.repositories.runtimeEvents,
+    leases: runtimeLease,
   };
-  await sweepBrowserProfiles(runtimeSettings);
+  const onSettingsApplied = createSettingsAppliedHandler(
+    channelWiring,
+    profileCleanup,
+  );
+  await sweepDeletedEmployeeBrowserProfiles({
+    ...profileCleanup,
+    currentAgentFolders: Object.keys(runtimeSettings.agents),
+  });
   const settingsWatcher = isFleet
     ? { close: () => {} }
     : startSettingsReloadWatcher({

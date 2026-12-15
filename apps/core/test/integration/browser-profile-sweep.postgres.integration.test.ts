@@ -24,6 +24,9 @@ import { LocalBrowserProfileArtifactStore } from '@core/adapters/artifacts/brows
 // A removed callback, ignored ownership or a missing age/lock check leaves logins
 // behind or destroys another employee's copy. Closest browser-profile-snapshot
 // integration proves byte transfer, not deletion. New owner; no production seam.
+// Extend this owner for a worker that misses deletion and recreation revisions:
+// the real boot callback must consume the event even when folder sets match.
+// The prior folder-removal case cannot catch that guard. No new test hook.
 // reason: This integration test needs the Postgres database supplied by CI.
 it.runIf(hasPostgresIntegrationDatabase)(
   "a worker removes its copies of a deleted employee's saved logins at the next settings change and at start, and keeps other and re-created employees' copies",
@@ -59,6 +62,11 @@ it.runIf(hasPostgresIntegrationDatabase)(
     const store =
       await import('@core/adapters/storage/postgres/runtime-store.js');
     store._setRuntimeStorageForTest(runtime.storageRuntime);
+    const { createSettingsAppliedHandler } =
+      await import('@core/app/bootstrap/settings-applied.js');
+    const { getTriggerPattern } = await import('@core/config/index.js');
+    const { createChannelWiring } =
+      await import('@core/app/bootstrap/channel-wiring.js');
     const leases = { tryAcquire: store.tryAcquireRuntimeAdvisoryLease };
     let watcher: ReturnType<typeof startSettingsReloadWatcher> | undefined;
     let held: Awaited<ReturnType<typeof store.tryAcquireRuntimeAdvisoryLease>>;
@@ -160,7 +168,6 @@ it.runIf(hasPostgresIntegrationDatabase)(
         actor: systemPrincipal('test'),
         payload: { folder: 'sales', deletedAt, browserProfiles: [historical] },
       });
-      let swept = false;
       const sweep = (folders: string[]) =>
         profiles.sweepDeletedEmployeeBrowserProfiles({
           appId,
@@ -168,24 +175,25 @@ it.runIf(hasPostgresIntegrationDatabase)(
           leases,
           currentAgentFolders: folders,
         });
+      const app = createRuntimeApp({ opsRepository: runtime.ops });
       watcher = startSettingsReloadWatcher({
         runtimeHome: root,
-        app: createRuntimeApp({ opsRepository: runtime.ops }),
+        app,
         ops: runtime.ops,
         repositories: runtime.repositories,
         pollIntervalMs: 20,
-        onSettingsApplied: async (previous, next) => {
-          if (
-            Object.keys(previous.agents).some((folder) => !next.agents[folder])
-          ) {
-            await sweep(Object.keys(next.agents));
-            swept = true;
-          }
-        },
+        onSettingsApplied: createSettingsAppliedHandler(
+          createChannelWiring(app, { getTriggerPattern }),
+          { appId, events: runtime.repositories.runtimeEvents, leases },
+        ),
       });
-      delete settings.agents.sales;
+      // Both snapshots contain sales: this worker missed the intermediate
+      // deletion settings and next observes the re-created employee instead.
+      settings.agents.sales.name = 'Re-created sales';
       saveRuntimeSettings(root, settings);
-      await vi.waitFor(() => expect(swept).toBe(true), { timeout: 5000 });
+      await vi.waitFor(() => expect(profiles.getProfile(recorded)).toBeNull(), {
+        timeout: 5000,
+      });
       for (const profile of [recorded, historical, byName])
         expect(profiles.getProfile(profile)).toBeNull();
       for (const profile of [other, recreated, locked, 'gantry'])
