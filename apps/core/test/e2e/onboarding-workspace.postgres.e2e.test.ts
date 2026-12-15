@@ -169,17 +169,32 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         [
           'not_allowed_token_type',
           'SLACK_WRONG_TOKEN_TYPE',
-          /matching fields/i,
+          /app-level Slack token.*bot token/i,
         ],
         ['missing_scope', 'SLACK_MISSING_SCOPE', /permissions.*invite/i],
-        ['token_revoked', 'SLACK_TOKEN_REVOKED', /new Slack tokens/i],
-        ['team_not_found', 'SLACK_UNKNOWN_WORKSPACE', /same Slack workspace/i],
+        ['token_revoked', 'SLACK_TOKEN_REVOKED', /current bot token/i],
+        [
+          'team_not_found',
+          'SLACK_UNKNOWN_WORKSPACE',
+          /Install the Slack app in the workspace/i,
+        ],
       ] as const) {
         slack.tokenError = upstream;
         const failed = await connect();
         connectKeys.push(failed.request().headers()['idempotency-key']);
-        expect((await failed.json()).error.code).toBe(code);
-        await page.getByRole('alert').filter({ hasText: guidance }).waitFor();
+        const { error } = await failed.json();
+        expect(error.code).toBe(code);
+        expect(error.message).toMatch(guidance);
+        await page
+          .getByRole('alert')
+          .filter({ hasText: error.message })
+          .waitFor();
+        if (code === 'SLACK_MISSING_SCOPE') {
+          await page
+            .locator('[data-sonner-toast]')
+            .getByText(error.message, { exact: true })
+            .waitFor();
+        }
         await expectReadableText(page.getByRole('alert'));
         expect(await next().isDisabled()).toBe(true);
         expect((await saved())?.providerAccountId).toBeNull();
@@ -279,6 +294,12 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       expect((await saved())!.providerAccountId).toBe(
         pending!.providerAccountId,
       );
+      const otherTab = await page.context().newPage();
+      otherTab.setDefaultTimeout(5000);
+      await openWorkspace(otherTab);
+      await otherTab
+        .getByRole('button', { name: /Join.*team-support/i })
+        .waitFor();
       slack.joinError = undefined;
       const [joinedResponse] = await Promise.all([
         page.waitForResponse(
@@ -314,6 +335,17 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       ).toBeGreaterThan(0);
       expect((await saved())!.conversationId).toBeNull();
       await expectReadableText(next());
+      // The other tab should pick up the joined channel without leaving Connect.
+      const refreshed = otherTab.waitForResponse('**/ui/api/onboarding/status');
+      await otherTab.evaluate(() =>
+        window.dispatchEvent(new Event('visibilitychange')),
+      );
+      expect((await (await refreshed).json()).step).toBe('assignment');
+      await otherTab.getByText('Joined', { exact: true }).first().waitFor();
+      await otherTab
+        .getByRole('heading', { name: 'Give Alex a place to work' })
+        .waitFor();
+      await otherTab.close();
       await page.reload();
       await page
         .getByRole('heading', { name: 'Put Alex to work', exact: true })

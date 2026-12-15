@@ -1,4 +1,16 @@
-import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
+import {
+  and,
+  count,
+  countDistinct,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  notInArray,
+  or,
+  sql,
+} from 'drizzle-orm';
 
 import {
   AgentDeletionRefused,
@@ -79,18 +91,57 @@ export class PostgresAgentDeletionRepository {
             ),
           )
           .for('update');
-        const ownedAccounts = sql`SELECT id FROM provider_accounts WHERE app_id = ${input.appId} AND agent_id = ${input.agentId}`;
-        const ownedRuns = sql`SELECT id FROM agent_runs WHERE app_id = ${input.appId} AND agent_id = ${input.agentId}`;
-        const ownedJobs = sql`SELECT id FROM jobs WHERE app_id = ${input.appId} AND agent_id = ${input.agentId}`;
-        const ownedMessages = sql`SELECT id FROM messages WHERE app_id = ${input.appId} AND provider_account_id IN (${ownedAccounts})`;
-        const shared = await tx.execute(sql`
-          SELECT c.id FROM conversations c WHERE c.app_id = ${input.appId}
-          AND c.provider_account_id IN (${ownedAccounts})
-          AND EXISTS (SELECT 1 FROM conversation_installs i WHERE i.conversation_id = c.id AND i.agent_id <> ${input.agentId})
+        const ownedAccounts = tx
+          .select({ id: s.providerAccountsPostgres.id })
+          .from(s.providerAccountsPostgres)
+          .where(
+            and(
+              eq(s.providerAccountsPostgres.appId, input.appId),
+              eq(s.providerAccountsPostgres.agentId, input.agentId),
+            ),
+          );
+        const ownedRuns = tx
+          .select({ id: s.agentRunsPostgres.id })
+          .from(s.agentRunsPostgres)
+          .where(
+            and(
+              eq(s.agentRunsPostgres.appId, input.appId),
+              eq(s.agentRunsPostgres.agentId, input.agentId),
+            ),
+          );
+        const ownedJobs = tx
+          .select({ id: s.canonicalJobsPostgres.id })
+          .from(s.canonicalJobsPostgres)
+          .where(
+            and(
+              eq(s.canonicalJobsPostgres.appId, input.appId),
+              eq(s.canonicalJobsPostgres.agentId, input.agentId),
+            ),
+          );
+        const ownedMessages = tx
+          .select({ id: s.messagesPostgres.id })
+          .from(s.messagesPostgres)
+          .where(
+            and(
+              eq(s.messagesPostgres.appId, input.appId),
+              inArray(s.messagesPostgres.providerAccountId, ownedAccounts),
+            ),
+          );
+        const shared = await tx
+          .select({ id: s.conversationsPostgres.id })
+          .from(s.conversationsPostgres)
+          .where(
+            and(
+              eq(s.conversationsPostgres.appId, input.appId),
+              inArray(s.conversationsPostgres.providerAccountId, ownedAccounts),
+              sql`
+          EXISTS (SELECT 1 FROM conversation_installs i WHERE i.conversation_id = ${s.conversationsPostgres.id} AND i.agent_id <> ${input.agentId})
           AND NOT EXISTS (SELECT 1 FROM conversation_installs i JOIN provider_accounts p ON p.id = i.provider_account_id
-            WHERE i.conversation_id = c.id AND i.agent_id <> ${input.agentId} AND p.agent_id <> ${input.agentId})
-        `);
-        if (shared.rows.length)
+            WHERE i.conversation_id = ${s.conversationsPostgres.id} AND i.agent_id <> ${input.agentId} AND p.agent_id <> ${input.agentId})
+        `,
+            ),
+          );
+        if (shared.length)
           throw new AgentDeletionRefused(
             'conversation_owner',
             `${agent.name} owns the channel connection for a conversation other employees still use. Remove them from that conversation first.`,
@@ -115,21 +166,25 @@ export class PostgresAgentDeletionRepository {
             'Settings changed while deleting. Try again.',
           );
         const counts: Record<string, number> = {};
-        for (const [kind, query] of [
-          [
-            'memory',
-            sql`SELECT count(*)::int AS count FROM memory_items WHERE app_id = ${input.appId} AND agent_id = ${input.agentId}`,
-          ],
-          [
-            'conversations',
-            sql`SELECT count(DISTINCT conversation_id)::int AS count FROM messages WHERE id IN (${ownedMessages})`,
-          ],
-          [
-            'messages',
-            sql`SELECT count(*)::int AS count FROM messages WHERE id IN (${ownedMessages})`,
-          ],
-        ] as const)
-          counts[kind] = Number((await tx.execute(query)).rows[0].count);
+        const [memoryCount] = await tx
+          .select({ count: count() })
+          .from(s.memoryItemsPostgres)
+          .where(
+            and(
+              eq(s.memoryItemsPostgres.appId, input.appId),
+              eq(s.memoryItemsPostgres.agentId, input.agentId),
+            ),
+          );
+        const [messageCounts] = await tx
+          .select({
+            messages: count(),
+            conversations: countDistinct(s.messagesPostgres.conversationId),
+          })
+          .from(s.messagesPostgres)
+          .where(inArray(s.messagesPostgres.id, ownedMessages));
+        counts.memory = memoryCount.count;
+        counts.messages = messageCounts.messages;
+        counts.conversations = messageCounts.conversations;
         const archiveId = await new PostgresEmployeeArchiveRepository(
           this.db,
         ).archiveWithExecutor(tx, {
@@ -143,56 +198,132 @@ export class PostgresAgentDeletionRepository {
         });
         const attachmentRefs: DeleteAgentResult['attachmentRefs'] = [];
         if (!input.keep.includes('conversations')) {
-          const attachments = await tx.execute(
-            sql`SELECT storage_ref FROM message_attachments WHERE message_id IN (${ownedMessages}) AND storage_ref IS NOT NULL`,
-          );
-          for (const row of attachments.rows)
+          const attachments = await tx
+            .select({ storageRef: s.messageAttachmentsPostgres.storageRef })
+            .from(s.messageAttachmentsPostgres)
+            .where(
+              and(
+                inArray(s.messageAttachmentsPostgres.messageId, ownedMessages),
+                isNotNull(s.messageAttachmentsPostgres.storageRef),
+              ),
+            );
+          for (const row of attachments)
             attachmentRefs.push({
-              storageRef: String(row.storage_ref),
+              storageRef: row.storageRef!,
               workspaceFolder: input.folder,
             });
         }
         if (!input.keep.includes('memory')) {
-          await tx.execute(
-            sql`DELETE FROM memory_item_embeddings WHERE item_id IN (SELECT id FROM memory_items WHERE app_id = ${input.appId} AND agent_id = ${input.agentId})`,
-          );
-          await tx.execute(
-            sql`DELETE FROM memory_evidence WHERE app_id = ${input.appId} AND agent_id = ${input.agentId}`,
-          );
-          await tx.execute(
-            sql`DELETE FROM memory_items WHERE app_id = ${input.appId} AND agent_id = ${input.agentId}`,
-          );
+          const ownedItems = tx
+            .select({ id: s.memoryItemsPostgres.id })
+            .from(s.memoryItemsPostgres)
+            .where(
+              and(
+                eq(s.memoryItemsPostgres.appId, input.appId),
+                eq(s.memoryItemsPostgres.agentId, input.agentId),
+              ),
+            );
+          await tx
+            .delete(s.memoryItemEmbeddingsPostgres)
+            .where(inArray(s.memoryItemEmbeddingsPostgres.itemId, ownedItems));
+          await tx
+            .delete(s.memoryEvidencePostgres)
+            .where(
+              and(
+                eq(s.memoryEvidencePostgres.appId, input.appId),
+                eq(s.memoryEvidencePostgres.agentId, input.agentId),
+              ),
+            );
+          await tx
+            .delete(s.memoryItemsPostgres)
+            .where(
+              and(
+                eq(s.memoryItemsPostgres.appId, input.appId),
+                eq(s.memoryItemsPostgres.agentId, input.agentId),
+              ),
+            );
         }
 
         // Break NO ACTION links before deleting either side. These can point
         // from another employee's state into this employee's completed work.
-        await tx.execute(
-          sql`UPDATE runtime_events SET run_id = NULL WHERE app_id = ${input.appId} AND run_id IN (${ownedRuns})`,
-        );
-        await tx.execute(
-          sql`UPDATE jobs SET lease_run_id = NULL WHERE app_id = ${input.appId} AND lease_run_id IN (${ownedRuns})`,
-        );
-        await tx.execute(
-          sql`UPDATE job_triggers SET run_id = NULL WHERE app_id = ${input.appId} AND run_id IN (${ownedRuns})`,
-        );
-        await tx.execute(
-          sql`UPDATE agent_async_tasks SET parent_run_id = NULL WHERE app_id = ${input.appId} AND parent_run_id IN (${ownedRuns})`,
-        );
-        await tx.execute(
-          sql`UPDATE agent_async_tasks SET parent_job_id = NULL WHERE app_id = ${input.appId} AND parent_job_id IN (${ownedJobs})`,
-        );
-        await tx.execute(
-          sql`UPDATE permission_decisions SET run_id = NULL WHERE app_id = ${input.appId} AND run_id IN (${ownedRuns})`,
-        );
-        await tx.execute(
-          sql`UPDATE agent_runs SET message_id = NULL WHERE app_id = ${input.appId} AND message_id IN (${ownedMessages})`,
-        );
-        await tx.execute(sql`UPDATE conversations c SET provider_account_id = (
+        await tx
+          .update(s.runtimeEventsPostgres)
+          .set({ runId: null })
+          .where(
+            and(
+              eq(s.runtimeEventsPostgres.appId, input.appId),
+              inArray(s.runtimeEventsPostgres.runId, ownedRuns),
+            ),
+          );
+        await tx
+          .update(s.canonicalJobsPostgres)
+          .set({ leaseRunId: null })
+          .where(
+            and(
+              eq(s.canonicalJobsPostgres.appId, input.appId),
+              inArray(s.canonicalJobsPostgres.leaseRunId, ownedRuns),
+            ),
+          );
+        await tx
+          .update(s.canonicalJobTriggersPostgres)
+          .set({ runId: null })
+          .where(
+            and(
+              eq(s.canonicalJobTriggersPostgres.appId, input.appId),
+              inArray(s.canonicalJobTriggersPostgres.runId, ownedRuns),
+            ),
+          );
+        await tx
+          .update(s.agentAsyncTasksPostgres)
+          .set({ parentRunId: null })
+          .where(
+            and(
+              eq(s.agentAsyncTasksPostgres.appId, input.appId),
+              inArray(s.agentAsyncTasksPostgres.parentRunId, ownedRuns),
+            ),
+          );
+        await tx
+          .update(s.agentAsyncTasksPostgres)
+          .set({ parentJobId: null })
+          .where(
+            and(
+              eq(s.agentAsyncTasksPostgres.appId, input.appId),
+              inArray(s.agentAsyncTasksPostgres.parentJobId, ownedJobs),
+            ),
+          );
+        await tx
+          .update(s.permissionDecisionsPostgres)
+          .set({ runId: null })
+          .where(
+            and(
+              eq(s.permissionDecisionsPostgres.appId, input.appId),
+              inArray(s.permissionDecisionsPostgres.runId, ownedRuns),
+            ),
+          );
+        await tx
+          .update(s.agentRunsPostgres)
+          .set({ messageId: null })
+          .where(
+            and(
+              eq(s.agentRunsPostgres.appId, input.appId),
+              inArray(s.agentRunsPostgres.messageId, ownedMessages),
+            ),
+          );
+        await tx
+          .update(s.conversationsPostgres)
+          .set({
+            providerAccountId: sql`(
           SELECT i.provider_account_id FROM conversation_installs i JOIN provider_accounts p ON p.id = i.provider_account_id
-          WHERE i.conversation_id = c.id AND i.agent_id <> ${input.agentId} AND p.agent_id <> ${input.agentId} ORDER BY i.id LIMIT 1)
-          WHERE c.app_id = ${input.appId} AND c.provider_account_id IN (${ownedAccounts})
-          AND EXISTS (SELECT 1 FROM conversation_installs i JOIN provider_accounts p ON p.id = i.provider_account_id
-            WHERE i.conversation_id = c.id AND i.agent_id <> ${input.agentId} AND p.agent_id <> ${input.agentId})`);
+          WHERE i.conversation_id = ${s.conversationsPostgres.id} AND i.agent_id <> ${input.agentId} AND p.agent_id <> ${input.agentId} ORDER BY i.id LIMIT 1)`,
+          })
+          .where(
+            and(
+              eq(s.conversationsPostgres.appId, input.appId),
+              inArray(s.conversationsPostgres.providerAccountId, ownedAccounts),
+              sql`EXISTS (SELECT 1 FROM conversation_installs i JOIN provider_accounts p ON p.id = i.provider_account_id
+            WHERE i.conversation_id = ${s.conversationsPostgres.id} AND i.agent_id <> ${input.agentId} AND p.agent_id <> ${input.agentId})`,
+            ),
+          );
         const files = await tx
           .delete(s.fileArtifactsPostgres)
           .where(
@@ -230,44 +361,86 @@ export class PostgresAgentDeletionRepository {
         counts.skills = skills.length;
         counts.browserProfiles = browserProfiles.length;
         counts.providerAccounts = accounts.length;
-        for (const table of [
-          'jobs',
-          'agent_async_tasks',
-          'control_http_webhooks',
-          'pending_access_requests',
-          'proactive_surfacing_opt_ins',
-          'pattern_candidates',
-          'live_admission_work_items',
-          'memory_candidates',
-          'memory_recall_events',
-          'memory_review_requests',
-          'memory_dream_decisions',
-          'memory_dream_runs',
-          'memory_embedding_backfill_runs',
-          'conversation_installs',
-        ]) {
-          const removed = await tx.execute(
-            sql`DELETE FROM ${sql.identifier(table)} WHERE app_id = ${input.appId} AND agent_id = ${input.agentId}`,
-          );
-          counts[table] = removed.rowCount ?? 0;
+        for (const [name, table] of [
+          ['jobs', s.canonicalJobsPostgres],
+          ['agent_async_tasks', s.agentAsyncTasksPostgres],
+          ['control_http_webhooks', s.controlHttpWebhooksPostgres],
+          ['pending_access_requests', s.pendingAccessRequestsPostgres],
+          ['proactive_surfacing_opt_ins', s.proactiveSurfacingOptInsPostgres],
+          ['pattern_candidates', s.patternCandidatesPostgres],
+          ['live_admission_work_items', s.liveAdmissionWorkItemsPostgres],
+          ['memory_candidates', s.memoryCandidatesPostgres],
+          ['memory_recall_events', s.memoryRecallEventsPostgres],
+          ['memory_review_requests', s.memoryReviewRequestsPostgres],
+          ['memory_dream_decisions', s.memoryDreamDecisionsPostgres],
+          ['memory_dream_runs', s.memoryDreamRunsPostgres],
+          [
+            'memory_embedding_backfill_runs',
+            s.memoryEmbeddingBackfillRunsPostgres,
+          ],
+          ['conversation_installs', s.conversationInstallsPostgres],
+        ] as const) {
+          const removed = await tx
+            .delete(table)
+            .where(
+              and(
+                eq(table.appId, input.appId),
+                eq(table.agentId, input.agentId),
+              ),
+            );
+          counts[name] = removed.rowCount ?? 0;
         }
-        await tx.execute(
-          sql`DELETE FROM outbound_deliveries WHERE app_id = ${input.appId} AND agent_id = ${input.agentId} AND status NOT IN ('sent', 'partially_delivered')`,
-        );
-        for (const table of [
-          'permission_decision_memory',
-          'permission_promotion_counters',
-        ])
-          await tx.execute(
-            sql`DELETE FROM ${sql.identifier(table)} WHERE app_id = ${input.appId} AND agent_folder = ${input.folder}`,
+        await tx
+          .delete(s.outboundDeliveriesPostgres)
+          .where(
+            and(
+              eq(s.outboundDeliveriesPostgres.appId, input.appId),
+              eq(s.outboundDeliveriesPostgres.agentId, input.agentId),
+              notInArray(s.outboundDeliveriesPostgres.status, [
+                'sent',
+                'partially_delivered',
+              ]),
+            ),
           );
-        await tx.execute(
-          sql`UPDATE pending_interactions SET status = 'cancelled', resolved_at = ${input.now} WHERE app_id = ${input.appId} AND source_agent_folder = ${input.folder} AND status = 'pending'`,
-        );
-
-        await tx.execute(
-          sql`UPDATE permission_prompts SET settlement_state = 'cancelled', settled_at = ${input.now}, updated_at = ${input.now} WHERE app_id = ${input.appId} AND source_agent_folder = ${input.folder} AND settlement_state IN ('open', 'claimed')`,
-        );
+        for (const table of [
+          s.permissionDecisionMemoryPostgres,
+          s.permissionPromotionCountersPostgres,
+        ])
+          await tx
+            .delete(table)
+            .where(
+              and(
+                eq(table.appId, input.appId),
+                eq(table.agentFolder, input.folder),
+              ),
+            );
+        await tx
+          .update(s.pendingInteractionsPostgres)
+          .set({ status: 'cancelled', resolvedAt: input.now })
+          .where(
+            and(
+              eq(s.pendingInteractionsPostgres.appId, input.appId),
+              eq(s.pendingInteractionsPostgres.sourceAgentFolder, input.folder),
+              eq(s.pendingInteractionsPostgres.status, 'pending'),
+            ),
+          );
+        await tx
+          .update(s.permissionPromptsPostgres)
+          .set({
+            settlementState: 'cancelled',
+            settledAt: input.now,
+            updatedAt: input.now,
+          })
+          .where(
+            and(
+              eq(s.permissionPromptsPostgres.appId, input.appId),
+              eq(s.permissionPromptsPostgres.sourceAgentFolder, input.folder),
+              inArray(s.permissionPromptsPostgres.settlementState, [
+                'open',
+                'claimed',
+              ]),
+            ),
+          );
 
         // Only Gantry owns these values. Other account references and MCP
         // definitions keep shared names alive; model credentials are untouched.

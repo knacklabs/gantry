@@ -235,6 +235,8 @@ function missingControlPort(name: string): never {
 
 function unavailableControlAgentSettingsPort(): ControlRouteContext['agentSettings'] {
   return {
+    deleteAgent: async () => missingControlPort('agentSettings'),
+    removeStoredData: async () => missingControlPort('agentSettings'),
     decodeRevisionDocument: () => missingControlPort('agentSettings'),
     defaultSettings: () => missingControlPort('agentSettings'),
     serializeRevisionDocument: () => missingControlPort('agentSettings'),

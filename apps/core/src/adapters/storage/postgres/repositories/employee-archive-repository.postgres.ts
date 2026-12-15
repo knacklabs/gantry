@@ -84,23 +84,43 @@ export class PostgresEmployeeArchiveRepository {
     if (input.keep.includes('conversations')) {
       // Copy in SQL so parts and attachment refs form one snapshot without an
       // application-sized batch or dependence on live account/conversation FKs.
-      await tx.execute(sql`
-        INSERT INTO employee_archive_messages
-          (id, archive_id, app_id, conversation_id, conversation_label, thread_id,
-           direction, sender_display_name, sent_at, text, attachments, original_message_id)
-        SELECT ${archiveId} || ':' || m.id, ${archiveId}, m.app_id, m.conversation_id,
-          c.title, m.thread_id, m.direction, m.sender_display_name, m.created_at,
-          COALESCE((SELECT string_agg(p.payload_json->>'text', E'\n' ORDER BY p.ordinal)
-            FROM message_parts p WHERE p.message_id = m.id AND p.kind = 'text'), ''),
-          COALESCE((SELECT jsonb_agg(jsonb_build_object('name', a.file_name,
-            'type', a.content_type, 'storageRef', a.storage_ref,
-            'workspaceFolder', ${input.folder}::text) ORDER BY a.id)
-            FROM message_attachments a WHERE a.message_id = m.id), '[]'::jsonb), m.id
-        FROM messages m
-        JOIN provider_accounts pa ON pa.id = m.provider_account_id AND pa.app_id = m.app_id
-        JOIN conversations c ON c.id = m.conversation_id AND c.app_id = m.app_id
-        WHERE m.app_id = ${input.appId} AND pa.agent_id = ${input.agentId}
-      `);
+      const m = s.messagesPostgres;
+      const c = s.conversationsPostgres;
+      const pa = s.providerAccountsPostgres;
+      await tx.insert(messages).select(
+        tx
+          .select({
+            id: sql<string>`${archiveId} || ':' || ${m.id}`.as('id'),
+            archiveId: sql<string>`${archiveId}`.as('archive_id'),
+            appId: m.appId,
+            conversationId: m.conversationId,
+            conversationLabel: c.title,
+            threadId: m.threadId,
+            direction: m.direction,
+            senderDisplayName: m.senderDisplayName,
+            sentAt: m.createdAt,
+            text: sql<string>`COALESCE((SELECT string_agg(p.payload_json->>'text', E'\\n' ORDER BY p.ordinal)
+          FROM message_parts p WHERE p.message_id = ${m.id} AND p.kind = 'text'), '')`.as(
+              'text',
+            ),
+            attachments: sql<
+              typeof messages.$inferSelect.attachments
+            >`COALESCE((SELECT jsonb_agg(jsonb_build_object('name', a.file_name,
+          'type', a.content_type, 'storageRef', a.storage_ref,
+          'workspaceFolder', ${input.folder}::text) ORDER BY a.id)
+          FROM message_attachments a WHERE a.message_id = ${m.id}), '[]'::jsonb)`.as(
+              'attachments',
+            ),
+            originalMessageId: m.id,
+          })
+          .from(m)
+          .innerJoin(
+            pa,
+            and(eq(pa.id, m.providerAccountId), eq(pa.appId, m.appId)),
+          )
+          .innerJoin(c, and(eq(c.id, m.conversationId), eq(c.appId, m.appId)))
+          .where(and(eq(m.appId, input.appId), eq(pa.agentId, input.agentId))),
+      );
     }
     return archiveId;
   }

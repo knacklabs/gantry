@@ -16,6 +16,14 @@ import {
 export class LocalSkillArtifactStore implements SkillArtifactStore {
   constructor(private readonly artifactRoot: string) {}
 
+  async deleteSkillArtifacts(appId: string, skillId: string): Promise<void> {
+    const ref = `apps/${encodeStorageSegment(appId)}/skills/${encodeStorageSegment(skillId)}`;
+    fs.rmSync(resolveStoragePath(this.artifactRoot, ref), {
+      recursive: true,
+      force: true,
+    });
+  }
+
   async putSkillArtifact(input: {
     appId: string;
     skillId: string;

@@ -1,3 +1,14 @@
+import { nowIso } from '../../shared/time/datetime.js';
+import {
+  AgentDeletionRefused,
+  deleteAgent,
+} from '../../application/agents/delete-agent.js';
+import type { AgentId } from '../../domain/agent/agent.js';
+import { folderForAgentId } from '../../domain/agent/agent-folder-id.js';
+import { serializePrincipalRef } from '../../domain/identity/principal-ref.js';
+import { isBrowserProfileOwnedByAgent } from '../../runtime/browser-profile-ownership.js';
+import { listProfiles } from '../../runtime/browser-profiles.js';
+import { removeEmployeeStoredData } from './agent-deletion-wiring.js';
 import type { Pool } from 'pg';
 
 import { createS3ArtifactClient } from '../../adapters/artifacts/skills/s3-artifact-client.js';
@@ -8,9 +19,18 @@ import {
   getRuntimeBrowserProfileArtifactStore,
   getRuntimeBrowserProfileSnapshotRepository,
   getRuntimeStorage,
+  getRuntimeAgentDeletionRepository,
+  traceBrowserProfiles,
 } from '../../adapters/storage/postgres/runtime-store.js';
 import {
   ARTIFACTS_DIR,
+  DATA_DIR,
+  saveRuntimeSettings,
+  currentSettingsReaderVersion,
+  removeAgentFromRuntimeSettings,
+  jidForProviderExternalId,
+  PostgresSettingsRevisionNotifier,
+  PostgresSettingsRevisionWakeupSource,
   type RuntimeSettings,
   createDefaultRuntimeSettings,
   getRuntimeSettingsForConfig,
@@ -26,7 +46,6 @@ import {
   settingsFromRevisionDocument,
   settingsToRevisionDocument,
 } from '../../config/settings/settings-import-service.js';
-import { PostgresSettingsRevisionWakeupSource } from '../../config/settings/settings-revision-notify.js';
 import type { AppId } from '../../domain/app/app.js';
 import type { RuntimeLeasePort } from '../../domain/ports/runtime-lease.js';
 import { isDraining } from './draining-state.js';
@@ -61,6 +80,8 @@ export function createControlAgentSettingsPort(
   leases?: RuntimeLeasePort,
 ): ControlAgentSettingsPort {
   return {
+    deleteAgent: deleteConsoleEmployee,
+    removeStoredData: removeConsoleStoredData,
     decodeRevisionDocument: settingsFromRevisionDocument,
     defaultSettings: createDefaultRuntimeSettings,
     serializeRevisionDocument: (settings) =>
@@ -514,3 +535,102 @@ function buildSkillMaterializer(): SkillArtifactMaterializer {
     },
   };
 }
+
+const removeConsoleStoredData: ControlAgentSettingsPort['removeStoredData'] = (
+  refs,
+) =>
+  removeEmployeeStoredData(
+    refs,
+    getRuntimeStorage(),
+    getRuntimeBrowserProfileArtifactStore,
+    DATA_DIR,
+  );
+const deleteConsoleEmployee: ControlAgentSettingsPort['deleteAgent'] = async (
+  input,
+) => {
+  const storage = getRuntimeStorage();
+  // Read the head first and use its document, so an old local settings file
+  // cannot overwrite a newer committed revision.
+  const head =
+    await storage.repositories.settingsRevisions.getLatestSettingsRevision(
+      input.appId,
+    );
+  const settings = head
+    ? settingsFromRevisionDocument(head.settingsDocument)
+    : loadRuntimeSettings(input.runtimeHome);
+  const folder = folderForAgentId(input.agentId);
+  const agent = await storage.repositories.agents.getAgent(input.agentId);
+  if (!folder || !agent || agent.appId !== input.appId)
+    throw new AgentDeletionRefused('not_found', 'AI employee not found.');
+  const browserProfiles = await traceBrowserProfiles({
+    ...input,
+    storage,
+    matches: isBrowserProfileOwnedByAgent,
+    localProfiles: listProfiles().map((p) => ({
+      name: p.name,
+      owner: p.metadata.agent_folder,
+    })),
+    jidForProviderExternalId,
+    folder,
+    accountIds: Object.entries(settings.providerAccounts)
+      .filter(([, account]) => account.agentId === folder)
+      .map(([id]) => id),
+    currentAgentFolders: Object.keys(settings.agents),
+  });
+  const next = structuredClone(settings);
+  // The transaction owns the default-employee refusal, even in shared chats.
+  if (input.agentId !== 'agent:main_agent') {
+    try {
+      removeAgentFromRuntimeSettings(next, folder);
+    } catch (error) {
+      // The helper cannot construct a valid next document for this refused state.
+      if (
+        !(error instanceof Error) ||
+        !error.message.startsWith(`cannot remove ${folder}: conversation `)
+      )
+        throw error;
+      throw new AgentDeletionRefused(
+        'conversation_owner',
+        `${agent.name} owns the channel connection for a conversation other employees still use. Remove them from that conversation first.`,
+      );
+    }
+  }
+  const result = await deleteAgent({
+    repository: getRuntimeAgentDeletionRepository(),
+    ...input,
+    folder,
+    defaultAgentId: 'agent:main_agent' as AgentId,
+    expectedSettingsRevision: head?.revision ?? 0,
+    settingsDocument: settingsToRevisionDocument(next),
+    minReaderVersion: await currentSettingsReaderVersion(),
+    createdBy: serializePrincipalRef(input.actor),
+    now: nowIso(),
+    browserProfiles,
+    providerAccounts: settings.providerAccounts,
+  });
+  const cleanupFailed: string[] = [];
+  try {
+    saveRuntimeSettings(input.runtimeHome, next);
+  } catch {
+    cleanupFailed.push('settings.yaml could not be written.');
+  }
+  await new PostgresSettingsRevisionNotifier(
+    storage.service.pool,
+    (context, message) => logger.warn(context, message),
+  ).notifyRevisionChanged({
+    appId: input.appId,
+    revision: result.settingsRevision,
+  });
+  cleanupFailed.push(
+    ...(await removeConsoleStoredData({ ...result, appId: input.appId })),
+  );
+  return {
+    deleted: {
+      id: result.id,
+      name: result.name,
+      counts: result.counts,
+      archiveId: result.archiveId,
+    },
+    cleanupFailed,
+  };
+};

@@ -83,8 +83,13 @@ export class OnboardingApiError extends Error {
   constructor(
     readonly code: OnboardingErrorCode,
     readonly status: number,
+    message?: unknown,
   ) {
-    super(recoveryMessages[code]);
+    super(
+      typeof message === 'string' && message.trim()
+        ? message
+        : recoveryMessages[code],
+    );
     this.name = 'OnboardingApiError';
   }
 }
@@ -128,22 +133,21 @@ async function request<T>(
     throw new OnboardingApiError('INTERNAL_ERROR', response.status);
   }
   if (!response.ok) {
-    const code =
+    const error =
       body &&
       typeof body === 'object' &&
       'error' in body &&
       body.error &&
-      typeof body.error === 'object' &&
-      'code' in body.error
-        ? body.error.code
-        : undefined;
-    // Server messages and details can contain upstream text. Only our own
-    // static recovery copy crosses into UI errors.
+      typeof body.error === 'object'
+        ? body.error
+        : {};
+    const code = 'code' in error ? error.code : undefined;
     throw new OnboardingApiError(
       typeof code === 'string' && Object.hasOwn(recoveryMessages, code)
         ? (code as OnboardingErrorCode)
         : 'INTERNAL_ERROR',
       response.status,
+      'message' in error ? error.message : undefined,
     );
   }
   return body as T;

@@ -126,12 +126,12 @@ data "aws_iam_policy_document" "worker_browser_rw" {
   statement {
     sid       = "ListBrowserProfiles"
     effect    = "Allow"
-    actions   = ["s3:ListBucket", "s3:GetBucketLocation"]
+    actions   = ["s3:ListBucket", "s3:ListBucketVersions", "s3:GetBucketLocation"]
     resources = [aws_s3_bucket.artifacts.arn]
     condition {
       test     = "StringLike"
       variable = "s3:prefix"
-      values   = ["browser-profiles/*"]
+      values   = ["browser-profiles/*", "apps/*/skills/*"]
     }
   }
   statement {
@@ -141,9 +141,16 @@ data "aws_iam_policy_document" "worker_browser_rw" {
       "s3:GetObject",
       "s3:PutObject",
       "s3:DeleteObject",
+      "s3:DeleteObjectVersion",
       "s3:AbortMultipartUpload",
     ]
     resources = ["${aws_s3_bucket.artifacts.arn}/browser-profiles/*"]
+  }
+  statement {
+    sid       = "DeletePrivateSkillVersions"
+    effect    = "Allow"
+    actions   = ["s3:DeleteObject", "s3:DeleteObjectVersion"]
+    resources = ["${aws_s3_bucket.artifacts.arn}/apps/*/skills/*"]
   }
 }
 

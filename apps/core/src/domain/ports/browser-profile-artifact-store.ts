@@ -32,6 +32,7 @@ export interface StoredBrowserProfileArtifact {
  * read-write on the `browser-profiles/` prefix.
  */
 export interface BrowserProfileArtifactStore {
+  deleteBrowserProfile(profileName: string): Promise<void>;
   putBrowserProfile(input: {
     profileName: string;
     files: BrowserProfileArtifactFile[];

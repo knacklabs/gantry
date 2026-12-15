@@ -534,3 +534,10 @@ export { applySettingsRevisionWithMcpFenceRecovery } from './settings/settings-i
 
 export { configuredRoutingBindings } from './settings/desired-state-service-helpers.js';
 export { jidForProviderExternalId } from './settings/desired-state-provider-conversations.js';
+
+export { removeAgentFromRuntimeSettings } from './settings/agent-settings-removal.js';
+export {
+  PostgresSettingsRevisionNotifier,
+  PostgresSettingsRevisionWakeupSource,
+} from './settings/settings-revision-notify.js';
+export { saveRuntimeSettings } from './settings/runtime-settings.js';

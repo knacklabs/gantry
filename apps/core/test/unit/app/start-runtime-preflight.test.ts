@@ -35,7 +35,7 @@ vi.mock('@core/app/bootstrap/channel-wiring.js', () => ({
 }));
 vi.mock('@core/app/bootstrap/startup.js', () => ({
   runStartup: vi.fn(async () => ({
-    runtimeSettings: { runtime: { liveTurns: { enabled: true } } },
+    runtimeSettings: { agents: {}, runtime: { liveTurns: { enabled: true } } },
     initTracingFromSettings: vi.fn(),
     closeTracing: vi.fn(async () => {}),
   })),
@@ -62,7 +62,10 @@ vi.mock('@core/adapters/storage/postgres/runtime-store.js', () => ({
   resolveRuntimePersonIdentity: vi.fn(),
   getRuntimeStorage: vi.fn(() => ({
     ops: {},
-    repositories: { capabilitySecrets: {} },
+    repositories: {
+      capabilitySecrets: {},
+      runtimeEvents: { listRuntimeEvents: vi.fn(async () => []) },
+    },
     service: { pool: {} },
   })),
   tryAcquireRuntimeAdvisoryLease: vi.fn(),
