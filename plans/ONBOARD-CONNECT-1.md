@@ -1,71 +1,57 @@
 # Restore the Connect workspace experience
 
-<n> parts · Risks: ... · New moving parts: ...
+4 parts · Risks: none · New moving parts: none
 
 ## What changes for you
 
-- Match the reference workspace connection design while keeping the current server calls.
-- Let people using a local link on a loopback local install continue onboarding without signing in again.
-- Show useful server error messages and name connected Slack accounts from the validated workspace.
+- Connect workspace follows the [approved onboarding design](../docs/reference/onboarding/gantry-onboarding-v2.dc.html) and keeps your place when setup refreshes. It uses the current server calls. (Source: owner request, 15 December 2026)
+- If you opened a local sign-in link on an installation limited to this computer, you can finish onboarding without signing in again after ten minutes. (Source: owner request, 15 December 2026)
+- Slack supplies the workspace name when you connect. If onboarding fails, you see the reason the server gave. (Source: owner request, 15 December 2026)
 
 ## Why
 
-Onboarding interrupts local sessions, loses the current step, hides error reasons, and makes Slack setup harder than the approved design.
+Today, people who return from setting up Slack can lose their place or have to sign in again. They also have to name the workspace themselves. Generic errors leave them guessing what to fix before they retry.
 
 ## Done when
 
 1. **Local-link sessions can complete onboarding after ten minutes, while other sessions retain the recent sign-in check.**
-2. **Connect workspace stays open during status refreshes, with the first phase expanded.**
+2. **Connect workspace stays open during status refreshes, with the first phase expanded on entry.**
 3. **The Slack setup cards, drawers, validation, provider choices, copy, and footer match the reference.**
-4. **People can connect without entering a workspace name, and the account uses the validated Slack team name or the specified fallback.**
+4. **People can connect without entering a workspace name, and the account uses the validated Slack team name or “Workspace” if the name is missing.**
 5. **Onboarding displays the server’s error reason, including for blocked requests, with longer messages shown in a toast.**
 6. **A browser test covers the local connection flow, and a Postgres integration test covers both sign-in cases.**
 
 ## Risks
 
-<!-- Each one-way step: deleting data, a destructive migration, a new vendor. -->
-
 Risks: none
 
 ## For the builders
 
-<!-- Everything from here down is for the agents. The owner doesn't see it when approving, and
-tightening it needs no new approval. -->
-
 ### Done-when details
 
-<!-- Under each Done-when item's number: its evidence, edge cases and the tests that prove it.
-Workers and reviewers get the entries of the items they cover. An item with nothing to add has
-no entry. -->
-
-1. <Evidence, edge cases and the tests that prove item 1.>
+1. The shared onboarding mutation gate currently checks every administrator’s sign-in age. Exempt only an active local-link administrator on a local installation with a matching loopback host and canonical origin. Use the app’s local console identity issued by `ensureLocalAdministrator` and the existing local authorization host check. Local mode alone is insufficient. Keep session expiry, administrator, origin, CSRF, bearer rejection and all other routes unchanged. Update the OpenAPI description and metadata. The browser case in 6 owns the positive journey.
+2. The reducer follows every new version and the workspace form key includes the version. In “keeps the selected workspace phase through refresh”, open Create first, move to another phase, leave for Slack and refocus. Exercise unchanged status and a newer version of the same valid setup, including a later saved step. Keep the selected phase and unsaved input while accepting current server data. Ignore older responses. Reset on setup replacement or invalidated prerequisites, clear credentials after success and honor explicit navigation, reload and saved progress. Verify the next write uses the current version.
+3. In “guides Slack setup from Create through Verify connection”, compare Step 2 with the V2 reference and its visual contract. Check the employee heading, intro, provider order and states, “Create the app”, “Install it”, “Connect it”, token guides, permission and manifest drawers, keyboard focus and footer. Use the server manifest link and its actual contents. Keep Slack selected and Teams, Discord and Telegram setup-only. Back and Verify connection follow existing navigation and membership checks. No Skip or simulated install success. Validate app and bot token types while allowing named `env:` and `aws-sm:` references. Keep real discovery, paging, explicit public Join, private invite guidance, retry and confirmation. Review workspace baselines across the existing viewport, theme and motion matrix. Update affected handoff and resume assertions to locate the actual screen.
+4. In “connects with two tokens and resumes with the Slack team name”, submit only the tokens and expected version, then reload and check the saved name. Align the browser form, request types, route validation, OpenAPI and service hash. Keep the response label. Slack discovery currently drops `auth.test.team`. Pass its trimmed value through identification after both token checks, using `Workspace` for absent or blank names. Persist the same label on the account and in settings. Extend the Postgres persistence cases for fallback, reconnect and replay without changing identity, secret handling or invalidation.
+5. In “shows the server reason for a blocked request and a long Slack failure”, exercise an actual forbidden response and a longer server message. Compare the visible text with the response, including a complete, wrapping toast for the long reason. The client currently discards `error.message`. Prefer a nonblank public message even for unfamiliar codes, keep code and status for retry decisions, and use existing recovery copy for missing or malformed responses. Cover model check failure results as well as failed requests. Use a mismatched CSRF token for the blocked browser write and the existing token-reference guidance for the long failure. Keep actions visible, avoid duplicate notifications and never render raw bodies, details or credentials. Use the existing notification host.
+6. Adapt the workspace browser case that currently expects a local sign-in prompt at eleven minutes. Use its real local authorization link, clock, control server and Postgres with only Slack faked. Connect, discover and confirm a channel, then reach assignment without a second login. Preserve explicit retry coverage where reauthentication applies. In “limits the sign-in exception to local links on loopback”, send the same valid onboarding write with aged, active database sessions. Prove local success, a hosted or other nonqualifying administrator’s 403 with `REAUTHENTICATION_REQUIRED` and no write, then success on explicit retry after fresh sign-in. Include non-loopback and wrong-principal exclusions in the route matrix.
 
 ## Tasks
 
-<!-- One row per task. Covers: the Done-when numbers it delivers, at most three. Scope: the paths
-it may change. Before writing each Scope, search the code for the files the task needs. The plan
-check refuses two tasks whose Scope paths have the same prefix up to the first wildcard, unless
-one waits for the other through After, directly or through another task; it names both tasks.
-Paths with a segment named `tests`, `test`, `__tests__` or `spec` do not cause Scope overlaps
-and can be shared without an After link. Explicit After links still apply.
-When tasks need the same production file, put it in the first task's Scope with the shared names and stubs;
-tasks that need them wait for that task through After and then own only their files. Keep a file
-that a script can make at build time out of the repo and out of every Scope; when the repo keeps such
-a file on purpose, give its change to one part that the others wait for. Tests: the
-tests it adds or changes. After: the tasks it waits for. When two tasks share a function, field,
-file format or command, the first task pins it: it commits the shared names and stubs plus one
-test that crosses both sides, and the tasks that use it list it under After. Split tasks so each
-owns its files; shared lines (command table, guide list, registry) go to one task or a small last
-wiring task; After only when a task needs another task's code. The
-Developer column is optional: the lead fills or changes a GitHub username here, below For the
-builders, without another approval. Leave it blank for an unassigned part. Forge next uses
-the caller's GitHub login; another developer may start it with a warning. Existing tables
-without Developer still work. The moving-parts line stays last: "none", or each new dependency, service, datastore,
-queue, background job or abstraction layer, with the Done-when item that needs it. -->
-
 | ID | Name | What it delivers | Covers | Scope | Tests | After | User-facing | Developer |
 |---|---|---|---|---|---|---|---|---|
+| A | Local sign-in | A local link still works after eleven minutes. Other sessions keep the recent sign-in check. | 1, 6 | `apps/core/src/control/server/routes/browser-auth.ts`, `apps/core/src/control/server/routes/browser-onboarding.ts`, `apps/core/src/control/server/openapi-onboarding-routes.ts`, `apps/core/test/unit/control/server/browser-onboarding.test.ts`, `apps/core/test/unit/control/openapi.test.ts`, `apps/core/test/integration/onboarding-sign-in.postgres.integration.test.ts`, `apps/core/test/e2e/onboarding-workspace.postgres.e2e.test.ts` | Browser “connects through a local link after eleven minutes”, Postgres “limits the sign-in exception to local links on loopback”, route exclusions and OpenAPI auth metadata | | Yes | |
+| B | Slack account name | Two tokens connect Slack. The saved account shows its team name or the fallback. | 4 | `apps/core/src/channels/slack/setup-discovery.ts`, `apps/core/src/adapters/storage/postgres/repositories/onboarding/workspace-store.postgres.ts`, `apps/core/src/application/onboarding/workspace-service.ts`, `apps/core/src/control/server/routes/browser-onboarding-workspace.ts`, `apps/core/src/control/server/routes/browser-onboarding-contract.ts`, `apps/core/src/control/server/openapi-onboarding-routes.ts`, `apps/web/src/features/onboarding/api-types.ts`, `apps/web/src/features/onboarding/steps/workspace/use-workspace.ts`, `apps/web/src/features/onboarding/steps/workspace/workspace-connect.tsx`, `apps/core/test/unit/application/onboarding/workspace-service.test.ts`, `apps/core/test/unit/control/server/browser-onboarding.test.ts`, `apps/core/test/integration/onboarding-workspace.postgres.integration.test.ts`, `apps/core/test/e2e/onboarding-workspace.postgres.e2e.test.ts` | Workspace browser “connects with two tokens and resumes with the Slack team name”, Postgres account and settings checks, request validation and replay | A | Yes | |
+| C | Error reasons | People see why a request failed. Long reasons fit in a toast. | 5 | `apps/web/src/features/onboarding/api.ts`, `apps/web/src/features/onboarding/route.tsx`, `apps/web/src/features/onboarding/steps/model/use-model-setup.ts`, `apps/web/src/features/onboarding/steps/model/model-screen.tsx`, `apps/web/src/features/onboarding/steps/assignment/assignment-step.tsx`, `apps/web/src/features/onboarding/steps/verification/use-verification.ts`, `apps/web/src/features/onboarding/steps/verification/verification-screen.tsx`, `apps/web/src/features/onboarding/steps/workspace/use-workspace.ts`, `apps/web/src/features/onboarding/onboarding.css`, `apps/web/src/features/onboarding/api.test.ts`, `apps/core/test/e2e/onboarding-workspace.postgres.e2e.test.ts`, `apps/core/test/e2e/onboarding-step-one.postgres.e2e.test.ts`, `apps/web/visual-baselines/model/**` | Workspace browser “shows the server reason for a blocked request and a long Slack failure”, API fallback cases and affected model validation checks | B | Yes | |
+| D | Connect workspace | Create opens first. Refresh keeps the current phase. Slack setup follows the reference through channel confirmation. | 2, 3 | `apps/web/src/features/onboarding/state.ts`, `apps/web/src/features/onboarding/steps/workspace/workspace-screen.tsx`, `apps/web/src/features/onboarding/steps/workspace/workspace-connect.tsx`, `apps/web/src/features/onboarding/steps/workspace/workspace-drawers.tsx`, `apps/web/src/features/onboarding/steps/workspace/workspace-channels.tsx`, `apps/web/src/features/onboarding/steps/workspace/use-workspace.ts`, `apps/web/src/features/onboarding/steps/workspace/workspace.css`, `apps/web/src/features/onboarding/onboarding-model-setup.test.ts`, `apps/core/test/e2e/onboarding-workspace.postgres.e2e.test.ts`, `apps/core/test/e2e/onboarding-saved-progress.postgres.e2e.test.ts`, `apps/core/test/e2e/onboarding-step-one.postgres.e2e.test.ts`, `apps/core/test/e2e/onboarding-console-reminder.postgres.e2e.test.ts`, `apps/web/visual-baselines/workspace/**` | Workspace browser “keeps the selected workspace phase through refresh” and “guides Slack setup from Create through Verify connection”, reducer invalidation, resume, reminder, step-one handoff and visual checks | C | Yes | |
 
 New moving parts: none
 
 ## Notes
+
+- Ruling: Extend the existing workspace screen and authenticated calls - the server already supplies the manifest, validation, channel discovery and membership checks. No new provider, callback, polling service or database schema is needed.
+- Ruling: Use “Workspace” when Slack supplies no usable team name - both the service and Postgres store already use this fallback.
+- Ruling: Follow the [V2 visual contract](../docs/specs/v2-first-agent-onboarding-visual-contract.md) and [onboarding spec](../docs/specs/v2-first-agent-onboarding.md) where the prototype simulates behavior - preserve real validation, setup-only providers and the completion requirement. Use existing local assets and dialog primitives.
+- Estimated hand-edited production files and changed production lines are A 3 and 60, B 9 and 100, C up to 9 and 160, D 7 and about 400. B keeps the small request edits together so both ends agree. C reuses existing error displays. Share the workspace browser setup and extend existing cases, with fewer than 250 new test lines per part.
+- A owns the authorization metadata, then B changes the request schema in the same OpenAPI file. B establishes the two-token form and browser helper, C updates its failure handling, then D uses both contracts and owns the final workspace images. Keep each part’s browser assertions current as the controls change. No Scope intersects the supplied employee deletion work.
+- Postgres integration checks run in pull request CI. Browser cases run nightly. Keep Slack offline in tests.
