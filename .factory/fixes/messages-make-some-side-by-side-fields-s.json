@@ -8,6 +8,7 @@
   "fix_kind_explicit": true,
   "human_touches": 1,
   "kind": "fix",
+  "round": 1,
   "scope": [
     "apps/web/src/features/agents/components/agent-model-select.tsx",
     "apps/web/src/features/agents/components/agent-role-selector.tsx",
@@ -20,17 +21,29 @@
     "apps/web/src/features/operations/routes/provider-dialogs.tsx",
     "apps/web/src/features/operations/routes/skills-admin-dialogs.tsx"
   ],
-  "status": "started",
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-14T18:55:51.150633+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-15T06:57:50.747380+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
+  "stuck": {
+    "close": null,
+    "head": "4613959798790d771e93469da1d996e7e522cc9f",
+    "keys": {},
+    "round": null
+  },
   "touch_ids": [
     "87772e85f64e89a75a8e5ac2"
   ],
   "touch_tracking": true,
   "touches": 1,
-  "why": "Messages make some side-by-side fields stretch, moving their controls out of line."
+  "why": "Messages make some side-by-side fields stretch, moving their controls out of line.",
+  "worker": "codex"
 }
