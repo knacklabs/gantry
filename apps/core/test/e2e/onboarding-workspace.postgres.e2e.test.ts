@@ -1,6 +1,7 @@
-import type { Locator, Page } from 'playwright-core';
+import type { Locator, Page, Route } from 'playwright-core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  showTokenFields,
   workspaceBrowser,
   openWorkspace as openWorkspacePage,
   APP,
@@ -82,14 +83,19 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
     const next = (target: Page = page) =>
       target.getByRole('button', { name: 'Continue', exact: true });
     const bot = (target: Page = page) =>
-      target.getByLabel('Bot token', { exact: true });
+      target.getByLabel('Bot user OAuth token', { exact: true });
     const app = (target: Page = page) =>
-      target.getByLabel('App token', { exact: true });
+      target.getByLabel('App-level token', { exact: true });
+    const phase = (title: string, target: Page = page) =>
+      target.locator('details.workspace-phase').filter({
+        has: target.locator('summary').getByText(title, { exact: true }),
+      });
     const channels = () =>
       calls.filter((url) => url.pathname === '/api/conversations.list');
     const openWorkspace = (target: Page = page) =>
       openWorkspacePage(target, origin);
     async function fillTokens(target: Page = page, refs = false) {
+      await showTokenFields(target);
       await bot(target).fill(refs ? 'env:ONBOARDING_SLACK_BOT_TOKEN' : BOT);
       await app(target).fill(
         refs ? 'env:ONBOARDING_SLACK_APP_TOKEN' : APP_TOKEN,
@@ -102,19 +108,11 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
             res.url().endsWith('/ui/api/onboarding/slack/connect') &&
             res.request().method() === 'POST',
         ),
-        target
-          .getByRole('button', { name: /^(Connect|Reconnect) workspace$/ })
-          .click(),
+        target.getByRole('button', { name: 'Connect', exact: true }).click(),
       ]);
-      // The response precedes saved-status reload and the version-keyed remount.
-      await target.waitForFunction(() =>
-        Array.from(document.querySelectorAll('button')).some(
-          (button) =>
-            /^(Connect|Reconnect) workspace$/.test(
-              button.textContent?.trim() ?? '',
-            ) && !button.disabled,
-        ),
-      );
+      if (response.ok())
+        await target.getByText('Slack connected', { exact: true }).waitFor();
+      else await target.getByRole('alert').first().waitFor();
       return response;
     }
     async function saved() {
@@ -136,16 +134,54 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           scopes: string[];
         }>;
       };
-      const createDisclosure = page
-        .locator('summary')
-        .filter({ hasText: 'Create a Slack app' });
-      await createDisclosure.click();
-      const create = page.getByRole('link', {
-        name: /Create.*Slack|Create app/i,
+      const createLink = page.getByRole('link', {
+        name: 'Create Gantry Slack App',
       });
-      expect(await create.getAttribute('href')).toBe(
-        status.slackCreateManifestUrl,
+      const createPhase = phase('Create the app');
+      const connectPhase = phase('Connect it');
+      expect(await createLink.isVisible()).toBe(true);
+      expect(await app().isVisible()).toBe(false);
+      expect(await page.locator('.workspace-heading p').textContent()).toBe(
+        'Create a Slack app with everything preconfigured, then paste its two tokens here. Your employee will be ready for the channels you invite it to.',
       );
+      expect(await createPhase.textContent()).toContain(
+        'One click — Slack opens ready to go',
+      );
+      expect(await createPhase.textContent()).toContain('20 sec');
+      expect(await connectPhase.textContent()).toContain(
+        'Paste two tokens and you are done',
+      );
+      expect(await connectPhase.textContent()).toContain('30 sec');
+      expect(
+        await page
+          .getByRole('button', { name: 'Back', exact: true })
+          .isVisible(),
+      ).toBe(true);
+      expect(await next().isVisible()).toBe(true);
+      for (const provider of [
+        'Slack',
+        'Microsoft Teams',
+        'Discord',
+        'Telegram',
+      ]) {
+        const chip = page.getByRole('button', {
+          name: new RegExp(provider, 'i'),
+        });
+        expect(await chip.locator('img').count()).toBe(1);
+      }
+      expect(
+        await page
+          .getByRole('button', { name: /^Slack$/ })
+          .getAttribute('aria-pressed'),
+      ).toBe('true');
+      for (const provider of ['Microsoft Teams', 'Telegram', 'Discord'])
+        expect(
+          await page
+            .getByRole('button', {
+              name: new RegExp(`${provider}.*coming soon`, 'i'),
+            })
+            .isDisabled(),
+        ).toBe(true);
       const manifest = new URL(status.slackCreateManifestUrl);
       expect(
         JSON.parse(manifest.searchParams.get('manifest_json')!)
@@ -178,6 +214,33 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       await manifestDrawer
         .getByRole('button', { name: 'Close Slack app manifest', exact: true })
         .click();
+      await connectPhase.locator('summary').click();
+      expect(await app().isVisible()).toBe(true);
+      expect(await createLink.isVisible()).toBe(false);
+      const createSummary = createPhase.locator('summary');
+      await createSummary.focus();
+      await page.keyboard.press('Enter');
+      expect(await createLink.isVisible()).toBe(true);
+      expect(await app().isVisible()).toBe(false);
+      const slackCreateUrl = status.slackCreateManifestUrl;
+      const matchSlackCreateUrl = (url: URL) => url.href === slackCreateUrl;
+      const routeSlackCreatePage = async (route: Route) =>
+        route.fulfill({
+          status: 200,
+          contentType: 'text/html',
+          body: '<title>Slack app setup</title>',
+        });
+      await page.context().route(matchSlackCreateUrl, routeSlackCreatePage);
+      const [slackAppTab] = await Promise.all([
+        page.waitForEvent('popup'),
+        createLink.click(),
+      ]);
+      await slackAppTab.waitForLoadState('domcontentloaded');
+      expect(slackAppTab.url()).toBe(slackCreateUrl);
+      expect(await app().isVisible()).toBe(true);
+      expect(await createLink.isVisible()).toBe(false);
+      await page.context().unroute(matchSlackCreateUrl, routeSlackCreatePage);
+      await slackAppTab.close();
       await page
         .getByRole('button', { name: 'Where to find the tokens', exact: true })
         .click();
@@ -193,22 +256,37 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       await tokenDrawer
         .getByRole('button', { name: 'Close token guide', exact: true })
         .click();
-      await createDisclosure.click();
-      expect(
-        await page
-          .locator('p')
-          .filter({ hasText: /same Slack app/i })
-          .isVisible(),
-      ).toBe(true);
-      for (const provider of ['Microsoft Teams', 'Telegram', 'Discord'])
-        expect(
-          await page
-            .getByRole('button', {
-              name: new RegExp(`${provider}.*coming soon`, 'i'),
-            })
-            .isDisabled(),
-        ).toBe(true);
-      await fillTokens();
+      const appField = app();
+      const botField = bot();
+      await appField.fill('wrong-app-prefix');
+      await appField.press('Tab');
+      await page
+        .getByRole('alert')
+        .filter({ hasText: 'App-level token must start with xapp-.' })
+        .waitFor();
+      await appField.fill('xapp-corrected-prefix');
+      await page
+        .getByRole('alert')
+        .filter({ hasText: 'App-level token must start with xapp-.' })
+        .waitFor({ state: 'hidden' });
+      await botField.fill('wrong-bot-prefix');
+      await botField.press('Tab');
+      await page
+        .getByRole('alert')
+        .filter({ hasText: 'Bot user OAuth token must start with xoxb-.' })
+        .waitFor();
+      await botField.fill('');
+      await botField.press('Tab');
+      await page
+        .getByRole('alert')
+        .filter({ hasText: 'Bot user OAuth token is required.' })
+        .waitFor();
+      await botField.fill(BOT);
+      await page
+        .getByRole('alert')
+        .filter({ hasText: 'Bot user OAuth token is required.' })
+        .waitFor({ state: 'hidden' });
+      await appField.fill('env:ONBOARDING_SLACK_APP_TOKEN');
       expect(await bot().getAttribute('type')).toBe('password');
       expect(await app().getAttribute('type')).toBe('password');
       await expectSecretsAbsent();
@@ -253,8 +331,21 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       connectKeys.push(connected.request().headers()['idempotency-key']);
       expect(new Set(connectKeys).size).toBe(1);
       expect(connectKeys[0]).toBeTruthy();
-      expect(await bot().inputValue()).toBe('');
+      expect(connected.request().postDataJSON()).toMatchObject({
+        appToken: 'env:ONBOARDING_SLACK_APP_TOKEN',
+        botToken: BOT,
+      });
+      await page.getByText('Slack connected', { exact: true }).waitFor();
+      await page
+        .getByRole('button', { name: 'Use different tokens', exact: true })
+        .waitFor();
+      expect(await app().isVisible()).toBe(false);
+      expect(await bot().isVisible()).toBe(false);
+      await page
+        .getByRole('button', { name: 'Use different tokens', exact: true })
+        .click();
       expect(await app().inputValue()).toBe('');
+      expect(await bot().inputValue()).toBe('');
       await expectSecretsAbsent();
       await page.goto(`${origin}/ui/channel-accounts`);
       await page
@@ -287,7 +378,8 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         })
         .waitFor();
       await page.getByText('team-support', { exact: true }).waitFor();
-      expect(await bot().inputValue()).toBe('');
+      expect(await bot().isVisible()).toBe(false);
+      await page.getByText('Slack connected', { exact: true }).waitFor();
       expect((await saved())!.providerAccountId).toBe(firstAccount);
       const beforePaging = channels().length;
       slack.secondPageError = true;
@@ -594,6 +686,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         }
         const replacement =
           priorFailure === 'none' ? BOT : `xoxb-replacement-${priorFailure}`;
+        await fillTokens();
         await bot().fill(replacement);
         await app().fill(APP_TOKEN);
         // Keep the in-memory Join or confirmation failure through a long sleep.
@@ -688,10 +781,11 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         expect(
           calls.filter((url) => url.pathname === '/api/conversations.join'),
         ).toHaveLength(joinCount);
+        await page.getByText('Slack connected', { exact: true }).waitFor();
         await page.getByText('team-support', { exact: true }).waitFor();
         expect((await saved())!.providerAccountId).not.toBe(previousAccount);
-        expect(await bot().inputValue()).toBe('');
-        expect(await app().inputValue()).toBe('');
+        expect(await bot().isVisible()).toBe(false);
+        expect(await app().isVisible()).toBe(false);
         expect(await next().isDisabled()).toBe(true);
         await expectSecretsAbsent();
       }
@@ -788,20 +882,23 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
                 await prepareVisual(visual, state !== 'accordion');
                 if (state === 'focused') {
                   await visual.page.keyboard.press('Tab');
+                  await showTokenFields(visual.page);
                   await bot(visual.page).focus();
+                } else if (state === 'disabled') {
+                  await showTokenFields(visual.page);
+                  expect(await next(visual.page).isDisabled()).toBe(true);
                 } else if (state === 'validation') {
+                  await showTokenFields(visual.page);
                   await visual.page
-                    .getByRole('button', {
-                      name: /^(Connect|Reconnect) workspace$/,
-                    })
+                    .getByRole('button', { name: 'Connect', exact: true })
                     .click();
                   await visual.page
-                    .getByText('Enter the app token or its named reference.', {
+                    .getByText('App-level token is required.', {
                       exact: true,
                     })
                     .waitFor();
                   await visual.page
-                    .getByText('Enter the app token or its named reference.', {
+                    .getByText('App-level token is required.', {
                       exact: true,
                     })
                     .scrollIntoViewIfNeeded();
@@ -847,10 +944,15 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
                     expect(await next(visual.page).isDisabled()).toBe(true);
                   }
                 } else if (state === 'accordion') {
-                  await visual.page
+                  await freezeOnboardingVisual(visual.page, 0);
+                  const createSummary = phase(
+                    'Create the app',
+                    visual.page,
+                  ).locator('summary');
+                  await phase('Connect it', visual.page)
                     .locator('summary')
-                    .filter({ hasText: 'Create a Slack app' })
                     .click();
+                  await createSummary.click();
                 }
                 if (state === 'accordion') {
                   const animations = await visual.page
@@ -868,9 +970,13 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
                   await visual.page
                     .locator('style[data-onboarding-visual-freeze]')
                     .evaluate((element) => element.remove());
-                  const summary = visual.page.locator('summary').first();
+                  const summary = phase('Create the app', visual.page).locator(
+                    'summary',
+                  );
+                  await phase('Connect it', visual.page)
+                    .locator('summary')
+                    .press('Enter');
                   await summary.focus();
-                  await visual.page.keyboard.press('Enter');
                   await visual.page.keyboard.press('Enter');
                   expect(
                     await visual.page

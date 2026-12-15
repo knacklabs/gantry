@@ -2,22 +2,15 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { toast } from 'sonner';
-import { z } from 'zod';
+import type { z } from 'zod';
 
+import { toast } from '../../../../ui/primitives/toast';
+import { useOnboardingError } from '../../errors';
 import { onboardingApi, OnboardingApiError } from '../../api';
 import type { OnboardingScreenProps } from '../registry';
 
-const credentialsSchema = z.object({
-  appToken: z
-    .string()
-    .trim()
-    .min(1, 'Enter the app token or its named reference.'),
-  botToken: z
-    .string()
-    .trim()
-    .min(1, 'Enter the bot token or its named reference.'),
-});
+import { credentialsSchema } from './slack-tokens';
+
 type WorkspaceRetry = 'connect' | { id: string; confirmOnly: boolean };
 
 export function workspaceError(error: unknown) {
@@ -33,6 +26,7 @@ export function useWorkspace({
 }: OnboardingScreenProps) {
   const accountId = status.setup?.providerAccountId ?? '';
   const form = useForm<z.infer<typeof credentialsSchema>>({
+    mode: 'onTouched',
     resolver: zodResolver(credentialsSchema),
     defaultValues: {
       appToken: '',
@@ -55,7 +49,6 @@ export function useWorkspace({
       setFailure((current) =>
         current === failure ? { error: null, retry } : current,
       );
-      toast.dismiss('onboarding-workspace-error');
     };
     window.addEventListener('focus', onReturn);
     document.addEventListener('visibilitychange', onReturn);
@@ -64,7 +57,8 @@ export function useWorkspace({
       document.removeEventListener('visibilitychange', onReturn);
     };
   }, [failure, reauth, retry]);
-  const [pending, setPending] = useState<'connect' | string | null>(null);
+  const [pending, setPending] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
   const [failedJoin, setFailedJoin] = useState<string | null>(null);
   const [joined, setJoined] = useState<Set<string>>(new Set());
   const connectKey = useRef<string | null>(null);
@@ -109,22 +103,19 @@ export function useWorkspace({
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
-  useEffect(
-    () => () => {
-      toast.dismiss('onboarding-workspace-error');
-    },
-    [],
+  const message = error == null ? null : workspaceError(error);
+  useOnboardingError(
+    'workspace',
+    message ?? (channels.isError ? workspaceError(channels.error) : null),
   );
   const report = (error: unknown, retry?: WorkspaceRetry) => {
     setFailure({ error, retry });
-    toast.error(workspaceError(error), { id: 'onboarding-workspace-error' });
   };
   const edit = () => {
     connectKey.current = null;
     setFailure((current) =>
       !failedJoin || current?.retry === 'connect' ? null : current,
     );
-    toast.dismiss('onboarding-workspace-error');
   };
   const connect = form.handleSubmit(async (values) => {
     if (busy.current || !status.setup) return;
@@ -144,12 +135,12 @@ export function useWorkspace({
       setFailedJoin(null);
       setJoined(new Set());
       await refresh();
-      navigate('workspace');
       if (
         result.providerAccountId === accountId &&
         result.setupVersion === status.setup.version
       )
         await channels.refetch();
+      setEditing(false);
       toast.success(
         'Slack workspace connected. Check its channels to continue.',
       );
@@ -163,7 +154,7 @@ export function useWorkspace({
   const join = async (id: string, confirmOnly = false) => {
     if (busy.current || !status.setup) return;
     busy.current = true;
-    setPending(id);
+    setPending(confirmOnly ? 'confirm' : id);
     setFailure(null);
     const intent = `${confirmOnly ? 'confirm' : 'join'}:${id}`;
     const request = joinKeys.current.get(intent) ?? {
@@ -182,7 +173,7 @@ export function useWorkspace({
         { idempotencyKey: request.key },
       );
       await refresh();
-      navigate(confirmOnly ? 'assignment' : 'workspace');
+      if (confirmOnly) navigate('assignment');
       joinKeys.current.delete(intent);
       setJoined((previous) => new Set([...previous, id]));
       setFailedJoin(null);
@@ -200,8 +191,8 @@ export function useWorkspace({
     if (busy.current) return;
     try {
       await refresh();
-      navigate('workspace');
       form.reset();
+      setEditing(false);
       connectKey.current = null;
       setFailure(null);
     } catch (failure) {
@@ -225,8 +216,10 @@ export function useWorkspace({
   return {
     form,
     dirty,
+    editing,
+    reconnect: () => setEditing(true),
     edit,
-    error,
+    error: message,
     pending,
     connect,
     join,

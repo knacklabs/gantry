@@ -6,15 +6,15 @@ import {
   APP_TOKEN,
   BOT,
   openWorkspace,
+  showTokenFields,
   workspaceBrowser,
 } from './support/workspace-browser.js';
 
 async function save(page: Page) {
-  await page.getByLabel('Bot token', { exact: true }).fill(BOT);
-  await page.getByLabel('App token', { exact: true }).fill(APP_TOKEN);
-  const submit = page.getByRole('button', {
-    name: /^(Connect|Reconnect) workspace$/,
-  });
+  await showTokenFields(page);
+  await page.getByLabel('Bot user OAuth token', { exact: true }).fill(BOT);
+  await page.getByLabel('App-level token', { exact: true }).fill(APP_TOKEN);
+  const submit = page.getByRole('button', { name: 'Connect', exact: true });
   await submit.focus();
   const [response] = await Promise.all([
     page.waitForResponse('**/ui/api/onboarding/slack/connect'),
