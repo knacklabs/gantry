@@ -19,6 +19,17 @@ const ROOT = '/ui/api/archives';
 const ARCHIVE_PATH =
   /^\/ui\/api\/archives\/([^/]+)(?:\/(conversations|kinds)\/([^/]+))?$/;
 
+function memoryPreview(stored: unknown): string {
+  const value =
+    stored && typeof stored === 'object' && 'value' in stored
+      ? stored.value
+      : stored;
+  return (typeof value === 'string' ? value : JSON.stringify(value)).slice(
+    0,
+    200,
+  );
+}
+
 export function isBrowserArchivesPath(pathname: string): boolean {
   return pathname === ROOT || pathname.startsWith(`${ROOT}/`);
 }
@@ -172,10 +183,7 @@ export async function handleBrowserArchiveRoutes(
       ...archive,
       memory: archive.memory.map((item) => ({
         ...item,
-        value: (typeof item.value === 'string'
-          ? item.value
-          : JSON.stringify(item.value)
-        ).slice(0, 200),
+        value: memoryPreview(item.value),
       })),
     },
   });

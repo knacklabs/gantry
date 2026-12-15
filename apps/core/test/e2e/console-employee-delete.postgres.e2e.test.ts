@@ -4,6 +4,7 @@ import path from 'node:path';
 
 import { describe, expect, it, vi } from 'vitest';
 
+import { checkScreen } from '../../../../.forge/design/render-check.mjs';
 import '@core/channels/register-builtins.js';
 import * as s from '@core/adapters/storage/postgres/schema/schema.js';
 import { SettingsDesiredStateService } from '@core/config/settings/desired-state-service.js';
@@ -24,6 +25,18 @@ import { withSignedInConsole } from '../harness/signed-in-console.js';
 function configure(settings: RuntimeSettings) {
   ensureConfiguredAgent(settings, { agentId: 'sales', agentName: 'Sales' });
   ensureConfiguredAgent(settings, { agentId: 'support', agentName: 'Support' });
+  for (const agentName of ['Billing', 'Operations', 'Logistics']) {
+    const agentId = agentName.toLowerCase();
+    ensureConfiguredAgent(settings, { agentId, agentName });
+    settings.providerAccounts[agentId] = {
+      agentId,
+      provider: 'slack',
+      label: agentName + ' Slack',
+      runtimeSecretRefs: {
+        bot_token: 'gantry-secret:' + agentName.toUpperCase() + '_TOKEN',
+      },
+    };
+  }
   settings.providers.slack.enabled = true;
   settings.providerAccounts.sales = {
     agentId: 'sales',
@@ -77,16 +90,61 @@ async function seed(
     trust: 'untrusted',
     createdAt: now,
   });
-  await new AppMemoryService(db).save({
-    appId,
-    agentId,
-    subjectType: 'common',
-    isAdminWrite: true,
-    kind: 'fact',
-    key: 'reports',
-    value: 'Send reports on Fridays',
-    source: 'test',
+  for (const account of ['billing', 'operations', 'logistics']) {
+    const conversationId = 'room/' + account;
+    await db.insert(s.conversationsPostgres).values({
+      id: conversationId,
+      appId,
+      providerAccountId: account,
+      kind: 'channel',
+      title: 'Invoices',
+    });
+    await db.insert(s.messagesPostgres).values(
+      Array.from({ length: account === 'logistics' ? 101 : 1 }, (_, index) => ({
+        id: account === 'billing' ? 'invoice' : account + index,
+        appId,
+        providerId: 'slack',
+        providerAccountId: account,
+        conversationId,
+        direction: 'inbound' as const,
+        senderDisplayName: account === 'billing' ? 'Ada' : 'Sender ' + index,
+        trust: 'untrusted' as const,
+        createdAt: new Date(Date.parse(now) - index * 1000).toISOString(),
+      })),
+    );
+  }
+  await db.insert(s.messagePartsPostgres).values({
+    messageId: 'invoice',
+    ordinal: 0,
+    kind: 'text',
+    payloadJson: { text: 'Please review the invoice.' },
   });
+  await db.insert(s.messageAttachmentsPostgres).values({
+    id: 'pdf',
+    messageId: 'invoice',
+    kind: 'file',
+    contentType: 'application/pdf',
+    fileName: 'Invoice.pdf',
+    trust: 'untrusted',
+  });
+  const memory = new AppMemoryService(db);
+  for (const [owner, value] of [
+    [agentId, 'Send reports on Fridays'],
+    ['agent:operations' as AgentId, 'Prepare orders'],
+    ['agent:logistics' as AgentId, 'Check deliveries'],
+    ['agent:billing' as AgentId, 'Send invoices on Mondays'],
+  ] as const) {
+    await memory.save({
+      appId,
+      agentId: owner,
+      subjectType: 'common',
+      isAdminWrite: true,
+      kind: 'fact',
+      key: 'reports',
+      value,
+      source: 'test',
+    });
+  }
   await runtime.storageRuntime.fileArtifacts.writeFileArtifact({
     appId,
     agentId,
@@ -245,7 +303,9 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         await page.waitForURL(origin + '/ui/agents');
         await page.getByText('Sales was deleted', { exact: true }).waitFor();
         await page
-          .getByText('Kept data is in Settings → Archives', { exact: true })
+          .getByRole('listitem')
+          .filter({ hasText: 'Sales was deleted' })
+          .getByText(/Kept data is in Settings → Archives$/)
           .waitFor();
         expect(requests).toEqual([{ keep: ['memory'] }]);
         const checkRoster = async () => {
@@ -255,6 +315,150 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         await checkRoster();
         await page.reload();
         await checkRoster();
+
+        for (const name of ['Logistics', 'Operations', 'Billing']) {
+          await openSettings(name.toLowerCase());
+          await opener.click();
+          const removal = page.getByRole('alertdialog', {
+            name: 'Delete ' + name + '?',
+          });
+          for (const kind of ['Conversations and messages', 'Memory'])
+            await removal.getByRole('checkbox', { name: kind }).uncheck();
+          await removal.getByRole('button', button).click();
+          await page.waitForURL(origin + '/ui/agents');
+        }
+        await page.getByRole('link', { name: 'Archives', exact: true }).click();
+        const archivesPath = origin + '/ui/settings/archives';
+        await page.waitForURL(archivesPath);
+        const first = table.getByRole('row').nth(1);
+        await first.getByRole('link', { name: 'Billing' }).waitFor();
+        expect(await first.innerText()).toMatch(/1 conversation.*1 message/s);
+        await first.getByText('1 memory item').waitFor();
+        await sales.getByText('1 memory item').waitFor();
+        expect(await first.locator('time').innerText()).toMatch(/\d{4}/);
+        expect(await sales.innerText()).not.toContain('conversation');
+        await checkScreen(page, {
+          name: 'console-archives',
+          path: archivesPath,
+        });
+        await page.screenshot({
+          path: '.forge/screens/console-archives-dark.png',
+          animations: 'disabled',
+        });
+        await first.getByRole('link', { name: 'Billing' }).press('Enter');
+        const panel = page.getByRole('dialog');
+        await panel
+          .getByRole('button', { name: /Invoices.*1 message/ })
+          .click();
+        await panel.getByText('Ada', { exact: true }).waitFor();
+        expect(
+          await panel
+            .getByRole('listitem')
+            .filter({ hasText: 'Ada' })
+            .last()
+            .locator('time')
+            .innerText(),
+        ).toMatch(/\d{4}/);
+        await panel.getByText('Please review the invoice.').waitFor();
+        await panel.getByText('Invoice.pdf').waitFor();
+        const removeMessages = panel.getByRole('button', {
+          name: 'Delete conversations and messages',
+        });
+        await removeMessages.click();
+        const confirm = page.getByRole('alertdialog', {
+          name: 'Permanently delete conversations and messages kept from Billing?',
+        });
+        await confirm.getByRole('button', { name: 'Cancel' }).click();
+        await panel.getByText('Invoice.pdf').waitFor();
+        await removeMessages.click();
+        await confirm
+          .getByRole('button', { name: 'Delete', exact: true })
+          .click();
+        await confirm.waitFor({ state: 'hidden' });
+        await panel
+          .getByText('Send invoices on Mondays', { exact: true })
+          .waitFor();
+        await page.reload();
+        await panel
+          .getByText('Send invoices on Mondays', { exact: true })
+          .waitFor();
+        expect(
+          await panel
+            .getByRole('heading', { name: 'Conversations and messages' })
+            .count(),
+        ).toBe(0);
+        const link = (name: string) =>
+          table.getByRole('link', { name, exact: true });
+        const deleteKept = async (employee: string, kind: string) => {
+          await panel
+            .getByRole('button', { name: 'Delete ' + kind, exact: true })
+            .press('Enter');
+          const prompt = page.getByRole('alertdialog', {
+            name: 'Permanently delete ' + kind + ' kept from ' + employee + '?',
+          });
+          await prompt
+            .getByRole('button', {
+              name: kind === 'everything' ? 'Delete everything' : 'Delete',
+              exact: true,
+            })
+            .press('Enter');
+          await prompt.waitFor({ state: 'hidden' });
+        };
+        const focused = async (target: ReturnType<typeof link>) => {
+          await panel.waitFor({ state: 'hidden' });
+          await expect
+            .poll(() => target.evaluate((el) => el === document.activeElement))
+            .toBe(true);
+        };
+        await deleteKept('Billing', 'memory');
+        await focused(link('Operations'));
+        await link('Operations').press('Enter');
+        await panel.getByText('Prepare orders').waitFor();
+        await panel
+          .getByRole('button', { name: /Invoices.*1 message/ })
+          .waitFor();
+        await deleteKept('Operations', 'everything');
+        await focused(link('Logistics'));
+        await page.reload();
+        await link('Logistics').waitFor();
+        expect(await link('Operations').count()).toBe(0);
+        await link('Sales').press('Enter');
+        await panel.getByText('fact', { exact: true }).waitFor();
+        await panel.getByText('reports', { exact: true }).waitFor();
+        await panel
+          .getByText('Send reports on Fridays', { exact: true })
+          .waitFor();
+        await deleteKept('Sales', 'memory');
+        await focused(link('Logistics'));
+        await link('Logistics').press('Enter');
+        await panel.getByText('Check deliveries').waitFor();
+        await panel
+          .getByRole('button', { name: /Invoices.*101 messages/ })
+          .waitFor();
+        await deleteKept('Logistics', 'memory');
+        await page.reload();
+        await panel
+          .getByRole('button', { name: /Invoices.*101 messages/ })
+          .click();
+        expect(
+          await panel.getByRole('heading', { name: 'Memory' }).count(),
+        ).toBe(0);
+        const sender = (index: number) =>
+          panel.getByText('Sender ' + index, { exact: true });
+        await sender(0).waitFor();
+        await sender(99).waitFor();
+        expect(await sender(100).count()).toBe(0);
+        await panel
+          .getByRole('button', { name: 'Show earlier messages' })
+          .click();
+        await sender(100).waitFor();
+        await deleteKept('Logistics', 'conversations and messages');
+        await focused(
+          page.getByRole('heading', { name: 'Archives', exact: true }),
+        );
+        await page.getByText('No archived data').waitFor();
+        await page.reload();
+        await page.getByText('No archived data').waitFor();
       }, configure);
     }, 60000);
   },

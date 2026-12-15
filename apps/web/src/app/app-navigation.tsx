@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
 import {
   Activity,
+  Archive,
   Bot,
   Boxes,
   CalendarClock,
@@ -71,6 +72,7 @@ const account = [
     label: 'Authentication & Access',
     icon: ShieldCheck,
   },
+  { to: '/settings/archives', label: 'Archives', icon: Archive },
 ] as const;
 
 type NavigationItem =
