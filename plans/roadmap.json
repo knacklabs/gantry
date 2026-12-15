@@ -2649,6 +2649,11 @@
       "key": "CONSOLE-WIDTH-1",
       "title": "Make console page widths consistent",
       "order": 172
+    },
+    {
+      "key": "CONSOLE-LOADING-1",
+      "title": "Keep console navigation steady while pages load",
+      "order": 173
     }
   ],
   "epics": [

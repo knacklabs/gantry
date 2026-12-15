@@ -1,0 +1,15 @@
+{
+  "accounting_since": "2026-12-15T10:27:15.637401+00:00",
+  "doc": "plans/CONSOLE-LOADING-1.md",
+  "human_touches": 0,
+  "status": "planning",
+  "steps": [
+    {
+      "at": "2026-12-15T10:27:15.613116+00:00",
+      "step": "start"
+    }
+  ],
+  "title": "Keep console navigation steady while pages load",
+  "touch_tracking": true,
+  "touches": 0
+}
