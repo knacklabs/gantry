@@ -2654,6 +2654,11 @@
       "key": "ONBOARD-CONNECT-1",
       "title": "Restore the Connect workspace experience",
       "order": 173
+    },
+    {
+      "key": "CONSOLE-LOADING-1",
+      "title": "Keep console navigation steady while pages load",
+      "order": 174
     }
   ],
   "epics": [
