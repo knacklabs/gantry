@@ -649,6 +649,58 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       }
     }, 60_000);
 
+    it('returns to Connect Workspace from Say Hello and moves forward again with the step list', async () => {
+      await openAssignment();
+      await page
+        .getByRole('button', { name: /Direct message Alex Morgan/ })
+        .click();
+      await save();
+
+      const steps = page.getByRole('navigation', { name: 'Onboarding steps' });
+      const workspace = steps.getByRole('button', {
+        name: /Connect Workspace/,
+      });
+      const hello = steps.getByRole('button', { name: /Say Hello/ });
+      await workspace.click();
+      await page
+        .getByRole('heading', { name: 'Give Alex a place to work' })
+        .waitFor();
+      await page.getByText('Slack connected', { exact: true }).waitFor();
+      const assignment = steps.getByRole('button', { name: /Assign Work/ });
+      expect(await assignment.isEnabled()).toBe(true);
+      expect(await hello.isEnabled()).toBe(true);
+      await page.locator('[data-sonner-toast]').waitFor({ state: 'hidden' });
+      for (const [width, height] of [
+        [1440, 900],
+        [375, 812],
+      ]) {
+        await page.setViewportSize({ width, height });
+        await page.screenshot({
+          path: `.forge/screens/workspace-connected-${width}.png`,
+        });
+      }
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.getByRole('button', { name: 'Use different tokens' }).click();
+      const token = page.getByLabel('Bot user OAuth token', { exact: true });
+      await token.fill('xoxb-replacement');
+      expect(await assignment.isDisabled()).toBe(true);
+      expect(await hello.isDisabled()).toBe(true);
+      await token.clear();
+      expect(await assignment.isEnabled()).toBe(true);
+      expect(await hello.isEnabled()).toBe(true);
+      await hello.focus();
+      await page.keyboard.press('Enter');
+      await page
+        .getByRole('heading', { name: 'Say Hello', exact: true })
+        .waitFor();
+      await assignment.click();
+      await page.getByRole('heading', { name: 'Put Alex to work' }).waitFor();
+      const saved = page.getByRole('button', {
+        name: /Direct message Alex Morgan/,
+      });
+      await expect.poll(() => saved.getAttribute('aria-pressed')).toBe('true');
+    }, 60_000);
+
     async function chooseApprover(name: string) {
       await page
         .getByRole('combobox', { name: 'Approver', exact: true })

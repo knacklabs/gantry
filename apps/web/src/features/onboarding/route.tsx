@@ -28,6 +28,7 @@ export const onboardingRoute = createRoute({
 function OnboardingRoute() {
   const [identity, setIdentity] = useState(readIdentityDraft);
   const [editingIdentity, setEditingIdentity] = useState(false);
+  const [stepsLocked, setStepsLocked] = useState(false);
   const [controller, dispatch] = useReducer(onboardingControllerReducer, null);
   const status = useQuery({
     queryKey: ['onboarding', 'status', 'controller'],
@@ -114,6 +115,7 @@ function OnboardingRoute() {
       refresh={refresh}
       identity={identity}
       onIdentity={onIdentity}
+      setStepsLocked={setStepsLocked}
     />
   ) : (
     <div className="mx-auto max-w-xl py-12">
@@ -138,12 +140,16 @@ function OnboardingRoute() {
   return screen.railStep ? (
     <OnboardingShell
       step={screen.railStep}
-      onStepChange={(step: OnboardingStep) =>
-        navigate(
-          (['model', 'workspace', 'assignment', 'verification'] as const)[
-            step - 1
-          ],
-        )
+      reached={onboardingScreens[controller.status.step].railStep ?? 1}
+      onStepChange={
+        stepsLocked
+          ? undefined
+          : (step: OnboardingStep) =>
+              navigate(
+                (['model', 'workspace', 'assignment', 'verification'] as const)[
+                  step - 1
+                ],
+              )
       }
     >
       {content}

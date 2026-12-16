@@ -260,16 +260,16 @@
   font-weight: 400;
 }
 
-.onboarding-step[aria-current='step'] .onboarding-step-number {
-  border-color: var(--ink);
-  background: var(--ink);
-  color: var(--ink-on);
-}
-
 .onboarding-steps [data-complete='true'] .onboarding-step-number {
   border-color: var(--status-success);
   background: var(--status-success);
   color: var(--surface);
+}
+
+.onboarding-step[aria-current='step'] .onboarding-step-number {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--ink-on);
 }
 
 .onboarding-step-copy {
@@ -286,7 +286,7 @@
 
 .onboarding-step-copy span + span {
   color: var(--text-secondary);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 400;
   letter-spacing: normal;
   line-height: 1.45;
