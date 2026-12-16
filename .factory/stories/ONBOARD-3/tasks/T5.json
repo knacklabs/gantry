@@ -16,7 +16,7 @@
       "gain": 4,
       "harm": 3,
       "line": 133,
-      "outcome": "open",
+      "outcome": "fixed in round 2",
       "reason": "",
       "round": 1,
       "security": false,
@@ -29,7 +29,7 @@
       "gain": 4,
       "harm": 3,
       "line": 94,
-      "outcome": "open",
+      "outcome": "fixed in round 2",
       "reason": "",
       "round": 1,
       "security": false,
@@ -42,7 +42,7 @@
       "gain": 3,
       "harm": 3,
       "line": 745,
-      "outcome": "open",
+      "outcome": "fixed in round 2",
       "reason": "",
       "round": 1,
       "security": false,
@@ -55,7 +55,7 @@
       "gain": 3,
       "harm": 3,
       "line": 854,
-      "outcome": "open",
+      "outcome": "fixed in round 2",
       "reason": "",
       "round": 1,
       "security": false,
@@ -65,65 +65,19 @@
   ],
   "review": {
     "blocking_level": "P1",
-    "branch_diff": "ea6cff9103b68f7e9ac329fa03095f15d5d32136bfc6368d931f679018f47771",
-    "changed": "17cec64511e9c4481fb393876620c26c22787e0e899d511fb7b6f4ecfbe0562f",
-    "commit": "28a9a616f6a52371221ecc765a3415c047e05fda",
+    "branch_diff": "a1ec5bbe34faca988e8dd099a62c68c148edd4c95dd0cabfcb993e22f56bdeef",
+    "changed": "ab80978d1bc399f05ec3e184fe2ded4d43ed7c54cef109af1ece08357dafc404",
+    "commit": "47bdb943ebaf9a77333c500faf445dc649e4048c",
     "dismissals": [],
     "family": "codex",
-    "finding_numbers": {
-      "1": 1,
-      "2": 2,
-      "3": 3,
-      "4": 4
-    },
-    "findings": [
-      {
-        "body": "Gain 4, Work 2, Harm 3\nRaise: Functional\nCase: normal use - restore a channel whose approver is on the second page of members, or copy an approver who is on a later page in another channel.\nThe Select receives an empty value until the approver appears in the loaded members. It displays \u201cChoose an approver\u201d while the row summary and Continue still use the assigned approver. This also happens when the workspace cache already contains their name, which the existing ruling about unavailable names does not address. Display the current assignment in the trigger while keeping the selectable options limited to channel members.",
-        "file": "apps/web/src/features/onboarding/steps/assignment/member-fields.tsx",
-        "gain": 4,
-        "harm": 3,
-        "line": 133,
-        "priority": "P1",
-        "title": "Show the assigned approver even when their member page has not loaded",
-        "work": 2
-      },
-      {
-        "body": "Gain 4, Work 1, Harm 3\nRaise: Functional\nCase: normal use - the first selected channel needs an invite or fails to join, while the second joins successfully.\nThe badge always marks selection index zero. Continue builds its request from joins.ready at assignment-step.tsx:164, so the second channel becomes the first saved conversation and receives Say Hello. The panel consequently directs the user to the wrong Slack channel. Derive the badge from the first ready channel whenever saving is possible.",
-        "file": "apps/web/src/features/onboarding/steps/assignment/channel-settings-list.tsx",
-        "gain": 4,
-        "harm": 3,
-        "line": 94,
-        "priority": "P1",
-        "title": "Label the channel that Say Hello will actually use",
-        "work": 1
-      },
-      {
-        "body": "Gain 3, Work 2, Harm 3\nRaise: Test\nCase: normal use - open the second channel with Selected people and copy its settings to the first.\nThe switch is exercised only with the first row open and Everyone selected. An implementation that always copied the first row or reset reply access to Everyone would pass every copy assertion. Extend this journey to copy a restricted second row and verify the resulting approver and selected recipients in both channels.",
-        "file": "apps/core/test/e2e/onboarding-assignment.postgres.e2e.test.ts",
-        "gain": 3,
-        "harm": 3,
-        "line": 745,
-        "priority": "P1",
-        "title": "Test: 5. A \"Same for all channels\" switch copies one channel's settings to the others.",
-        "work": 2
-      },
-      {
-        "body": "Gain 3, Work 2, Harm 3\nRaise: Test\nCase: normal use - return after allowing a channel's approver and another member to receive replies.\nThe restoration case selects only the approver and checks the restricted radio and a one-person summary. The other multi-channel case saves Sam as an additional recipient but immediately copies Everyone after returning. Both would pass if restoration discarded every additional recipient from the second channel. Check that Sam remains selected after Back before overwriting that row.",
-        "file": "apps/core/test/e2e/onboarding-assignment.postgres.e2e.test.ts",
-        "gain": 3,
-        "harm": 3,
-        "line": 854,
-        "priority": "P1",
-        "title": "Test: 6. Coming back to step 3 shows them with their settings",
-        "work": 2
-      }
-    ],
-    "id": "23a1b778-a7bb-4f89-b546-9ec7d7e102e3",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "e7429f4d-e33c-41d0-a314-0017e1374e23",
     "last_finding_number": 4,
-    "status": "blocked"
+    "status": "clean"
   },
   "round": 2,
-  "status": "fixing",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-16T16:44:15.947654+00:00",
@@ -142,6 +96,10 @@
       "at": "2026-12-16T17:16:33.831386+00:00",
       "round": 2,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-16T17:26:14.772075+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
