@@ -35,6 +35,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
     let origin: string;
 
     beforeAll(async () => {
+      vi.stubEnv('GANTRY_DATABASE_URL', process.env.GANTRY_TEST_DATABASE_URL!);
       vi.stubEnv('SECRET_ENCRYPTION_KEY', randomBytes(32).toString('base64'));
       vi.stubEnv('SECRET_ENCRYPTION_KEYRING_JSON', '');
       runtime = await createPostgresIntegrationRuntime({
@@ -89,7 +90,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       vi.unstubAllEnvs();
     }, 60_000);
 
-    it('item 5 shows attachment status and lets an administrator attach and detach AI employees. Details, picker and confirmation share panel styles', async () => {
+    it('Server pages keep their context', async () => {
       const csrf = (await page.context().cookies()).find(
         (cookie) => cookie.name === 'gantry_csrf',
       )?.value;
@@ -143,6 +144,9 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         name: 'Attach AI employees',
       });
       const picker = page.getByRole('dialog', { name: 'Attach AI employees' });
+      const employeeRegion = picker.getByRole('region', {
+        name: 'AI employees',
+      });
       const row = (name: string) =>
         picker.getByRole('row').filter({ hasText: name });
       const checkbox = (name: string) =>
@@ -200,7 +204,44 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       await page.goto(detailUrl);
       await employees.getByText('Cedar', { exact: true }).waitFor();
       await checkPanel(detail, 760);
-      await attach.press('Enter');
+      const employeePageGate = Promise.withResolvers<void>();
+      await page.route(
+        (url) => url.pathname.endsWith('/eligible-agents'),
+        async (route) => {
+          await employeePageGate.promise;
+          await route.continue();
+        },
+        { times: 1 },
+      );
+      try {
+        const [initialEmployeeRequest] = await Promise.all([
+          page.waitForRequest((request) =>
+            new URL(request.url()).pathname.endsWith('/eligible-agents'),
+          ),
+          attach.press('Enter'),
+        ]);
+        expect(
+          new URL(initialEmployeeRequest.url()).searchParams.get('pageSize'),
+        ).toBe('10');
+        const loading = employeeRegion.getByRole('status', {
+          name: 'Loading AI employees',
+        });
+        await loading.waitFor();
+        expect(await loading.getAttribute('aria-busy')).toBe('true');
+        await loading.locator('[data-slot="skeleton"]').first().waitFor();
+        const rowsReserved = await employeeRegion.evaluate((node) => {
+          const rowHeight = parseFloat(
+            getComputedStyle(node).getPropertyValue('--table-row-height'),
+          );
+          const rem = parseFloat(
+            getComputedStyle(document.documentElement).fontSize,
+          );
+          return node.clientHeight / (rowHeight * rem);
+        });
+        expect(rowsReserved).toBeGreaterThanOrEqual(10);
+      } finally {
+        employeePageGate.resolve();
+      }
       await row('Cedar').getByText('Attached', { exact: true }).waitFor();
       await row('Maple').getByText('Eligible', { exact: true }).waitFor();
       await row('Willow')
@@ -323,6 +364,66 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         name: 'console-mcp-attach-ai-employees',
         path: detailUrl,
       });
+
+      await page.keyboard.press('Escape');
+      await picker.waitFor({ state: 'hidden' });
+      for (let index = 1; index <= 11; index++) {
+        await createAgent('Paging employee ' + String(index).padStart(2, '0'));
+      }
+      await attach.click();
+      const employeePager = page.getByRole('navigation', {
+        name: 'AI employees pagination',
+      });
+      const first = checkbox('Paging employee 01');
+      const last = checkbox('Paging employee 11');
+      const nextPage = employeePager.getByRole('button', { name: 'Next page' });
+      const previousPage = employeePager.getByRole('button', {
+        name: 'Previous page',
+      });
+      await search.fill('Paging employee');
+      await employeePager.getByText('Page 1 of 2 · 11 records').waitFor();
+      const employeeSize = employeePager.getByRole('combobox', {
+        name: 'Rows per page',
+      });
+      expect(await employeeSize.innerText()).toBe('10');
+      expect(await previousPage.isDisabled()).toBe(true);
+      await first.click();
+      await nextPage.click();
+      await employeePager.getByText('Page 2 of 2 · 11 records').waitFor();
+      expect(await nextPage.isDisabled()).toBe(true);
+      await last.click();
+      await previousPage.click();
+      expect(await first.isChecked()).toBe(true);
+      await nextPage.click();
+      expect(await last.isChecked()).toBe(true);
+
+      const resizedRequest = page.waitForRequest((request) => {
+        const url = new URL(request.url());
+        return (
+          url.pathname.endsWith('/eligible-agents') &&
+          url.searchParams.get('page') === '1' &&
+          url.searchParams.get('pageSize') === '25'
+        );
+      });
+      await employeeSize.click();
+      await page.getByRole('option', { name: '25' }).click();
+      await resizedRequest;
+      await employeePager.getByText('Page 1 of 1 · 11 records').waitFor();
+      expect(await previousPage.isDisabled()).toBe(true);
+      expect(await nextPage.isDisabled()).toBe(true);
+      expect(await first.isChecked()).toBe(true);
+      expect(await last.isChecked()).toBe(true);
+
+      await search.fill('no matching employee');
+      await employeeRegion.getByText('No matching AI employees.').waitFor();
+      await picker
+        .getByRole('button', { name: 'Attach 2 AI employees' })
+        .waitFor();
+      await search.fill('Paging employee');
+      expect(await first.isChecked()).toBe(true);
+      expect(await last.isChecked()).toBe(true);
+      await page.keyboard.press('Escape');
+      await picker.waitFor({ state: 'hidden' });
     }, 60_000);
   },
 );
