@@ -120,24 +120,34 @@ export function ConversationsRoute() {
         </Button>
       </form>
 
-      {conversations.isPending || conversations.isError ? (
+      {conversations.isPaused || conversations.isError ? (
         <PageState
-          kind={conversations.isPending ? 'loading' : 'error'}
+          kind={conversations.isPaused ? 'offline' : 'error'}
           icon={<MessagesSquare aria-hidden="true" />}
           title={
-            conversations.isPending
-              ? 'Loading conversations'
+            conversations.isPaused
+              ? 'You’re offline'
               : 'Conversations could not be loaded'
           }
           description="Check your connection and select Refresh."
         />
-      ) : (
+      ) : null}
+      {visible.length > 0 ||
+      (!conversations.isError && !conversations.isPaused) ? (
         <Panel
           className="min-w-0"
           title="Conversation directory"
-          description={`${visible.length} of ${data.length} conversations shown`}
+          description={
+            conversations.data &&
+            `${visible.length} of ${data.length} conversations shown`
+          }
         >
           <DataTable
+            label="Conversations"
+            loadingLabel={
+              conversations.isPending ? 'Loading conversations' : undefined
+            }
+            isBusy={conversations.isFetching}
             columns={columns}
             data={visible}
             emptyMessage={
@@ -163,7 +173,7 @@ export function ConversationsRoute() {
             }
           />
         </Panel>
-      )}
+      ) : null}
     </PageContainer>
   );
 }

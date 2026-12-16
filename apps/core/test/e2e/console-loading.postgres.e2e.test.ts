@@ -80,13 +80,33 @@ it.skipIf(!hasPostgresIntegrationDatabase)(
         ).toBe(true);
       }
 
+      const directory = page.getByRole('region', { name: 'People' });
+      let pendingHeight = 0;
       await checkDelayedRead(
         page,
         (url) => url.pathname === '/ui/api/people',
         () => people.click(),
         'Loading people',
+        async () => {
+          await directory.getByText('Loading people').waitFor();
+          pendingHeight = await directory.evaluate((node) => node.clientHeight);
+          expect(await directory.getByText(/No people/).count()).toBe(0);
+        },
       );
       const person = page.getByRole('link', { name: /Sam Lee/ });
+      await person.waitFor();
+      expect(await directory.evaluate((node) => node.clientHeight)).toBe(
+        pendingHeight,
+      );
+      const search = page.getByRole('textbox', { name: 'Search people' });
+      await search.fill('unknown contact');
+      await search.press('Enter');
+      await directory.getByText('No people match these filters.').waitFor();
+      expect(await directory.evaluate((node) => node.clientHeight)).toBe(
+        pendingHeight,
+      );
+      await search.fill('Sam Lee');
+      await search.press('Enter');
       await person.waitFor();
       await checkStop('/ui/people', 'People');
       await person.click();
