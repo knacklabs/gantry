@@ -263,7 +263,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         await page.evaluate<OnboardingStatusResponse>(`(async () => {
         const { onboardingApi: api } = await import('/ui/src/features/onboarding/api.ts');
         const saved = await api.status();
-        await api.assign({ expectedVersion: saved.setup.version, providerAccountId: saved.setup.providerAccountId, externalConversationId: '${CHANNEL}', approverExternalUserId: '${APPROVER}', replyAllowedExternalUserIds: ['${REPLIER}'] }, { idempotencyKey: 'verification-assignment' });
+        await api.assign({ expectedVersion: saved.setup.version, providerAccountId: saved.setup.providerAccountId, channels: [{ externalConversationId: '${CHANNEL}', approverExternalUserId: '${APPROVER}', replyAllowedExternalUserIds: ['${REPLIER}'] }] }, { idempotencyKey: 'verification-assignment' });
         return api.status();
       })()`);
       expect(status.step).toBe('verification');
