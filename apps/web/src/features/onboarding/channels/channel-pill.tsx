@@ -23,12 +23,12 @@ export function ChannelPill({
   state: keyof typeof labels;
   selected: boolean;
 }) {
-  const Icon =
+  const [Icon, typeLabel] =
     channel.kind === 'direct'
-      ? MessageCircle
+      ? ([MessageCircle, 'Direct message'] as const)
       : channel.isPrivate
-        ? LockKeyhole
-        : Hash;
+        ? ([LockKeyhole, 'Private channel'] as const)
+        : ([Hash, 'Public channel'] as const);
   return (
     <Button
       {...props}
@@ -39,6 +39,7 @@ export function ChannelPill({
       aria-pressed={selected}
     >
       <Icon aria-hidden="true" />
+      <span className="sr-only">{typeLabel}</span>
       <span>{channel.name}</span>
       {state === 'joining' && (
         <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />

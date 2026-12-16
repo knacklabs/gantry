@@ -607,7 +607,9 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
     it('automatically assigns a DM counterpart and validates a manual approver when member discovery is unavailable', async () => {
       await openAssignment();
       // Short Slack pages now fill automatically until the picker has 20 choices.
-      await page.getByRole('button', { name: /Alex Morgan/ }).click();
+      await page
+        .getByRole('button', { name: /Direct message Alex Morgan/ })
+        .click();
       await save();
       expect(
         Object.values((await readSettings()).conversations).find(

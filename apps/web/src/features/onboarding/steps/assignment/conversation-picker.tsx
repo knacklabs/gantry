@@ -100,8 +100,10 @@ export function ConversationPicker({
         )}
         {paused && settled && (
           <>
-            <p className="assignment-help">
-              No match in the channels checked so far.
+            <p className="assignment-help" role="status">
+              {choices.length
+                ? 'Search paused. There are more channels to check.'
+                : 'No match in the channels checked so far.'}
             </p>
             <Button type="button" variant="outline" onClick={keepSearching}>
               Keep searching

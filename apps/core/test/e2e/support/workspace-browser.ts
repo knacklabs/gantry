@@ -60,6 +60,7 @@ export function workspaceBrowser() {
     tokenError: string | undefined;
     joinError: string | undefined;
     secondPageError: boolean;
+    firstPageGate?: Promise<void>;
     secondPageGate?: Promise<void>;
     pages: typeof channelPages;
     discovery: 'normal' | 'empty' | 'invalid';
@@ -151,6 +152,7 @@ export function workspaceBrowser() {
           const { pages } = slack;
           const cursor = url.searchParams.get('cursor');
           const index = cursor ? Number(cursor.split('-').at(-1)) - 1 : 0;
+          if (index === 0) await slack.firstPageGate;
           if (index === 1) {
             await slack.secondPageGate;
             if (slack.secondPageError)
@@ -163,7 +165,10 @@ export function workspaceBrowser() {
                 ? []
                 : slack.discovery === 'invalid'
                   ? [{ id: 'not-a-channel', name: 'invalid' }]
-                  : pages[index].map(({ id }) => channel(id)),
+                  : pages[index].map(({ id, name }) => ({
+                      ...channel(id),
+                      name,
+                    })),
             response_metadata: {
               next_cursor:
                 slack.discovery === 'normal' && pages[index + 1]
