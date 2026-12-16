@@ -4,6 +4,7 @@ import {
   ArrowRight,
   CloudOff,
   Inbox,
+  LoaderCircle,
   RefreshCw,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -115,6 +116,7 @@ export function FoundationLab() {
         <div className="grid gap-3 lg:grid-cols-2">
           <PageState
             description="Preview records are being prepared."
+            icon={<LoaderCircle size={20} />}
             kind="loading"
             title="Loading"
           />
