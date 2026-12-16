@@ -1,6 +1,7 @@
 import type { Page } from 'playwright-core';
 import { expect, it } from 'vitest';
 
+import { checkTableScroll } from '../harness/console-table-scroll.js';
 import { checkScreen } from '../../../../.forge/design/render-check.mjs';
 import { PostgresPersonIdentityRepository } from '@core/adapters/storage/postgres/repositories/person-identity-repository.postgres.js';
 import type { AppId } from '@core/domain/app/app.js';
@@ -134,6 +135,7 @@ it.skipIf(!hasPostgresIntegrationDatabase)(
         name: 'Custom roles pagination',
       });
       const customRoles = page.getByRole('region', { name: 'Custom roles' });
+      const skeleton = customRoles.locator('[data-slot="skeleton"]').first();
       let loadingHeight = 0;
       const minimumFrameHeight = async () =>
         customRoles.evaluate((node) => {
@@ -158,6 +160,7 @@ it.skipIf(!hasPostgresIntegrationDatabase)(
             .getByRole('button', { name: /Built-in Generalist/ })
             .waitFor();
           await customRoles.getByText('Loading custom roles').waitFor();
+          await skeleton.waitFor({ state: 'visible' });
           expect(await pager.getByText(/0 records/).isVisible()).toBe(false);
           loadingHeight = await customRoles.evaluate(
             (node) => node.clientHeight,
@@ -171,6 +174,7 @@ it.skipIf(!hasPostgresIntegrationDatabase)(
         },
       );
       await page.getByText('No custom roles yet.').waitFor();
+      await skeleton.waitFor({ state: 'hidden' });
       expect(
         await pager
           .getByRole('button', { name: 'Page 1' })
@@ -215,6 +219,10 @@ it.skipIf(!hasPostgresIntegrationDatabase)(
 
       await pager.getByRole('button', { name: 'Page 2' }).click();
       await roleNames().toEqual(names.slice(10, 20));
+      await pager.getByRole('button', { name: 'Previous page' }).click();
+      await roleNames().toEqual(names.slice(0, 10));
+      await pager.getByRole('button', { name: 'Page 2' }).click();
+      await roleNames().toEqual(names.slice(10, 20));
       await pager.getByRole('button', { name: 'Next page' }).click();
       await roleNames().toEqual(names.slice(20));
       expect(
@@ -229,6 +237,11 @@ it.skipIf(!hasPostgresIntegrationDatabase)(
       await pageSize.click();
       await page.getByRole('option', { name: '25', exact: true }).click();
       await roleNames().toEqual(names);
+      await checkTableScroll(
+        customRoles,
+        pager,
+        customRoles.getByRole('row').filter({ hasText: 'Support 20' }),
+      );
       expect(new URL(page.url()).searchParams.get('page')).toBe('1');
       expect(new URL(page.url()).searchParams.get('pageSize')).toBe('25');
 

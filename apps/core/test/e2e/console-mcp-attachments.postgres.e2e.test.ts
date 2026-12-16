@@ -10,6 +10,7 @@ import {
 import { createServer, type ViteDevServer } from 'vite';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { checkTableScroll } from '../harness/console-table-scroll.js';
 import { checkScreen } from '../../../../.forge/design/render-check.mjs';
 import {
   reserveControlPort,
@@ -394,8 +395,10 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       await last.click();
       await previousPage.click();
       expect(await first.isChecked()).toBe(true);
-      await nextPage.click();
+      await employeePager.getByRole('button', { name: 'Page 2' }).click();
+      await employeePager.getByText('Page 2 of 2 · 11 records').waitFor();
       expect(await last.isChecked()).toBe(true);
+      expect(await first.count()).toBe(0);
 
       const resizedRequest = page.waitForRequest((request) => {
         const url = new URL(request.url());
@@ -414,6 +417,11 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       expect(await first.isChecked()).toBe(true);
       expect(await last.isChecked()).toBe(true);
 
+      await checkTableScroll(
+        employeeRegion,
+        employeePager,
+        row('Paging employee 11'),
+      );
       await search.fill('no matching employee');
       await employeeRegion.getByText('No matching AI employees.').waitFor();
       await picker
