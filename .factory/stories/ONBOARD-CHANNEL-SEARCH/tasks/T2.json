@@ -1,0 +1,15 @@
+{
+  "accounting_since": "2026-12-16T09:53:07.249700+00:00",
+  "base": "700459b21e16bd8c1be8a3c4744e299be46ad693",
+  "branch": "task/ONBOARD-CHANNEL-SEARCH-T2",
+  "human_touches": 0,
+  "stacked_on": "ONBOARD-CHANNEL-SEARCH/T1",
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-16T09:53:07.225556+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true
+}
