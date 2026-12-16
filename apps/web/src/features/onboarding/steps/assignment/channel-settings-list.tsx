@@ -58,7 +58,7 @@ export function ChannelSettingsList({
           : 'Choose a joined channel to set its approver and who can get replies.'}
       </p>
       <ul className="assignment-rows">
-        {selection.map((item, index) => {
+        {selection.map((item) => {
           const { id, name, kind } = item;
           const expanded = id === opened;
           const joined = ready.includes(item);
@@ -91,7 +91,7 @@ export function ChannelSettingsList({
               >
                 <Icon aria-hidden="true" />
                 <span>{name}</span>
-                {index === 0 && (
+                {item === (ready[0] ?? selection[0]) && (
                   <span className="assignment-first">Say Hello channel</span>
                 )}
                 <span className="assignment-help">

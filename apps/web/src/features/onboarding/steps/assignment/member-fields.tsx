@@ -34,6 +34,7 @@ export function MemberFields({
   loadingMore,
   loadMore,
   approver,
+  approverName,
   setApprover,
   restricted,
   setRestricted,
@@ -51,6 +52,7 @@ export function MemberFields({
   loadingMore: boolean;
   loadMore: () => void;
   approver: string;
+  approverName?: string;
   setApprover: (id: string) => void;
   restricted: boolean;
   setRestricted: (value: boolean) => void;
@@ -124,22 +126,15 @@ export function MemberFields({
                   <FieldLabel className="sr-only" htmlFor="assignment-approver">
                     Approver
                   </FieldLabel>
-                  <Select
-                    value={
-                      members.some(
-                        (member) => member.externalUserId === approver,
-                      )
-                        ? approver
-                        : ''
-                    }
-                    onValueChange={setApprover}
-                  >
+                  <Select value={approver} onValueChange={setApprover}>
                     <SelectTrigger
                       id="assignment-approver"
                       aria-describedby="assignment-approver-help"
                       className="w-full"
                     >
-                      <SelectValue placeholder="Choose an approver" />
+                      <SelectValue placeholder="Choose an approver">
+                        {approverName || approver}
+                      </SelectValue>
                     </SelectTrigger>
                     <SelectContent className="assignment-select">
                       {members.map((member) => (

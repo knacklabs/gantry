@@ -245,6 +245,7 @@ function AssignmentForm({ status, navigate, refresh }: OnboardingScreenProps) {
                 key={conversation.id}
                 employee={employee}
                 {...members.fields}
+                approverName={members.names.get(current.approver)}
                 error={memberError}
                 {...current}
                 setApprover={(approver) => edit({ approver })}

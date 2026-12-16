@@ -806,6 +806,36 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       await sameForAll.click();
       await chooseApprover('Alex Morgan');
       expect(await second.innerText()).toContain('Sam Rivera · Everyone');
+
+      await second.click();
+      await page.getByRole('radio', { name: 'Selected people' }).check();
+      await page.getByRole('button', { name: 'Load more members' }).click();
+      await page.getByRole('checkbox', { name: 'Taylor Chen' }).click();
+      await sameForAll.click();
+      await first.click();
+      // Sam is known from the second channel, but not on the first page here.
+      const trigger = page.getByRole('combobox', { name: 'Approver' });
+      expect(await trigger.innerText()).toContain('Sam Rivera');
+      await trigger.click();
+      expect(await page.getByRole('option').allTextContents()).toEqual([
+        'Alex Morgan',
+      ]);
+      await page.keyboard.press('Escape');
+      await save();
+      const restricted = Object.values((await readSettings()).conversations);
+      for (const id of ['COLD00001', 'CNEXT0001']) {
+        expect(
+          restricted.find((entry) => entry.externalId === id),
+        ).toMatchObject({
+          controlApprovers: ['UREPLIER'],
+          senderPolicy: { allow: ['UOUTSIDER', 'UREPLIER'], mode: 'trigger' },
+        });
+      }
+      await openAssignment();
+      await trigger.waitFor();
+      expect(await trigger.innerText()).toContain('UREPLIER');
+      await page.getByRole('button', { name: 'Load more members' }).click();
+      await expect.poll(() => trigger.innerText()).toContain('Sam Rivera');
     }, 60000);
 
     it('saves each channel with its own settings and shows them again on return', async () => {
@@ -823,14 +853,6 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       const first = panel.getByRole('button', { name: /private-project/ });
       expect(await first.isDisabled()).toBe(true);
       expect(await first.innerText()).toContain('Join first');
-      await firstJoin.click();
-      await expect.poll(() => privateChannel.innerText()).toContain('Joined');
-      await page
-        .getByRole('combobox', { name: 'Approver', exact: true })
-        .click();
-      await page
-        .getByRole('option', { name: 'Alex Morgan', exact: true })
-        .click();
       await box.evaluate((element) => {
         element.scrollTop = element.scrollHeight;
       });
@@ -842,20 +864,34 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       expect(await privateChannel.getAttribute('aria-pressed')).toBe('true');
       expect(await laterChannel.getAttribute('aria-pressed')).toBe('true');
       const second = panel.getByRole('button', { name: /customer-success/ });
+      expect(await second.innerText()).toContain('Say Hello channel');
+      expect(await first.innerText()).not.toContain('Say Hello channel');
+      await firstJoin.click();
+      await expect.poll(() => privateChannel.innerText()).toContain('Joined');
+      await page
+        .getByRole('combobox', { name: 'Approver', exact: true })
+        .click();
+      await page
+        .getByRole('option', { name: 'Alex Morgan', exact: true })
+        .click();
+      expect(await first.innerText()).toContain('Say Hello channel');
       await second.click();
       await chooseApprover('Priya Raman');
       await page.getByRole('radio', { name: 'Selected people' }).check();
+      const sam = page.getByRole('checkbox', { name: 'Sam Rivera' });
+      await sam.click();
       await save();
       await page.getByText(/verification code in private-project/).waitFor();
       await page.getByRole('button', { name: 'Back', exact: true }).click();
       await expect
         .poll(() => first.innerText())
         .toContain('Alex Morgan · Everyone');
-      expect(await second.innerText()).toContain('Priya Raman · 1 person');
+      expect(await second.innerText()).toContain('Priya Raman · 2 people');
       await second.click();
       expect(
         await page.getByRole('radio', { name: 'Selected people' }).isChecked(),
       ).toBe(true);
+      expect(await sam.isChecked()).toBe(true);
       // Reload with an off-page selection so discovery cannot supply its privacy.
       await openAssignment();
       for (const pill of [privateChannel, laterChannel]) {
