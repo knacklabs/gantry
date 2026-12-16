@@ -9,7 +9,7 @@
     "head": null,
     "start": "0804d305d901b0f4adcb98f203bd2bbef66fe8c0"
   },
-  "human_touches": 0,
+  "human_touches": 1,
   "known": [
     {
       "area": "apps/web/src/features/auth/authentication-access-route.tsx",
@@ -118,7 +118,7 @@
   },
   "round": 2,
   "stacked_on": "CONSOLE-TABLES-1/T2",
-  "status": "hotspot",
+  "status": "fixing",
   "steps": [
     {
       "at": "2026-12-16T12:12:33.635069+00:00",
@@ -146,12 +146,23 @@
       "at": "2026-12-16T12:42:23.507010+00:00",
       "round": 2,
       "step": "hold"
+    },
+    {
+      "at": "2026-12-16T12:48:59.568749+00:00",
+      "by": "owner",
+      "choice": "more",
+      "round": 2,
+      "step": "owner decision"
     }
   ],
   "stop": {
     "at": "2026-12-16T12:42:23.507010+00:00",
+    "by": "owner",
+    "choice": "more",
     "file": "apps/core/test/e2e/console-local-tables.postgres.e2e.test.ts",
-    "wait_id": "53a7e95e-eacb-4b53-9adf-167949d067ea"
+    "reason": "Owner: Fix it now",
+    "wait_id": "53a7e95e-eacb-4b53-9adf-167949d067ea",
+    "worker_round": 2
   },
   "stuck": {
     "close": "6f2576da-d12b-40bc-943f-ca9b2888008a",
@@ -159,6 +170,10 @@
     "keys": {},
     "round": 1
   },
+  "touch_ids": [
+    "6b275f7eb8e93c23179bae0d"
+  ],
   "touch_tracking": true,
+  "touches": 1,
   "worker": "codex"
 }
