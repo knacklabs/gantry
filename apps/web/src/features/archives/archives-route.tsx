@@ -81,13 +81,18 @@ export function ArchivesRoute() {
   };
   const remove = async () => {
     // Removing the only row on a later page takes us to the previous page.
-    if (rememberPosition() === 1 && (page ?? 1) > 1) position.current = -1;
+    const goBack = rememberPosition() === 1 && (page ?? 1) > 1;
+    if (goBack) position.current = -1;
     await query.refetch();
-    close();
+    close(goBack);
   };
-  const close = () =>
+  const close = (goBack = false) =>
     void navigate({
-      search: (prev) => ({ ...prev, archive: undefined }),
+      search: (prev) => ({
+        ...prev,
+        page: goBack ? (prev.page ?? 1) - 1 : prev.page,
+        archive: undefined,
+      }),
       replace: true,
     });
   return (
@@ -98,14 +103,23 @@ export function ArchivesRoute() {
         title="Archives"
         description="Review or permanently delete data kept from deleted AI employees. You cannot restore it."
       />
-      {!query.data || query.isError ? (
-        <ArchiveState query={query} />
-      ) : query.data.length ? (
-        <Panel>
+      {query.isPaused || query.isError ? <ArchiveState query={query} /> : null}
+      {query.data?.length || (!query.isError && !query.isPaused) ? (
+        <Panel className="min-w-0">
           <DataTable
+            label="Archives"
+            loadingLabel={query.isPending ? 'Loading archived data' : undefined}
+            isBusy={query.isFetching}
             columns={columns}
-            data={query.data}
-            emptyMessage="No archived data"
+            data={query.data ?? []}
+            emptyMessage={
+              <PageState
+                kind="empty"
+                icon={<Archive />}
+                title="No archived data"
+                description="When you delete an AI employee, untick conversations or memory to keep them here."
+              />
+            }
             page={page ?? 1}
             sort={sort ?? 'deletedAt'}
             descending={desc ?? true}
@@ -127,14 +141,7 @@ export function ArchivesRoute() {
             }
           />
         </Panel>
-      ) : (
-        <PageState
-          kind="empty"
-          icon={<Archive />}
-          title="No archived data"
-          description="When you delete an AI employee, untick conversations or memory to keep them here."
-        />
-      )}
+      ) : null}
       <Dialog
         open={!!archive}
         onOpenChange={(open) => {
