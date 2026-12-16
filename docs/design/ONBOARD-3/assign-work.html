@@ -39,13 +39,13 @@ svg{flex:none}
 .step{display:grid;grid-template-columns:28px 1fr;gap:10px;padding:8px;border-radius:10px;border:0;background:transparent;text-align:left}
 .step[disabled]{opacity:.5;cursor:default}
 .step[aria-current]{background:var(--surface)}
-.num{display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:var(--surface-strong);font-family:var(--font-mono);font-size:11px}
+.num{display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:var(--surface-strong);font-family:var(--font-mono);font-size:12px}
 .done .num{background:var(--status-success-soft);color:var(--status-success)}
 .step b{display:block;font-weight:500;font-size:12.5px}
-.step small{color:var(--text-muted);font-size:11px}
+.step small{color:var(--text-muted);font-size:12px}
 .content{overflow:hidden;padding:32px 40px 24px;display:flex;flex-direction:column;gap:18px;min-height:0}
 h1{margin:0;font-family:var(--font-display);font-weight:700;font-size:30px;line-height:1.05;letter-spacing:-0.038em}
-.connected{display:inline-flex;align-items:center;gap:8px;padding:4px 12px;border:1px solid var(--status-success);border-radius:999px;background:var(--status-success-soft);color:var(--status-success);font-size:11.5px}
+.connected{display:inline-flex;align-items:center;gap:8px;padding:4px 12px;border:1px solid var(--status-success);border-radius:999px;background:var(--status-success-soft);color:var(--status-success);font-size:12px}
 .lede{margin:6px 0 0;color:var(--text-secondary)}
 .cards{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));align-items:stretch;min-height:0}
 .card{display:flex;flex-direction:column;border:1px solid var(--border);border-radius:14px;background:var(--surface);box-shadow:var(--shadow-panel);min-height:0}
@@ -62,10 +62,10 @@ h1{margin:0;font-family:var(--font-display);font-weight:700;font-size:30px;line-
 .search input{height:36px;padding:0 12px 0 30px;border:1px solid var(--border-strong);border-radius:9px;background:var(--surface-muted);color:var(--text);font-size:13px}
 .pillbox{max-height:clamp(132px,30dvh,264px);overflow-y:auto;border:1px solid var(--border);border-radius:10px;background:var(--surface-muted);padding:10px;display:flex;flex-wrap:wrap;align-content:flex-start;gap:7px}
 .pillbox:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
-.group{width:100%;font-family:var(--font-mono);font-size:10px;letter-spacing:.02em;color:var(--text-muted);margin-top:2px}
-.pill{position:relative;display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 11px;border:1px solid var(--border);border-radius:999px;background:var(--surface);color:var(--text-secondary);font-size:11.5px}
+.group{width:100%;font-family:var(--font-mono);font-size:12px;letter-spacing:.02em;color:var(--text-muted);margin-top:2px}
+.pill{position:relative;display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 11px;border:1px solid var(--border);border-radius:999px;background:var(--surface);color:var(--text-secondary);font-size:12px}
 .pill svg{width:12px;height:12px}
-.pill .tag{font-family:var(--font-mono);font-size:9.5px;padding:1px 6px;border-radius:999px}
+.pill .tag{font-family:var(--font-mono);font-size:12px;padding:1px 6px;border-radius:999px}
 .pill[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--ink-on)}
 .pill[aria-pressed=true] .tag{background:rgb(255 255 255 / 16%)}
 .pill.joined .tag{color:var(--ink-on)}
@@ -78,12 +78,12 @@ h1{margin:0;font-family:var(--font-display);font-weight:700;font-size:30px;line-
 @keyframes spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.spin{animation:none}}
 .skeleton{height:28px;border-radius:999px;background:var(--surface-strong)}
-.help{font-size:11px;line-height:1.5;color:var(--text-secondary)}
-.tip{display:flex;gap:8px;padding:8px 10px;border:1px solid var(--border);border-radius:9px;background:var(--surface-muted);font-size:11.5px;color:var(--text-secondary)}
+.help{font-size:12px;line-height:1.5;color:var(--text-secondary)}
+.tip{display:flex;gap:8px;padding:8px 10px;border:1px solid var(--border);border-radius:9px;background:var(--surface-muted);font-size:12px;color:var(--text-secondary)}
 .tip svg{width:13px;height:13px;margin-top:2px;color:var(--text-muted)}
-code{font-family:var(--font-mono);font-size:11px;padding:1px 5px;border-radius:5px;background:var(--surface-strong);color:var(--text)}
+code{font-family:var(--font-mono);font-size:12px;padding:1px 5px;border-radius:5px;background:var(--surface-strong);color:var(--text)}
 .join-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.status{font-size:11.5px;color:var(--text-secondary)}
+.status{font-size:12px;color:var(--text-secondary)}
 .card-body{display:grid;gap:10px;align-content:start;padding:13px 14px}
 .select{display:flex;align-items:center;justify-content:space-between;height:36px;padding:0 12px;border:1px solid var(--border-strong);border-radius:9px;background:var(--surface-muted);font-size:13px}
 .radio{display:flex;gap:14px;font-size:12.5px}
@@ -91,9 +91,9 @@ code{font-family:var(--font-mono);font-size:11px;padding:1px 5px;border-radius:5
 .members{max-height:180px;overflow-y:auto;border:1px solid var(--border);border-radius:10px}
 .member{display:flex;align-items:center;gap:9px;padding:7px 10px;border-bottom:1px solid var(--border);font-size:12.5px}
 .member:last-child{border-bottom:0}
-.initials{display:grid;place-items:center;width:24px;height:24px;border-radius:6px;background:var(--surface-strong);font-family:var(--font-mono);font-size:9.5px;color:var(--text-secondary)}
+.initials{display:grid;place-items:center;width:24px;height:24px;border-radius:6px;background:var(--surface-strong);font-family:var(--font-mono);font-size:12px;color:var(--text-secondary)}
 .footer{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:auto;padding-top:4px}
-.skip-note{font-size:11.5px;color:var(--text-secondary)}
+.skip-note{font-size:12px;color:var(--text-secondary)}
 .annot{position:fixed;right:12px;top:12px;display:flex;gap:6px}
 </style>
 </head>
