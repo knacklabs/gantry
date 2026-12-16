@@ -2,6 +2,13 @@
   "accounting_since": "2026-12-16T12:12:49.501306+00:00",
   "base": "5d8de27d1fe59b0936f400db38ad2d1df060cf46",
   "branch": "task/CONSOLE-TABLES-1-T4",
+  "chat": {
+    "approval": "634d7dfc439dc176ce447256af5c756109ec89b04793f5330dc5f5b4a4c9fa1c",
+    "claude": null,
+    "conversation": "01a27ec5-2d6c-7ff2-b2b5-aa6e624ce720",
+    "head": null,
+    "start": "5e167ac0df7337a35a5b67c4b309c5064bb340b7"
+  },
   "human_touches": 0,
   "round": 1,
   "stacked_on": "CONSOLE-TABLES-1/T2",
