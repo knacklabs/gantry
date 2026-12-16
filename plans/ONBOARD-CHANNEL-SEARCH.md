@@ -197,3 +197,4 @@ New moving parts: none
   - Ruling: T1 applies its bounded page loop to the no-query path too - read Slack pages of 200 following `next_cursor` until the filtered rows reach the requested `limit` or the cursor ends, at most 5 Slack calls per request, and return Slack's cursor after the last page read. Return every row of the pages read, even past `limit`, so no row is skipped by the cursor. An empty result with a cursor left is not an error. This replaces "Without a query nothing changes" above.
   - T1 test: Postgres integration case with the Slack fake returning pages of 1, 0 and 30 channels with cursors; a request with `limit: 20` returns at least 20 rows from three Slack calls and the cursor after the third page.
   - T1 now also covers item 4's full-batch rule.
+- Owner decision, 16 December 2026: no channel count beside the Slack channels header (Slack has no total for bots).
