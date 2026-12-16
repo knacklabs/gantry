@@ -9,11 +9,15 @@
   },
   "doc": "plans/ONBOARD-3.md",
   "human_touches": 0,
-  "status": "planning",
+  "status": "read",
   "steps": [
     {
       "at": "2026-12-16T11:24:41.514295+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-16T11:47:55.062130+00:00",
+      "step": "read"
     }
   ],
   "title": "Select Slack channels in Assign Work",
