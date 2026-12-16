@@ -15,6 +15,7 @@ export type OnboardingScreenProps = {
   navigate: (step: OnboardingStage) => void;
   refresh: () => Promise<OnboardingStatusResponse>;
   identity: EmployeeIdentity | null;
+  setStepsLocked: (locked: boolean) => void;
   onIdentity: (identity: EmployeeIdentity) => void;
 };
 
