@@ -7,6 +7,8 @@
 - Keep the Slack channel list ten rows tall and scroll its rows inside the table.
 - Let people search all accessible workspace channels using the onboarding design and shared components.
 
+Design: none (keeps the existing onboarding channel table and adds the shared search field already used in the assignment step; no new screen or step)
+
 ## Why
 
 The channel list grows as more channels load, and people cannot search channels that have not loaded.
