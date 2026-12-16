@@ -27,7 +27,16 @@ export function useWorkspace({
   status,
   refresh,
   navigate,
-}: OnboardingScreenProps) {
+  search,
+  setSearch,
+  lastJoined,
+  setLastJoined,
+}: OnboardingScreenProps & {
+  search: string;
+  setSearch: (value: string) => void;
+  lastJoined: string | null;
+  setLastJoined: (value: string | null) => void;
+}) {
   const accountId = status.setup?.providerAccountId ?? '';
   const form = useForm<z.infer<typeof credentialsSchema>>({
     mode: 'onTouched',
@@ -68,36 +77,80 @@ export function useWorkspace({
   const connectKey = useRef<string | null>(null);
   const joinKeys = useRef(new Map<string, { key: string; version: number }>());
   const busy = useRef(false);
+  const [query, setQuery] = useState(search);
+  const [limit, setLimit] = useState(20);
+  const [resumeAt, setResumeAt] = useState(0);
+  useEffect(() => {
+    if (query === search) return;
+    const timer = window.setTimeout(
+      () => {
+        setQuery(search);
+        setLimit(20);
+        setResumeAt(0);
+      },
+      search ? 350 : 0,
+    );
+    return () => window.clearTimeout(timer);
+  }, [query, search]);
   const channels = useInfiniteQuery({
     queryKey: [
       'onboarding',
       'workspace-channels',
       accountId,
       status.setup?.version,
+      query,
     ],
     queryFn: ({ pageParam, signal }) =>
       onboardingApi.channels(
-        { providerAccountId: accountId, cursor: pageParam, limit: 50 },
+        {
+          providerAccountId: accountId,
+          query: query || undefined,
+          ...pageParam,
+        },
         { signal },
       ),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (page) => page.nextCursor ?? undefined,
+    initialPageParam: { cursor: undefined as string | undefined, limit: 20 },
+    getNextPageParam: (page) =>
+      page.nextCursor ? { cursor: page.nextCursor, limit: 10 } : undefined,
     enabled: Boolean(accountId),
     staleTime: 0,
     gcTime: 0,
     retry: false,
     refetchOnWindowFocus: false,
   });
-  const choices = [
-    ...new Map(
-      channels.data?.pages
-        .flatMap((page) => page.items)
-        .map((item) => [
-          item.id,
-          { ...item, joined: item.joined || joined.has(item.id) },
-        ]),
-    ).values(),
-  ];
+  const pages = channels.data?.pages ?? [];
+  const byId = new Map<string, (typeof pages)[number]['items'][number]>();
+  let emptyPages = 0;
+  for (const [index, page] of pages.entries()) {
+    const before = byId.size;
+    for (const item of page.items) {
+      byId.set(item.id, {
+        ...item,
+        joined: item.joined || joined.has(item.id) || item.id === lastJoined,
+      });
+    }
+    emptyPages = index >= resumeAt && byId.size === before ? emptyPages + 1 : 0;
+  }
+  // Slack can return more than the requested minimum. Keep the rest for scrolling.
+  const choices = [...byId.values()].slice(0, limit);
+  const confirmId = choices.find((item) => item.joined)?.id ?? lastJoined;
+  const paused = Boolean(query) && channels.hasNextPage && emptyPages >= 3;
+  const canLoad =
+    channels.fetchStatus === 'idle' &&
+    !channels.isError &&
+    !paused &&
+    query === search;
+  const { fetchNextPage, hasNextPage } = channels;
+  useEffect(() => {
+    if (canLoad && hasNextPage && choices.length < limit) void fetchNextPage();
+  }, [
+    canLoad,
+    hasNextPage,
+    choices.length,
+    limit,
+    fetchNextPage,
+    pages.length,
+  ]);
   const dirty = form.formState.isDirty;
   useEffect(() => {
     if (!dirty) return;
@@ -138,6 +191,8 @@ export function useWorkspace({
       joinKeys.current.clear();
       setFailedJoin(null);
       setJoined(new Set());
+      setSearch('');
+      setLastJoined(null);
       await refresh();
       if (
         result.providerAccountId === accountId &&
@@ -176,6 +231,7 @@ export function useWorkspace({
         },
         { idempotencyKey: request.key },
       );
+      if (!confirmOnly) setLastJoined(id);
       await refresh();
       if (confirmOnly) navigate('assignment');
       joinKeys.current.delete(intent);
@@ -205,7 +261,10 @@ export function useWorkspace({
   };
   const refreshChannels = async () => {
     const result = await channels.refetch();
-    if (result.isSuccess) setJoined(new Set());
+    if (result.isSuccess) {
+      setJoined(new Set());
+      setLastJoined(null);
+    }
     if (
       result.isSuccess &&
       (!failedJoin ||
@@ -230,10 +289,17 @@ export function useWorkspace({
     reload,
     channels,
     choices,
+    search,
+    setSearch,
+    query,
+    paused,
+    keepSearching: () => setResumeAt(pages.length),
+    canScroll:
+      canLoad && choices.length === limit && (hasNextPage || byId.size > limit),
+    loadMore: () => setLimit(limit + 10),
     refreshChannels,
     continue: () => {
-      const item = choices.find((choice) => choice.joined);
-      if (item) return join(item.id, true);
+      if (confirmId) return join(confirmId, true);
     },
     retryLast: () =>
       retry && retry !== 'connect'
@@ -250,9 +316,9 @@ export function useWorkspace({
       !pending &&
       !dirty &&
       !failedJoin &&
-      !channels.isFetching &&
+      channels.fetchStatus === 'idle' &&
       !channels.isError &&
-      choices.some((item) => item.joined),
+      confirmId,
     ),
     reauth,
     canRetry: reauth || (error === null && !!retry),

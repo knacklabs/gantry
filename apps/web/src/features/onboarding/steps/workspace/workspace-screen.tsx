@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { slack, teams, discord, telegram } from '../../../../assets/providers';
 import { OnboardingFooter } from '../../shell/onboarding-footer';
 
@@ -17,14 +18,30 @@ const providers = [
 ];
 
 export function WorkspaceScreen(props: OnboardingScreenProps) {
+  const setup = props.status.setup;
+  return (
+    <WorkspaceAccount
+      key={`${setup?.id}:${setup?.providerAccountId}`}
+      {...props}
+    />
+  );
+}
+
+function WorkspaceAccount(props: OnboardingScreenProps) {
+  const [search, setSearch] = useState('');
+  const [lastJoined, setLastJoined] = useState<string | null>(null);
   return (
     <WorkspaceForm
+      search={search}
+      setSearch={setSearch}
+      lastJoined={lastJoined}
+      setLastJoined={setLastJoined}
       key={`${props.status.setup?.id}:${props.status.setup?.version}`}
       {...props}
     />
   );
 }
-function WorkspaceForm(props: OnboardingScreenProps) {
+function WorkspaceForm(props: Parameters<typeof useWorkspace>[0]) {
   const { status, navigate } = props;
   const { session } = rootRoute.useRouteContext();
   const state = useWorkspace(props);

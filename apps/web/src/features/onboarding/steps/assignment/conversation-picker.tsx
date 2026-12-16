@@ -1,9 +1,8 @@
 import { useState } from 'react';
-import { Hash, MessageCircle, Search } from 'lucide-react';
+import { Hash, MessageCircle } from 'lucide-react';
 
 import { Button } from '../../../../ui/primitives/button';
-import { Field, FieldLabel } from '../../../../ui/primitives/field';
-import { Input } from '../../../../ui/primitives/input';
+import { SearchField } from '../../../../ui/compositions/search-field';
 import { Skeleton } from '../../../../ui/primitives/skeleton';
 import type { OnboardingWorkspaceDiscoverResponse } from '../../api';
 
@@ -41,21 +40,14 @@ export function ConversationPicker({
       aria-labelledby="assignment-conversation-title"
     >
       <h2 id="assignment-conversation-title">Give it one place to start</h2>
-      <Field>
-        <FieldLabel className="sr-only" htmlFor="assignment-search">
-          Search conversations
-        </FieldLabel>
-        <div className="assignment-search">
-          <Search aria-hidden="true" />
-          <Input
-            id="assignment-search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Find a Slack conversation"
-            aria-describedby="assignment-search-help"
-          />
-        </div>
-      </Field>
+      <SearchField
+        id="assignment-search"
+        label="Search conversations"
+        value={search}
+        onChange={setSearch}
+        placeholder="Find a Slack conversation"
+        aria-describedby="assignment-search-help"
+      />
       <p id="assignment-search-help" className="assignment-help">
         Search the loaded conversations. Load more to see the next page.
       </p>

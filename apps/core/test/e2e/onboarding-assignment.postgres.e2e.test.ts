@@ -627,6 +627,11 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       const manual = page.getByLabel('Approver Slack member ID', {
         exact: true,
       });
+      const discoveryError = page.getByRole('alert').filter({
+        hasText:
+          'Slack could not be reached. Check workspace access, then retry.',
+      });
+      await discoveryError.waitFor();
       await manual.fill('UOUTSIDE');
       const [failed] = await Promise.all([
         page.waitForResponse(
@@ -637,9 +642,11 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         page.getByRole('button', { name: 'Continue', exact: true }).click(),
       ]);
       expect(failed.status()).toBe(400);
-      await page.getByRole('alert').waitFor();
-      expect(await page.getByRole('alert').textContent()).toContain('Check');
-      await expectReadableText(page.getByRole('alert'));
+      const saveError = page.getByRole('alert').filter({
+        hasText: 'Check the onboarding fields and try again.',
+      });
+      await saveError.waitFor();
+      await expectReadableText(saveError);
       await manual.fill('UAPPROVER');
       await save();
       expect(
