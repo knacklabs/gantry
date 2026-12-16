@@ -2,12 +2,25 @@
   "accounting_since": "2026-12-16T09:27:58.757012+00:00",
   "branch": "task/ONBOARD-CHANNEL-SEARCH-T1",
   "human_touches": 0,
-  "status": "started",
+  "round": 1,
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-16T09:27:58.733783+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-16T09:28:11.564507+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
-  "touch_tracking": true
+  "stuck": {
+    "close": null,
+    "head": "83e3818770fe5edf68f1c5ebf447501e0c424c64",
+    "keys": {},
+    "round": null
+  },
+  "touch_tracking": true,
+  "worker": "codex"
 }
