@@ -3,13 +3,26 @@
   "base": "5d8de27d1fe59b0936f400db38ad2d1df060cf46",
   "branch": "task/CONSOLE-TABLES-1-T4",
   "human_touches": 0,
+  "round": 1,
   "stacked_on": "CONSOLE-TABLES-1/T2",
-  "status": "started",
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-16T12:12:49.477590+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-16T12:13:00.177900+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
-  "touch_tracking": true
+  "stuck": {
+    "close": null,
+    "head": "47bc439933331209e13b2f617d0fc81e5bcda6ae",
+    "keys": {},
+    "round": null
+  },
+  "touch_tracking": true,
+  "worker": "codex"
 }
