@@ -1,13 +1,13 @@
 ---
 reader: codex (gpt-6.1-sol)
-read_at: 2026-12-16T09:27:08.658407+00:00
-seconds: 20.91
-read_hash: ff7346dc98f91d0ab622567cb80c61e763373475
-round: 2
+read_at: 2026-12-16T09:45:40.960969+00:00
+seconds: 48.875
+read_hash: 1be78d3c75f0babbce9903e007cb73e1c5d790e8
+round: 4
 passed: yes
-doc_seen: ff7346dc98f91d0ab622567cb80c61e763373475
+doc_seen: 1be78d3c75f0babbce9903e007cb73e1c5d790e8
 spec_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
-notes_seen: d7da466cc7451b4db0b1cafe2c6e0cd3f30d0fb6
+notes_seen: 61a7febc685dd83855fc56fe9534b07a3d323184
 answers_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
 conversation: 01a27e2a-c4ad-7560-9ac9-dd19172483de
 session:
@@ -46,3 +46,22 @@ Only a genuine trade-off goes to the human, as a question with options.
 ## Round 2
 
 No findings.
+
+## Round 3
+
+2. Advisory: Unproven: items 2 and 3 — automatic paging invalidates the two-row search fixture.
+   Raise: Test.
+   `plans/ONBOARD-CHANNEL-SEARCH.md:189` automatically loads a page whenever the sentinel is visible. The existing fixture returns only two initial rows (`apps/core/test/e2e/support/workspace-browser.ts:127-144`), placing that sentinel inside the ten-row box. Page two therefore loads without scrolling. The search test no longer establishes that `project-7` was initially unloaded, and clearing search can automatically load it again, contradicting the Join test’s required disappearance. Adjust these fixtures and verify the target is absent before searching.
+   Gain 3, Work 2, Harm 3
+
+3. Advisory: Split: T2 → table sizing and scroll loading; search and Join continuation.
+   Raise: Plan gap.
+   T2 now delivers four story outcomes: fixed height, search, Join continuation and automatic paging. Its Covers cell lists only three, but its search requirement and test still deliver item 2 (`plans/ONBOARD-CHANNEL-SEARCH.md:155-161`). The new paging outcome has its own independently demonstrable test at line 193. Split these outcomes into two tasks, with explicit ordering for their shared production files.
+   Gain 2, Work 2, Harm 2
+
+## Round 4
+
+4. Advisory: Not done: item 4 — the full-batch guarantee exceeds the bounded scan.
+   Raise: Not done.
+   `plans/ONBOARD-CHANNEL-SEARCH.md:23` promises full batches unless the workspace is exhausted, but line 197 stops after five Slack calls even with a continuation. Five pages containing one channel each return only five channels for `limit: 20`, although more remain. The adapter preserves these short pages and cursors (`apps/core/src/channels/slack/setup-discovery.ts:179-183`), and the new test covers reaching the threshold before the bound, not this case. Align the guarantee with the recorded five-call limit and specify how this partial batch appears.
+   Gain 3, Work 2, Harm 3
