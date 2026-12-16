@@ -1,7 +1,11 @@
-import { Outlet } from '@tanstack/react-router';
+import { Link, Outlet, useMatches } from '@tanstack/react-router';
 import { Maximize2, Menu, Minimize2, Moon, Sun } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
+import { chatListSearchSchema } from '../features/chat/chat-search';
+import { conversationSearchSchema } from '../features/operations/operations-search';
+import { defaultPeopleSearch } from '../features/people/people-search';
+import { jobSearchSchema } from '../features/runtime/runtime-search';
 import { ConsoleOnboardingReminder } from '../features/onboarding/reminder/console-onboarding-reminder';
 import { usePreferences } from '../features/preferences/preferences-provider';
 import {
@@ -9,6 +13,7 @@ import {
   useRuntimeConnection,
   type RuntimeConnectionState,
 } from '../ui/compositions/connection-state';
+import { ConsoleSlots } from '../ui/compositions/page-header';
 import { Button } from '../ui/primitives/button';
 import {
   Dialog,
@@ -30,7 +35,74 @@ function readSidebarPreference() {
   }
 }
 
+function parentFor(route: string) {
+  switch (route) {
+    case '/agents/new':
+    case '/agents/$agentId':
+      return (
+        <Link activeOptions={{ exact: true }} to="/agents">
+          Roster
+        </Link>
+      );
+    case '/people/$personId':
+      return (
+        <Link
+          activeOptions={{ exact: true }}
+          to="/people"
+          search={defaultPeopleSearch}
+        >
+          People
+        </Link>
+      );
+    case '/channel-accounts/$accountId':
+      return (
+        <Link activeOptions={{ exact: true }} to="/channel-accounts">
+          Channel accounts
+        </Link>
+      );
+    case '/conversations/$conversationId':
+      return (
+        <Link
+          activeOptions={{ exact: true }}
+          to="/conversations"
+          search={conversationSearchSchema.parse({})}
+        >
+          Conversations
+        </Link>
+      );
+    case '/jobs/$jobId':
+      return (
+        <Link
+          activeOptions={{ exact: true }}
+          to="/jobs"
+          search={jobSearchSchema.parse({})}
+        >
+          Jobs
+        </Link>
+      );
+    case '/chat/$sessionId':
+      return (
+        <Link
+          activeOptions={{ exact: true }}
+          to="/chat"
+          search={chatListSearchSchema.parse({})}
+        >
+          Chat
+        </Link>
+      );
+    default:
+      if (route.startsWith('/settings/')) return 'Settings';
+      if (route.startsWith('/runtime/')) return 'Runtime';
+      return null;
+  }
+}
+
 export function AppShell() {
+  const route = useMatches({
+    select: (matches) => matches[matches.length - 1].routeId,
+  });
+  const [title, setTitle] = useState<HTMLDivElement | null>(null);
+  const [search, setSearch] = useState<HTMLDivElement | null>(null);
   const [navigationOpen, setNavigationOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(readSidebarPreference);
   const [online, setOnline] = useState(() => navigator.onLine);
@@ -120,7 +192,7 @@ export function AppShell() {
               <Button
                 size="icon"
                 variant="outline"
-                className="size-11 md:hidden"
+                className="size-[44px] md:hidden"
                 aria-label="Open navigation"
               >
                 <Menu aria-hidden="true" />
@@ -138,11 +210,13 @@ export function AppShell() {
           <div className="sr-only">
             <ConnectionState state={runtimeState} />
           </div>
-          <div className="ml-auto flex items-center gap-2.5">
+          <div ref={setTitle} className="console-title min-w-0 flex-1" />
+          <div ref={setSearch} className="console-search" />
+          <div className="flex shrink-0 items-center gap-2.5">
             <Button
               size="icon"
               variant="outline"
-              className="size-11 md:size-[30px]"
+              className="size-[44px] md:size-[30px]"
               aria-label={`Switch to ${nextTheme} theme`}
               title={`Switch to ${nextTheme} theme`}
               onClick={() => setTheme(nextTheme)}
@@ -166,7 +240,11 @@ export function AppShell() {
             </p>
           )}
           <ConsoleOnboardingReminder />
-          <Outlet />
+          <ConsoleSlots.Provider
+            value={{ title, search, parent: parentFor(route) }}
+          >
+            <Outlet />
+          </ConsoleSlots.Provider>
         </main>
       </div>
     </div>
@@ -205,7 +283,7 @@ function FullscreenButton() {
   return (
     <Button
       aria-label={label}
-      className="hidden size-[30px] md:inline-flex"
+      className="size-[44px] md:size-[30px]"
       size="icon"
       title={label}
       variant="outline"

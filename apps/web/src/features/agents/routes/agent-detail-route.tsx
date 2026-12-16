@@ -6,6 +6,10 @@ import {
   browserCsrfHeader,
   browserFetch,
 } from '../../../lib/auth/browser-auth';
+import {
+  ConsoleTitle,
+  PendingTitle,
+} from '../../../ui/compositions/page-header';
 import { PageContainer } from '../../../ui/compositions/page-container';
 import { navigationSummaryQuery } from '../../navigation/navigation-summary-query';
 import {
@@ -73,6 +77,11 @@ export function AgentDetailRoute() {
   if (!detail.data)
     return (
       <PageContainer>
+        {detail.isPending && detail.fetchStatus !== 'paused' ? (
+          <PendingTitle>Loading employee</PendingTitle>
+        ) : (
+          <ConsoleTitle>Employee unavailable</ConsoleTitle>
+        )}
         <AgentDetailReadState label="the AI employee" query={detail} />
       </PageContainer>
     );
