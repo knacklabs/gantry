@@ -172,7 +172,7 @@ export function PeopleRoute() {
         </Button>
       </form>
       <Panel
-        className="min-w-0 max-md:[&_button[aria-label]]:size-11"
+        className="min-w-0"
         title="People directory"
         description={
           complete
@@ -181,10 +181,15 @@ export function PeopleRoute() {
         }
         action={<Users size={17} aria-hidden="true" />}
       >
-        {directory.isPending ? (
-          <PageState kind="loading" title="Loading people" />
+        {directory.isPaused ? (
+          <PageState
+            kind="offline"
+            title="You’re offline"
+            icon={<Users />}
+            description="Reconnect to load the directory."
+          />
         ) : null}
-        {!directory.isPending && !complete ? (
+        {!directory.isPaused && !directory.isPending && !complete ? (
           <div className="p-4 [&_[data-slot=alert-description]]:text-text-secondary [&_[data-slot=alert-title]]:text-text">
             <PageState
               kind="error"
@@ -211,8 +216,10 @@ export function PeopleRoute() {
             />
           </div>
         ) : null}
-        {directory.data ? (
+        {visible.length > 0 || (!directory.isError && !directory.isPaused) ? (
           <DataTable
+            label="People"
+            loadingLabel={directory.isPending ? 'Loading people' : undefined}
             columns={columns}
             data={visible}
             emptyMessage={
@@ -224,6 +231,7 @@ export function PeopleRoute() {
             }
             isBusy={directory.isFetching}
             page={search.page}
+            filters={[search.q, provider, status]}
             sort={search.sort}
             descending={search.desc}
             onPageChange={(page) =>

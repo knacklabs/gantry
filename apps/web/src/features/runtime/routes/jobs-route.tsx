@@ -66,8 +66,7 @@ function JobsContent() {
   const search = useSearch({ from: '/jobs' });
   const navigate = useNavigate({ from: '/jobs' });
   const jobs = useQuery(jobsQuery);
-  if (!jobs.data) return <AgentDetailReadState label="jobs" query={jobs} />;
-  const data = jobs.data.jobs;
+  const data = jobs.data?.jobs ?? [];
   const query = search.q.trim().toLowerCase();
   const visible = data.filter(
     (job) =>
@@ -121,38 +120,49 @@ function JobsContent() {
           Search
         </Button>
       </form>
-      <Panel
-        title="Job schedules"
-        className="min-w-0"
-        description={`${visible.length} of ${data.length} jobs shown`}
-        action={<CalendarClock size={17} aria-hidden="true" />}
-      >
-        <DataTable
-          columns={columns}
-          data={visible}
-          emptyMessage={
-            data.length
-              ? 'No jobs match. Try a different name or status.'
-              : 'No jobs yet. Scheduled and manual jobs will appear here.'
+      {jobs.isError || jobs.isPaused ? (
+        <AgentDetailReadState label="jobs" query={jobs} />
+      ) : null}
+      {visible.length > 0 || (!jobs.isError && !jobs.isPaused) ? (
+        <Panel
+          title="Job schedules"
+          className="min-w-0"
+          description={
+            jobs.data && `${visible.length} of ${data.length} jobs shown`
           }
-          page={search.page}
-          sort={search.sort}
-          descending={search.desc}
-          onPageChange={(page) =>
-            void navigate({ search: { ...search, page } })
-          }
-          onSortChange={(sort, desc) =>
-            void navigate({
-              search: {
-                ...search,
-                sort: sort as typeof search.sort,
-                desc,
-                page: 1,
-              },
-            })
-          }
-        />
-      </Panel>
+          action={<CalendarClock size={17} aria-hidden="true" />}
+        >
+          <DataTable
+            label="Jobs"
+            loadingLabel={jobs.isPending ? 'Loading jobs' : undefined}
+            isBusy={jobs.isFetching}
+            columns={columns}
+            data={visible}
+            emptyMessage={
+              data.length
+                ? 'No jobs match. Try a different name or status.'
+                : 'No jobs yet. Scheduled and manual jobs will appear here.'
+            }
+            page={search.page}
+            filters={[search.q, search.status]}
+            sort={search.sort}
+            descending={search.desc}
+            onPageChange={(page) =>
+              void navigate({ search: { ...search, page } })
+            }
+            onSortChange={(sort, desc) =>
+              void navigate({
+                search: {
+                  ...search,
+                  sort: sort as typeof search.sort,
+                  desc,
+                  page: 1,
+                },
+              })
+            }
+          />
+        </Panel>
+      ) : null}
     </>
   );
 }
