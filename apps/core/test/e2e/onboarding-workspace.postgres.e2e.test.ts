@@ -613,15 +613,15 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           .count(),
       ).toBe(0);
       const firstAccount = (await saved())!.providerAccountId;
-      // Pending credentials survive reload, but no joined conversation means
-      // Step 2 is still the last valid step; do not repair navigation via the rail.
+      // Connect now unlocks Assign Work before any channel has been joined.
       await page.reload();
       await page
         .getByRole('heading', {
-          name: 'Give Alex a place to work',
+          name: 'Put Alex to work',
           exact: true,
         })
         .waitFor();
+      await openWorkspace();
       await page.getByText('team-support', { exact: true }).waitFor();
       expect(await bot().isVisible()).toBe(false);
       await page.getByText('Slack connected', { exact: true }).waitFor();
@@ -704,10 +704,11 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       await page.reload();
       await page
         .getByRole('heading', {
-          name: 'Give Alex a place to work',
+          name: 'Put Alex to work',
           exact: true,
         })
         .waitFor();
+      await openWorkspace();
       await join.waitFor();
       expect(await next().isDisabled()).toBe(true);
       expect((await saved())!.providerAccountId).toBe(
@@ -730,7 +731,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       ]);
       const joinedResult = await joinedResponse.json();
       const joinedVersion = (await saved())!.version;
-      expect(joinedVersion).toBeGreaterThan(pending!.version);
+      expect(joinedVersion).toBe(pending!.version);
       const joinCallsAfterSuccess = calls.filter(
         (url) => url.pathname === '/api/conversations.join',
       ).length;
@@ -757,6 +758,10 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         window.dispatchEvent(new Event('visibilitychange')),
       );
       expect((await (await refreshed).json()).step).toBe('assignment');
+      // Join leaves the setup version unchanged. Refresh Slack membership separately.
+      await otherTab
+        .getByRole('button', { name: 'Refresh channels', exact: true })
+        .click();
       await otherTab.getByText('Joined', { exact: true }).first().waitFor();
       await otherTab
         .getByRole('heading', { name: 'Give Alex a place to work' })
@@ -824,7 +829,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         .getByRole('heading', { name: 'Put Alex to work', exact: true })
         .waitFor();
       const confirmed = await saved();
-      expect(confirmed!.version).toBeGreaterThan(beforeDiscovery);
+      expect(confirmed!.version).toBe(beforeDiscovery);
       expect(confirmed!.conversationId).toBeNull();
       expect(
         calls.filter((url) => url.pathname === '/api/conversations.join'),

@@ -57,6 +57,7 @@ type SlackSetupErrorCode =
   | 'UNAVAILABLE';
 
 export const setupDiscoveryErrorGuidance: Record<string, string> = {
+  RATE_LIMITED: 'Slack is busy. Gantry will check again shortly.',
   SLACK_WRONG_TOKEN_TYPE:
     'Use an app-level Slack token for Socket Mode and a bot token from OAuth & Permissions.',
   SLACK_MISSING_SCOPE:
@@ -252,10 +253,27 @@ export class SlackSetupDiscoveryClient {
         ...(channel ? { body: JSON.stringify({ channel }) } : {}),
         signal: AbortSignal.timeout(input.timeoutMs ?? 10_000),
       });
+      if (response.status === 429) {
+        const retry = response.headers.get('retry-after');
+        throw new ApplicationError(
+          'RATE_LIMITED',
+          setupDiscoveryErrorGuidance.RATE_LIMITED,
+          {
+            retryAfterSeconds:
+              retry &&
+              /^\d+$/.test(retry) &&
+              Number.isSafeInteger(Number(retry))
+                ? Number(retry)
+                : undefined,
+          },
+        );
+      }
       if (!response.ok) throw failure(undefined);
       rawPayload = await response.json();
       grantedScopes = response.headers.get('x-oauth-scopes');
-    } catch {
+    } catch (error) {
+      if (error instanceof ApplicationError && error.code === 'RATE_LIMITED')
+        throw error;
       throw new ApplicationError(
         'UNAVAILABLE',
         'Could not reach Slack. Check the connection and retry.',

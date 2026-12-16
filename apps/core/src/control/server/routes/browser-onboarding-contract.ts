@@ -82,6 +82,15 @@ export interface OnboardingModelsResponse {
   }>;
   aliases: [];
 }
+interface OnboardingConversation {
+  id: string;
+  title: string;
+  externalConversationId: string;
+  kind: 'direct' | 'group' | 'channel';
+  approverExternalUserId: string | null;
+  replyAllowedExternalUserIds: string[];
+}
+
 export interface OnboardingStatusResponse {
   slackCreateManifestUrl: string | null;
   slackPermissionGroups: Array<{
@@ -109,14 +118,8 @@ export interface OnboardingStatusResponse {
     authMode: string | null;
   } | null;
   workspace: { id: string; label: string } | null;
-  conversation: {
-    id: string;
-    title: string;
-    externalConversationId: string;
-    kind: 'direct' | 'group' | 'channel';
-    approverExternalUserId: string | null;
-    replyAllowedExternalUserIds: string[];
-  } | null;
+  conversation: OnboardingConversation | null;
+  conversations: OnboardingConversation[];
   verification: OnboardingVerificationResponse | null;
   step:
     | 'identity'
@@ -168,9 +171,11 @@ export interface OnboardingMembersResponse {
 }
 export interface OnboardingAssignmentRequest extends OnboardingVersionRequest {
   providerAccountId: string;
-  externalConversationId: string;
-  approverExternalUserId?: string;
-  replyAllowedExternalUserIds: string[];
+  channels: Array<{
+    externalConversationId: string;
+    approverExternalUserId?: string;
+    replyAllowedExternalUserIds: string[];
+  }>;
 }
 export type OnboardingAssignmentResponse = OnboardingOperationResult;
 export interface OnboardingVerificationCreateRequest extends OnboardingVersionRequest {

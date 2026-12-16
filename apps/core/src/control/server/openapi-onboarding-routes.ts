@@ -13,6 +13,14 @@ const object = (
   properties,
   required,
 });
+const assignedConversation = object({
+  id: string,
+  title: string,
+  externalConversationId: string,
+  kind: { type: 'string', enum: ['direct', 'group', 'channel'] },
+  approverExternalUserId: nullableString,
+  replyAllowedExternalUserIds: { type: 'array', items: string },
+});
 const modelChoice = {
   providerId: {
     type: 'string',
@@ -251,16 +259,8 @@ export const onboardingOpenApiPaths: Record<
               scopes: { type: 'array', items: string },
             }),
           },
-          conversation: nullable(
-            object({
-              id: string,
-              title: string,
-              externalConversationId: string,
-              kind: { type: 'string', enum: ['direct', 'group', 'channel'] },
-              approverExternalUserId: nullableString,
-              replyAllowedExternalUserIds: { type: 'array', items: string },
-            }),
-          ),
+          conversation: nullable(assignedConversation),
+          conversations: { type: 'array', items: assignedConversation },
           verification: nullable(verification),
           step: {
             type: 'string',
@@ -459,23 +459,24 @@ export const onboardingOpenApiPaths: Record<
   '/ui/api/onboarding/assignment': {
     post: operation(
       'assignOnboardingConversation',
-      'Choose the conversation, approver and people who may trigger replies.',
+      'Choose channels and set an approver and reply access for each.',
       {
-        request: object(
-          {
-            expectedVersion: version,
-            providerAccountId: string,
-            externalConversationId: string,
-            approverExternalUserId: string,
-            replyAllowedExternalUserIds: { type: 'array', items: string },
+        request: fencedRequest({
+          providerAccountId: string,
+          channels: {
+            type: 'array',
+            minItems: 1,
+            maxItems: 10,
+            items: object(
+              {
+                externalConversationId: string,
+                approverExternalUserId: string,
+                replyAllowedExternalUserIds: { type: 'array', items: string },
+              },
+              ['externalConversationId', 'replyAllowedExternalUserIds'],
+            ),
           },
-          [
-            'expectedVersion',
-            'providerAccountId',
-            'externalConversationId',
-            'replyAllowedExternalUserIds',
-          ],
-        ),
+        }),
         response: receipt,
       },
     ),

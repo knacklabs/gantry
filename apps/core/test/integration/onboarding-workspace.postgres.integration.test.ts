@@ -1,6 +1,7 @@
 import { SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { closeRuntimeStorage } from '@core/adapters/storage/postgres/runtime-store.js';
 import { PostgresOnboardingWorkspaceStore } from '@core/adapters/storage/postgres/repositories/onboarding/workspace-store.postgres.js';
 import { PostgresOnboardingSetupRepository } from '@core/adapters/storage/postgres/repositories/onboarding/setup-repository.postgres.js';
 import { PostgresOnboardingSetupStore } from '@core/adapters/storage/postgres/repositories/onboarding/setup-store.postgres.js';
@@ -15,6 +16,7 @@ import { editOnboardingWorkspaceSettings } from '@core/config/settings/onboardin
 import { SettingsDesiredStateService } from '@core/config/settings/desired-state-service.js';
 import { parseRuntimeSettings } from '@core/config/settings/runtime-settings.js';
 import { CURRENT_SETTINGS_READER_VERSION } from '@core/config/settings/settings-import-service.js';
+import type { ControlRouteContext } from '@core/control/server/handler-context.js';
 import {
   settingsFromRevisionDocument,
   settingsToRevisionDocument,
@@ -29,13 +31,15 @@ import {
   hasPostgresIntegrationDatabase,
   type PostgresIntegrationRuntime,
 } from '../harness/postgres-integration-runtime.js';
+import { openOnboardingBrowserApi } from '../harness/onboarding-browser-api.js';
 
 const APP = 'default' as never;
 const CHANNEL = 'C12345678';
+const SECOND_CHANNEL = 'C87654321';
 const BOT = 'xoxb-onboarding-test-secret';
 const APP_TOKEN = 'xapp-onboarding-test-secret';
 
-// Storage owns durable retries/projection; W6 owns the browser flow and B6 the Slack protocol matrix.
+// This suite proves workspace persistence, same-version joins, and the authenticated Join response.
 describe.skipIf(!hasPostgresIntegrationDatabase)(
   'onboarding workspace persistence',
   () => {
@@ -58,6 +62,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
     let channelKind: 'channel' | 'direct' | 'group';
     let authorizationHeaders: string[];
     let joinError: string | undefined;
+    let membershipRateLimit: string | undefined;
     let calls: URL[];
     let nextCursor: string;
     const context = (idempotencyKey: string) => ({
@@ -156,6 +161,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       botScopes = [...SLACK_REQUIRED_BOT_SCOPES];
       discoveryPages = undefined;
       joinError = undefined;
+      membershipRateLimit = undefined;
       calls = [];
       nextCursor = 'next-page';
       let channelNumber = 10000000;
@@ -210,25 +216,42 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
                   },
             );
           }
-          if (endpoint.pathname === '/api/conversations.info')
+          if (endpoint.pathname === '/api/conversations.info') {
+            if (membershipRateLimit)
+              return Response.json(
+                { ok: false, error: 'ratelimited' },
+                {
+                  status: 429,
+                  headers: { 'Retry-After': membershipRateLimit },
+                },
+              );
             return Response.json({
               ok: true,
               channel: {
-                id: CHANNEL,
+                id: endpoint.searchParams.get('channel') ?? CHANNEL,
                 name: 'general',
                 is_member: false,
                 is_private: privateChannel,
               },
             });
-          if (endpoint.pathname === '/api/conversations.join')
+          }
+          if (endpoint.pathname === '/api/conversations.join') {
+            const { channel } = JSON.parse(String(init?.body)) as {
+              channel: string;
+            };
             return Response.json(
               joinError
                 ? { ok: false, error: joinError }
                 : {
                     ok: true,
-                    channel: { id: CHANNEL, name: 'general', is_member: true },
+                    channel: {
+                      id: channel,
+                      name: 'general',
+                      is_member: true,
+                    },
                   },
             );
+          }
           throw new Error(`Unexpected provider endpoint: ${endpoint.pathname}`);
         }),
       );
@@ -239,17 +262,33 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       vi.restoreAllMocks();
       vi.unstubAllGlobals();
       vi.unstubAllEnvs();
-      await runtime?.cleanup();
+      try {
+        await runtime?.cleanup();
+      } finally {
+        await closeRuntimeStorage().catch(() => undefined);
+      }
     });
 
-    it('commits a pending workspace, employee service identity, encrypted credentials and projected settings together', async () => {
+    it('validates an unjoined workspace and commits its credentials and settings', async () => {
       const result = await service.connect(context('connect'), input());
       const saved = await setups.getByAppId(APP);
       expect(saved).toMatchObject({
         providerAccountId: result.providerAccountId,
-        workspaceVersion: null,
+        workspaceVersion: result.setupVersion,
+        workspaceChoiceFingerprint: expect.any(String),
       });
-      expect(saved?.workspaceChoiceFingerprint).toBeNull();
+      expect(result.setupVersion).toBeGreaterThan(setup.version);
+      expect(
+        calls.filter((url) => url.pathname === '/api/conversations.list'),
+      ).toHaveLength(1);
+      expect(
+        (
+          await query(
+            "SELECT id FROM conversations WHERE provider_account_id = $1 AND status = 'active'",
+            [result.providerAccountId],
+          )
+        ).rows,
+      ).toEqual([]);
       const account =
         await runtime.repositories.providerAccounts.getProviderAccount(
           result.providerAccountId as never,
@@ -1018,8 +1057,8 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       expect(second.providerAccountId).not.toBe(first.providerAccountId);
       expect(await setups.getByAppId(APP)).toMatchObject({
         providerAccountId: second.providerAccountId,
-        workspaceVersion: null,
-        workspaceChoiceFingerprint: null,
+        workspaceVersion: second.setupVersion,
+        workspaceChoiceFingerprint: expect.any(String),
         assignmentChoiceFingerprint: null,
         assignmentVersion: null,
         conversationId: null,
@@ -1046,7 +1085,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       expect(calls).toHaveLength(callCount);
     });
 
-    it('keeps failed and private joins retryable and replays a successful public join once', async () => {
+    it('retries failed joins and joins channels with the same setup version', async () => {
       const connected = await service.connect(context('connect'), input());
       expect(
         (
@@ -1056,9 +1095,23 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           )
         ).rows,
       ).toEqual([]);
+      const connectedSetup = await setups.getByAppId(APP);
+      if (!connectedSetup) throw new Error('Missing connected setup');
+      const assigned = await setups.updateChoices({
+        appId: APP,
+        setupId: setup.id,
+        expectedVersion: connectedSetup.version,
+        choices: {
+          ...connectedSetup,
+          assignmentChoiceFingerprint: 'saved-assignment-choice',
+          assignmentVersion: connectedSetup.version + 1,
+        },
+        now: new Date().toISOString(),
+      });
+      if (!assigned) throw new Error('Assignment choices were not saved');
       const request = {
         setupId: setup.id,
-        expectedVersion: connected.setupVersion!,
+        expectedVersion: assigned.version,
         providerAccountId: connected.providerAccountId!,
         externalConversationId: CHANNEL,
       };
@@ -1096,7 +1149,8 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         ).rows,
       ).toEqual([]);
       expect(await setups.getByAppId(APP)).toMatchObject({
-        assignmentVersion: null,
+        assignmentChoiceFingerprint: 'saved-assignment-choice',
+        assignmentVersion: assigned.assignmentVersion,
         conversationId: null,
       });
       privateChannel = true;
@@ -1115,25 +1169,44 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       privateChannel = false;
       joinError = undefined;
       const first = await service.join(context('join'), request);
-      expect(first.setupVersion).toBe(connected.setupVersion! + 1);
-      expect(await setups.getByAppId(APP)).toMatchObject({
-        version: first.setupVersion,
-        workspaceVersion: first.setupVersion,
-        workspaceChoiceFingerprint: expect.any(String),
-        assignmentVersion: null,
-        conversationId: null,
+      expect(first.setupVersion).toBe(assigned.version);
+      const afterFirstJoin = await setups.getByAppId(APP);
+      expect(afterFirstJoin).toMatchObject({
+        version: assigned.version,
+        assignmentChoiceFingerprint: 'saved-assignment-choice',
+        assignmentVersion: assigned.assignmentVersion,
+        conversationId: assigned.conversationId,
+        installationId: assigned.installationId,
+        approverPersonId: assigned.approverPersonId,
       });
       const afterJoin = calls.length;
       expect(await workspace().join(context('join'), request)).toEqual(first);
       expect(calls).toHaveLength(afterJoin);
+      const secondRequest = {
+        ...request,
+        externalConversationId: SECOND_CHANNEL,
+      };
+      const second = await service.join(context('join-second'), secondRequest);
+      expect(second.setupVersion).toBe(assigned.version);
+      expect(await setups.getByAppId(APP)).toMatchObject({
+        version: assigned.version,
+        assignmentChoiceFingerprint: 'saved-assignment-choice',
+        assignmentVersion: assigned.assignmentVersion,
+        conversationId: assigned.conversationId,
+        installationId: assigned.installationId,
+        approverPersonId: assigned.approverPersonId,
+      });
       expect(
         (
           await query(
-            'SELECT id, status FROM conversations WHERE provider_account_id = $1',
+            'SELECT id, status FROM conversations WHERE provider_account_id = $1 ORDER BY id',
             [connected.providerAccountId],
           )
         ).rows,
-      ).toEqual([{ id: first.conversationId, status: 'active' }]);
+      ).toEqual([
+        { id: first.conversationId, status: 'active' },
+        { id: second.conversationId, status: 'active' },
+      ]);
       expect(
         (
           await query(
@@ -1141,6 +1214,40 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           )
         ).rows,
       ).toHaveLength(1);
+    });
+
+    it('returns Slack membership Retry-After from the authenticated Join route', async () => {
+      const connected = await service.connect(context('connect'), input());
+      membershipRateLimit = '7';
+      const api = await openOnboardingBrowserApi(
+        runtime,
+        {
+          createOnboardingWorkspaceService: () => workspace(),
+        } as ControlRouteContext,
+        APP,
+      );
+      try {
+        const response = await api.request(
+          'POST',
+          '/ui/api/onboarding/slack/channels/join',
+          {
+            expectedVersion: connected.setupVersion,
+            providerAccountId: connected.providerAccountId,
+            externalConversationId: CHANNEL,
+          },
+          'rate-limited-membership-check',
+        );
+        expect(response.status).toBe(429);
+        expect(response.headers.get('retry-after')).toBe('7');
+        expect(await response.json()).toMatchObject({
+          error: {
+            code: 'RATE_LIMITED',
+            message: 'Slack is busy. Gantry will check again shortly.',
+          },
+        });
+      } finally {
+        await api.close();
+      }
     });
   },
 );

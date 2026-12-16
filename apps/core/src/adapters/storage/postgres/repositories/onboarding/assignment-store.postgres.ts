@@ -2,7 +2,10 @@ import { and, eq } from 'drizzle-orm';
 
 import { ApplicationError } from '../../../../../application/common/application-error.js';
 import { PersonIdentityService } from '../../../../../application/identity/person-identity-service.js';
-import type { OnboardingAssignmentStore } from '../../../../../application/onboarding/assignment-service.js';
+import {
+  OnboardingApproverError,
+  type OnboardingAssignmentStore,
+} from '../../../../../application/onboarding/assignment-service.js';
 import { invalidateOnboardingChoices } from '../../../../../application/onboarding/invalidation.js';
 import { replayOnboardingOperation } from '../../../../../application/onboarding/operations.js';
 import {
@@ -84,11 +87,6 @@ export class PostgresOnboardingAssignmentStore implements OnboardingAssignmentSt
       const agentId = setup.agentId as AgentId;
       const accounts = new PostgresProviderAccountRepository(tx);
       const conversations = new PostgresConversationRepository(tx);
-      let conversation = input.conversationId
-        ? await conversations.getConversation(
-            input.conversationId as ConversationId,
-          )
-        : null;
       const account = await accounts.getProviderAccount(
         setup.providerAccountId as ProviderAccountId,
       );
@@ -103,92 +101,12 @@ export class PostgresOnboardingAssignmentStore implements OnboardingAssignmentSt
           'Choose an active conversation in the connected workspace.',
         );
       }
-      if (input.conversationId && !conversation)
-        throw new ApplicationError(
-          'INVALID_REQUEST',
-          'Choose a conversation in the connected workspace.',
-        );
-      if (
-        conversation &&
-        (conversation.appId !== appId ||
-          conversation.providerAccountId !== account.id ||
-          (input.externalConversationId &&
-            conversation.externalRef?.value !== input.externalConversationId))
-      )
-        throw new ApplicationError(
-          'INVALID_REQUEST',
-          'Choose a conversation in the connected workspace.',
-        );
-      const externalId =
-        input.externalConversationId ?? conversation?.externalRef?.value;
-      if (!externalId)
-        throw new ApplicationError(
-          'UNAVAILABLE',
-          'Conversation membership could not be checked. Retry setup.',
-        );
-      const selected = await this.discovery.checkMembership({
-        providerAccount: account,
-        conversationId: externalId,
-      });
-      if (!selected.joined || (selected.status && selected.status !== 'active'))
-        throw new ApplicationError(
-          'INVALID_REQUEST',
-          'Join this public channel, or invite the bot to a private channel, then retry.',
-        );
-      const canonical = await conversations.getConversationByExternalRef({
-        appId,
-        providerId: account.providerId,
-        providerAccountId: account.id,
-        externalConversationId: selected.externalId,
-        includeInactive: true,
-      });
-      const materializedAt = nowIso();
-      conversation = {
-        id:
-          canonical?.id ??
-          (`conversation:${account.id}:${selected.externalId}` as ConversationId),
-        appId,
-        providerAccountId: account.id,
-        externalRef: selected.externalRef ?? {
-          kind: 'conversation',
-          value: selected.externalId,
-        },
-        kind: selected.kind,
-        title: selected.title,
-        status: 'active',
-        createdAt: canonical?.createdAt ?? materializedAt,
-        updatedAt: materializedAt,
-      };
-      await conversations.saveConversation(conversation);
-      const conversationId = conversation.id;
       const revisions = new PostgresSettingsRevisionRepository(tx);
       const latest = await revisions.getLatestSettingsRevision(appId);
       if (!latest)
         throw new ApplicationError(
           'CONFLICT',
           'Saved settings are unavailable. Resume setup and retry.',
-        );
-      let approver = input.approverUserId;
-      if (conversation.kind === 'direct') {
-        try {
-          approver =
-            (await this.membership.resolveDirectConversationCounterpart?.({
-              providerId: account.providerId,
-              providerAccount: account,
-              conversation,
-              userIds: [],
-            })) ?? undefined;
-        } catch {
-          throw new ApplicationError(
-            'UNAVAILABLE',
-            'The direct message member could not be checked. Verify provider access and retry.',
-          );
-        }
-      }
-      if (!approver)
-        throw new ApplicationError(
-          'INVALID_REQUEST',
-          'Choose a verified conversation member as approver.',
         );
       const now = nowIso();
       const identity = new PersonIdentityService(
@@ -199,113 +117,221 @@ export class PostgresOnboardingAssignmentStore implements OnboardingAssignmentSt
         this.membership,
         identity.resolve.bind(identity),
       );
-      await administration.replaceControlAllowlist({
-        appId,
-        conversationId,
-        userIds: [approver],
-        updatedAt: now,
-      });
-      const principal =
-        await conversations.resolveConversationApproverPrincipal({
-          appId,
-          conversationId,
-          externalUserId: approver,
+
+      const prefix = `onboarding-install:${setup.id}:`;
+      const controls = (ownId: ConversationInstall['id']) =>
+        new ConversationInstallControlService({
+          agents: new PostgresAgentRepository(tx),
+          providerAccounts: accounts,
+          conversations,
+          ids: { generate: () => ownId },
+          clock: { now: () => now },
         });
-      if (!principal)
-        throw new ApplicationError(
-          'INVALID_REQUEST',
-          'The approver could not be recognized. Verify the member and retry.',
-        );
-      const allow = input.replyUserIds.length
-        ? [...new Set([...input.replyUserIds, approver])].sort()
-        : ('*' as const);
-      const ownId =
-        `onboarding-install:${setup.id}:${conversation.id}` as ConversationInstall['id'];
-      const existing = await accounts.getConversationInstall({
+      let document = latest.settingsDocument;
+      const edit = (
+        settings: Omit<
+          Parameters<OnboardingAssignmentSettingsEditor>[0],
+          'setupId' | 'document' | 'now'
+        >,
+      ) => {
+        const updated = this.editSettings({
+          ...settings,
+          setupId: setup.id,
+          document,
+          now,
+        });
+        if (!updated)
+          throw new ApplicationError(
+            'CONFLICT',
+            'Saved settings changed. Resume setup and retry.',
+          );
+        document = updated;
+      };
+      const channels = [];
+      for (const channel of input.channels) {
+        const selected = await this.discovery.checkMembership({
+          providerAccount: account,
+          conversationId: channel.externalConversationId,
+        });
+        if (
+          !selected.joined ||
+          (selected.status && selected.status !== 'active')
+        )
+          throw new ApplicationError(
+            'INVALID_REQUEST',
+            'Join this public channel, or invite the bot to a private channel, then retry.',
+          );
+        if (selected.kind === 'direct' && input.channels.length > 1)
+          throw new ApplicationError(
+            'INVALID_REQUEST',
+            'Choose a direct message on its own.',
+          );
+        const canonical = await conversations.getConversationByExternalRef({
+          appId,
+          providerId: account.providerId,
+          providerAccountId: account.id,
+          externalConversationId: selected.externalId,
+          includeInactive: true,
+        });
+        const materializedAt = nowIso();
+        const conversation: Conversation = {
+          id:
+            canonical?.id ??
+            (`conversation:${account.id}:${selected.externalId}` as ConversationId),
+          appId,
+          providerAccountId: account.id,
+          externalRef: selected.externalRef ?? {
+            kind: 'conversation',
+            value: selected.externalId,
+          },
+          kind: selected.kind,
+          title: selected.title ?? canonical?.title,
+          status: 'active',
+          createdAt: canonical?.createdAt ?? materializedAt,
+          updatedAt: materializedAt,
+        };
+        await conversations.saveConversation(conversation);
+        const conversationId = conversation.id;
+        let approver = channel.approverUserId;
+        if (conversation.kind === 'direct') {
+          try {
+            approver =
+              (await this.membership.resolveDirectConversationCounterpart?.({
+                providerId: account.providerId,
+                providerAccount: account,
+                conversation,
+                userIds: [],
+              })) ?? undefined;
+          } catch {
+            throw new ApplicationError(
+              'UNAVAILABLE',
+              'The direct message member could not be checked. Verify provider access and retry.',
+            );
+          }
+        }
+        if (!approver)
+          throw new ApplicationError(
+            'INVALID_REQUEST',
+            'Choose a verified conversation member as approver.',
+          );
+        try {
+          await administration.replaceControlAllowlist({
+            appId,
+            conversationId,
+            userIds: [approver],
+            updatedAt: now,
+          });
+        } catch (error) {
+          if (
+            error instanceof ApplicationError &&
+            error.code === 'INVALID_CONTROL_ALLOWLIST'
+          )
+            throw new OnboardingApproverError(
+              channel.externalConversationId,
+              conversation.title ?? channel.externalConversationId,
+              approver,
+            );
+          throw error;
+        }
+        const principal =
+          await conversations.resolveConversationApproverPrincipal({
+            appId,
+            conversationId,
+            externalUserId: approver,
+          });
+        if (!principal)
+          throw new ApplicationError(
+            'INVALID_REQUEST',
+            'The approver could not be recognized. Verify the member and retry.',
+          );
+        const allow = channel.replyUserIds.length
+          ? [...new Set([...channel.replyUserIds, approver])].sort()
+          : ('*' as const);
+        const ownId =
+          `${prefix}${conversation.id}` as ConversationInstall['id'];
+        const existing = await accounts.getConversationInstall({
+          appId,
+          agentId,
+          conversationId,
+          exactThreadId: true,
+        });
+        const owned = !existing || existing.id === ownId;
+        if (existing && !owned && existing.status !== 'active') {
+          throw new ApplicationError(
+            'CONFLICT',
+            'This conversation installation is disabled. Choose an active conversation.',
+          );
+        }
+        const install =
+          existing?.status === 'active'
+            ? existing
+            : await controls(ownId).enable({
+                appId,
+                agentId,
+                conversationId,
+                patch: {
+                  providerAccountId: account.id,
+                  memoryScope: 'conversation',
+                },
+              });
+        const settings = {
+          conversation,
+          installation: install,
+          installationCreatedByOnboarding: owned,
+          approverUserId: approver,
+          replyUserIds: allow,
+        } as const;
+        edit(settings);
+        channels.push({ settings, approverPersonId: principal.personId });
+      }
+      const first = channels[0]!;
+      const {
+        conversation: { id: conversationId },
+        installation: install,
+        installationCreatedByOnboarding,
+      } = first.settings;
+      const retained = new Set(
+        channels.map(({ settings }) => settings.installation.id),
+      );
+      for (const previousInstallation of await accounts.listConversationInstalls(
         appId,
         agentId,
-        conversationId,
-        exactThreadId: true,
-      });
-      const owned = !existing || existing.id === ownId;
-      if (existing && !owned && existing.status !== 'active') {
-        throw new ApplicationError(
-          'CONFLICT',
-          'This conversation installation is disabled. Choose an active conversation.',
-        );
-      }
-      const controls = new ConversationInstallControlService({
-        agents: new PostgresAgentRepository(tx),
-        providerAccounts: accounts,
-        conversations,
-        ids: { generate: () => ownId },
-        clock: { now: () => now },
-      });
-      let previousInstallation: ConversationInstall | undefined;
-      let previousConversation: Conversation | undefined;
-      if (
-        setup.conversationId !== conversationId &&
-        setup.installationCreatedByOnboarding &&
-        setup.installationId &&
-        setup.conversationId
-      ) {
-        const previous = (
-          await accounts.listConversationInstalls(appId, agentId)
-        ).find((install) => install.id === setup.installationId);
+      )) {
         if (
-          previous &&
-          previous.conversationId === setup.conversationId &&
-          !previous.threadId
-        ) {
-          await controls.disable({
-            appId,
-            agentId,
-            conversationId: previous.conversationId,
-          });
-          previousInstallation = previous;
-          previousConversation =
-            (await conversations.getConversation(previous.conversationId)) ??
-            undefined;
-        }
-      }
-      const install =
-        existing?.status === 'active'
-          ? existing
-          : await controls.enable({
-              appId,
-              agentId,
-              conversationId,
-              patch: {
-                providerAccountId: account.id,
-                memoryScope: 'conversation',
-              },
-            });
-      const document = this.editSettings({
-        setupId: setup.id,
-        document: latest.settingsDocument,
-        conversation,
-        installation: install,
-        installationCreatedByOnboarding: owned,
-        previousInstallation,
-        previousConversation,
-        approverUserId: approver,
-        replyUserIds: allow,
-        now,
-      });
-      if (!document)
-        throw new ApplicationError(
-          'CONFLICT',
-          'Saved settings changed. Resume setup and retry.',
+          !previousInstallation.id.startsWith(prefix) ||
+          previousInstallation.status !== 'active' ||
+          previousInstallation.threadId ||
+          retained.has(previousInstallation.id)
+        )
+          continue;
+        const previousConversation = await conversations.getConversation(
+          previousInstallation.conversationId,
         );
+        if (!previousConversation)
+          throw new ApplicationError(
+            'CONFLICT',
+            'The previous conversation is missing. Reload setup and retry.',
+          );
+        await controls(previousInstallation.id).disable({
+          appId,
+          agentId,
+          conversationId: previousInstallation.conversationId,
+        });
+        edit({ ...first.settings, previousInstallation, previousConversation });
+      }
       let saved = setup;
       const choices = invalidateOnboardingChoices(setup, {
         kind: 'assignment',
-        approverUserId: approver,
-        replyUserIds: allow === '*' ? [] : allow,
+        channels: channels.map(({ settings }) => ({
+          conversationId: settings.conversation.id,
+          approverUserId: settings.approverUserId,
+          replyUserIds:
+            settings.replyUserIds === '*' ? [] : settings.replyUserIds,
+        })),
         conversationId,
         installationId: install.id,
-        installationCreatedByOnboarding: owned,
-        approverPersonId: principal.personId,
+        installationCreatedByOnboarding,
+        approverPersonId: first.approverPersonId,
       });
       if (choices) {
         const updated = await setups.updateChoices({

@@ -9,7 +9,8 @@ import {
   setNoStore,
 } from '../browser-auth-boundary.js';
 import type { ControlRouteContext } from '../handler-context.js';
-import { sendError } from '../http.js';
+import { OnboardingApproverError } from '../../../application/onboarding/assignment-service.js';
+import { sendApplicationError, sendError } from '../http.js';
 import { logger } from '../../../infrastructure/logging/logger.js';
 import {
   activeSession,
@@ -134,7 +135,23 @@ export async function handleBrowserOnboardingRoutes(
         { code: 'ONBOARDING_REQUEST_FAILED' },
         'Onboarding request failed',
       );
-    // Never pass exception messages or details across this secret-bearing boundary.
+    // Only the channel-specific correction and fixed provider guidance are safe to show.
+    if (error instanceof OnboardingApproverError) {
+      sendError(res, 400, error.code, error.message, {
+        externalConversationId: error.externalConversationId,
+      });
+      return true;
+    }
+    if (error instanceof ApplicationError && error.code === 'RATE_LIMITED') {
+      return sendApplicationError(
+        res,
+        new ApplicationError(
+          'RATE_LIMITED',
+          setupDiscoveryErrorGuidance.RATE_LIMITED,
+          { retryAfterSeconds: error.retryAfterSeconds },
+        ),
+      );
+    }
     const code =
       error instanceof ApplicationError ? error.code : 'INTERNAL_ERROR';
     if (setupDiscoveryErrorGuidance[code]) {
