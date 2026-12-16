@@ -18,6 +18,10 @@
     {
       "at": "2026-12-16T11:47:55.062130+00:00",
       "step": "read"
+    },
+    {
+      "at": "2026-12-16T11:53:47.192412+00:00",
+      "step": "read"
     }
   ],
   "title": "Select Slack channels in Assign Work",

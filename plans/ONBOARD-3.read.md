@@ -1,13 +1,13 @@
 ---
 reader: codex (gpt-6.1-sol)
-read_at: 2026-12-16T11:47:55.036256+00:00
-seconds: 209.545
-read_hash: 959a48f05bae8c721e78236dc80719cc9803b8e6
-round: 1
-passed: no
-doc_seen: 959a48f05bae8c721e78236dc80719cc9803b8e6
+read_at: 2026-12-16T11:53:47.086643+00:00
+seconds: 77.572
+read_hash: 7b304b50d5a85a56c45af30c2b61db5549e5ee12
+round: 2
+passed: yes
+doc_seen: 7b304b50d5a85a56c45af30c2b61db5549e5ee12
 spec_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
-notes_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+notes_seen: 2c4eb0b945cb0f54316b9461498c8a763d0a1721
 answers_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
 conversation: 01a27eab-0217-7f63-8a7d-63c27ee034da
 session:
@@ -63,3 +63,10 @@ Only a genuine trade-off goes to the human, as a question with options.
    `plans/ONBOARD-3.md:214` requires a test naming the removed `externalConversationId` field to prove its rejection. `AGENTS.md:57` expressly forbids naming removed fields in tests, including tests proving they stay gone. Exercise unknown-key rejection using a neutral unexpected field.
    Gain 4, Work 1, Harm 1
    Disposition: keep the route test now uses a neutral unexpected field, `unexpectedField`, and names no removed field.
+
+## Round 2
+
+5. Advisory: Split: T1 → workspace validation and multi-channel assignment.
+   Raise: Plan gap.
+   `plans/ONBOARD-3.md:245–246` bundles two independently demonstrable outcomes: connecting without a joined channel, and saving several assignments. They have separate implementation boundaries in `workspace-store.postgres.ts:235–242` and `assignment-service.ts:6–22`. T1 spans ten hand-edited production files and about 450 changed lines (`plans/ONBOARD-3.md:266`). Put workspace validation first, followed by multi-channel assignment.
+   Gain 2, Work 2, Harm 2
