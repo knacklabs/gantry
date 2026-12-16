@@ -1,5 +1,12 @@
 {
   "accounting_since": "2026-12-16T09:14:39.878422+00:00",
+  "chat": {
+    "approval": null,
+    "claude": null,
+    "conversation": "01a27e2d-c206-7751-a93d-0d98ba102bcd",
+    "head": null,
+    "start": "777db4e678323ce892f983a4ea44f497efe90cab"
+  },
   "doc": "plans/ONBOARD-CHANNEL-SEARCH.md",
   "human_touches": 0,
   "status": "read",
