@@ -16,7 +16,7 @@
       "gain": 4,
       "harm": 3,
       "line": 41,
-      "outcome": "open",
+      "outcome": "fixed in round 2",
       "reason": "",
       "round": 1,
       "security": false,
@@ -29,7 +29,7 @@
       "gain": 3,
       "harm": 3,
       "line": 104,
-      "outcome": "open",
+      "outcome": "fixed in round 2",
       "reason": "",
       "round": 1,
       "security": false,
@@ -42,7 +42,7 @@
       "gain": 3,
       "harm": 3,
       "line": 21,
-      "outcome": "open",
+      "outcome": "fixed in round 2",
       "reason": "",
       "round": 1,
       "security": false,
@@ -55,7 +55,7 @@
       "gain": 3,
       "harm": 3,
       "line": 123,
-      "outcome": "open",
+      "outcome": "fixed in round 2",
       "reason": "",
       "round": 1,
       "security": false,
@@ -65,65 +65,19 @@
   ],
   "review": {
     "blocking_level": "P1",
-    "branch_diff": "3d2757bcfe9d156b189a54ad2614163a2eb6cc5935a6211fcc44157046497c0e",
-    "changed": "576bf3abc70ed9898c806d380c27b34e2fb6d67cd5ff6aff17a8d2152fdd0b6c",
-    "commit": "07497526b98a860d255852a11a2778185ef39754",
+    "branch_diff": "7f66e8139ceda18276dd3602c403f8faed536996adf0a1387a3acb0c51160d27",
+    "changed": "020bfde4b00912f2f8bbb2df06793a5a358ccff5d708c9021b1e857c7c77b7b8",
+    "commit": "2726019d985a4dec3083d61bebd39ed21ce0a091",
     "dismissals": [],
     "family": "codex",
-    "finding_numbers": {
-      "1": 1,
-      "2": 2,
-      "3": 3,
-      "4": 4
-    },
-    "findings": [
-      {
-        "body": "Gain 4, Work 1, Harm 3\nRaise: Functional. Case: normal use - a screen-reader user chooses where the employee will work. The lock, hash and message icons are hidden from assistive technology, and the remaining button text contains only the name and join state. Users cannot distinguish private channels, public channels and direct messages from their accessible labels. Include the conversation type in visually hidden button text.\nAdds work: expose the existing type distinction to assistive technology; F 2 x H 2 = 4; 2 x C = 2",
-        "file": "apps/web/src/features/onboarding/channels/channel-pill.tsx",
-        "gain": 4,
-        "harm": 3,
-        "line": 41,
-        "priority": "P1",
-        "title": "Expose channel privacy and conversation type to screen readers",
-        "work": 1
-      },
-      {
-        "body": "Gain 3, Work 1, Harm 3\nRaise: Functional. Case: normal use - a search finds a channel on an early page followed by three pages without additional matches. The shared hook retains earlier choices and pauses after three consecutive empty pages, but the picker always says \u201cNo match in the channels checked so far.\u201d This contradicts the results already displayed. Use a neutral pause message or distinguish between no matches and no additional matches.",
-        "file": "apps/web/src/features/onboarding/steps/assignment/conversation-picker.tsx",
-        "gain": 3,
-        "harm": 3,
-        "line": 104,
-        "priority": "P1",
-        "title": "The paused search reports no matches even when matching pills are displayed",
-        "work": 1
-      },
-      {
-        "body": "Gain 3, Work 2, Harm 3\nRaise: Test. Case: normal use - opening Assign Work and refreshing a search. The test waits for 20 pills before inspecting loading behaviour, so a blank initial load passes. It checks placeholders only for the second page. The refresh assertion at lines 88\u201392 also passes if Refresh simply clears the results and displays the empty state without asking Slack again. Hold the initial response to verify visible placeholders, then have Slack return a changed matching result on refresh and assert that it appears alongside the retained selection.",
-        "file": "apps/core/test/e2e/onboarding-channels.postgres.e2e.test.ts",
-        "gain": 3,
-        "harm": 3,
-        "line": 21,
-        "priority": "P1",
-        "title": "Test: Step 3 shows placeholder pills while loading and Refresh channels reloads the list",
-        "work": 2
-      },
-      {
-        "body": "Gain 3, Work 2, Harm 3\nRaise: Test. Case: normal use - reviewing channel settings at either required desktop size. The viewport assertions cover only the heading and Continue. Back is never checked, and the search and open settings are not checked for visibility within either viewport. A responsive layout that hides Back or clips the settings inside a fixed-height panel can still satisfy the outer scroll-height and bounding-box assertions. Check the remaining named controls at both sizes, including the open member list.",
-        "file": "apps/core/test/e2e/onboarding-channels.postgres.e2e.test.ts",
-        "gain": 3,
-        "harm": 3,
-        "line": 123,
-        "priority": "P1",
-        "title": "Test: The whole of step 3 fits in the desktop window without scrolling the page",
-        "work": 2
-      }
-    ],
-    "id": "23ed2be4-0366-4e3c-82b7-7191a1c1f030",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "42a40346-c8d3-4af6-b292-dfc414970da5",
     "last_finding_number": 4,
-    "status": "blocked"
+    "status": "clean"
   },
   "round": 2,
-  "status": "fixing",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-16T13:03:44.703691+00:00",
@@ -142,6 +96,10 @@
       "at": "2026-12-16T13:27:07.192387+00:00",
       "round": 2,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-16T13:36:23.681173+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
