@@ -84,3 +84,6 @@ Ruling: group by how the screens get their rows - estimates below count distinct
 | T6 | 8 | 330 | 80 |
 
 Use the signed-in Console Playwright harness with Postgres and reuse existing seeded cases and request gates. Keep the browser tests in the nightly suite. Leave required change tests to pull request CI. Review the existing phone navigation, People, Skills and MCP browse checks alongside the named cases. No live channel checks are needed.
+- Owner decisions, 16 December 2026: (a) table height - each table fills the page down to the bottom of the window but is never shorter than ten rows; extra rows scroll inside the table. (b) pagination and internal scroll together - default page size 10; larger page sizes (25, 50) scroll inside the table.
+- Ruling: the repo uses shadcn's Radix style (`apps/web/components.json` "radix-nova"), so add the Radix versions of Pagination, Breadcrumb and Spinner with the shadcn CLI - they look the same as the base docs the owner linked.
+- Ruling: Activity and employee Audit need no server change - the API returns blocks of 50 with has-next and no total; page sizes 10, 25 and 50 divide 50, so each page maps to one block and an offset, and page numbers show the known pages plus the next one.
