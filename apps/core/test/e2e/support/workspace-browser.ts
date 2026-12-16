@@ -172,6 +172,32 @@ export function workspaceBrowser() {
             },
           });
         }
+        if (url.pathname === '/api/conversations.members') {
+          return Response.json({
+            ok: true,
+            members: [
+              'UAPPROVER',
+              'UREPLIER',
+              'UOTHER01',
+              'UOTHER02',
+              'UOTHER03',
+              'UOTHER04',
+            ],
+            response_metadata: { next_cursor: '' },
+          });
+        }
+        if (url.pathname === '/api/users.info') {
+          const id = url.searchParams.get('user');
+          return Response.json({
+            ok: true,
+            user: {
+              id,
+              profile: {
+                display_name: id === 'UAPPROVER' ? 'Alex Morgan' : id,
+              },
+            },
+          });
+        }
         if (url.pathname === '/api/conversations.info') {
           return Response.json({
             ok: true,
@@ -259,4 +285,13 @@ export async function showTokenFields(page: Page) {
     exact: true,
   });
   if (await reconnect.isVisible()) await reconnect.click();
+}
+
+export async function connectWorkspace(page: Page) {
+  await openWorkspace(page, new URL(page.url()).origin);
+  await showTokenFields(page);
+  await page.getByLabel('Bot user OAuth token', { exact: true }).fill(BOT);
+  await page.getByLabel('App-level token', { exact: true }).fill(APP_TOKEN);
+  await page.getByRole('button', { name: 'Connect', exact: true }).click();
+  await page.getByText('Slack connected', { exact: true }).waitFor();
 }

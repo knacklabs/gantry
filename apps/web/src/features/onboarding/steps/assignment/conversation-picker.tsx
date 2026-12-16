@@ -1,123 +1,146 @@
-import { useState } from 'react';
-import { Hash, MessageCircle } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 
 import { Button } from '../../../../ui/primitives/button';
 import { SearchField } from '../../../../ui/compositions/search-field';
-import { Skeleton } from '../../../../ui/primitives/skeleton';
-import type { OnboardingWorkspaceDiscoverResponse } from '../../api';
-
-export type ConversationChoice =
-  OnboardingWorkspaceDiscoverResponse['items'][number];
+import { ChannelPill, ChannelPillSkeleton } from '../../channels/channel-pill';
+import { useLoadOnScroll } from '../../channels/use-load-on-scroll';
+import type {
+  ConversationChoice,
+  useSlackChannels,
+} from '../../channels/use-slack-channels';
 
 export function ConversationPicker({
-  choices,
+  list,
+  search,
+  setSearch,
   selected,
   choose,
-  loading,
   error,
-  retry,
-  more,
-  loadingMore,
-  loadMore,
 }: {
-  choices: ConversationChoice[];
+  list: ReturnType<typeof useSlackChannels>;
+  search: string;
+  setSearch: (value: string) => void;
   selected: ConversationChoice | null;
   choose: (choice: ConversationChoice) => void;
-  loading: boolean;
   error: string | null;
-  retry: () => void;
-  more: boolean;
-  loadingMore: boolean;
-  loadMore: () => void;
 }) {
-  const [search, setSearch] = useState('');
-  const matches = choices.filter((choice) =>
-    choice.name.toLocaleLowerCase().includes(search.toLocaleLowerCase()),
-  );
+  const {
+    channels,
+    query,
+    choices,
+    paused,
+    keepSearching,
+    canScroll,
+    loadMore,
+  } = list;
+  const { box, end } = useLoadOnScroll(canScroll, loadMore);
+  const settled = channels.isSuccess && channels.fetchStatus === 'idle';
+  const visible =
+    selected && !choices.some((item) => item.id === selected.id)
+      ? [selected, ...choices]
+      : choices;
   return (
     <section
-      className="assignment-section"
+      className="assignment-section assignment-picker"
       aria-labelledby="assignment-conversation-title"
     >
-      <h2 id="assignment-conversation-title">Give it one place to start</h2>
+      <div className="assignment-channel-heading">
+        <h2 id="assignment-conversation-title">Choose where it works</h2>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={channels.fetchStatus !== 'idle' || query !== search}
+          onClick={() => void channels.refetch()}
+        >
+          <RefreshCw aria-hidden="true" /> Refresh channels
+        </Button>
+      </div>
       <SearchField
         id="assignment-search"
-        label="Search conversations"
+        label="Search Slack channels"
         value={search}
         onChange={setSearch}
-        placeholder="Find a Slack conversation"
-        aria-describedby="assignment-search-help"
+        maxLength={80}
+        placeholder="Find a Slack channel"
+        aria-controls="assignment-channels"
       />
-      <p id="assignment-search-help" className="assignment-help">
-        Search the loaded conversations. Load more to see the next page.
-      </p>
-      {loading ? (
-        <div role="status" aria-label="Loading conversations">
-          <Skeleton className="h-11 w-full" />
-        </div>
-      ) : (
-        <>
-          {matches.length > 0 ? (
-            <div
-              className="assignment-conversations"
-              aria-label="Conversations"
-            >
-              {matches.map((choice) => (
-                <Button
-                  type="button"
-                  variant="outline"
-                  key={choice.id}
-                  aria-pressed={selected?.id === choice.id}
-                  disabled={!choice.joined}
-                  onClick={() => choose(choice)}
-                >
-                  {choice.kind === 'direct' ? (
-                    <MessageCircle aria-hidden="true" />
-                  ) : (
-                    <Hash aria-hidden="true" />
-                  )}
-                  <span>{choice.name}</span>
-                  {!choice.joined && (
-                    <span className="assignment-help">
-                      Invite the bot first
-                    </span>
-                  )}
-                </Button>
-              ))}
-            </div>
-          ) : (
-            !error && (
-              <p className="assignment-help">
-                {search
-                  ? 'No loaded conversation matches. Try another name or load more.'
-                  : 'Invite the bot to a Slack conversation, then refresh this list.'}
-              </p>
-            )
-          )}
-          {error && (
-            <p className="assignment-help" role="alert">
-              {error}
+      <div
+        key={query}
+        id="assignment-channels"
+        ref={box}
+        className="assignment-conversations"
+        tabIndex={0}
+        role="region"
+        aria-label="Slack channel list"
+        aria-busy={channels.isFetching}
+      >
+        {visible.map((choice) => (
+          <ChannelPill
+            key={choice.id}
+            channel={choice}
+            selected={choice.id === selected?.id}
+            state={choice.joined ? 'joined' : 'idle'}
+            disabled={!choice.joined}
+            onClick={() => choose(choice)}
+          />
+        ))}
+        {channels.isFetching && (
+          <div
+            role="status"
+            aria-label="Loading Slack channels"
+            className="channel-loading"
+          >
+            {Array.from({ length: channels.isPending ? 8 : 3 }, (_, index) => (
+              <ChannelPillSkeleton key={index} />
+            ))}
+          </div>
+        )}
+        {canScroll && (
+          <div ref={end} className="channel-end" aria-hidden="true" />
+        )}
+        {paused && settled && (
+          <>
+            <p className="assignment-help">
+              No match in the channels checked so far.
             </p>
-          )}
-          {(error || (!choices.length && !loading)) && (
-            <Button type="button" variant="outline" onClick={retry}>
-              Refresh conversations
+            <Button type="button" variant="outline" onClick={keepSearching}>
+              Keep searching
             </Button>
-          )}
-          {more && (
-            <Button
-              type="button"
-              variant="ghost"
-              disabled={loadingMore}
-              onClick={loadMore}
-            >
-              {loadingMore
-                ? 'Loading conversations…'
-                : 'Load more conversations'}
-            </Button>
-          )}
+          </>
+        )}
+        {!choices.length && !channels.hasNextPage && settled && (
+          <p className="assignment-help" role="status">
+            {query
+              ? 'No matching channels. Try another name.'
+              : 'Invite the bot to a Slack conversation, then refresh this list.'}
+          </p>
+        )}
+      </div>
+      {channels.isPaused ? (
+        <p className="assignment-help" role="status">
+          You’re offline. Reconnect to load Slack channels.
+        </p>
+      ) : error ? (
+        <>
+          <p className="assignment-help" role="alert">
+            {error}
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={channels.isFetching}
+            onClick={() =>
+              void (channels.isFetchNextPageError
+                ? channels.fetchNextPage()
+                : channels.refetch())
+            }
+          >
+            {channels.isFetchNextPageError
+              ? 'Retry channel page'
+              : 'Retry channels'}
+          </Button>
         </>
-      )}
+      ) : null}
     </section>
   );
 }
