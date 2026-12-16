@@ -58,7 +58,7 @@ function ChatDetail() {
         <PageState
           kind="empty"
           icon={<SearchX size={18} aria-hidden="true" />}
-          title="Session not found"
+          title="Return to Chat to choose another session"
           description="This preview snapshot does not contain that chat session."
         />
       </>

@@ -89,7 +89,7 @@ function ChannelAccountDetail() {
           description="This account is unavailable in the current workspace."
           icon={<Link2 size={18} />}
           kind="empty"
-          title="Channel account unavailable"
+          title="Choose another account from Channel accounts"
         />
       </>
     );

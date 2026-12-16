@@ -62,7 +62,7 @@ function JobDetailContent() {
         <PageState
           kind="empty"
           icon={<SearchX aria-hidden="true" />}
-          title="Job not found"
+          title="Check the job link"
           description="Return to Jobs to choose an available job."
           action={back}
         />

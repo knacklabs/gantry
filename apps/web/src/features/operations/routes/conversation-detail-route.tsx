@@ -49,7 +49,9 @@ export function ConversationDetailRoute() {
           <PageState
             kind={loading ? 'loading' : 'error'}
             icon={<MessagesSquare aria-hidden="true" />}
-            title={loading ? 'Loading messages' : 'Conversation unavailable'}
+            title={
+              loading ? 'Loading messages' : 'We couldn’t load the messages'
+            }
             description="Return to Conversations and refresh the list."
           />
         </>

@@ -273,6 +273,12 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
     it('provider search clears on exit', async () => {
       await page.goto(origin + '/ui/providers');
       const banner = page.getByRole('banner');
+      const providerTitle = banner.getByRole('heading', {
+        level: 1,
+        name: 'Model providers',
+        exact: true,
+      });
+      await providerTitle.waitFor();
       const search = banner.getByRole('searchbox', {
         name: 'Search providers',
       });
@@ -296,6 +302,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       await banner.getByRole('heading', { name: 'Overview' }).waitFor();
       expect(await page.getByLabel('Search providers').count()).toBe(0);
       await page.goBack();
+      await providerTitle.waitFor();
       await page.setViewportSize({ width: 375, height: 812 });
       await search.waitFor();
       expect(await search.inputValue()).toBe('absent-provider');

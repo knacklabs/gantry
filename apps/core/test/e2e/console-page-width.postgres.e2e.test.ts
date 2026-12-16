@@ -55,45 +55,36 @@ it.skipIf(!hasPostgresIntegrationDatabase)(
         },
       });
 
-      const detailTitles: Record<string, string> = {
+      const titles = {
+        overview: 'Overview',
+        interactions: 'Waiting on you',
+        conversations: 'Conversations',
         [`conversations/${encodeURIComponent(conversationId)}`]: 'Dispatch',
+        agents: 'Roster',
         [`agents/${encodeURIComponent('agent:reader')}`]: 'History reader',
+        skills: 'Skills',
+        people: 'People',
         [`people/${encodeURIComponent(personId)}`]: 'Sam Lee',
+        providers: 'Model providers',
+        'mcp-servers': 'MCP servers',
+        diagnostics: 'Diagnostics',
+        memory: 'What I remember',
+        'channel-accounts': 'Channel accounts',
         'channel-accounts/history': 'History workspace',
+        roles: 'Role library',
+        profile: 'Profile',
+        'settings/authentication-access': 'Authentication & Access',
+        chat: 'Chat',
         'chat/weekly-support-review': 'Weekly support review',
+        jobs: 'Jobs',
         'jobs/stock': 'Count stock',
         'jobs/missing': 'Job not found',
+        'runtime/models': 'Models',
+        'runtime/guardrails': 'Guardrails',
+        activity: 'Activity',
+        'runtime/capacity': 'Capacity',
+        'runtime/memory': 'Memory engine',
       };
-      const routes = [
-        'overview',
-        'interactions',
-        'conversations',
-        `conversations/${encodeURIComponent(conversationId)}`,
-        'agents',
-        `agents/${encodeURIComponent('agent:reader')}`,
-        'skills',
-        'people',
-        `people/${encodeURIComponent(personId)}`,
-        'providers',
-        'mcp-servers',
-        'diagnostics',
-        'memory',
-        'channel-accounts',
-        'channel-accounts/history',
-        'roles',
-        'profile',
-        'settings/authentication-access',
-        'chat',
-        'chat/weekly-support-review',
-        'jobs',
-        'jobs/stock',
-        'jobs/missing',
-        'runtime/models',
-        'runtime/guardrails',
-        'activity',
-        'runtime/capacity',
-        'runtime/memory',
-      ];
       const container = page.locator('[data-slot="page-container"]');
       for (const viewport of [
         { width: 1920, height: 1000 },
@@ -101,27 +92,32 @@ it.skipIf(!hasPostgresIntegrationDatabase)(
       ]) {
         await page.setViewportSize(viewport);
         let first: { x: number; width: number; gap: string } | undefined;
-        for (const route of routes) {
+        for (const [route, expectedTitle] of Object.entries(titles)) {
           const path = `${origin}/ui/${route}`;
           await page.goto(path);
           // The banner owns the title now. Wait separately for the page body.
           await container.waitFor();
           const title = page.getByRole('banner').getByRole('heading', {
             level: 1,
-            name: detailTitles[route] ?? /.+/,
+            name: expectedTitle,
             exact: true,
           });
           await title.waitFor({ timeout: 10_000 });
-          if (detailTitles[route]) {
+          if (route.includes('/')) {
             expect(
               await title.locator('[aria-current="page"]').textContent(),
               route,
-            ).toBe(detailTitles[route]);
+            ).toBe(expectedTitle);
           }
           if (route === 'jobs/missing') {
             await container
-              .getByText('Job not found', { exact: true })
+              .getByText('Return to Jobs to choose an available job.', {
+                exact: true,
+              })
               .waitFor();
+            expect(
+              await container.getByText(expectedTitle, { exact: true }).count(),
+            ).toBe(0);
           }
           expect(
             await page.getByRole('heading', { level: 1 }).count(),
@@ -146,7 +142,7 @@ it.skipIf(!hasPostgresIntegrationDatabase)(
           ).toBeLessThanOrEqual(viewport.width);
         }
       }
-      for (const route of routes) {
+      for (const route of Object.keys(titles)) {
         await checkScreen(page, {
           name: `console-width-${route}`,
           path: `${origin}/ui/${route}`,
