@@ -1,0 +1,87 @@
+{
+  "accounting_since": "2026-12-16T11:42:19.154015+00:00",
+  "branch": "task/CONSOLE-TABLES-1-T1",
+  "chat": {
+    "approval": "634d7dfc439dc176ce447256af5c756109ec89b04793f5330dc5f5b4a4c9fa1c",
+    "claude": null,
+    "conversation": "01a27ea9-3b99-7de2-8e2e-a848f83c3b8a",
+    "head": null,
+    "start": "86ae4117f9357dad233ce15d8f3bde5fbf688e5c"
+  },
+  "human_touches": 0,
+  "known": [
+    {
+      "area": "apps/web/src/features/runtime/routes/job-detail-route.tsx",
+      "file": "apps/web/src/features/runtime/routes/job-detail-route.tsx",
+      "gain": 4,
+      "harm": 3,
+      "line": 61,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Gate: UI standards",
+      "work": 2
+    },
+    {
+      "area": "apps/core/test/e2e/console-page-width.postgres.e2e.test.ts",
+      "file": "apps/core/test/e2e/console-page-width.postgres.e2e.test.ts",
+      "gain": 3,
+      "harm": 3,
+      "line": 111,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Test: Page titles appear in the top bar, with search to the left of the theme toggle where useful.",
+      "work": 2
+    }
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "5dc553b8e13df95d4f2912ec539dd5f134036007794d682945409303a78c00c7",
+    "changed": "a214eb5e8721de5d2a1ea517408d07495406f9aade489e709b6d6bf11bf080cc",
+    "commit": "6ee86839e329a47cb43e091f7c6cacc9285d5329",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "7a20954c-caa9-407f-bd84-2099e22b9ef4",
+    "last_finding_number": 2,
+    "status": "clean"
+  },
+  "round": 2,
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-16T11:42:19.130741+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-16T11:42:28.623105+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-16T12:01:16.950037+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-16T12:01:37.515922+00:00",
+      "round": 2,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-16T12:11:29.504371+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": "2606f6c1-784a-452a-8cdc-c33eb44d769b",
+    "head": "90334973329dd4a3c317564a4a98ce8ddaf22ef3",
+    "keys": {},
+    "round": 1
+  },
+  "touch_tracking": true,
+  "worker": "codex"
+}

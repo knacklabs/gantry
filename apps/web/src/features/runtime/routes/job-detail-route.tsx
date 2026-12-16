@@ -8,7 +8,11 @@ import {
 import { ArrowLeft, CalendarClock, SearchX } from 'lucide-react';
 
 import { PageContainer } from '../../../ui/compositions/page-container';
-import { PageHeader } from '../../../ui/compositions/page-header';
+import {
+  PageHeader,
+  ConsoleTitle,
+  PendingTitle,
+} from '../../../ui/compositions/page-header';
 import { PageState } from '../../../ui/compositions/page-state';
 import { Panel } from '../../../ui/compositions/panel';
 import { StatusBadge } from '../../../ui/compositions/status-badge';
@@ -31,7 +35,16 @@ function JobDetailContent() {
   const navigate = useNavigate({ from: '/jobs/$jobId' });
   const detail = useQuery(jobDetailQuery(jobId));
   if (detail.data === undefined) {
-    return <AgentDetailReadState label="job history" query={detail} />;
+    return (
+      <>
+        {detail.isPending && detail.fetchStatus !== 'paused' ? (
+          <PendingTitle>Loading job</PendingTitle>
+        ) : (
+          <ConsoleTitle>Job unavailable</ConsoleTitle>
+        )}
+        <AgentDetailReadState label="job history" query={detail} />
+      </>
+    );
   }
   const back = (
     <Link
@@ -44,13 +57,16 @@ function JobDetailContent() {
   );
   if (!detail.data) {
     return (
-      <PageState
-        kind="empty"
-        icon={<SearchX aria-hidden="true" />}
-        title="Job not found"
-        description="Return to Jobs to choose an available job."
-        action={back}
-      />
+      <>
+        <ConsoleTitle>Job not found</ConsoleTitle>
+        <PageState
+          kind="empty"
+          icon={<SearchX aria-hidden="true" />}
+          title="Check the job link"
+          description="Return to Jobs to choose an available job."
+          action={back}
+        />
+      </>
     );
   }
 

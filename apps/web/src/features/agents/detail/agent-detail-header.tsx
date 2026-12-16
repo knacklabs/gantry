@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router';
 import { ArrowLeft } from 'lucide-react';
 
 import { buttonVariants } from '../../../ui/primitives/button';
+import { ConsoleTitle } from '../../../ui/compositions/page-header';
 import type { AgentDirectoryItem } from '../agents-queries';
 
 const statusPresentation = {
@@ -27,9 +28,7 @@ export function AgentDetailHeader({ agent }: { agent: AgentDirectoryItem }) {
         <span className={`size-2 rounded-full ${dot}`} aria-hidden="true" />
         {label}
       </span>
-      <h1 className="m-0 ml-auto min-w-0 wrap-anywhere font-display text-section">
-        {agent.name}
-      </h1>
+      <ConsoleTitle>{agent.name}</ConsoleTitle>
     </header>
   );
 }
