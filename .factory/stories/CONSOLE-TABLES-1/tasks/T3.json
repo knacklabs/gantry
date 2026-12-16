@@ -116,7 +116,7 @@
     "last_finding_number": 6,
     "status": "blocked"
   },
-  "round": 2,
+  "round": 3,
   "stacked_on": "CONSOLE-TABLES-1/T2",
   "status": "fixing",
   "steps": [
@@ -153,6 +153,11 @@
       "choice": "more",
       "round": 2,
       "step": "owner decision"
+    },
+    {
+      "at": "2026-12-16T12:49:35.192815+00:00",
+      "round": 3,
+      "step": "resume"
     }
   ],
   "stop": {
@@ -165,10 +170,10 @@
     "worker_round": 2
   },
   "stuck": {
-    "close": "6f2576da-d12b-40bc-943f-ca9b2888008a",
-    "head": "f924de80253aa256bb09888e0ef22c869873454d",
+    "close": "a0fb2f4a-6018-46d5-b933-a069d82dce58",
+    "head": "942490e1fdb38228791059c6124e5c260201b59c",
     "keys": {},
-    "round": 1
+    "round": 2
   },
   "touch_ids": [
     "6b275f7eb8e93c23179bae0d"
