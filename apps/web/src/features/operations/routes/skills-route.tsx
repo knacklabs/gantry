@@ -12,9 +12,12 @@ import { useRef, useState } from 'react';
 
 import { titleCaseLabel } from '../../../lib/utils';
 import { PageContainer } from '../../../ui/compositions/page-container';
-import { PageHeader } from '../../../ui/compositions/page-header';
+import {
+  ConsoleSearchSlot,
+  PageHeader,
+} from '../../../ui/compositions/page-header';
 import { PageState } from '../../../ui/compositions/page-state';
-import { TextField } from '../../../ui/compositions/text-field';
+import { SearchField } from '../../../ui/compositions/search-field';
 import { Button } from '../../../ui/primitives/button';
 import {
   Card,
@@ -120,20 +123,18 @@ export function SkillsRoute() {
         </p>
       )}
 
-      <div className="max-w-[420px]">
-        <TextField
-          className="placeholder:text-text-secondary"
+      <ConsoleSearchSlot>
+        <SearchField
           disabled={!inventoryQuery.data}
           id="skills-search"
           label="Search skills"
           name="q"
-          onChange={(event) => changeSearch(event.target.value)}
+          onChange={changeSearch}
           placeholder="Name, description, ID, source, or status"
           ref={searchRef}
-          type="search"
           value={searchText}
         />
-      </div>
+      </ConsoleSearchSlot>
 
       {inventoryQuery.isPaused ? (
         <PageState

@@ -1,0 +1,74 @@
+{
+  "accounting_since": "2026-12-16T12:51:26.486910+00:00",
+  "branch": "task/CONSOLE-TABLES-1-T6",
+  "chat": {
+    "approval": "634d7dfc439dc176ce447256af5c756109ec89b04793f5330dc5f5b4a4c9fa1c",
+    "claude": null,
+    "conversation": "01a27ee8-8b58-7510-8b85-25416394b12e",
+    "head": null,
+    "start": "f9d6275e074879d37723709bd94d01eddfc1403a"
+  },
+  "human_touches": 0,
+  "known": [
+    {
+      "area": "apps/core/test/e2e/console-search.postgres.e2e.test.ts",
+      "file": "apps/core/test/e2e/console-search.postgres.e2e.test.ts",
+      "gain": 3,
+      "harm": 3,
+      "line": 15,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Standard: All other test setup goes through the app's real APIs",
+      "work": 2
+    }
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "a6f060be45430d3737e126790f69fb6b299c2c4802699094ac73d254cb9e4c89",
+    "changed": "835bd1698fd1d744d2662553c0a9a41c49d0fd64f73c865a65f251a4b43e77d4",
+    "commit": "4e28d01273295b2ae0ffe4162969757daa6a0423",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "365efc5f-296b-44dc-a3b7-a4630d5a8a28",
+    "last_finding_number": 1,
+    "status": "clean"
+  },
+  "round": 2,
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-16T12:51:26.463887+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-16T12:51:38.150448+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-16T13:07:57.181725+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-16T13:08:26.092019+00:00",
+      "round": 2,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-16T13:14:54.147711+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": "b8d5ca8e-55c7-4869-b716-a29596f49169",
+    "head": "eb58850aab0b3c69e06a95c72a3bfa91711fbd23",
+    "keys": {},
+    "round": 1
+  },
+  "touch_tracking": true,
+  "worker": "codex"
+}

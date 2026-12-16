@@ -50,6 +50,7 @@ export async function seedHistoryAccount(
 export async function withSignedInConsole(
   run: (input: {
     page: Page;
+    api: { baseUrl: string; token: string };
     runtime: PostgresIntegrationRuntime;
     origin: string;
     settings: ReturnType<typeof createDefaultRuntimeSettings>;
@@ -57,6 +58,7 @@ export async function withSignedInConsole(
   configure?: (
     settings: ReturnType<typeof createDefaultRuntimeSettings>,
   ) => void,
+  scopes: string[] = ['memory:read'],
 ) {
   const runtime = await createPostgresIntegrationRuntime({
     schemaPrefix: 'console_activity',
@@ -88,7 +90,7 @@ export async function withSignedInConsole(
       agentSettings: createControlAgentSettingsPort(),
       token: 'console-activity-test',
       appId,
-      scopes: ['memory:read'],
+      scopes,
     });
     vi.stubEnv('GANTRY_LOCAL_CORE_ORIGIN', api.baseUrl);
     web = await createServer({
@@ -109,7 +111,7 @@ export async function withSignedInConsole(
       await createLocalAuthorizationUrl({ canonicalOrigin: origin }),
     );
     await page.waitForURL(`${origin}/ui`);
-    await run({ page, runtime, origin, settings });
+    await run({ page, api, runtime, origin, settings });
   } finally {
     configurePendingInteractionDurability(null);
     await browser?.close();

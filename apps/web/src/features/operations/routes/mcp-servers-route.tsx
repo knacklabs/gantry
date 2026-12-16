@@ -7,7 +7,7 @@ import { PageContainer } from '../../../ui/compositions/page-container';
 import { PageHeader } from '../../../ui/compositions/page-header';
 import { PageState } from '../../../ui/compositions/page-state';
 import { SelectField } from '../../../ui/compositions/select-field';
-import { TextField } from '../../../ui/compositions/text-field';
+import { ConsoleSearch } from '../../../ui/compositions/console-search';
 import { Button, buttonVariants } from '../../../ui/primitives/button';
 import {
   Card,
@@ -80,20 +80,19 @@ export function McpServersRoute() {
         />
       ) : null}
 
-      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_180px]">
-        <TextField
-          id="mcp-search"
-          label="Search servers"
-          onChange={(event) => {
-            const q = event.target.value;
-            void navigate({
-              replace: true,
-              search: (previous) => ({ ...previous, q }),
-            });
-          }}
-          placeholder="Name or transport"
-          value={q}
-        />
+      <ConsoleSearch
+        id="mcp-search"
+        label="Search servers"
+        onChange={(q) => {
+          void navigate({
+            replace: true,
+            search: (previous) => ({ ...previous, q }),
+          });
+        }}
+        placeholder="Name or transport"
+        value={q}
+      />
+      <div className="sm:max-w-48">
         <SelectField
           label="Status"
           onValueChange={(status) =>

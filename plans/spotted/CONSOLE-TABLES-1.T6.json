@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/core/test/e2e/console-search.postgres.e2e.test.ts\tStandard: All other test setup goes through the app's real APIs\tCONSOLE-TABLES-1/T6",
+      "kind": "bug",
+      "path": "apps/core/test/e2e/console-search.postgres.e2e.test.ts",
+      "line": 15,
+      "text": "Standard: All other test setup goes through the app's real APIs",
+      "from": "blocking",
+      "item": "CONSOLE-TABLES-1/T6",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}
