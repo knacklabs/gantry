@@ -30,6 +30,7 @@ export function SearchField({
           aria-hidden="true"
           className="pointer-events-none absolute left-[11px] top-[12px] size-[14px] text-[var(--text-secondary)]"
         />
+        {/* forge-ui-ignore spacing-scale: Keep the assignment icon inset at 32px with the 14px root size. */}
         <Input
           {...props}
           id={id}
