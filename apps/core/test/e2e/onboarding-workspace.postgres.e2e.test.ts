@@ -1,3 +1,4 @@
+import { checkScreen } from '../../../../.forge/design/render-check.mjs';
 import type { Locator, Page, Route } from 'playwright-core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -142,6 +143,238 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         runtime.service.db,
       ).getByAppId(APP);
     }
+
+    const box = () => page.getByRole('region', { name: 'Slack channel list' });
+    const rows = () => box().getByRole('listitem');
+    const search = () =>
+      page.getByRole('searchbox', { name: 'Search Slack channels' });
+    const height = () => box().evaluate((el) => el.clientHeight);
+    const scrollToEnd = () =>
+      box().evaluate((el) => {
+        el.scrollTop = el.scrollHeight;
+      });
+    const project = () => page.getByText('project-7', { exact: true });
+
+    async function connectWorkspace() {
+      await openWorkspace();
+      await fillTokens();
+      expect((await connect()).status()).toBe(200);
+    }
+    async function connectAndList() {
+      await connectWorkspace();
+      await page.getByText('team-support', { exact: true }).waitFor();
+    }
+    async function tabTo(target: Locator, key = 'Tab') {
+      await target.waitFor();
+      for (let i = 0; i < 50; i++) {
+        if (await target.evaluate((el) => el === document.activeElement))
+          return;
+        await page.keyboard.press(key);
+      }
+      throw new Error('Keyboard could not reach ' + target);
+    }
+
+    it('keeps the Slack channel table ten rows tall while more channels load', async () => {
+      // A short Slack page can already fill the viewport. Finish the batch anyway.
+      const first = slack.pages[0];
+      slack.pages.splice(0, 1, first.slice(0, 13), [], first.slice(13));
+      const gate = Promise.withResolvers<void>();
+      await page.route(
+        '**/ui/api/onboarding/slack/channels?*',
+        async (route) => {
+          await gate.promise;
+          await route.continue();
+        },
+        { times: 1 },
+      );
+      let loadingHeight: number;
+      try {
+        await connectWorkspace();
+        await box()
+          .getByRole('status', { name: 'Loading Slack channels' })
+          .waitFor();
+        expect(await box().locator('[data-slot="skeleton"]').count()).toBe(10);
+        loadingHeight = await height();
+      } finally {
+        gate.resolve();
+      }
+      await expect.poll(() => rows().count(), { timeout: 10000 }).toBe(20);
+      const initial = await height();
+      expect(initial).toBe(loadingHeight);
+      const rowHeight = await rows()
+        .first()
+        .evaluate((el) => el.getBoundingClientRect().height);
+      expect(Math.abs(initial - 10 * rowHeight)).toBeLessThanOrEqual(1);
+      await tabTo(box());
+      await page.keyboard.press('End');
+      await project().waitFor();
+      await page.keyboard.press('End');
+      const last = page.getByText('project-11', { exact: true });
+      await last.waitFor();
+      await page.keyboard.press('End');
+      await expect
+        .poll(() =>
+          last.evaluate((el) => {
+            const region = el.closest('[role="region"]')!;
+            const bounds = region.getBoundingClientRect();
+            const row = el.parentElement!.getBoundingClientRect();
+            return (
+              region.scrollTop > 0 &&
+              row.top >= bounds.top &&
+              row.bottom <= bounds.bottom + 1
+            );
+          }),
+        )
+        .toBe(true);
+      expect(await height()).toBe(initial);
+      await page.setViewportSize(ONBOARDING_VISUAL_VIEWPORTS.portraitTablet);
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      ).toBe(true);
+      await expectReadableText(last);
+      await checkScreen(page, {
+        name: 'onboarding-workspace',
+        path: page.url(),
+        phone: true,
+      });
+    }, 90000);
+
+    it('loads 20 Slack channels, then 10 more as the list scrolls, with skeleton rows while loading', async () => {
+      // Three surplus channels carry over. The next five Slack pages only
+      // provide two more, so filling the next ten needs another request.
+      const all = slack.pages.flat();
+      slack.pages = [
+        all.slice(0, 23),
+        all.slice(23, 25),
+        [],
+        [],
+        [],
+        [],
+        all.slice(25),
+      ];
+      const names = all.map((channel) => channel.name);
+      const listed = () => rows().locator('[title]').allTextContents();
+      const limits: string[] = [];
+      page.on('request', (request) => {
+        const url = new URL(request.url());
+        if (url.pathname === '/ui/api/onboarding/slack/channels')
+          limits.push(url.searchParams.get('limit')!);
+      });
+      await connectAndList();
+      expect(await listed()).toEqual(names.slice(0, 20));
+      const initial = await height();
+      const gate = Promise.withResolvers<void>();
+      slack.secondPageGate = gate.promise;
+      try {
+        await scrollToEnd();
+        await box()
+          .getByRole('status', { name: 'Loading Slack channels' })
+          .waitFor();
+        expect(await box().getAttribute('aria-busy')).toBe('true');
+        const skeletons = box().locator('[data-slot="skeleton"]');
+        expect(await skeletons.count()).toBe(3);
+        expect(
+          await skeletons.evaluateAll((elements) => {
+            const bounds = elements[0]
+              .closest('[role="region"]')!
+              .getBoundingClientRect();
+            return elements.every((element) => {
+              const row = element.getBoundingClientRect();
+              return (
+                row.height > 0 &&
+                row.top >= bounds.top &&
+                row.bottom <= bounds.bottom
+              );
+            });
+          }),
+        ).toBe(true);
+        expect(await height()).toBe(initial);
+      } finally {
+        gate.resolve();
+      }
+      await expect.poll(listed, { timeout: 10000 }).toEqual(names.slice(0, 30));
+      await scrollToEnd();
+      await expect.poll(listed).toEqual(names);
+      expect(limits).toEqual(['20', '10', '10']);
+      expect(await height()).toBe(initial);
+    }, 60000);
+
+    it('searches Slack channels that are not loaded and shows an empty search state', async () => {
+      await connectAndList();
+      expect(await project().count()).toBe(0);
+      const initial = await height();
+      await page.context().setOffline(true);
+      try {
+        await search().fill('project-7');
+        await box()
+          .getByText('You’re offline. Reconnect to load Slack channels.')
+          .waitFor({ timeout: 5000 });
+        expect(
+          await page
+            .getByRole('status')
+            .filter({ hasText: /matching channels?/ })
+            .count(),
+        ).toBe(0);
+      } finally {
+        await page.context().setOffline(false);
+      }
+      await project().waitFor();
+      expect(await rows().count()).toBe(1);
+      await page
+        .getByRole('status')
+        .filter({ hasText: '1 matching channel' })
+        .waitFor();
+      slack.pages.unshift(...Array.from({ length: 15 }, () => []));
+      await search().fill('missing-channel');
+      await box()
+        .getByText('No match in the channels checked so far.')
+        .waitFor();
+      await box().getByRole('button', { name: 'Keep searching' }).click();
+      await box()
+        .getByText('No matching channels. Try another name.')
+        .waitFor();
+      expect(await rows().count()).toBe(0);
+      expect(await height()).toBe(initial);
+      await search().press('Escape');
+      await page.getByText('team-support', { exact: true }).waitFor();
+      expect(await project().count()).toBe(0);
+    }, 60000);
+
+    it('joins a public channel found by search with the keyboard and continues to Assign Work', async () => {
+      await connectAndList();
+      expect(await project().count()).toBe(0);
+      expect(await next().isDisabled()).toBe(true);
+      await tabTo(search());
+      await page.keyboard.type('project-7');
+      await tabTo(
+        page.getByRole('button', { name: 'Join project-7', exact: true }),
+      );
+      await page.keyboard.press('Enter');
+      await rows()
+        .filter({ hasText: 'project-7' })
+        .getByText('Joined', { exact: true })
+        .waitFor();
+      await tabTo(search());
+      expect(await search().inputValue()).toBe('project-7');
+      await page.keyboard.press('Escape');
+      await page.getByText('team-support', { exact: true }).waitFor();
+      expect(await project().count()).toBe(0);
+      expect(await next().isEnabled()).toBe(true);
+      const before = calls.length;
+      await tabTo(next(), 'Shift+Tab');
+      await page.keyboard.press('Enter');
+      await page
+        .getByRole('heading', { name: 'Put Alex to work', exact: true })
+        .waitFor();
+      expect(
+        calls
+          .slice(before)
+          .find((url) => url.pathname === '/api/conversations.info')
+          ?.searchParams.get('channel'),
+      ).toBe('CPROJECT7');
+    }, 60000);
 
     it('connects Slack with guidance, resumes and reconnects, pages on demand and requires a successful explicit public Join', async () => {
       await openWorkspace();
@@ -395,9 +628,8 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       expect((await saved())!.providerAccountId).toBe(firstAccount);
       const beforePaging = channels().length;
       slack.secondPageError = true;
-      await page
-        .getByRole('button', { name: 'Load more channels', exact: true })
-        .click();
+      // Scrolling now requests the next page. Only Retry may repeat a failed request.
+      await scrollToEnd();
       await page.getByRole('alert').waitFor();
       expect(channels()).toHaveLength(beforePaging + 1);
       slack.secondPageError = false;
@@ -408,10 +640,11 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           .slice(-2)
           .map((url) => url.searchParams.get('cursor')),
       ).toEqual(['workspace-page-2', 'workspace-page-2']);
+      // Slack now supplies pages of 200 while the browser requests batches of ten.
       expect(
         channels()
           .slice(-2)
-          .every((url) => Number(url.searchParams.get('limit')) <= 100),
+          .every((url) => Number(url.searchParams.get('limit')) === 200),
       ).toBe(true);
       // Reconnect before testing Join so a joined later page cannot allow Continue.
       vi.stubEnv('ONBOARDING_SLACK_BOT_TOKEN', 'xoxb-workspace-replacement');
@@ -566,9 +799,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       const pending = await saved();
       expect(await next().isDisabled()).toBe(true);
       const beforeDiscovery = pending!.version;
-      await page
-        .getByRole('button', { name: 'Load more channels', exact: true })
-        .click();
+      await scrollToEnd();
       await page.getByText('customer-success', { exact: true }).waitFor();
       await expect
         .poll(() => next(page).isEnabled(), { timeout: 10000 })

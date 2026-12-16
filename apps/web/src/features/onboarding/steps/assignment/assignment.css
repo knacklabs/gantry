@@ -14,6 +14,7 @@
 }
 .assignment-heading h1 {
   font-size: 30px;
+  /* forge-ui-ignore bold-text: DESIGN.md sets the display title at 700. */
   font-weight: 700;
   letter-spacing: -0.038em;
   line-height: 1.05;
@@ -58,6 +59,7 @@
 .assignment-section h2 {
   font-family: var(--font-sans);
   font-size: 13px;
+  /* forge-ui-ignore bold-text: Keep the approved assignment section heading weight. */
   font-weight: 600;
 }
 .assignment-section [data-slot='field-label'] {
@@ -69,21 +71,6 @@
   background: var(--surface-muted);
   color: var(--text);
   font-size: 13px;
-}
-.assignment-search {
-  position: relative;
-}
-.assignment-search > svg {
-  position: absolute;
-  left: 11px;
-  top: 12px;
-  width: 14px;
-  height: 14px;
-  color: var(--text-secondary);
-  pointer-events: none;
-}
-.assignment-search input {
-  padding-left: 32px;
 }
 .assignment-help {
   color: var(--text-secondary);

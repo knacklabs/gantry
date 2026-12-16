@@ -26,6 +26,29 @@ export const APP_TOKEN = 'xapp-workspace-browser-fixture';
 const PUBLIC = 'CPUBLIC01';
 const PRIVATE = 'GPRIVATE1';
 
+const channelPages = [
+  [
+    { id: PUBLIC, name: 'team-support' },
+    { id: PRIVATE, name: 'private-project' },
+    ...Array.from({ length: 18 }, (_, i) => ({
+      id: 'CTEAM000' + i,
+      name: 'team-' + i,
+    })),
+  ],
+  [
+    { id: 'CSECOND01', name: 'customer-success' },
+    ...Array.from({ length: 9 }, (_, i) => ({
+      id: 'CPROJECT' + i,
+      name: 'project-' + i,
+    })),
+  ],
+  Array.from({ length: 3 }, (_, i) => ({
+    id: 'CPROJECT' + (i + 9),
+    name: 'project-' + (i + 9),
+  })),
+];
+const names = new Map(channelPages.flat().map(({ id, name }) => [id, name]));
+
 export function workspaceBrowser() {
   let runtime: PostgresIntegrationRuntime;
   let api: Awaited<ReturnType<typeof startTestControlServer>>;
@@ -37,6 +60,8 @@ export function workspaceBrowser() {
     tokenError: string | undefined;
     joinError: string | undefined;
     secondPageError: boolean;
+    secondPageGate?: Promise<void>;
+    pages: typeof channelPages;
     discovery: 'normal' | 'empty' | 'invalid';
     joined: boolean;
     privateJoined: boolean;
@@ -46,13 +71,35 @@ export function workspaceBrowser() {
 
   beforeEach(async () => {
     calls.length = 0;
+    const joined = new Set(['CSECOND01']);
+    function channel(id: string) {
+      return {
+        id,
+        name: names.get(id),
+        is_private: id === PRIVATE,
+        is_member: joined.has(id),
+      };
+    }
     slack = {
       tokenError: undefined,
       joinError: undefined,
       secondPageError: false,
+      pages: [...channelPages],
       discovery: 'normal',
-      joined: false,
-      privateJoined: false,
+      get joined() {
+        return joined.has(PUBLIC);
+      },
+      set joined(value) {
+        if (value) joined.add(PUBLIC);
+        else joined.delete(PUBLIC);
+      },
+      get privateJoined() {
+        return joined.has(PRIVATE);
+      },
+      set privateJoined(value) {
+        if (value) joined.add(PRIVATE);
+        else joined.delete(PRIVATE);
+      },
     };
     vi.stubEnv('SECRET_ENCRYPTION_KEY', randomBytes(32).toString('base64'));
     vi.stubEnv('SECRET_ENCRYPTION_KEYRING_JSON', '');
@@ -101,9 +148,14 @@ export function workspaceBrowser() {
             url: 'wss://example.invalid/socket',
           });
         if (url.pathname === '/api/conversations.list') {
-          const second = url.searchParams.get('cursor') === 'workspace-page-2';
-          if (second && slack.secondPageError)
-            return Response.json({ ok: false, error: 'ratelimited' });
+          const { pages } = slack;
+          const cursor = url.searchParams.get('cursor');
+          const index = cursor ? Number(cursor.split('-').at(-1)) - 1 : 0;
+          if (index === 1) {
+            await slack.secondPageGate;
+            if (slack.secondPageError)
+              return Response.json({ ok: false, error: 'ratelimited' });
+          }
           return Response.json({
             ok: true,
             channels:
@@ -111,63 +163,27 @@ export function workspaceBrowser() {
                 ? []
                 : slack.discovery === 'invalid'
                   ? [{ id: 'not-a-channel', name: 'invalid' }]
-                  : second
-                    ? [
-                        {
-                          id: 'CSECOND01',
-                          name: 'customer-success',
-                          is_member: true,
-                        },
-                        ...Array.from({ length: 12 }, (_, index) => ({
-                          id: 'CPROJECT' + index,
-                          name: 'project-' + index,
-                          is_member: false,
-                        })),
-                      ]
-                    : [
-                        {
-                          id: PUBLIC,
-                          name: 'team-support',
-                          is_member: slack.joined,
-                        },
-                        {
-                          id: PRIVATE,
-                          name: 'private-project',
-                          is_private: true,
-                          is_member: slack.privateJoined,
-                        },
-                      ],
+                  : pages[index].map(({ id }) => channel(id)),
             response_metadata: {
               next_cursor:
-                slack.discovery === 'normal' && !second
-                  ? 'workspace-page-2'
+                slack.discovery === 'normal' && pages[index + 1]
+                  ? `workspace-page-${index + 2}`
                   : '',
             },
           });
         }
         if (url.pathname === '/api/conversations.info') {
-          const id = url.searchParams.get('channel');
           return Response.json({
             ok: true,
-            channel: {
-              id,
-              name: 'team-support',
-              is_member:
-                id === 'CSECOND01' ||
-                (id === PUBLIC && slack.joined) ||
-                (id === PRIVATE && slack.privateJoined),
-              is_private: id === PRIVATE,
-            },
+            channel: channel(url.searchParams.get('channel')!),
           });
         }
         if (url.pathname === '/api/conversations.join') {
           if (slack.joinError)
             return Response.json({ ok: false, error: slack.joinError });
-          slack.joined = true;
-          return Response.json({
-            ok: true,
-            channel: { id: PUBLIC, name: 'team-support', is_member: true },
-          });
+          const { channel: id } = JSON.parse(String(init?.body));
+          joined.add(id);
+          return Response.json({ ok: true, channel: channel(id) });
         }
         throw new Error(`Unexpected Slack endpoint ${url.pathname}`);
       },

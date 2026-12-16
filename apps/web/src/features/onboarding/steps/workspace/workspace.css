@@ -236,6 +236,7 @@
 }
 .workspace-channel-section {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   padding: 14px;
 }
@@ -250,26 +251,46 @@
   font-size: 13.5px;
   font-weight: 500;
 }
+.workspace-channel-list {
+  --workspace-channel-row-height: calc(2rem + 1px);
+  height: calc(10 * var(--workspace-channel-row-height));
+  overflow-y: auto;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.workspace-channel-list:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+.workspace-channel-list .workspace-channels button:focus-visible {
+  outline-offset: -2px;
+}
 .workspace-channels {
-  display: grid;
-  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.workspace-channels li {
+.workspace-channels li,
+.workspace-channel-placeholder {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  height: var(--workspace-channel-row-height);
   gap: 8px;
+  white-space: nowrap;
   border-top: 1px solid var(--border);
-  padding-top: 8px;
-  font-size: 13px;
+  color: var(--text);
+}
+/* Keep a keyboard-focused Join action above the sticky loading rows. */
+.workspace-channels li:focus-within {
+  position: relative;
+  z-index: 1;
+  background: var(--surface);
 }
 .workspace-channel-name {
   flex: 1;
-  min-width: 80px;
-  overflow-wrap: anywhere;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .workspace-channels li > svg {
   width: 14px;
