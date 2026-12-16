@@ -1,3 +1,4 @@
+import { checkScreen } from '../../../../.forge/design/render-check.mjs';
 import type { Locator, Page, Route } from 'playwright-core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -139,16 +140,18 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       ).getByAppId(APP);
     }
 
-    async function connectWorkspace() {
-      await openWorkspace();
-      await fillTokens();
-      expect((await connect()).status()).toBe(200);
-    }
-
     it('connects Slack and continues to Assign Work without joining a channel', async () => {
       // Only offer unjoined public channels. Membership is chosen in Assign Work.
       slack.pages = [[{ id: 'CPUBLIC01', name: 'team-support' }]];
-      await connectWorkspace();
+      // Reload before connecting so the rendered check stays on step 2.
+      await openWorkspace();
+      await checkScreen(page, {
+        name: 'onboarding-workspace',
+        path: page.url(),
+        phone: true,
+      });
+      await fillTokens();
+      expect((await connect()).status()).toBe(200);
       expect(await next().isEnabled()).toBe(true);
       await page
         .getByText(

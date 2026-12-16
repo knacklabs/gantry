@@ -667,6 +667,14 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         });
       }
       await page.setViewportSize({ width: 1440, height: 900 });
+      await page.getByRole('button', { name: 'Use different tokens' }).click();
+      const token = page.getByLabel('Bot user OAuth token', { exact: true });
+      await token.fill('xoxb-replacement');
+      expect(await assignment.isDisabled()).toBe(true);
+      expect(await hello.isDisabled()).toBe(true);
+      await token.clear();
+      expect(await assignment.isEnabled()).toBe(true);
+      expect(await hello.isEnabled()).toBe(true);
       await hello.focus();
       await page.keyboard.press('Enter');
       await page

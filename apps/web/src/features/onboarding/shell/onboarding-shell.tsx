@@ -35,7 +35,7 @@ export function OnboardingShell({
   children: ReactNode;
   step: OnboardingStep;
   reached: OnboardingStep;
-  onStepChange: (step: OnboardingStep) => void;
+  onStepChange?: (step: OnboardingStep) => void;
 }) {
   const { effectiveTheme, setTheme } = usePreferences();
   const nextTheme = effectiveTheme === 'dark' ? 'light' : 'dark';
@@ -99,8 +99,10 @@ export function OnboardingShell({
                       variant="ghost"
                       className="onboarding-step"
                       aria-current={number === step ? 'step' : undefined}
-                      disabled={number === step || number > reached}
-                      onClick={() => onStepChange(number)}
+                      disabled={
+                        !onStepChange || number === step || number > reached
+                      }
+                      onClick={() => onStepChange?.(number)}
                     >
                       <span className="onboarding-step-number">
                         {number < reached ? (

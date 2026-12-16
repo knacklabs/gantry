@@ -1,3 +1,4 @@
+import { useLayoutEffect } from 'react';
 import { slack, teams, discord, telegram } from '../../../../assets/providers';
 import { OnboardingFooter } from '../../shell/onboarding-footer';
 
@@ -20,9 +21,14 @@ export function WorkspaceScreen(props: OnboardingScreenProps) {
   return <WorkspaceForm key={`${setup?.id}:${setup?.version}`} {...props} />;
 }
 function WorkspaceForm(props: OnboardingScreenProps) {
-  const { status, navigate } = props;
+  const { status, navigate, setStepsLocked } = props;
   const { session } = rootRoute.useRouteContext();
   const state = useWorkspace(props);
+  const locked = state.dirty || Boolean(state.pending);
+  useLayoutEffect(() => {
+    setStepsLocked(locked);
+    return () => setStepsLocked(false);
+  }, [locked, setStepsLocked]);
   const connected = Boolean(status.setup?.providerAccountId);
   return (
     <section className="workspace-step" aria-labelledby="workspace-title">
@@ -116,7 +122,7 @@ function WorkspaceForm(props: OnboardingScreenProps) {
         )}
       </div>
       <OnboardingFooter
-        backDisabled={Boolean(state.pending) || state.dirty}
+        backDisabled={locked}
         disabled={!state.canContinue}
         pending={false}
         onBack={() => navigate('model')}
