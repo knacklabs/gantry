@@ -280,6 +280,12 @@
   border-top: 1px solid var(--border);
   color: var(--text);
 }
+/* Keep a keyboard-focused Join action above the sticky loading rows. */
+.workspace-channels li:focus-within {
+  position: relative;
+  z-index: 1;
+  background: var(--surface);
+}
 .workspace-channel-name {
   flex: 1;
   min-width: 0;

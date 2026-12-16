@@ -136,7 +136,10 @@ export function useWorkspace({
   const confirmId = choices.find((item) => item.joined)?.id ?? lastJoined;
   const paused = Boolean(query) && channels.hasNextPage && emptyPages >= 3;
   const canLoad =
-    !channels.isFetching && !channels.isError && !paused && query === search;
+    channels.fetchStatus === 'idle' &&
+    !channels.isError &&
+    !paused &&
+    query === search;
   const { fetchNextPage, hasNextPage } = channels;
   useEffect(() => {
     if (canLoad && hasNextPage && choices.length < limit) void fetchNextPage();
@@ -313,7 +316,7 @@ export function useWorkspace({
       !pending &&
       !dirty &&
       !failedJoin &&
-      !channels.isFetching &&
+      channels.fetchStatus === 'idle' &&
       !channels.isError &&
       confirmId,
     ),

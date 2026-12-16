@@ -155,10 +155,13 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       });
     const project = () => page.getByText('project-7', { exact: true });
 
-    async function connectAndList() {
+    async function connectWorkspace() {
       await openWorkspace();
       await fillTokens();
       expect((await connect()).status()).toBe(200);
+    }
+    async function connectAndList() {
+      await connectWorkspace();
       await page.getByText('team-support', { exact: true }).waitFor();
     }
     async function tabTo(target: Locator, key = 'Tab') {
@@ -175,9 +178,29 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       // A short Slack page can already fill the viewport. Finish the batch anyway.
       const first = slack.pages[0];
       slack.pages.splice(0, 1, first.slice(0, 13), [], first.slice(13));
-      await connectAndList();
+      const gate = Promise.withResolvers<void>();
+      await page.route(
+        '**/ui/api/onboarding/slack/channels?*',
+        async (route) => {
+          await gate.promise;
+          await route.continue();
+        },
+        { times: 1 },
+      );
+      let loadingHeight: number;
+      try {
+        await connectWorkspace();
+        await box()
+          .getByRole('status', { name: 'Loading Slack channels' })
+          .waitFor();
+        expect(await box().locator('[data-slot="skeleton"]').count()).toBe(10);
+        loadingHeight = await height();
+      } finally {
+        gate.resolve();
+      }
       await expect.poll(() => rows().count(), { timeout: 10000 }).toBe(20);
       const initial = await height();
+      expect(initial).toBe(loadingHeight);
       const rowHeight = await rows()
         .first()
         .evaluate((el) => el.getBoundingClientRect().height);
@@ -219,6 +242,20 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
     }, 90000);
 
     it('loads 20 Slack channels, then 10 more as the list scrolls, with skeleton rows while loading', async () => {
+      // Three surplus channels carry over. The next five Slack pages only
+      // provide two more, so filling the next ten needs another request.
+      const all = slack.pages.flat();
+      slack.pages = [
+        all.slice(0, 23),
+        all.slice(23, 25),
+        [],
+        [],
+        [],
+        [],
+        all.slice(25),
+      ];
+      const names = all.map((channel) => channel.name);
+      const listed = () => rows().locator('[title]').allTextContents();
       const limits: string[] = [];
       page.on('request', (request) => {
         const url = new URL(request.url());
@@ -226,7 +263,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           limits.push(url.searchParams.get('limit')!);
       });
       await connectAndList();
-      expect(await rows().count()).toBe(20);
+      expect(await listed()).toEqual(names.slice(0, 20));
       const initial = await height();
       const gate = Promise.withResolvers<void>();
       slack.secondPageGate = gate.promise;
@@ -236,14 +273,31 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           .getByRole('status', { name: 'Loading Slack channels' })
           .waitFor();
         expect(await box().getAttribute('aria-busy')).toBe('true');
-        expect(await box().locator('[data-slot="skeleton"]').count()).toBe(3);
+        const skeletons = box().locator('[data-slot="skeleton"]');
+        expect(await skeletons.count()).toBe(3);
+        expect(
+          await skeletons.evaluateAll((elements) => {
+            const bounds = elements[0]
+              .closest('[role="region"]')!
+              .getBoundingClientRect();
+            return elements.every((element) => {
+              const row = element.getBoundingClientRect();
+              return (
+                row.height > 0 &&
+                row.top >= bounds.top &&
+                row.bottom <= bounds.bottom
+              );
+            });
+          }),
+        ).toBe(true);
         expect(await height()).toBe(initial);
       } finally {
         gate.resolve();
       }
-      await project().waitFor();
-      expect(await rows().count()).toBe(30);
-      expect(limits).toEqual(['20', '10']);
+      await expect.poll(listed, { timeout: 10000 }).toEqual(names.slice(0, 30));
+      await scrollToEnd();
+      await expect.poll(listed).toEqual(names);
+      expect(limits).toEqual(['20', '10', '10']);
       expect(await height()).toBe(initial);
     }, 60000);
 
@@ -251,7 +305,21 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       await connectAndList();
       expect(await project().count()).toBe(0);
       const initial = await height();
-      await search().fill('project-7');
+      await page.context().setOffline(true);
+      try {
+        await search().fill('project-7');
+        await box()
+          .getByText('You’re offline. Reconnect to load Slack channels.')
+          .waitFor({ timeout: 5000 });
+        expect(
+          await page
+            .getByRole('status')
+            .filter({ hasText: /matching channels?/ })
+            .count(),
+        ).toBe(0);
+      } finally {
+        await page.context().setOffline(false);
+      }
       await project().waitFor();
       expect(await rows().count()).toBe(1);
       await page
@@ -572,10 +640,11 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           .slice(-2)
           .map((url) => url.searchParams.get('cursor')),
       ).toEqual(['workspace-page-2', 'workspace-page-2']);
+      // Slack now supplies pages of 200 while the browser requests batches of ten.
       expect(
         channels()
           .slice(-2)
-          .every((url) => Number(url.searchParams.get('limit')) <= 100),
+          .every((url) => Number(url.searchParams.get('limit')) === 200),
       ).toBe(true);
       // Reconnect before testing Join so a joined later page cannot allow Continue.
       vi.stubEnv('ONBOARDING_SLACK_BOT_TOKEN', 'xoxb-workspace-replacement');

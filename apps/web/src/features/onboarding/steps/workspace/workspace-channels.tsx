@@ -19,6 +19,7 @@ export function WorkspaceChannels({
   const { query, canScroll, loadMore, paused } = state;
   const box = useRef<HTMLDivElement>(null);
   const end = useRef<HTMLDivElement>(null);
+  const settled = channels.isSuccess && channels.fetchStatus === 'idle';
   useEffect(() => {
     if (!canScroll || !end.current) return;
     const observer = new IntersectionObserver(
@@ -40,7 +41,7 @@ export function WorkspaceChannels({
         <Button
           type="button"
           variant="ghost"
-          disabled={channels.isFetching || Boolean(pending)}
+          disabled={channels.fetchStatus !== 'idle' || Boolean(pending)}
           onClick={() => void refreshChannels()}
         >
           Refresh channels
@@ -61,8 +62,7 @@ export function WorkspaceChannels({
       />
       <span className="sr-only" role="status">
         {query &&
-          !channels.isFetching &&
-          !channels.isError &&
+          settled &&
           `${choices.length} matching channel${choices.length === 1 ? '' : 's'}${channels.hasNextPage || canScroll ? ' so far' : ''}`}
       </span>
       <div
@@ -75,6 +75,11 @@ export function WorkspaceChannels({
         aria-label="Slack channel list"
         aria-busy={channels.isFetching}
       >
+        {channels.isPaused && (
+          <p role="status" className="sticky top-0 bg-[var(--surface)]">
+            You’re offline. Reconnect to load Slack channels.
+          </p>
+        )}
         <ul className="workspace-channels">
           {choices.map((item) => (
             <li key={item.id}>
@@ -114,7 +119,11 @@ export function WorkspaceChannels({
           ))}
         </ul>
         {channels.isFetching && (
-          <div role="status" aria-label="Loading Slack channels">
+          <div
+            role="status"
+            aria-label="Loading Slack channels"
+            className="sticky bottom-0 bg-[var(--surface)]"
+          >
             {Array.from({ length: channels.isPending ? 10 : 3 }, (_, index) => (
               <div className="workspace-channel-placeholder" key={index}>
                 <Skeleton className="h-5 w-full motion-reduce:animate-none" />
@@ -123,7 +132,7 @@ export function WorkspaceChannels({
           </div>
         )}
         {canScroll && <div ref={end} aria-hidden="true" />}
-        {paused && !channels.isFetching && !channels.isError && (
+        {paused && settled && (
           <>
             <p>No match in the channels checked so far.</p>
             <Button
@@ -135,37 +144,34 @@ export function WorkspaceChannels({
             </Button>
           </>
         )}
-        {!choices.length &&
-          !channels.hasNextPage &&
-          channels.isSuccess &&
-          !channels.isFetching && (
-            <p>
-              {query
-                ? 'No matching channels. Try another name.'
-                : 'Invite the bot to a Slack channel, then refresh the list. A joined channel is needed to continue.'}
-            </p>
-          )}
+        {!choices.length && !channels.hasNextPage && settled && (
+          <p>
+            {query
+              ? 'No matching channels. Try another name.'
+              : 'Invite the bot to a Slack channel, then refresh the list. A joined channel is needed to continue.'}
+          </p>
+        )}
       </div>
-      {channels.isError && (
-        <p role="alert" ref={revealWorkspaceError}>
-          {workspaceError(channels.error)}
-        </p>
-      )}
-      {channels.isError && (
-        <Button
-          type="button"
-          variant="outline"
-          disabled={channels.isFetching}
-          onClick={() =>
-            void (channels.isFetchNextPageError
-              ? channels.fetchNextPage()
-              : channels.refetch())
-          }
-        >
-          {channels.isFetchNextPageError
-            ? 'Retry channel page'
-            : 'Retry channels'}
-        </Button>
+      {channels.isError && !channels.isPaused && (
+        <>
+          <p role="alert" ref={revealWorkspaceError}>
+            {workspaceError(channels.error)}
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={channels.isFetching}
+            onClick={() =>
+              void (channels.isFetchNextPageError
+                ? channels.fetchNextPage()
+                : channels.refetch())
+            }
+          >
+            {channels.isFetchNextPageError
+              ? 'Retry channel page'
+              : 'Retry channels'}
+          </Button>
+        </>
       )}
     </section>
   );
