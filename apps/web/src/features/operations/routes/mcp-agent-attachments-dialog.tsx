@@ -173,7 +173,7 @@ export function McpAgentAttachmentsDialog({
     >
       <DialogContent
         size="picker"
-        className="h-[560px] grid-rows-[auto_minmax(8rem,1fr)_auto] gap-0 p-0"
+        className="h-dvh grid-rows-[auto_minmax(8rem,1fr)_auto] gap-0 p-0"
         onOpenAutoFocus={() => {
           opener.current =
             document.activeElement instanceof HTMLElement
@@ -197,7 +197,7 @@ export function McpAgentAttachmentsDialog({
             Choose the AI employees that can use this MCP source.
           </DialogDescription>
         </header>
-        <div className="overflow-y-auto p-5">
+        <div className="flex flex-col overflow-y-auto p-5">
           {children}
           {open ? (
             <McpEligibleAgentsPicker
