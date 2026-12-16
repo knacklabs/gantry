@@ -2669,6 +2669,11 @@
       "key": "ONBOARD-3",
       "title": "Select Slack channels in Assign Work",
       "order": 176
+    },
+    {
+      "key": "CONSOLE-TABLES-1",
+      "title": "Consistent Console tables and page headers",
+      "order": 176
     }
   ],
   "epics": [

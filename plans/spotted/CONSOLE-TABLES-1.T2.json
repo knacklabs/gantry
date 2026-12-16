@@ -1,0 +1,37 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/core/test/e2e/console-tables.postgres.e2e.test.ts\tTest: Every table offers page size, previous and next controls, and page numbers using shadcn base Pagination.\tCONSOLE-TABLES-1/T2",
+      "kind": "bug",
+      "path": "apps/core/test/e2e/console-tables.postgres.e2e.test.ts",
+      "line": 147,
+      "text": "Test: Every table offers page size, previous and next controls, and page numbers using shadcn base Pagination.",
+      "from": "blocking",
+      "item": "CONSOLE-TABLES-1/T2",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/core/test/e2e/console-tables.postgres.e2e.test.ts\tTest: Every table shows a skeleton while loading and a clear empty state when it has no results.\tCONSOLE-TABLES-1/T2",
+      "kind": "bug",
+      "path": "apps/core/test/e2e/console-tables.postgres.e2e.test.ts",
+      "line": 133,
+      "text": "Test: Every table shows a skeleton while loading and a clear empty state when it has no results.",
+      "from": "blocking",
+      "item": "CONSOLE-TABLES-1/T2",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/web/src/ui/compositions/table-frame.tsx\tReset internal scrolling when the page size, sort or filters change on page one\tCONSOLE-TABLES-1/T2",
+      "kind": "bug",
+      "path": "apps/web/src/ui/compositions/table-frame.tsx",
+      "line": 59,
+      "text": "Reset internal scrolling when the page size, sort or filters change on page one",
+      "from": "blocking",
+      "item": "CONSOLE-TABLES-1/T2",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

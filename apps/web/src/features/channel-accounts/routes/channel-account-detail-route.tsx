@@ -5,6 +5,10 @@ import { Link, useParams } from '@tanstack/react-router';
 import { ArrowLeft, Link2, RefreshCw } from 'lucide-react';
 
 import { PageContainer } from '../../../ui/compositions/page-container';
+import {
+  ConsoleTitle,
+  PendingTitle,
+} from '../../../ui/compositions/page-header';
 import { PageState } from '../../../ui/compositions/page-state';
 import { Panel } from '../../../ui/compositions/panel';
 import { StatusBadge } from '../../../ui/compositions/status-badge';
@@ -46,14 +50,17 @@ function ChannelAccountDetail() {
     owner.isError
   ) {
     return (
-      <LoadError
-        onRetry={() => {
-          void accounts.refetch();
-          void providers.refetch();
-          void conversations.refetch();
-          if (account) void owner.refetch();
-        }}
-      />
+      <>
+        <ConsoleTitle>Channel account unavailable</ConsoleTitle>
+        <LoadError
+          onRetry={() => {
+            void accounts.refetch();
+            void providers.refetch();
+            void conversations.refetch();
+            if (account) void owner.refetch();
+          }}
+        />
+      </>
     );
   }
   if (
@@ -63,22 +70,28 @@ function ChannelAccountDetail() {
     (account && !owner.data)
   ) {
     return (
-      <PageState
-        description="Loading the channel account."
-        icon={<Link2 size={18} />}
-        kind="loading"
-        title="Loading channel account"
-      />
+      <>
+        <PendingTitle>Loading channel account</PendingTitle>
+        <PageState
+          description="Loading the channel account."
+          icon={<Link2 size={18} />}
+          kind="loading"
+          title="Loading channel account"
+        />
+      </>
     );
   }
   if (!account) {
     return (
-      <PageState
-        description="This account is unavailable in the current workspace."
-        icon={<Link2 size={18} />}
-        kind="empty"
-        title="Channel account unavailable"
-      />
+      <>
+        <ConsoleTitle>Channel account unavailable</ConsoleTitle>
+        <PageState
+          description="This account is unavailable in the current workspace."
+          icon={<Link2 size={18} />}
+          kind="empty"
+          title="Choose another account from Channel accounts"
+        />
+      </>
     );
   }
   const provider = providers.data.providers.find(
@@ -105,9 +118,7 @@ function ChannelAccountDetail() {
           <p className="mb-1 font-mono text-[10px] font-semibold tracking-[0.14em] text-text-secondary uppercase">
             Channel account
           </p>
-          <h1 className="m-0 text-2xl font-semibold tracking-tight">
-            {account.label}
-          </h1>
+          <ConsoleTitle>{account.label}</ConsoleTitle>
           <p className="mt-1 mb-0 text-sm text-text-secondary">
             {provider?.displayName ?? account.providerId} · owned by{' '}
             {agent?.name ?? 'an unavailable AI employee'}

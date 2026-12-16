@@ -1,0 +1,26 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/core/test/e2e/console-page-width.postgres.e2e.test.ts\tTest: Page titles appear in the top bar, with search to the left of the theme toggle where useful.\tCONSOLE-TABLES-1/T1",
+      "kind": "bug",
+      "path": "apps/core/test/e2e/console-page-width.postgres.e2e.test.ts",
+      "line": 111,
+      "text": "Test: Page titles appear in the top bar, with search to the left of the theme toggle where useful.",
+      "from": "blocking",
+      "item": "CONSOLE-TABLES-1/T1",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/web/src/features/runtime/routes/job-detail-route.tsx\tGate: UI standards\tCONSOLE-TABLES-1/T1",
+      "kind": "bug",
+      "path": "apps/web/src/features/runtime/routes/job-detail-route.tsx",
+      "line": 61,
+      "text": "Gate: UI standards",
+      "from": "blocking",
+      "item": "CONSOLE-TABLES-1/T1",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

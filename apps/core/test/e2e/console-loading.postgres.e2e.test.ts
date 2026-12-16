@@ -80,13 +80,33 @@ it.skipIf(!hasPostgresIntegrationDatabase)(
         ).toBe(true);
       }
 
+      const directory = page.getByRole('region', { name: 'People' });
+      let pendingHeight = 0;
       await checkDelayedRead(
         page,
         (url) => url.pathname === '/ui/api/people',
         () => people.click(),
         'Loading people',
+        async () => {
+          await directory.getByText('Loading people').waitFor();
+          pendingHeight = await directory.evaluate((node) => node.clientHeight);
+          expect(await directory.getByText(/No people/).count()).toBe(0);
+        },
       );
       const person = page.getByRole('link', { name: /Sam Lee/ });
+      await person.waitFor();
+      expect(await directory.evaluate((node) => node.clientHeight)).toBe(
+        pendingHeight,
+      );
+      const search = page.getByRole('textbox', { name: 'Search people' });
+      await search.fill('unknown contact');
+      await search.press('Enter');
+      await directory.getByText('No people match these filters.').waitFor();
+      expect(await directory.evaluate((node) => node.clientHeight)).toBe(
+        pendingHeight,
+      );
+      await search.fill('Sam Lee');
+      await search.press('Enter');
       await person.waitFor();
       await checkStop('/ui/people', 'People');
       await person.click();
@@ -131,4 +151,52 @@ it.skipIf(!hasPostgresIntegrationDatabase)(
       await page.getByText('No custom roles yet.').waitFor();
     }),
   60_000,
+);
+
+// reason: the signed-in browser reads real empty directories from Postgres.
+it.skipIf(!hasPostgresIntegrationDatabase)(
+  'Jobs, Conversations and Archives keep their controls on empty pages',
+  () =>
+    withSignedInConsole(async ({ page, origin }) => {
+      for (const [path, label, loading, empty] of [
+        ['jobs', 'Jobs', 'Loading jobs', 'No jobs yet.'],
+        [
+          'conversations',
+          'Conversations',
+          'Loading conversations',
+          'No conversations yet.',
+        ],
+        [
+          'settings/archives',
+          'Archives',
+          'Loading archived data',
+          'No archived data',
+        ],
+      ] as const) {
+        const directory = page.getByRole('region', { name: label });
+        await checkDelayedRead(
+          page,
+          (url) => url.pathname === '/ui/api/' + label.toLowerCase(),
+          () => page.goto(origin + '/ui/' + path),
+          loading,
+          async () => {
+            await directory.getByText(loading).waitFor();
+            expect(await directory.getByText(empty).count()).toBe(0);
+          },
+        );
+        await directory.getByText(empty).waitFor();
+        const pager = page.getByRole('navigation', {
+          name: label + ' pagination',
+        });
+        expect(
+          await pager
+            .getByRole('combobox', { name: 'Rows per page' })
+            .innerText(),
+        ).toBe('10');
+        expect(
+          await pager.getByRole('button', { name: 'Next page' }).isDisabled(),
+        ).toBe(true);
+      }
+    }),
+  60000,
 );

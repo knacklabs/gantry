@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
-import { CircleCheck, CircleOff, LoaderCircle } from 'lucide-react';
+import { CircleCheck, CircleOff } from 'lucide-react';
 
+import { Spinner } from '../primitives/spinner';
 import { browserFetch } from '../../lib/auth/browser-auth';
 
 export type RuntimeConnectionState = 'checking' | 'connected' | 'unavailable';
@@ -34,9 +35,9 @@ export function useRuntimeConnection() {
 export function ConnectionState({ state }: { state: RuntimeConnectionState }) {
   const display = {
     checking: {
-      Icon: LoaderCircle,
+      Icon: Spinner,
       label: 'Checking runtime…',
-      className: 'text-text-secondary animate-spin',
+      className: 'text-text-secondary',
     },
     connected: {
       Icon: CircleCheck,
