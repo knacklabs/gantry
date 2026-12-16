@@ -1,13 +1,13 @@
 ---
 reader: codex (gpt-6.1-sol)
-read_at: 2026-12-16T09:34:56.555479+00:00
-seconds: 47.072
-read_hash: 29614ea9a22bea09fca6d68c5702e54536240392
-round: 3
+read_at: 2026-12-16T09:45:40.960969+00:00
+seconds: 48.875
+read_hash: 1be78d3c75f0babbce9903e007cb73e1c5d790e8
+round: 4
 passed: yes
-doc_seen: 29614ea9a22bea09fca6d68c5702e54536240392
+doc_seen: 1be78d3c75f0babbce9903e007cb73e1c5d790e8
 spec_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
-notes_seen: e8770d076a0e847249b95df70c4f2e97ade61b47
+notes_seen: 61a7febc685dd83855fc56fe9534b07a3d323184
 answers_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
 conversation: 01a27e2a-c4ad-7560-9ac9-dd19172483de
 session:
@@ -58,3 +58,10 @@ No findings.
    Raise: Plan gap.
    T2 now delivers four story outcomes: fixed height, search, Join continuation and automatic paging. Its Covers cell lists only three, but its search requirement and test still deliver item 2 (`plans/ONBOARD-CHANNEL-SEARCH.md:155-161`). The new paging outcome has its own independently demonstrable test at line 193. Split these outcomes into two tasks, with explicit ordering for their shared production files.
    Gain 2, Work 2, Harm 2
+
+## Round 4
+
+4. Advisory: Not done: item 4 — the full-batch guarantee exceeds the bounded scan.
+   Raise: Not done.
+   `plans/ONBOARD-CHANNEL-SEARCH.md:23` promises full batches unless the workspace is exhausted, but line 197 stops after five Slack calls even with a continuation. Five pages containing one channel each return only five channels for `limit: 20`, although more remain. The adapter preserves these short pages and cursors (`apps/core/src/channels/slack/setup-discovery.ts:179-183`), and the new test covers reaching the threshold before the bound, not this case. Align the guarantee with the recorded five-call limit and specify how this partial batch appears.
+   Gain 3, Work 2, Harm 3

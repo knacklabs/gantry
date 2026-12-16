@@ -40,6 +40,10 @@
     {
       "at": "2026-12-16T09:34:56.584162+00:00",
       "step": "read"
+    },
+    {
+      "at": "2026-12-16T09:45:40.982938+00:00",
+      "step": "read"
     }
   ],
   "title": "Find Slack channels during onboarding",
