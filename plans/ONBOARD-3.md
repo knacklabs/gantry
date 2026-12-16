@@ -12,7 +12,7 @@
 - The pill area has a maximum height and scrolls inside itself, so the whole of step 3 fits in the window without scrolling the page. A "Refresh channels" button with an icon reloads the list and keeps your selected pills. (Source: owner request, 16 December 2026: "make the pills UI section have a max height, so entire can be seen in the viewport itself instead of scrolling it beyond that, and let the pills have internal scrolling. give a refresh channels button with icon")
 - From any later step, you can go back to step 2, then move forward again to any step you have already reached.
 
-Design: docs/design/ONBOARD-3/ (703d2b561894a623d8ac1bc91d8d502758cfcf58)
+Design: docs/design/ONBOARD-3/ (e900252813dd9fd1fe2f3d8e6c9ea697b32ee339)
 
 ## Why
 
