@@ -138,7 +138,7 @@ export async function handleBrowserOnboardingRoutes(
       );
     // Only the channel-specific correction and fixed provider guidance are safe to show.
     if (error instanceof OnboardingMembershipError) {
-      sendError(res, 500, error.code, error.message);
+      sendError(res, 500, error.code, error.message, { isMember: false });
       return true;
     }
     if (error instanceof OnboardingAssignmentChannelError) {

@@ -85,6 +85,7 @@ export class OnboardingApiError extends Error {
     readonly status: number,
     message?: unknown,
     readonly retryAfterSeconds?: number,
+    readonly notMember = false,
   ) {
     super(
       typeof message === 'string' && message.trim()
@@ -152,6 +153,7 @@ async function request<T>(
         : {};
     const code = 'code' in error ? error.code : undefined;
     const message = 'message' in error ? error.message : undefined;
+    const details = 'details' in error ? error.details : undefined;
     // A generic server error gives no guidance for finding a Slack approver.
     if (
       path.startsWith('members?') &&
@@ -166,6 +168,10 @@ async function request<T>(
       response.status,
       message,
       retryAfterSeconds,
+      details !== null &&
+        typeof details === 'object' &&
+        'isMember' in details &&
+        details.isMember === false,
     );
   }
   return body as T;

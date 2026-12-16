@@ -172,6 +172,10 @@
   color: var(--text);
   border-color: var(--danger);
 }
+.channel-failure {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+}
 .assignment-reply-mode {
   display: flex;
   flex-wrap: wrap;

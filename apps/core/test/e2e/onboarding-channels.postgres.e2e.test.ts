@@ -210,7 +210,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)('Assign Work channels', () => {
     expect(before).not.toBeNull();
 
     const support = box.getByRole('button', { name: /team-support/ });
-    const project = box.getByRole('button', { name: /project-1/ });
+    const project = box.getByRole('button', { name: /project-1\b/ });
     await support.click();
     await project.click();
     await capture(page, 'several-selected');
@@ -240,6 +240,13 @@ describe.skipIf(!hasPostgresIntegrationDatabase)('Assign Work channels', () => {
       .waitFor();
 
     await capture(page, 'mixed-results');
+    await page.setViewportSize({ width: 375, height: 812 });
+    // A clipped screen-reader description still passes Playwright's visibility check.
+    await expectFullyVisible(failureMessage);
+    expect((await failureMessage.boundingBox())?.height).toBeGreaterThanOrEqual(
+      12,
+    );
+    await page.setViewportSize({ width: 1440, height: 900 });
 
     slack.failJoin.delete('CPROJECT1');
     await page.getByRole('button', { name: /Join selected channels/ }).click();
@@ -251,6 +258,17 @@ describe.skipIf(!hasPostgresIntegrationDatabase)('Assign Work channels', () => {
       runtime.service.db,
     ).getByAppId(APP);
     expect(after?.version).toBe(before?.version);
+
+    slack.joined = false;
+    await page.getByRole('button', { name: 'Refresh channels' }).click();
+    await expect.poll(() => support.innerText()).not.toContain('Joined');
+    expect(await support.getAttribute('aria-pressed')).toBe('true');
+    expect(await project.innerText()).toContain('Joined');
+    await page
+      .getByRole('button', { name: 'Join selected channels (1)' })
+      .press('Enter');
+    await expect.poll(() => support.innerText()).toContain('Joined');
+    expect(slack.joined).toBe(true);
 
     for (let i = 0; i < 9; i++)
       await box
@@ -287,6 +305,16 @@ describe.skipIf(!hasPostgresIntegrationDatabase)('Assign Work channels', () => {
     await privatePill.waitFor();
     expect(await privatePill.getAttribute('aria-pressed')).toBe('false');
     await privatePill.click();
+    await page.context().setOffline(true);
+    try {
+      await page
+        .getByRole('button', { name: 'Join selected channels (1)' })
+        .click();
+      await expect.poll(() => privatePill.innerText()).toContain('Failed');
+      await box.getByText(/Please retry/).waitFor();
+    } finally {
+      await page.context().setOffline(false);
+    }
     await page
       .getByRole('button', { name: 'Join selected channels (1)' })
       .waitFor();

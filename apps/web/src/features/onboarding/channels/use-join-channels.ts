@@ -6,7 +6,7 @@ export type Selection = Omit<ConversationChoice, 'isPrivate'> & {
   isPrivate?: boolean;
 };
 type Result =
-  | { state: 'joined'; checked: boolean }
+  | { state: 'joined'; publicRow?: Selection }
   | { state: 'joining' }
   | { state: 'failed'; message: string }
   | { state: 'needs-invite'; since: number; next: number };
@@ -22,10 +22,7 @@ export function useJoinChannels(
 ) {
   const [results, setResults] = useState<Record<string, Result>>(() =>
     Object.fromEntries(
-      selected.map(({ id }) => [
-        id,
-        { state: 'joined' as const, checked: true },
-      ]),
+      selected.map(({ id }) => [id, { state: 'joined' as const }]),
     ),
   );
   const [batch, setBatch] = useState<string[]>([]);
@@ -38,7 +35,11 @@ export function useJoinChannels(
     if (item.kind === 'direct' || (publicChannel(item) && item.joined))
       return 'joined';
     const result = results[item.id];
-    if (publicChannel(item) && result?.state === 'joined' && result.checked)
+    if (
+      publicChannel(item) &&
+      result?.state === 'joined' &&
+      result.publicRow !== item
+    )
       return 'idle';
     return result?.state ?? 'idle';
   }
@@ -124,7 +125,10 @@ export function useJoinChannels(
           { idempotencyKey: key, signal: controller.signal },
         );
         keys.current.delete(intent);
-        record({ state: 'joined', checked: confirmOnly });
+        record({
+          state: 'joined',
+          publicRow: confirmOnly ? undefined : channel,
+        });
       } catch (error) {
         if (controller.signal.aborted) return;
         const now = Date.now();
@@ -133,7 +137,11 @@ export function useJoinChannels(
             ? (error.retryAfterSeconds ?? 30) * 1000
             : undefined;
         if (wait !== undefined) setBlockedUntil(now + wait);
-        if (channel.isPrivate || channel.kind === 'group') {
+        if (
+          (channel.isPrivate || channel.kind === 'group') &&
+          (wait !== undefined ||
+            (error instanceof OnboardingApiError && error.notMember))
+        ) {
           const since =
             previous?.state === 'needs-invite' ? previous.since : now;
           record({
@@ -172,7 +180,8 @@ export function useJoinChannels(
     setResults((current) =>
       Object.fromEntries(
         Object.entries(current).filter(
-          ([, result]) => result.state !== 'joined' || !result.checked,
+          ([, result]) =>
+            result.state !== 'joined' || result.publicRow !== undefined,
         ),
       ),
     );

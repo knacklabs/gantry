@@ -45,7 +45,6 @@ export function ChannelPill({
         className="channel-pill"
         data-state={state}
         aria-pressed={selected}
-        title={failure}
         aria-describedby={
           failure
             ? description
@@ -66,7 +65,7 @@ export function ChannelPill({
         {labels[state] && <span className="channel-tag">{labels[state]}</span>}
       </Button>
       {failure && (
-        <span className="sr-only" id={description}>
+        <span className="assignment-help channel-failure" id={description}>
           {failure}
         </span>
       )}
