@@ -41,13 +41,57 @@ it.skipIf(!hasPostgresIntegrationDatabase)(
           const loading = busy.getByText(label, { exact: true });
           await loading.waitFor();
           expect(await busy.getAttribute('aria-busy')).toBe('true');
-          // The visible loading panel reserves space for placeholders above and below its label.
+          // Check the painted placeholders, excluding the label and panel border.
+          const shot = await busy.screenshot({
+            animations: 'disabled',
+            scale: 'css',
+          });
           const panel = await busy.boundingBox();
           const text = await loading.boundingBox();
-          expect(text!.y).toBeGreaterThan(panel!.y + text!.height);
-          expect(panel!.y + panel!.height).toBeGreaterThan(
-            text!.y + 2 * text!.height,
+          const placeholders = await page.evaluate(
+            async ({ png, top, bottom }) => {
+              const bytes = Uint8Array.from(atob(png), (c) => c.charCodeAt(0));
+              const image = await createImageBitmap(
+                new Blob([bytes], { type: 'image/png' }),
+              );
+              const { width, height } = image;
+              const context = new OffscreenCanvas(width, height).getContext(
+                '2d',
+              )!;
+              context.drawImage(image, 0, 0);
+              const pixels = context.getImageData(0, 0, width, height).data;
+              // Require a solid patch at least 20 by 5 CSS pixels in each band.
+              return [
+                [4, Math.floor(top)],
+                [Math.ceil(bottom), height - 4],
+              ].map(([start, end]) => {
+                let rows = 0;
+                for (let y = start; y < end; y++) {
+                  const offset = y * width * 4;
+                  const background = offset + 4 * 12;
+                  let run = 0;
+                  for (let x = 13; x < width - 12; x++) {
+                    const pixel = offset + x * 4;
+                    const difference =
+                      Math.abs(pixels[pixel] - pixels[background]) +
+                      Math.abs(pixels[pixel + 1] - pixels[background + 1]) +
+                      Math.abs(pixels[pixel + 2] - pixels[background + 2]);
+                    run = difference >= 12 ? run + 1 : 0;
+                    if (run >= 20) break;
+                  }
+                  rows = run >= 20 ? rows + 1 : 0;
+                  if (rows >= 5) return true;
+                }
+                return false;
+              });
+            },
+            {
+              png: shot.toString('base64'),
+              top: text!.y - panel!.y,
+              bottom: text!.y + text!.height - panel!.y,
+            },
           );
+          expect(placeholders).toEqual([true, true]);
           for (const message of empty) {
             expect(
               await page.getByText(message, { exact: true }).isVisible(),
