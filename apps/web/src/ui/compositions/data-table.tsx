@@ -25,6 +25,7 @@ type DataTableProps<TData> = {
   loadingLabel?: string;
   page: number;
   isBusy?: boolean;
+  filters?: readonly string[];
   sort?: string;
   descending?: boolean;
   onPageChange: (page: number) => void;
@@ -40,6 +41,7 @@ export function DataTable<TData>({
   label,
   loadingLabel,
   isBusy = false,
+  filters,
   sort,
   descending = false,
   onPageChange,
@@ -76,6 +78,12 @@ export function DataTable<TData>({
     <TableFrame
       label={label}
       page={paging.page}
+      scrollResetKey={JSON.stringify([
+        paging.pageSize,
+        sort,
+        descending,
+        filters,
+      ])}
       busy={isBusy && !loadingLabel}
       pager={
         <TablePager

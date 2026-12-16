@@ -5,12 +5,14 @@ export function TableFrame({
   children,
   pager,
   page,
+  scrollResetKey,
   busy,
 }: {
   label: string;
   children: ReactNode;
   pager: ReactNode;
   page: number;
+  scrollResetKey?: string;
   busy?: boolean;
 }) {
   const region = useRef<HTMLDivElement>(null);
@@ -55,7 +57,7 @@ export function TableFrame({
   }, []);
   useLayoutEffect(() => {
     region.current!.scrollTop = 0;
-  }, [page]);
+  }, [page, scrollResetKey]);
 
   return (
     <div className="min-w-0">

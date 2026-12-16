@@ -231,6 +231,7 @@ export function PeopleRoute() {
             }
             isBusy={directory.isFetching}
             page={search.page}
+            filters={[search.q, provider, status]}
             sort={search.sort}
             descending={search.desc}
             onPageChange={(page) =>

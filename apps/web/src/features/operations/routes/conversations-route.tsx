@@ -156,6 +156,7 @@ export function ConversationsRoute() {
                 : 'No conversations yet. Connect a channel to see conversations here.'
             }
             page={search.page}
+            filters={[search.q, search.status]}
             sort={search.sort}
             descending={search.desc}
             onPageChange={(page) =>

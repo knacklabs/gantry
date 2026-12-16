@@ -144,6 +144,7 @@ function JobsContent() {
                 : 'No jobs yet. Scheduled and manual jobs will appear here.'
             }
             page={search.page}
+            filters={[search.q, search.status]}
             sort={search.sort}
             descending={search.desc}
             onPageChange={(page) =>

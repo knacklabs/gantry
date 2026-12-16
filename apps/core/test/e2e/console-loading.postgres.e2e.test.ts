@@ -152,3 +152,51 @@ it.skipIf(!hasPostgresIntegrationDatabase)(
     }),
   60_000,
 );
+
+// reason: the signed-in browser reads real empty directories from Postgres.
+it.skipIf(!hasPostgresIntegrationDatabase)(
+  'Jobs, Conversations and Archives keep their controls on empty pages',
+  () =>
+    withSignedInConsole(async ({ page, origin }) => {
+      for (const [path, label, loading, empty] of [
+        ['jobs', 'Jobs', 'Loading jobs', 'No jobs yet.'],
+        [
+          'conversations',
+          'Conversations',
+          'Loading conversations',
+          'No conversations yet.',
+        ],
+        [
+          'settings/archives',
+          'Archives',
+          'Loading archived data',
+          'No archived data',
+        ],
+      ] as const) {
+        const directory = page.getByRole('region', { name: label });
+        await checkDelayedRead(
+          page,
+          (url) => url.pathname === '/ui/api/' + label.toLowerCase(),
+          () => page.goto(origin + '/ui/' + path),
+          loading,
+          async () => {
+            await directory.getByText(loading).waitFor();
+            expect(await directory.getByText(empty).count()).toBe(0);
+          },
+        );
+        await directory.getByText(empty).waitFor();
+        const pager = page.getByRole('navigation', {
+          name: label + ' pagination',
+        });
+        expect(
+          await pager
+            .getByRole('combobox', { name: 'Rows per page' })
+            .innerText(),
+        ).toBe('10');
+        expect(
+          await pager.getByRole('button', { name: 'Next page' }).isDisabled(),
+        ).toBe(true);
+      }
+    }),
+  60000,
+);

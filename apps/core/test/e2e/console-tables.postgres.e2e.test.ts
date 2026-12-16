@@ -2,7 +2,12 @@ import { expect, it } from 'vitest';
 import { PostgresPersonIdentityRepository } from '@core/adapters/storage/postgres/repositories/person-identity-repository.postgres.js';
 import type { AppId } from '@core/domain/app/app.js';
 import { hasPostgresIntegrationDatabase } from '../harness/postgres-integration-runtime.js';
-import { withSignedInConsole } from '../harness/signed-in-console.js';
+import type { ConversationId } from '@core/domain/conversation/conversation.js';
+import type { ProviderAccountId } from '@core/domain/provider/provider.js';
+import {
+  seedHistoryAccount,
+  withSignedInConsole,
+} from '../harness/signed-in-console.js';
 
 // reason: these directories use the signed-in Postgres runtime.
 it.skipIf(!hasPostgresIntegrationDatabase)(
@@ -107,6 +112,30 @@ it.skipIf(!hasPostgresIntegrationDatabase)(
       await search.press('Enter');
       await region.getByText('Staff 51').waitFor();
       expect(await links.count()).toBe(50);
+      const scrollDown = async () => {
+        await region.evaluate((node) => {
+          node.scrollTop = node.scrollHeight;
+        });
+        expect(await region.evaluate((node) => node.scrollTop)).toBeGreaterThan(
+          0,
+        );
+      };
+      const atStart = () =>
+        expect.poll(() => region.evaluate((node) => node.scrollTop)).toBe(0);
+      await scrollDown();
+      await size.click();
+      await page.getByRole('option', { name: '25' }).click();
+      await expect.poll(() => links.count()).toBe(25);
+      await atStart();
+      await scrollDown();
+      await heading.getByRole('button').click();
+      await region.getByText('Staff 01').waitFor();
+      await atStart();
+      await scrollDown();
+      await search.fill('Sta');
+      await search.press('Enter');
+      await page.waitForURL((url) => url.searchParams.get('q') === 'Sta');
+      await atStart();
       await search.fill('no matching identity');
       await search.press('Enter');
       await region.getByText('No people match these filters.').waitFor();
@@ -120,32 +149,97 @@ it.skipIf(!hasPostgresIntegrationDatabase)(
   60000,
 );
 
-// reason: the signed-in browser reads real empty directories from Postgres.
+// reason: both routes read from the signed-in Postgres runtime.
 it.skipIf(!hasPostgresIntegrationDatabase)(
-  'Jobs, Conversations and Archives keep their controls on empty pages',
+  'Jobs and Conversations page through sorted records and reset on resize',
   () =>
-    withSignedInConsole(async ({ page, origin }) => {
-      for (const [path, label, empty] of [
-        ['jobs', 'Jobs', 'No jobs yet.'],
-        ['conversations', 'Conversations', 'No conversations yet.'],
-        ['settings/archives', 'Archives', 'No archived data'],
-      ] as const) {
-        await page.goto(origin + '/ui/' + path);
-        await page
+    withSignedInConsole(async ({ page, runtime, origin }) => {
+      const now = '2026-07-01T09:00:00.000Z';
+      await seedHistoryAccount(runtime, now);
+      for (let i = 1; i <= 26; i++) {
+        const name = 'Dispatch ' + String(i).padStart(2, '0');
+        await runtime.ops.upsertJob({
+          id: 'dispatch-' + i,
+          name,
+          prompt: name,
+          schedule_type: 'cron',
+          schedule_value: '0 9 * * *',
+          workspace_key: 'warehouse',
+          execution_context: {
+            conversationJid: 'app:warehouse',
+            threadId: null,
+            workspaceKey: 'warehouse',
+          },
+        });
+        await runtime.repositories.conversations.saveConversation({
+          id: ('conversation:history:' + i) as ConversationId,
+          appId: 'default' as AppId,
+          providerAccountId: 'history' as ProviderAccountId,
+          kind: 'channel',
+          title: name,
+          status: 'active',
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+      for (const [label, sort] of [
+        ['Jobs', 'name'],
+        ['Conversations', 'title'],
+      ]) {
+        await page.goto(
+          origin +
+            '/ui/' +
+            label.toLowerCase() +
+            '?sort=' +
+            sort +
+            '&desc=false',
+        );
+        const links = page
           .getByRole('region', { name: label })
-          .getByText(empty)
-          .waitFor();
+          .getByRole('link');
         const pager = page.getByRole('navigation', {
           name: label + ' pagination',
         });
-        expect(
+        const first = (name: string) =>
+          expect
+            .poll(() => links.first().innerText(), { timeout: 5000 })
+            .toContain(name);
+        await first('Dispatch 01');
+        for (const [action, record] of [
+          ['Page 2', 'Dispatch 11'],
+          ['Next page', 'Dispatch 21'],
+          ['Previous page', 'Dispatch 11'],
+        ]) {
           await pager
-            .getByRole('combobox', { name: 'Rows per page' })
-            .innerText(),
-        ).toBe('10');
-        expect(
-          await pager.getByRole('button', { name: 'Next page' }).isDisabled(),
-        ).toBe(true);
+            .getByRole('button', { name: action, exact: true })
+            .click();
+          await first(record);
+        }
+        await pager.getByRole('combobox', { name: 'Rows per page' }).click();
+        await page.getByRole('option', { name: '25' }).click();
+        await first('Dispatch 01');
+        expect(await links.count()).toBe(25);
+        expect(await links.last().innerText()).toContain('Dispatch 25');
+        if (label === 'Conversations') {
+          const directory = page.getByRole('region', { name: label });
+          const offset = await directory.evaluate((node) => {
+            node.scrollTop = node.scrollHeight;
+            return node.scrollTop;
+          });
+          expect(offset).toBeGreaterThan(0);
+          await Promise.all([
+            page.waitForResponse((url) =>
+              url.url().includes('/ui/api/conversations?'),
+            ),
+            page.getByRole('button', { name: 'Refresh' }).click(),
+          ]);
+          await expect
+            .poll(() => directory.getAttribute('aria-busy'))
+            .toBeNull();
+          expect(await directory.evaluate((node) => node.scrollTop)).toBe(
+            offset,
+          );
+        }
       }
     }),
   60000,
