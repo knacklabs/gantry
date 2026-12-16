@@ -1,13 +1,13 @@
 ---
 reader: codex (gpt-6.1-sol)
-read_at: 2026-12-16T11:53:47.086643+00:00
-seconds: 77.572
-read_hash: 7b304b50d5a85a56c45af30c2b61db5549e5ee12
-round: 2
+read_at: 2026-12-16T12:09:46.978564+00:00
+seconds: 145.436
+read_hash: 92901922517ac07dc7c8a439af2498be450c47ea
+round: 3
 passed: yes
-doc_seen: 7b304b50d5a85a56c45af30c2b61db5549e5ee12
+doc_seen: 92901922517ac07dc7c8a439af2498be450c47ea
 spec_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
-notes_seen: 2c4eb0b945cb0f54316b9461498c8a763d0a1721
+notes_seen: 8afd6ae0da3a1908bc34f8a27c6b8ccfea5ed443
 answers_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
 conversation: 01a27eab-0217-7f63-8a7d-63c27ee034da
 session:
@@ -69,4 +69,21 @@ Only a genuine trade-off goes to the human, as a question with options.
 5. Advisory: Split: T1 → workspace validation and multi-channel assignment.
    Raise: Plan gap.
    `plans/ONBOARD-3.md:245–246` bundles two independently demonstrable outcomes: connecting without a joined channel, and saving several assignments. They have separate implementation boundaries in `workspace-store.postgres.ts:235–242` and `assignment-service.ts:6–22`. T1 spans ten hand-edited production files and about 450 changed lines (`plans/ONBOARD-3.md:266`). Put workspace validation first, followed by multi-channel assignment.
+   Gain 2, Work 2, Harm 2
+
+## Round 3
+
+6. Advisory: The new error responses need changes at onboarding’s actual error boundary.
+   Raise: Plan gap.
+   `plans/ONBOARD-3.md:253–254` changes the generic HTTP mapper, but onboarding catches errors itself (`apps/core/src/control/server/routes/browser-onboarding.ts:131–175`). That handler turns `RATE_LIMITED` into HTTP 500 and discards the channel-specific message and details required at plan line 247. The browser API also drops error details (`apps/web/src/features/onboarding/api.ts:135–159`), and `ApplicationError.details` currently accepts only strings (`apps/core/src/application/common/application-error.ts:29`). Pin T1’s safe onboarding response shape and T3’s browser parsing so T5 can open the refused channel’s row. Preserve the existing protection against exposing arbitrary exception details.
+   Gain 4, Work 2, Harm 3
+
+7. Advisory: The automatic-check test cannot prove that the browser respects Retry-After.
+   Raise: Test.
+   `plans/ONBOARD-3.md:169` schedules checks five seconds apart, while its test at lines 186–197 supplies `Retry-After: 3` and checks only that three seconds pass. An implementation that ignores the header entirely passes. Use a retry delay longer than the normal interval and verify that no request occurs during that delay.
+   Gain 3, Work 1, Harm 2
+
+8. Advisory: Split: T3 → manual batch joining and automatic invite checks.
+   Raise: Plan gap.
+   `plans/ONBOARD-3.md:311–314` now bundles four demonstrable outcomes. Automatic checking adds timers, visibility handling and rate-limit waiting to the manual selection, Join and save work; T3 estimates about 560 changed lines (`:330`). The existing Join path is a single explicit request (`apps/web/src/features/onboarding/steps/workspace/use-workspace.ts:213–245`). Build selection, manual Join and save first, then automatic invite checks as a dependent part.
    Gain 2, Work 2, Harm 2
