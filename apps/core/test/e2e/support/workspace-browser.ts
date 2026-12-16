@@ -30,7 +30,7 @@ const channelPages = [
   [
     { id: PUBLIC, name: 'team-support' },
     { id: PRIVATE, name: 'private-project' },
-    ...Array.from({ length: 18 }, (_, i) => ({
+    ...Array.from({ length: 19 }, (_, i) => ({
       id: 'CTEAM000' + i,
       name: 'team-' + i,
     })),
@@ -66,12 +66,16 @@ export function workspaceBrowser() {
     discovery: 'normal' | 'empty' | 'invalid';
     joined: boolean;
     privateJoined: boolean;
+    failJoin: Set<string>;
+    rateLimitOnce: string | undefined;
   };
   const calls: URL[] = [];
+  const callTimes: number[] = [];
   const originalFetch = globalThis.fetch;
 
   beforeEach(async () => {
     calls.length = 0;
+    callTimes.length = 0;
     const joined = new Set(['CSECOND01']);
     function channel(id: string) {
       return {
@@ -85,6 +89,8 @@ export function workspaceBrowser() {
       tokenError: undefined,
       joinError: undefined,
       secondPageError: false,
+      failJoin: new Set(),
+      rateLimitOnce: undefined,
       pages: [...channelPages],
       discovery: 'normal',
       get joined() {
@@ -126,6 +132,7 @@ export function workspaceBrowser() {
         if (url.origin !== 'https://slack.com')
           return originalFetch(input, init);
         calls.push(url);
+        callTimes.push(Date.now());
         if (url.pathname === '/api/auth.test')
           return Response.json(
             slack.tokenError
@@ -165,10 +172,14 @@ export function workspaceBrowser() {
                 ? []
                 : slack.discovery === 'invalid'
                   ? [{ id: 'not-a-channel', name: 'invalid' }]
-                  : pages[index].map(({ id, name }) => ({
-                      ...channel(id),
-                      name,
-                    })),
+                  : pages[index]
+                      .map(({ id, name }) => ({
+                        ...channel(id),
+                        name,
+                      }))
+                      .filter(
+                        (item) => item.id !== PRIVATE || joined.has(PRIVATE),
+                      ),
             response_metadata: {
               next_cursor:
                 slack.discovery === 'normal' && pages[index + 1]
@@ -204,15 +215,25 @@ export function workspaceBrowser() {
           });
         }
         if (url.pathname === '/api/conversations.info') {
+          const id = url.searchParams.get('channel')!;
+          if (slack.rateLimitOnce === id) {
+            slack.rateLimitOnce = undefined;
+            return Response.json(
+              { ok: false, error: 'ratelimited' },
+              { status: 429, headers: { 'Retry-After': '3' } },
+            );
+          }
           return Response.json({
             ok: true,
-            channel: channel(url.searchParams.get('channel')!),
+            channel: channel(id),
           });
         }
         if (url.pathname === '/api/conversations.join') {
+          const { channel: id } = JSON.parse(String(init?.body));
+          if (slack.failJoin.has(id))
+            return Response.json({ ok: false, error: 'not_in_channel' });
           if (slack.joinError)
             return Response.json({ ok: false, error: slack.joinError });
-          const { channel: id } = JSON.parse(String(init?.body));
           joined.add(id);
           return Response.json({ ok: true, channel: channel(id) });
         }
@@ -266,7 +287,7 @@ export function workspaceBrowser() {
 
   return {
     get current() {
-      return { page, origin, runtime, browser, slack, calls };
+      return { page, origin, runtime, browser, slack, calls, callTimes };
     },
   };
 }

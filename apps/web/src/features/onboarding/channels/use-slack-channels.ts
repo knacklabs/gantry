@@ -43,6 +43,8 @@ export function useSlackChannels(
     getNextPageParam: (page) =>
       page.nextCursor ? { cursor: page.nextCursor, limit: 10 } : undefined,
     enabled: Boolean(accountId),
+    // A fresh Slack row supersedes a local join even if its fields are unchanged.
+    structuralSharing: false,
     staleTime: 0,
     gcTime: 0,
     retry: false,
@@ -80,6 +82,7 @@ export function useSlackChannels(
   return {
     channels,
     choices,
+    byId,
     query,
     paused,
     keepSearching: () => setResumeAt(pages.length),

@@ -1,8 +1,11 @@
-import type { Locator } from 'playwright-core';
+import { mkdir } from 'node:fs/promises';
+import type { Locator, Page } from 'playwright-core';
 import { describe, expect, it } from 'vitest';
 import { checkScreen } from '../../../../.forge/design/render-check.mjs';
+import { PostgresOnboardingSetupRepository } from '@core/adapters/storage/postgres/repositories/onboarding/setup-repository.postgres.js';
 import { hasPostgresIntegrationDatabase } from '../harness/postgres-integration-runtime.js';
 import {
+  APP,
   connectWorkspace,
   workspaceBrowser,
 } from './support/workspace-browser.js';
@@ -10,6 +13,28 @@ import {
 // reason: These journeys need the real Postgres setup and browser session.
 describe.skipIf(!hasPostgresIntegrationDatabase)('Assign Work channels', () => {
   const fixture = workspaceBrowser();
+  const channelBox = (page: Page) =>
+    page.getByRole('region', { name: 'Slack channel list' });
+
+  async function capture(page: Page, state: string) {
+    await mkdir('.forge/screens', { recursive: true });
+    const box = channelBox(page);
+    for (const [width, height] of [
+      [1440, 900],
+      [375, 812],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await box.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      if (state !== 'loading')
+        await box.evaluate((el) => {
+          el.scrollTop = 0;
+        });
+      await page.screenshot({
+        path: `.forge/screens/assignment-${state}-${width}.png`,
+      });
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+  }
 
   async function expectFullyVisible(control: Locator) {
     expect(await control.isVisible(), control.toString()).toBe(true);
@@ -26,9 +51,9 @@ describe.skipIf(!hasPostgresIntegrationDatabase)('Assign Work channels', () => {
     expect(ratio, control.toString()).toBe(1);
   }
 
-  async function openChannels() {
+  async function openChannels(joined = true) {
     const { page, origin, slack } = fixture.current;
-    slack.joined = true;
+    slack.joined = joined;
     await connectWorkspace(page);
     const box = page.getByRole('region', { name: 'Slack channel list' });
     const initial = Promise.withResolvers<void>();
@@ -52,18 +77,6 @@ describe.skipIf(!hasPostgresIntegrationDatabase)('Assign Work channels', () => {
 
   it('searches Slack channels as pills, loads more as the pill area scrolls and keeps selections on refresh', async () => {
     const { page, box, pills, slack } = await openChannels();
-    async function capture(state: string) {
-      for (const [width, height] of [
-        [1440, 900],
-        [375, 812],
-      ]) {
-        await page.setViewportSize({ width, height });
-        await page.screenshot({
-          path: `.forge/screens/assignment-${state}-${width}.png`,
-        });
-      }
-      await page.setViewportSize({ width: 1440, height: 900 });
-    }
     const gate = Promise.withResolvers<void>();
     slack.secondPageGate = gate.promise;
     try {
@@ -76,7 +89,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)('Assign Work channels', () => {
       expect(await placeholders.count()).toBe(3);
       for (const pill of await placeholders.all())
         await expectFullyVisible(pill);
-      await capture('loading');
+      await capture(page, 'loading');
     } finally {
       gate.resolve();
     }
@@ -85,23 +98,35 @@ describe.skipIf(!hasPostgresIntegrationDatabase)('Assign Work channels', () => {
       await page.locator('.onboarding-content').evaluate((el) => el.scrollTop),
     ).toBe(0);
     expect(
-      await box
-        .getByRole('button', { name: /Private channel private-project/ })
-        .isVisible(),
-    ).toBe(true);
+      await box.getByRole('button', { name: /private-project/ }).count(),
+    ).toBe(0);
+    await page
+      .getByText(
+        /Private channels appear here.*\/invite @Alex.*Refresh channels/,
+      )
+      .waitFor();
     const selected = box.getByRole('button', {
       name: /Public channel team-support Joined/,
     });
     await selected.press('Space');
     await page.getByRole('combobox', { name: 'Approver' }).waitFor();
-    await capture('full');
+    await capture(page, 'full');
     const search = page.getByRole('searchbox', {
       name: 'Search Slack channels',
     });
-    await search.fill('project-11');
+    await page.context().setOffline(true);
+    try {
+      await search.fill('project-11');
+      await page
+        .getByText('You’re offline. Reconnect to load Slack channels.')
+        .waitFor();
+    } finally {
+      await page.context().setOffline(false);
+    }
     const result = box.getByRole('button', { name: /project-11/ });
     await result.waitFor();
-    expect(await result.isDisabled()).toBe(true);
+    // T3 lets a person select a channel before joining it.
+    expect(await result.isEnabled()).toBe(true);
     expect(await pills.first().getAttribute('aria-pressed')).toBe('true');
     expect(await pills.count()).toBe(2);
     const refresh = page.getByRole('button', { name: 'Refresh channels' });
@@ -172,4 +197,202 @@ describe.skipIf(!hasPostgresIntegrationDatabase)('Assign Work channels', () => {
       }
     }
   }, 60000);
+
+  it('joins selected public channels in one batch and retries the ones that failed', async () => {
+    const { page, slack, calls, runtime } = fixture.current;
+    const box = channelBox(page);
+    const { pills } = await openChannels(false);
+    await box.press('End');
+    await expect.poll(() => pills.count()).toBe(30);
+    const before = await new PostgresOnboardingSetupRepository(
+      runtime.service.db,
+    ).getByAppId(APP);
+    expect(before).not.toBeNull();
+
+    const support = box.getByRole('button', { name: /team-support/ });
+    const project = box.getByRole('button', { name: /project-1\b/ });
+    await support.click();
+    await project.click();
+    await capture(page, 'several-selected');
+    slack.failJoin.add('CPROJECT1');
+    const join = page.getByRole('button', {
+      name: 'Join selected channels (2)',
+    });
+    const failure = page.waitForResponse(
+      (res) =>
+        res.url().endsWith('/onboarding/slack/channels/join') && !res.ok(),
+    );
+    await join.click();
+
+    await box.getByRole('button', { name: /team-support.*Joined/ }).waitFor();
+    const failed = box.getByRole('button', { name: /project-1.*Failed/ });
+    await failed.waitFor();
+    const description = await failed.getAttribute('aria-describedby');
+    expect(description).toBeTruthy();
+    const failureMessage = page.locator(`[id="${description!.split(' ')[0]}"]`);
+    await failureMessage.waitFor();
+    const { error } = await (await failure).json();
+    expect(error.message).toContain('retry');
+    expect(await failureMessage.textContent()).toBe(error.message);
+    await page
+      .getByRole('status')
+      .filter({ hasText: /1 joined, 1 failed/i })
+      .waitFor();
+
+    await capture(page, 'mixed-results');
+    await page.setViewportSize({ width: 375, height: 812 });
+    // A clipped screen-reader description still passes Playwright's visibility check.
+    await expectFullyVisible(failureMessage);
+    expect((await failureMessage.boundingBox())?.height).toBeGreaterThanOrEqual(
+      12,
+    );
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    slack.failJoin.delete('CPROJECT1');
+    await page.getByRole('button', { name: /Join selected channels/ }).click();
+    await box.getByRole('button', { name: /project-1.*Joined/ }).waitFor();
+    expect(
+      calls.filter((url) => url.pathname === '/api/conversations.join'),
+    ).toHaveLength(3);
+    const after = await new PostgresOnboardingSetupRepository(
+      runtime.service.db,
+    ).getByAppId(APP);
+    expect(after?.version).toBe(before?.version);
+
+    slack.joined = false;
+    await page.getByRole('button', { name: 'Refresh channels' }).click();
+    await expect.poll(() => support.innerText()).not.toContain('Joined');
+    expect(await support.getAttribute('aria-pressed')).toBe('true');
+    expect(await project.innerText()).toContain('Joined');
+    await page
+      .getByRole('button', { name: 'Join selected channels (1)' })
+      .press('Enter');
+    await expect.poll(() => support.innerText()).toContain('Joined');
+    expect(slack.joined).toBe(true);
+
+    for (let i = 0; i < 9; i++)
+      await box
+        .getByRole('button', { name: new RegExp('team-' + i + '$') })
+        .click();
+    await page
+      .getByRole('status')
+      .filter({ hasText: 'Choose up to 10 channels.' })
+      .waitFor();
+    expect(await box.getByRole('button', { pressed: true }).count()).toBe(10);
+    expect(
+      await box
+        .getByRole('button', { name: /team-8$/ })
+        .getAttribute('aria-pressed'),
+    ).toBe('false');
+  }, 60_000);
+
+  it('shows a private channel after the bot is invited and Refresh channels is pressed', async () => {
+    const { page, slack, calls } = fixture.current;
+    const box = channelBox(page);
+    await openChannels();
+    const tip = page.getByText(
+      /Private channels appear here.*\/invite @Alex.*Refresh channels/,
+    );
+    await tip.waitFor();
+    await capture(page, 'private-tip');
+    expect(
+      await box.getByRole('button', { name: /private-project/ }).count(),
+    ).toBe(0);
+
+    slack.privateJoined = true;
+    await page.getByRole('button', { name: 'Refresh channels' }).click();
+    const privatePill = box.getByRole('button', { name: /private-project/ });
+    await privatePill.waitFor();
+    expect(await privatePill.getAttribute('aria-pressed')).toBe('false');
+    await privatePill.click();
+    await page.context().setOffline(true);
+    try {
+      await page
+        .getByRole('button', { name: 'Join selected channels (1)' })
+        .click();
+      await expect.poll(() => privatePill.innerText()).toContain('Failed');
+      await box.getByText(/Please retry/).waitFor();
+    } finally {
+      await page.context().setOffline(false);
+    }
+    await page
+      .getByRole('button', { name: 'Join selected channels (1)' })
+      .waitFor();
+    await page.getByRole('button', { name: /Join selected channels/ }).click();
+    await box
+      .getByRole('button', { name: /private-project.*Joined/ })
+      .waitFor();
+    expect(
+      calls.filter(
+        (url) =>
+          url.pathname === '/api/conversations.info' &&
+          url.searchParams.get('channel') === 'GPRIVATE1',
+      ).length,
+    ).toBeGreaterThan(0);
+    expect(
+      calls.filter((url) => url.pathname === '/api/conversations.join'),
+    ).toHaveLength(0);
+  }, 60_000);
+
+  it('joins a private channel on its own once the bot is invited', async () => {
+    const { page, slack, calls, callTimes } = fixture.current;
+    const box = channelBox(page);
+    await openChannels();
+    slack.privateJoined = true;
+    await page.getByRole('button', { name: 'Refresh channels' }).click();
+    const privatePill = box.getByRole('button', { name: /private-project/ });
+    await privatePill.waitFor();
+    await privatePill.click();
+    slack.privateJoined = false;
+    await page.getByRole('button', { name: /Join selected channels/ }).click();
+    const waitingPill = box.getByRole('button', {
+      name: /private-project.*Waiting for invite… checking/,
+    });
+    await waitingPill.waitFor();
+    const continueButton = page.getByRole('button', {
+      name: 'Continue',
+      exact: true,
+    });
+    expect(await continueButton.isDisabled()).toBe(true);
+
+    await capture(page, 'waiting-invite');
+    slack.rateLimitOnce = 'GPRIVATE1';
+    await expect
+      .poll(() => slack.rateLimitOnce, { timeout: 8000 })
+      .toBeUndefined();
+    const privateInfo = () =>
+      callTimes.filter(
+        (_, index) =>
+          calls[index].pathname === '/api/conversations.info' &&
+          calls[index].searchParams.get('channel') === 'GPRIVATE1',
+      );
+    await expect
+      .poll(() => privateInfo().length, { timeout: 12_000 })
+      .toBeGreaterThanOrEqual(3);
+    const [, rateLimitedAt, nextCheckAt] = privateInfo();
+    expect(nextCheckAt - rateLimitedAt).toBeGreaterThanOrEqual(3000);
+
+    slack.privateJoined = true;
+    await expect
+      .poll(
+        async () =>
+          box.getByRole('button', { name: /private-project.*Joined/ }).count(),
+        { timeout: 20_000 },
+      )
+      .toBe(1);
+    await page.getByRole('combobox', { name: 'Approver' }).click();
+    await page.getByRole('option', { name: 'Alex Morgan' }).click();
+    await expect.poll(() => continueButton.isEnabled()).toBe(true);
+
+    const infoCountAfterJoin = privateInfo().length;
+    const deadline = Date.now() + 6000;
+    await expect
+      .poll(
+        () =>
+          privateInfo().length !== infoCountAfterJoin || Date.now() >= deadline,
+        { timeout: 7500 },
+      )
+      .toBe(true);
+    expect(privateInfo()).toHaveLength(infoCountAfterJoin);
+  }, 60_000);
 });

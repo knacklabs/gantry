@@ -9,6 +9,7 @@ import {
   setNoStore,
 } from '../browser-auth-boundary.js';
 import type { ControlRouteContext } from '../handler-context.js';
+import { OnboardingMembershipError } from '../../../application/onboarding/workspace-service.js';
 import { OnboardingAssignmentChannelError } from '../../../application/onboarding/assignment-service.js';
 import { sendApplicationError, sendError } from '../http.js';
 import { logger } from '../../../infrastructure/logging/logger.js';
@@ -136,6 +137,10 @@ export async function handleBrowserOnboardingRoutes(
         'Onboarding request failed',
       );
     // Only the channel-specific correction and fixed provider guidance are safe to show.
+    if (error instanceof OnboardingMembershipError) {
+      sendError(res, 500, error.code, error.message, { isMember: false });
+      return true;
+    }
     if (error instanceof OnboardingAssignmentChannelError) {
       sendError(res, 400, error.code, error.message, {
         externalConversationId: error.externalConversationId,

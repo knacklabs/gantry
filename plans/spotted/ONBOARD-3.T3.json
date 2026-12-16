@@ -1,0 +1,48 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/web/src/features/onboarding/channels/channel-pill.tsx\tFailed pills hide retry guidance from sighted keyboard and touch users\tONBOARD-3/T3",
+      "kind": "bug",
+      "path": "apps/web/src/features/onboarding/channels/channel-pill.tsx",
+      "line": 69,
+      "text": "Failed pills hide retry guidance from sighted keyboard and touch users",
+      "from": "blocking",
+      "item": "ONBOARD-3/T3",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/web/src/features/onboarding/channels/use-join-channels.ts\tPrivate-channel checks misreport connectivity and request failures as missing invites\tONBOARD-3/T3",
+      "kind": "bug",
+      "path": "apps/web/src/features/onboarding/channels/use-join-channels.ts",
+      "line": 136,
+      "text": "Private-channel checks misreport connectivity and request failures as missing invites",
+      "from": "blocking",
+      "item": "ONBOARD-3/T3",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/web/src/features/onboarding/channels/use-join-channels.ts\tRefresh leaves removed public channels marked Joined and prevents rejoining\tONBOARD-3/T3",
+      "kind": "bug",
+      "path": "apps/web/src/features/onboarding/channels/use-join-channels.ts",
+      "line": 175,
+      "text": "Refresh leaves removed public channels marked Joined and prevents rejoining",
+      "from": "blocking",
+      "item": "ONBOARD-3/T3",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "edge\tapps/core/test/e2e/onboarding-channels.postgres.e2e.test.ts\tFollow-up: exercise a Retry-After longer than the normal polling interval",
+      "kind": "edge",
+      "path": "apps/core/test/e2e/onboarding-channels.postgres.e2e.test.ts",
+      "line": 345,
+      "text": "Follow-up: exercise a Retry-After longer than the normal polling interval",
+      "from": "review",
+      "item": "ONBOARD-3/T3",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

@@ -13,6 +13,7 @@ import { createServer, type ViteDevServer } from 'vite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { PostgresOnboardingSetupRepository } from '@core/adapters/storage/postgres/repositories/onboarding/setup-repository.postgres.js';
+import { invalidateOnboardingChoices } from '@core/application/onboarding/invalidation.js';
 import { SettingsDesiredStateService } from '@core/config/settings/desired-state-service.js';
 import {
   createDefaultRuntimeSettings,
@@ -112,6 +113,9 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       cursor: string | null;
       limit: string | null;
     }> = [];
+    const slackCalls: URL[] = [];
+    let paginatedChannelFixture = false;
+    let customerJoined = true;
     const originalFetch = globalThis.fetch;
     const latest = async () => {
       const revision =
@@ -126,6 +130,9 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
 
     beforeEach(async () => {
       memberPages.length = 0;
+      slackCalls.length = 0;
+      paginatedChannelFixture = false;
+      customerJoined = true;
       vi.stubEnv('SECRET_ENCRYPTION_KEY', randomBytes(32).toString('base64'));
       vi.stubEnv('SECRET_ENCRYPTION_KEYRING_JSON', '');
       vi.stubEnv('ASSIGNMENT_SLACK_TOKEN', 'xoxb-assignment-fixture');
@@ -150,21 +157,39 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           );
           if (url.origin !== 'https://slack.com')
             return originalFetch(input, init);
+          slackCalls.push(url);
           const channel = url.searchParams.get('channel') ?? '';
           if (url.pathname === '/api/conversations.list') {
             const second = Boolean(url.searchParams.get('cursor'));
+            let listedChannels = second
+              ? channels.slice(1)
+              : channels.slice(0, 1);
+            if (paginatedChannelFixture) {
+              const earlyChannels = [
+                {
+                  id: 'GPRIVATE1',
+                  name: 'private-project',
+                  kind: 'channel' as const,
+                },
+                ...Array.from({ length: 19 }, (_, index) => ({
+                  id: `CFILL${String(index).padStart(5, '0')}`,
+                  name: `filler-${index}`,
+                  kind: 'channel' as const,
+                })),
+              ];
+              listedChannels = second ? channels.slice(1) : earlyChannels;
+            }
             return Response.json({
               ok: true,
-              channels: (second ? channels.slice(1) : channels.slice(0, 1)).map(
-                ({ id, name, kind }) => ({
-                  id,
-                  name,
-                  is_im: kind === 'direct',
-                  is_member: true,
-                }),
-              ),
+              channels: listedChannels.map(({ id, name, kind }) => ({
+                id,
+                name,
+                is_private: id === 'GPRIVATE1',
+                is_im: kind === 'direct',
+                is_member: id !== 'CNEXT0001' || customerJoined,
+              })),
               response_metadata: {
-                next_cursor: second ? '' : 'channels-page-2',
+                next_cursor: !second ? 'channels-page-2' : '',
               },
             });
           }
@@ -173,8 +198,13 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
               ok: true,
               channel: {
                 id: channel,
+                name:
+                  channel === 'GPRIVATE1'
+                    ? 'private-project'
+                    : channels.find((entry) => entry.id === channel)?.name,
+                is_private: channel === 'GPRIVATE1',
                 is_im: channel === 'DDIRECT01',
-                is_member: true,
+                is_member: channel !== 'CNEXT0001' || customerJoined,
                 user: 'UAPPROVER',
               },
             });
@@ -274,12 +304,12 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         appId: APP,
         setupId: setup.id,
         expectedVersion: setup.version,
-        choices: {
-          ...setup,
+        choices: invalidateOnboardingChoices(setup, {
+          kind: 'workspace',
+          channel: 'slack',
           providerAccountId: ACCOUNT,
-          workspaceChoiceFingerprint: 'checked-workspace',
-          workspaceVersion: 1,
-        },
+          validated: true,
+        })!,
         now,
       });
     }, 60_000);
@@ -554,6 +584,8 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         await page
           .getByLabel('Search Slack channels', { exact: true })
           .fill('customer');
+        // Pills now toggle independently. Remove the old installation before replacing it.
+        await page.getByRole('button', { name: /team-support/ }).click();
         await page.getByRole('button', { name: /customer-success/ }).click();
         await page
           .getByRole('combobox', { name: 'Approver', exact: true })
@@ -604,12 +636,80 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       }
     }, 60_000);
 
+    it('saves several channels and shows them again on return', async () => {
+      paginatedChannelFixture = true;
+      await openAssignment();
+      const box = page.getByRole('region', { name: 'Slack channel list' });
+      const privateChannel = box.getByRole('button', {
+        name: /private-project/,
+      });
+      await privateChannel.click();
+      const firstJoin = page.getByRole('button', {
+        name: 'Join selected channels (1)',
+      });
+      await firstJoin.click();
+      await expect.poll(() => privateChannel.innerText()).toContain('Joined');
+      await page
+        .getByRole('combobox', { name: 'Approver', exact: true })
+        .click();
+      await page
+        .getByRole('option', { name: 'Alex Morgan', exact: true })
+        .click();
+      await box.evaluate((element) => {
+        element.scrollTop = element.scrollHeight;
+      });
+      const laterChannel = box.getByRole('button', {
+        name: /customer-success/,
+      });
+      await laterChannel.waitFor();
+      await laterChannel.click();
+      expect(await privateChannel.getAttribute('aria-pressed')).toBe('true');
+      expect(await laterChannel.getAttribute('aria-pressed')).toBe('true');
+      await save();
+
+      await openAssignment();
+      for (const pill of [privateChannel, laterChannel]) {
+        await pill.waitFor();
+        expect(await pill.getAttribute('aria-pressed')).toBe('true');
+        expect(await pill.innerText()).toContain('Joined');
+      }
+      slackCalls.length = 0;
+      await page.getByRole('button', { name: 'Refresh channels' }).click();
+      const join = page.getByRole('button', {
+        name: 'Join selected channels (2)',
+      });
+      await join.waitFor();
+      await join.click();
+      for (const pill of [privateChannel, laterChannel])
+        await expect.poll(() => pill.innerText()).toContain('Joined');
+      // Loading approvers also checks membership of the first ready channel.
+      const checked = slackCalls
+        .filter((url) => url.pathname === '/api/conversations.info')
+        .map((url) => url.searchParams.get('channel'));
+      expect([...new Set(checked)]).toEqual(['GPRIVATE1', 'CNEXT0001']);
+      // An off-page channel may be public. Don't assume it needs an invite.
+      customerJoined = false;
+      await page.getByRole('button', { name: 'Refresh channels' }).click();
+      await join.click();
+      await expect.poll(() => laterChannel.innerText()).toContain('Failed');
+      const description = await laterChannel.getAttribute('aria-describedby');
+      expect(await page.locator(`[id="${description}"]`).textContent()).toBe(
+        'The bot is not in this channel. Join the public channel or invite the bot, then retry.',
+      );
+      expect(
+        slackCalls.filter((url) => url.pathname === '/api/conversations.join'),
+      ).toHaveLength(0);
+    }, 60_000);
+
     it('automatically assigns a DM counterpart and validates a manual approver when member discovery is unavailable', async () => {
       await openAssignment();
-      // Short Slack pages now fill automatically until the picker has 20 choices.
+      // A direct message replaces any selected channels.
+      const support = page.getByRole('button', { name: /team-support/ });
+      await support.click();
       await page
         .getByRole('button', { name: /Direct message Alex Morgan/ })
         .click();
+      expect(await support.getAttribute('aria-pressed')).toBe('false');
       await save();
       expect(
         Object.values((await readSettings()).conversations).find(

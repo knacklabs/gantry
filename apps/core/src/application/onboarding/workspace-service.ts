@@ -4,6 +4,15 @@ import type { DiscoveredConversationPage } from '../provider-conversations/provi
 import type { OnboardingMutationContext } from './setup-service.js';
 import { onboardingRequestHash } from './operations.js';
 
+export class OnboardingMembershipError extends ApplicationError {
+  constructor() {
+    super(
+      'UNAVAILABLE',
+      'The bot is not in this channel. Join the public channel or invite the bot, then retry.',
+    );
+  }
+}
+
 export interface OnboardingWorkspaceConnectInput {
   setupId: string;
   expectedVersion: number;
