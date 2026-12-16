@@ -10,6 +10,9 @@ import { PageContainer } from '../../../ui/compositions/page-container';
 import { PageHeader } from '../../../ui/compositions/page-header';
 import { PageState } from '../../../ui/compositions/page-state';
 import { Panel } from '../../../ui/compositions/panel';
+import { TableFrame } from '../../../ui/compositions/table-frame';
+import { TablePager } from '../../../ui/compositions/table-pager';
+import { useLocalTablePage } from '../../../ui/compositions/use-local-table-page';
 import { Button } from '../../../ui/primitives/button';
 import {
   Table,
@@ -38,7 +41,14 @@ export function AgentsRoute() {
     (query) => query.isError,
   );
   const hasError = failedQueries.length > 0;
-  const employees = roster.data;
+  const {
+    rows: employees,
+    frame,
+    pager,
+  } = useLocalTablePage(
+    'Roster',
+    accounts.data && providers.data ? roster.data : undefined,
+  );
 
   return (
     <PageContainer>
@@ -72,28 +82,27 @@ export function AgentsRoute() {
           title="Roster could not be loaded"
         />
       ) : null}
-      {employees && accounts.data && providers.data ? (
-        employees.length ? (
-          <RosterTable
-            accounts={accounts.data.accounts}
-            employees={employees}
-            providers={providers.data.providers}
-          />
-        ) : (
-          <PageState
-            description="Onboard one to start your roster."
-            icon={<Bot size={18} aria-hidden="true" />}
-            kind="empty"
-            title="No AI employees yet."
-          />
-        )
-      ) : !hasError ? (
-        <PageState
-          description="Loading AI employees."
-          icon={<Bot size={18} aria-hidden="true" />}
-          kind="loading"
-          title="Loading roster"
-        />
+      {employees || !hasError ? (
+        <Panel className="min-w-0 bg-surface-muted">
+          <TableFrame {...frame} pager={<TablePager {...pager} />}>
+            {!employees ? (
+              <PageState kind="loading" title="Loading roster" />
+            ) : employees.length ? (
+              <RosterTable
+                accounts={accounts.data?.accounts ?? []}
+                employees={employees}
+                providers={providers.data?.providers ?? []}
+              />
+            ) : (
+              <PageState
+                description="Onboard one to start your roster."
+                icon={<Bot size={18} aria-hidden="true" />}
+                kind="empty"
+                title="No AI employees yet."
+              />
+            )}
+          </TableFrame>
+        </Panel>
       ) : null}
       {createOpen ? (
         <AgentCreateDialog onClose={() => setCreateOpen(false)} />
@@ -103,9 +112,9 @@ export function AgentsRoute() {
 }
 
 const columnHeading =
-  'px-2 font-medium text-text-secondary sm:px-4 lg:h-11 lg:px-7';
+  'px-2 font-medium text-text-secondary h-[var(--table-header-height)] sm:px-4 lg:px-7';
 const rosterCell =
-  'px-2 py-4 whitespace-normal wrap-anywhere sm:px-4 lg:px-7 lg:py-4.5';
+  'h-[var(--table-row-height)] px-2 py-1 whitespace-normal wrap-anywhere sm:px-4 lg:px-7';
 const statusLabels: Record<AgentDirectoryItem['status'], string> = {
   active: 'On shift',
   disabled: 'Paused',
@@ -132,92 +141,90 @@ function RosterTable({
   }
 
   return (
-    <Panel className="min-w-0 bg-surface-muted">
-      <Table aria-labelledby="page-title" className="table-fixed">
-        <TableHeader className="bg-surface font-mono text-micro tracking-[0.1em] uppercase">
-          <TableRow className="border-border transition-none hover:bg-transparent">
-            <TableHead className={`${columnHeading} w-[35%]`} scope="col">
-              Employee
-            </TableHead>
-            <TableHead
-              className={`${columnHeading} w-1/4 sm:w-[29%] lg:w-[31.5%]`}
-              scope="col"
+    <Table aria-label="Roster" className="min-w-[600px] table-fixed">
+      <TableHeader className="bg-surface font-mono text-micro tracking-[0.1em] uppercase">
+        <TableRow className="border-border transition-none hover:bg-transparent">
+          <TableHead className={`${columnHeading} w-[35%]`} scope="col">
+            Employee
+          </TableHead>
+          <TableHead
+            className={`${columnHeading} w-1/4 sm:w-[29%] lg:w-[31.5%]`}
+            scope="col"
+          >
+            Works in
+          </TableHead>
+          <TableHead
+            className={`${columnHeading} w-[27%] sm:w-[23%] lg:w-[18.5%]`}
+            scope="col"
+          >
+            Status
+          </TableHead>
+          <TableHead className={`${columnHeading} text-right`} scope="col">
+            Today
+          </TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {employees.map((employee) => {
+          const onShift = employee.status === 'active';
+          return (
+            <TableRow
+              className="border-border transition-none hover:bg-surface-strong"
+              key={employee.id}
             >
-              Works in
-            </TableHead>
-            <TableHead
-              className={`${columnHeading} w-[27%] sm:w-[23%] lg:w-[18.5%]`}
-              scope="col"
-            >
-              Status
-            </TableHead>
-            <TableHead className={`${columnHeading} text-right`} scope="col">
-              Today
-            </TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {employees.map((employee) => {
-            const onShift = employee.status === 'active';
-            return (
-              <TableRow
-                className="border-border transition-none hover:bg-surface-strong"
-                key={employee.id}
-              >
-                <TableCell className={rosterCell}>
-                  <Link
-                    className="flex items-center gap-2 rounded-md no-underline hover:underline lg:gap-3"
-                    params={{ agentId: employee.id }}
-                    search={{ tab: 'overview' }}
-                    to="/agents/$agentId"
+              <TableCell className={rosterCell}>
+                <Link
+                  className="flex items-center gap-2 rounded-md no-underline hover:underline lg:gap-3"
+                  params={{ agentId: employee.id }}
+                  search={{ tab: 'overview' }}
+                  to="/agents/$agentId"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="grid size-7 shrink-0 place-items-center rounded-panel border border-border bg-surface-strong text-text sm:size-9"
                   >
-                    <span
-                      aria-hidden="true"
-                      className="grid size-7 shrink-0 place-items-center rounded-panel border border-border bg-surface-strong text-text sm:size-11"
-                    >
-                      <GantryMark className="size-4 sm:size-5" />
+                    <GantryMark className="size-4 sm:size-5" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-entity font-semibold text-text">
+                      {employee.name}
                     </span>
-                    <span className="min-w-0">
-                      <span className="block text-entity font-semibold text-text">
-                        {employee.name}
-                      </span>
-                      <span className="mt-0.5 block text-meta text-text-secondary">
-                        {employee.roleName ?? 'AI employee'}
-                      </span>
+                    <span className="mt-0.5 block text-meta text-text-secondary">
+                      {employee.roleName ?? 'AI employee'}
                     </span>
-                  </Link>
-                </TableCell>
-                <TableCell
-                  className={`${rosterCell} font-mono text-meta text-text-secondary max-sm:pr-0`}
-                >
-                  <span className="block">
-                    {workplaces.get(employee.id) ?? 'Not assigned'}
                   </span>
-                  <span className="mt-1 block">
-                    {employee.modelAlias ?? 'Model not configured'}
-                  </span>
-                </TableCell>
-                <TableCell
-                  className={`${rosterCell} text-ui text-text-secondary`}
-                >
-                  <span className="inline-flex items-center gap-1 sm:gap-2">
-                    <span
-                      aria-hidden="true"
-                      className={`size-2 shrink-0 rounded-full ${onShift ? 'bg-status-success' : 'bg-text-muted'}`}
-                    />
-                    {statusLabels[employee.status]}
-                  </span>
-                </TableCell>
-                <TableCell
-                  className={`${rosterCell} text-right font-mono text-ui text-text-secondary`}
-                >
-                  —
-                </TableCell>
-              </TableRow>
-            );
-          })}
-        </TableBody>
-      </Table>
-    </Panel>
+                </Link>
+              </TableCell>
+              <TableCell
+                className={`${rosterCell} font-mono text-meta text-text-secondary max-sm:pr-0`}
+              >
+                <span className="block">
+                  {workplaces.get(employee.id) ?? 'Not assigned'}
+                </span>
+                <span className="mt-1 block">
+                  {employee.modelAlias ?? 'Model not configured'}
+                </span>
+              </TableCell>
+              <TableCell
+                className={`${rosterCell} text-ui text-text-secondary`}
+              >
+                <span className="inline-flex items-center gap-1 sm:gap-2">
+                  <span
+                    aria-hidden="true"
+                    className={`size-2 shrink-0 rounded-full ${onShift ? 'bg-status-success' : 'bg-text-muted'}`}
+                  />
+                  {statusLabels[employee.status]}
+                </span>
+              </TableCell>
+              <TableCell
+                className={`${rosterCell} text-right font-mono text-ui text-text-secondary`}
+              >
+                —
+              </TableCell>
+            </TableRow>
+          );
+        })}
+      </TableBody>
+    </Table>
   );
 }

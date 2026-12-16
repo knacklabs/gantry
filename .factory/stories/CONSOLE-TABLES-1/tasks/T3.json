@@ -1,0 +1,175 @@
+{
+  "accounting_since": "2026-12-16T12:12:33.659126+00:00",
+  "base": "5d8de27d1fe59b0936f400db38ad2d1df060cf46",
+  "branch": "task/CONSOLE-TABLES-1-T3",
+  "chat": {
+    "approval": "634d7dfc439dc176ce447256af5c756109ec89b04793f5330dc5f5b4a4c9fa1c",
+    "claude": null,
+    "conversation": "01a27ec4-f0dd-7ee2-af48-45fc6042ddbf",
+    "head": null,
+    "start": "0804d305d901b0f4adcb98f203bd2bbef66fe8c0"
+  },
+  "human_touches": 1,
+  "known": [
+    {
+      "area": "apps/web/src/features/auth/authentication-access-route.tsx",
+      "file": "apps/web/src/features/auth/authentication-access-route.tsx",
+      "gain": 3,
+      "harm": 3,
+      "line": 96,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "A failed invitations refresh discards successful access grant updates",
+      "work": 2
+    },
+    {
+      "area": "apps/core/test/e2e/console-roster.postgres.e2e.test.ts",
+      "file": "apps/core/test/e2e/console-roster.postgres.e2e.test.ts",
+      "gain": 4,
+      "harm": 3,
+      "line": 148,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Test: Console tables fill the available viewport height, reserve space for at least ten rows and scroll internally when needed.",
+      "work": 2
+    },
+    {
+      "area": "apps/core/test/e2e/console-local-tables.postgres.e2e.test.ts",
+      "file": "apps/core/test/e2e/console-local-tables.postgres.e2e.test.ts",
+      "gain": 4,
+      "harm": 3,
+      "line": 22,
+      "outcome": "fixed in round 3",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Test: Every table shows a skeleton while loading and a clear empty state when it has no results.",
+      "work": 2
+    },
+    {
+      "area": "apps/core/test/e2e/console-local-tables.postgres.e2e.test.ts",
+      "file": "apps/core/test/e2e/console-local-tables.postgres.e2e.test.ts",
+      "gain": 3,
+      "harm": 3,
+      "line": 235,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Test: Every table offers page size, previous and next controls, and page numbers using shadcn base Pagination.",
+      "work": 2
+    },
+    {
+      "area": "apps/web/src/features/auth/authentication-access-route.tsx",
+      "file": "apps/web/src/features/auth/authentication-access-route.tsx",
+      "gain": 3,
+      "harm": 3,
+      "line": 259,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Gate: functional check",
+      "work": 1
+    },
+    {
+      "area": "apps/core/test/e2e/console-local-tables.postgres.e2e.test.ts",
+      "file": "apps/core/test/e2e/console-local-tables.postgres.e2e.test.ts",
+      "gain": 3,
+      "harm": 3,
+      "line": 151,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Standard: Tests check behaviour at the boundary the user touches, never markup",
+      "work": 2
+    }
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "161ee80c6845984a70a4040bf38bed0c2f668327dcc9d1d59ba284b45b86fbcc",
+    "changed": "4304dc91df74f23c475f46a2f5576e726407b9d984b9a1453858f00a899a394a",
+    "commit": "d2347aa55ed491f9acd0dd6fc1400afdf619c9ad",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "6185a897-dfdf-4b23-a19e-a0b956bc13eb",
+    "last_finding_number": 6,
+    "status": "clean"
+  },
+  "round": 3,
+  "stacked_on": "CONSOLE-TABLES-1/T2",
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-16T12:12:33.635069+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-16T12:12:44.682817+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-16T12:32:13.329317+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-16T12:32:42.138850+00:00",
+      "round": 2,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-16T12:42:23.506410+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-16T12:42:23.507010+00:00",
+      "round": 2,
+      "step": "hold"
+    },
+    {
+      "at": "2026-12-16T12:48:59.568749+00:00",
+      "by": "owner",
+      "choice": "more",
+      "round": 2,
+      "step": "owner decision"
+    },
+    {
+      "at": "2026-12-16T12:49:35.192815+00:00",
+      "round": 3,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-16T12:58:43.301440+00:00",
+      "step": "review"
+    }
+  ],
+  "stop": {
+    "at": "2026-12-16T12:42:23.507010+00:00",
+    "by": "owner",
+    "choice": "more",
+    "file": "apps/core/test/e2e/console-local-tables.postgres.e2e.test.ts",
+    "reason": "Owner: Fix it now",
+    "wait_id": "53a7e95e-eacb-4b53-9adf-167949d067ea",
+    "worker_round": 2
+  },
+  "stuck": {
+    "close": "a0fb2f4a-6018-46d5-b933-a069d82dce58",
+    "head": "942490e1fdb38228791059c6124e5c260201b59c",
+    "keys": {},
+    "round": 2
+  },
+  "touch_ids": [
+    "6b275f7eb8e93c23179bae0d"
+  ],
+  "touch_tracking": true,
+  "touches": 1,
+  "worker": "codex"
+}

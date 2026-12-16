@@ -1,4 +1,9 @@
+import { Mail, Users } from 'lucide-react';
+import { PageState } from '../../ui/compositions/page-state';
 import { SelectField } from '../../ui/compositions/select-field';
+import { TableFrame } from '../../ui/compositions/table-frame';
+import { TablePager } from '../../ui/compositions/table-pager';
+import { useLocalTablePage } from '../../ui/compositions/use-local-table-page';
 import { Button } from '../../ui/primitives/button';
 import {
   Card,
@@ -94,39 +99,54 @@ function InvitationTable({
   invitations: Invitation[];
   onRevoke: (id: string) => void;
 }) {
+  const { rows, frame, pager } = useLocalTablePage('Invitations', invitations);
   return (
-    <div className="mt-6 overflow-x-auto">
-      <table className="w-full text-left text-sm">
-        <caption className="sr-only">Pending invitations</caption>
-        <thead className="text-text-secondary">
-          <tr>
-            <th className="p-2">Email</th>
-            <th className="p-2">Role</th>
-            <th className="p-2">Expires</th>
-            <th className="p-2">Action</th>
-          </tr>
-        </thead>
-        <tbody>
-          {invitations.map((invitation) => (
-            <tr className="border-t border-border" key={invitation.id}>
-              <td className="p-2">{invitation.invitedEmail}</td>
-              <td className="p-2 capitalize">{invitation.role}</td>
-              <td className="p-2">
-                {new Date(invitation.expiresAt).toLocaleString()}
-              </td>
-              <td className="p-2">
-                <Button
-                  onClick={() => onRevoke(invitation.id)}
-                  size="sm"
-                  variant="outline"
+    <div className="mt-6">
+      <TableFrame {...frame} pager={<TablePager {...pager} />}>
+        {rows?.length ? (
+          <table className="w-full text-left text-sm">
+            <caption className="sr-only">Pending invitations</caption>
+            <thead className="h-[var(--table-header-height)] text-text-secondary">
+              <tr>
+                <th className="p-2">Email</th>
+                <th className="p-2">Role</th>
+                <th className="p-2">Expires</th>
+                <th className="p-2">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((invitation) => (
+                <tr
+                  className="h-[var(--table-row-height)] border-t border-border"
+                  key={invitation.id}
                 >
-                  Revoke
-                </Button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+                  <td className="p-2">{invitation.invitedEmail}</td>
+                  <td className="p-2 capitalize">{invitation.role}</td>
+                  <td className="p-2">
+                    {new Date(invitation.expiresAt).toLocaleString()}
+                  </td>
+                  <td className="p-2">
+                    <Button
+                      onClick={() => onRevoke(invitation.id)}
+                      size="sm"
+                      variant="outline"
+                    >
+                      Revoke
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <PageState
+            kind="empty"
+            icon={<Mail aria-hidden="true" />}
+            title="No pending invitations"
+            description="Enter a verified email above to invite someone."
+          />
+        )}
+      </TableFrame>
     </div>
   );
 }
@@ -138,63 +158,82 @@ function AccessGrantTable({
   grants: AccessGrant[];
   onUpdate: Props['onUpdateAccess'];
 }) {
+  const { rows, frame, pager } = useLocalTablePage('Access grants', grants);
   return (
-    <div className="mt-6 overflow-x-auto">
-      <table className="w-full text-left text-sm">
-        <caption className="sr-only">Console access grants</caption>
-        <thead className="text-text-secondary">
-          <tr>
-            <th className="p-2">Person</th>
-            <th className="p-2">Role</th>
-            <th className="p-2">Status</th>
-            <th className="p-2">Action</th>
-          </tr>
-        </thead>
-        <tbody>
-          {grants.map((grant) => (
-            <tr className="border-t border-border" key={grant.id}>
-              <td className="p-2">{grant.displayName ?? 'Unknown person'}</td>
-              <td className="p-2 capitalize">{grant.role}</td>
-              <td className="p-2 capitalize">
-                {grant.status.replace('_', ' ')}
-              </td>
-              <td className="p-2">
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    onClick={() =>
-                      onUpdate(grant.id, {
-                        role:
-                          grant.role === 'administrator'
-                            ? 'viewer'
-                            : 'administrator',
-                      })
-                    }
-                    size="sm"
-                    variant="outline"
-                  >
-                    Make{' '}
-                    {grant.role === 'administrator'
-                      ? 'Viewer'
-                      : 'Administrator'}
-                  </Button>
-                  <Button
-                    onClick={() =>
-                      onUpdate(grant.id, {
-                        status:
-                          grant.status === 'disabled' ? 'active' : 'disabled',
-                      })
-                    }
-                    size="sm"
-                    variant="outline"
-                  >
-                    {grant.status === 'disabled' ? 'Restore' : 'Disable'}
-                  </Button>
-                </div>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <div className="mt-6">
+      <TableFrame {...frame} pager={<TablePager {...pager} />}>
+        {rows?.length ? (
+          <table className="w-full text-left text-sm">
+            <caption className="sr-only">Console access grants</caption>
+            <thead className="h-[var(--table-header-height)] text-text-secondary">
+              <tr>
+                <th className="p-2">Person</th>
+                <th className="p-2">Role</th>
+                <th className="p-2">Status</th>
+                <th className="p-2">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((grant) => (
+                <tr
+                  className="h-[var(--table-row-height)] border-t border-border"
+                  key={grant.id}
+                >
+                  <td className="p-2">
+                    {grant.displayName ?? 'Unknown person'}
+                  </td>
+                  <td className="p-2 capitalize">{grant.role}</td>
+                  <td className="p-2 capitalize">
+                    {grant.status.replace('_', ' ')}
+                  </td>
+                  <td className="p-2">
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        onClick={() =>
+                          onUpdate(grant.id, {
+                            role:
+                              grant.role === 'administrator'
+                                ? 'viewer'
+                                : 'administrator',
+                          })
+                        }
+                        size="sm"
+                        variant="outline"
+                      >
+                        Make{' '}
+                        {grant.role === 'administrator'
+                          ? 'Viewer'
+                          : 'Administrator'}
+                      </Button>
+                      <Button
+                        onClick={() =>
+                          onUpdate(grant.id, {
+                            status:
+                              grant.status === 'disabled'
+                                ? 'active'
+                                : 'disabled',
+                          })
+                        }
+                        size="sm"
+                        variant="outline"
+                      >
+                        {grant.status === 'disabled' ? 'Restore' : 'Disable'}
+                      </Button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <PageState
+            kind="empty"
+            icon={<Users aria-hidden="true" />}
+            title="No Console access grants"
+            description="People with Console access will appear here."
+          />
+        )}
+      </TableFrame>
     </div>
   );
 }
