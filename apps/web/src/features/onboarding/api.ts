@@ -142,12 +142,20 @@ async function request<T>(
         ? body.error
         : {};
     const code = 'code' in error ? error.code : undefined;
+    const message = 'message' in error ? error.message : undefined;
+    // A generic server error gives no guidance for finding a Slack approver.
+    if (
+      path.startsWith('members?') &&
+      code === 'UNAVAILABLE' &&
+      message === recoveryMessages.INTERNAL_ERROR
+    )
+      throw new OnboardingApiError(code, response.status);
     throw new OnboardingApiError(
       typeof code === 'string' && Object.hasOwn(recoveryMessages, code)
         ? (code as OnboardingErrorCode)
         : 'INTERNAL_ERROR',
       response.status,
-      'message' in error ? error.message : undefined,
+      message,
     );
   }
   return body as T;

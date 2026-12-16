@@ -1,0 +1,59 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/core/test/e2e/onboarding-workspace.postgres.e2e.test.ts\tTest: The channel table stays ten rows tall as channels load, with rows scrolling inside it.\tONBOARD-CHANNEL-SEARCH/T2",
+      "kind": "bug",
+      "path": "apps/core/test/e2e/onboarding-workspace.postgres.e2e.test.ts",
+      "line": 179,
+      "text": "Test: The channel table stays ten rows tall as channels load, with rows scrolling inside it.",
+      "from": "blocking",
+      "item": "ONBOARD-CHANNEL-SEARCH/T2",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/core/test/e2e/onboarding-workspace.postgres.e2e.test.ts\tTest: The table first loads 20 channels and loads 10 more as the person scrolls near the end, showing skeleton rows while loading\tONBOARD-CHANNEL-SEARCH/T2",
+      "kind": "bug",
+      "path": "apps/core/test/e2e/onboarding-workspace.postgres.e2e.test.ts",
+      "line": 239,
+      "text": "Test: The table first loads 20 channels and loads 10 more as the person scrolls near the end, showing skeleton rows while loading",
+      "from": "blocking",
+      "item": "ONBOARD-CHANNEL-SEARCH/T2",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/web/src/features/onboarding/steps/workspace/workspace-channels.tsx\tShow an offline state when channel discovery pauses\tONBOARD-CHANNEL-SEARCH/T2",
+      "kind": "bug",
+      "path": "apps/web/src/features/onboarding/steps/workspace/workspace-channels.tsx",
+      "line": 64,
+      "text": "Show an offline state when channel discovery pauses",
+      "from": "blocking",
+      "item": "ONBOARD-CHANNEL-SEARCH/T2",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "edge\tapps/web/src/features/onboarding/steps/workspace/workspace-channels.tsx\tFollow-up: Avoid reporting no matches when earlier search pages contain results",
+      "kind": "edge",
+      "path": "apps/web/src/features/onboarding/steps/workspace/workspace-channels.tsx",
+      "line": 128,
+      "text": "Follow-up: Avoid reporting no matches when earlier search pages contain results",
+      "from": "review",
+      "item": "ONBOARD-CHANNEL-SEARCH/T2",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "edge\tapps/web/src/features/onboarding/steps/workspace/workspace-channels.tsx\tNot done: The table first loads 20 channels and loads 10 more as the person scrolls near the end, showing skeleton rows while loading",
+      "kind": "edge",
+      "path": "apps/web/src/features/onboarding/steps/workspace/workspace-channels.tsx",
+      "line": 116,
+      "text": "Not done: The table first loads 20 channels and loads 10 more as the person scrolls near the end, showing skeleton rows while loading",
+      "from": "review",
+      "item": "ONBOARD-CHANNEL-SEARCH/T2",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}
