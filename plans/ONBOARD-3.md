@@ -12,7 +12,7 @@
 - The pill area has a maximum height and scrolls inside itself, so the whole of step 3 fits in the window without scrolling the page. A "Refresh channels" button with an icon reloads the list and keeps your selected pills. (Source: owner request, 16 December 2026: "make the pills UI section have a max height, so entire can be seen in the viewport itself instead of scrolling it beyond that, and let the pills have internal scrolling. give a refresh channels button with icon")
 - From any later step, you can go back to step 2, then move forward again to any step you have already reached.
 
-Design: [Approved onboarding V2](../docs/reference/onboarding/gantry-onboarding-v2.dc.html), Assign Work's "Give it one place to start" search and pills, with the owner's changes for several pills, Join, the pill area's maximum height and Refresh channels; no new screen or step.
+Design: none (reuses the approved onboarding V2 reference, docs/reference/onboarding/gantry-onboarding-v2.dc.html, Assign Work's search and pills, with the owner's changes for several pills, Join, the pill area's maximum height and Refresh channels; no new screen or step)
 
 ## Why
 
