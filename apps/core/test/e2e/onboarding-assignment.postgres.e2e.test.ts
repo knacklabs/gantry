@@ -92,6 +92,7 @@ const channels = [
 ];
 const names: Record<string, string> = {
   UAPPROVER: 'Alex Morgan',
+  USECOND: 'Priya Raman',
   UREPLIER: 'Sam Rivera',
   UOUTSIDER: 'Taylor Chen',
 };
@@ -227,9 +228,13 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           if (channel === 'CMANUAL01' && request.limit !== '1000')
             return Response.json({ ok: false, error: 'missing_scope' });
           const second = Boolean(request.cursor);
+          const pages =
+            channel === 'CNEXT0001'
+              ? [['USECOND', 'UREPLIER'], ['UOUTSIDER']]
+              : [['UAPPROVER'], ['UREPLIER', 'UOUTSIDER']];
           return Response.json({
             ok: true,
-            members: second ? ['UREPLIER', 'UOUTSIDER'] : ['UAPPROVER'],
+            members: pages[second ? 1 : 0],
             response_metadata: { next_cursor: second ? '' : 'members-page-2' },
           });
         },
@@ -478,7 +483,10 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
 
     it('picks the conversation, approver and reply list with paged lists and switches only the onboarding installation', async () => {
       await openAssignment();
-      await page.getByRole('button', { name: /team-support/ }).click();
+      await page
+        .getByRole('region', { name: 'Slack channel list' })
+        .getByRole('button', { name: /team-support/ })
+        .click();
       await page
         .getByRole('combobox', { name: 'Approver', exact: true })
         .waitFor();
@@ -585,15 +593,20 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           .getByLabel('Search Slack channels', { exact: true })
           .fill('customer');
         // Pills now toggle independently. Remove the old installation before replacing it.
-        await page.getByRole('button', { name: /team-support/ }).click();
+        await page
+          .getByRole('region', { name: 'Slack channel list' })
+          .getByRole('button', { name: /team-support/ })
+          .click();
         await page.getByRole('button', { name: /customer-success/ }).click();
         await page
           .getByRole('combobox', { name: 'Approver', exact: true })
           .click();
         await page
-          .getByRole('option', { name: 'Alex Morgan', exact: true })
+          .getByRole('option', { name: 'Priya Raman', exact: true })
           .click();
-        await page.getByLabel('Everyone', { exact: true }).check();
+        await page
+          .getByLabel('Everyone in the channel', { exact: true })
+          .check();
         await save();
         const current = await new PostgresOnboardingSetupRepository(
           runtime.service.db,
@@ -688,7 +701,196 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       await expect.poll(() => saved.getAttribute('aria-pressed')).toBe('true');
     }, 60_000);
 
-    it('saves several channels and shows them again on return', async () => {
+    async function chooseApprover(name: string) {
+      await page
+        .getByRole('combobox', { name: 'Approver', exact: true })
+        .click();
+      await page.getByRole('option', { name, exact: true }).click();
+    }
+
+    it('sets the approver and replies for each channel, with explainers and Same for all', async () => {
+      await openAssignment();
+      const box = page.getByRole('region', { name: 'Slack channel list' });
+      await box.getByRole('button', { name: /team-support/ }).click();
+      await box.getByRole('button', { name: /customer-success/ }).click();
+      const settings = page.getByRole('region', { name: 'Channel settings' });
+      const first = settings.getByRole('button', { name: /team-support/ });
+      const second = settings.getByRole('button', { name: /customer-success/ });
+      expect(await settings.getByRole('listitem').count()).toBe(2);
+      expect(await first.innerText()).toContain('Say Hello channel');
+      expect(await first.getAttribute('aria-expanded')).toBe('true');
+      await chooseApprover('Alex Morgan');
+      expect(await second.innerText()).toContain('Needs an approver');
+      expect(
+        await page
+          .getByRole('button', { name: 'Continue', exact: true })
+          .isDisabled(),
+      ).toBe(true);
+      expect(memberPages.map((entry) => entry.channel)).toEqual(['COLD00001']);
+      await second.click();
+      await page.getByRole('combobox', { name: 'Approver' }).click();
+      const options = page.getByRole('option');
+      await options.first().waitFor();
+      expect(await options.allTextContents()).toEqual([
+        'Priya Raman',
+        'Sam Rivera',
+      ]);
+      await page.getByRole('option', { name: 'Priya Raman' }).click();
+      await page.getByRole('radio', { name: 'Selected people' }).check();
+      await page.getByRole('checkbox', { name: 'Sam Rivera' }).click();
+      const tooltipCopy = [
+        {
+          label: 'Everyone in the channel',
+          copy: 'Anyone in this channel can message Alex and get a reply.',
+        },
+        {
+          label: 'Selected people',
+          copy: 'Only the people you tick can get a reply. Alex does not reply to messages from anyone else in this channel. The approver is always included.',
+        },
+      ];
+      for (const { label, copy } of tooltipCopy) {
+        const radio = page.getByLabel(label, { exact: true });
+        const describedBy = await radio.getAttribute('aria-describedby');
+        expect(describedBy).toBeTruthy();
+        expect(await page.locator(`[id="${describedBy}"]`).textContent()).toBe(
+          copy,
+        );
+        const info = page.getByRole('button', { name: `About ${label}` });
+        await info.hover();
+        const tooltip = page.getByRole('tooltip');
+        await tooltip.waitFor();
+        expect(await tooltip.textContent()).toBe(copy);
+        await expectReadableText(tooltip);
+        await page.mouse.move(0, 0);
+        await page.keyboard.press('Escape');
+        await expect.poll(() => tooltip.count()).toBe(0);
+        await info.focus();
+        await tooltip.waitFor();
+        expect(await tooltip.textContent()).toBe(copy);
+      }
+
+      await first.click();
+      await page.getByRole('combobox', { name: 'Approver' }).waitFor();
+      expect(memberPages.map((entry) => entry.channel)).toEqual([
+        'COLD00001',
+        'CNEXT0001',
+      ]);
+      await save();
+      const saved = Object.values((await readSettings()).conversations);
+      expect(
+        saved.find((entry) => entry.externalId === 'COLD00001'),
+      ).toMatchObject({
+        controlApprovers: ['UAPPROVER'],
+        senderPolicy: { allow: '*' },
+      });
+      expect(
+        saved.find((entry) => entry.externalId === 'CNEXT0001'),
+      ).toMatchObject({
+        controlApprovers: ['USECOND'],
+        senderPolicy: { allow: ['UREPLIER', 'USECOND'] },
+      });
+      await page.getByRole('button', { name: 'Back', exact: true }).click();
+      const sameForAll = settings.getByRole('switch', {
+        name: 'Same for all channels',
+      });
+      expect(await sameForAll.getAttribute('aria-checked')).toBe('false');
+      await sameForAll.click();
+      expect(await sameForAll.getAttribute('aria-checked')).toBe('true');
+      const everyoneInfo = page.getByRole('button', {
+        name: 'About Everyone in the channel',
+      });
+      await page
+        .getByText('Channels and reply access saved.', { exact: true })
+        .waitFor({ state: 'hidden' });
+      await mkdir('.forge/screens', { recursive: true });
+      for (const [width, height] of [
+        [1440, 900],
+        [375, 812],
+      ]) {
+        await page.setViewportSize({ width, height });
+        // Scrolling closes a tooltip. Bring the whole card into view before opening it.
+        await settings.scrollIntoViewIfNeeded();
+        await first.hover();
+        await everyoneInfo.hover();
+        await page.getByRole('tooltip').waitFor();
+        await page.screenshot({
+          path: `.forge/screens/assignment-channel-settings-${width}.png`,
+        });
+        expect(await page.getByRole('tooltip').isVisible()).toBe(true);
+      }
+      await page.setViewportSize({ width: 1440, height: 900 });
+
+      const [refused] = await Promise.all([
+        page.waitForResponse(
+          (response) =>
+            response.url().endsWith('/ui/api/onboarding/assignment') &&
+            response.request().method() === 'POST',
+        ),
+        page.getByRole('button', { name: 'Continue', exact: true }).click(),
+      ]);
+      expect(refused.status()).toBe(400);
+      const saveError = settings.getByRole('alert').filter({
+        hasText:
+          'UAPPROVER is not a member of #customer-success. Choose a member of that channel.',
+      });
+      await saveError.waitFor();
+      await expectReadableText(saveError);
+      expect(await second.getAttribute('aria-expanded')).toBe('true');
+      expect(await saveError.textContent()).toContain('#customer-success');
+
+      await page
+        .getByRole('combobox', { name: 'Approver', exact: true })
+        .click();
+      await page
+        .getByRole('option', { name: 'Sam Rivera', exact: true })
+        .click();
+      await save();
+      const copied = Object.values((await readSettings()).conversations);
+      for (const id of ['COLD00001', 'CNEXT0001']) {
+        expect(copied.find((entry) => entry.externalId === id)).toMatchObject({
+          controlApprovers: ['UREPLIER'],
+          senderPolicy: { allow: '*', mode: 'trigger' },
+        });
+      }
+
+      await page.getByRole('button', { name: 'Back', exact: true }).click();
+      expect(await sameForAll.getAttribute('aria-checked')).toBe('true');
+      await sameForAll.click();
+      await chooseApprover('Alex Morgan');
+      expect(await second.innerText()).toContain('Sam Rivera · Everyone');
+
+      await second.click();
+      await page.getByRole('radio', { name: 'Selected people' }).check();
+      await page.getByRole('button', { name: 'Load more members' }).click();
+      await page.getByRole('checkbox', { name: 'Taylor Chen' }).click();
+      await sameForAll.click();
+      await first.click();
+      // Sam is known from the second channel, but not on the first page here.
+      const trigger = page.getByRole('combobox', { name: 'Approver' });
+      expect(await trigger.innerText()).toContain('Sam Rivera');
+      await trigger.click();
+      expect(await page.getByRole('option').allTextContents()).toEqual([
+        'Alex Morgan',
+      ]);
+      await page.keyboard.press('Escape');
+      await save();
+      const restricted = Object.values((await readSettings()).conversations);
+      for (const id of ['COLD00001', 'CNEXT0001']) {
+        expect(
+          restricted.find((entry) => entry.externalId === id),
+        ).toMatchObject({
+          controlApprovers: ['UREPLIER'],
+          senderPolicy: { allow: ['UOUTSIDER', 'UREPLIER'], mode: 'trigger' },
+        });
+      }
+      await openAssignment();
+      await trigger.waitFor();
+      expect(await trigger.innerText()).toContain('UREPLIER');
+      await page.getByRole('button', { name: 'Load more members' }).click();
+      await expect.poll(() => trigger.innerText()).toContain('Sam Rivera');
+    }, 60000);
+
+    it('saves each channel with its own settings and shows them again on return', async () => {
       paginatedChannelFixture = true;
       await openAssignment();
       const box = page.getByRole('region', { name: 'Slack channel list' });
@@ -699,14 +901,10 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       const firstJoin = page.getByRole('button', {
         name: 'Join selected channels (1)',
       });
-      await firstJoin.click();
-      await expect.poll(() => privateChannel.innerText()).toContain('Joined');
-      await page
-        .getByRole('combobox', { name: 'Approver', exact: true })
-        .click();
-      await page
-        .getByRole('option', { name: 'Alex Morgan', exact: true })
-        .click();
+      const panel = page.getByRole('region', { name: 'Channel settings' });
+      const first = panel.getByRole('button', { name: /private-project/ });
+      expect(await first.isDisabled()).toBe(true);
+      expect(await first.innerText()).toContain('Join first');
       await box.evaluate((element) => {
         element.scrollTop = element.scrollHeight;
       });
@@ -717,8 +915,36 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       await laterChannel.click();
       expect(await privateChannel.getAttribute('aria-pressed')).toBe('true');
       expect(await laterChannel.getAttribute('aria-pressed')).toBe('true');
+      const second = panel.getByRole('button', { name: /customer-success/ });
+      expect(await second.innerText()).toContain('Say Hello channel');
+      expect(await first.innerText()).not.toContain('Say Hello channel');
+      await firstJoin.click();
+      await expect.poll(() => privateChannel.innerText()).toContain('Joined');
+      await page
+        .getByRole('combobox', { name: 'Approver', exact: true })
+        .click();
+      await page
+        .getByRole('option', { name: 'Alex Morgan', exact: true })
+        .click();
+      expect(await first.innerText()).toContain('Say Hello channel');
+      await second.click();
+      await chooseApprover('Priya Raman');
+      await page.getByRole('radio', { name: 'Selected people' }).check();
+      const sam = page.getByRole('checkbox', { name: 'Sam Rivera' });
+      await sam.click();
       await save();
-
+      await page.getByText(/verification code in private-project/).waitFor();
+      await page.getByRole('button', { name: 'Back', exact: true }).click();
+      await expect
+        .poll(() => first.innerText())
+        .toContain('Alex Morgan · Everyone');
+      expect(await second.innerText()).toContain('Priya Raman · 2 people');
+      await second.click();
+      expect(
+        await page.getByRole('radio', { name: 'Selected people' }).isChecked(),
+      ).toBe(true);
+      expect(await sam.isChecked()).toBe(true);
+      // Reload with an off-page selection so discovery cannot supply its privacy.
       await openAssignment();
       for (const pill of [privateChannel, laterChannel]) {
         await pill.waitFor();

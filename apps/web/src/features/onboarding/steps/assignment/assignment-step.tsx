@@ -1,4 +1,3 @@
-import { useInfiniteQuery } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 
@@ -17,6 +16,15 @@ import {
   type Selection,
 } from '../../channels/use-join-channels';
 import { useSlackChannels } from '../../channels/use-slack-channels';
+import { useChannelMembers } from './use-channel-members';
+import { ChannelSettingsList } from './channel-settings-list';
+import {
+  assignmentChannel,
+  restoredSettings,
+  sameSettings,
+  type ChannelSettings,
+  validApprover,
+} from './channel-settings';
 import { MemberFields } from './member-fields';
 import './assignment.css';
 
@@ -36,8 +44,8 @@ export function AssignmentStep(props: OnboardingScreenProps) {
 }
 
 function AssignmentForm({ status, navigate, refresh }: OnboardingScreenProps) {
+  const employee = status.agent?.name ?? 'your employee';
   const accountId = status.setup?.providerAccountId ?? '';
-  const saved = status.conversations[0];
   const [selection, setSelection] = useState<Selection[]>(() =>
     status.conversations.map((item) => ({
       id: item.externalConversationId,
@@ -47,13 +55,14 @@ function AssignmentForm({ status, navigate, refresh }: OnboardingScreenProps) {
     })),
   );
   const [notice, setNotice] = useState('');
-  const [approver, setApprover] = useState(saved?.approverExternalUserId ?? '');
-  const [restricted, setRestricted] = useState(
-    Boolean(saved?.replyAllowedExternalUserIds.length),
+  const [settings, setSettings] = useState(() =>
+    restoredSettings(status.conversations),
   );
-  const [replyIds, setReplyIds] = useState(
-    saved?.replyAllowedExternalUserIds ?? [],
+  const [shared, setShared] = useState(() =>
+    sameSettings(Object.values(settings)),
   );
+  const [opened, setOpened] = useState<string>();
+  const [refused, setRefused] = useState<OnboardingApiError>();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const request = useRef<{ payload: string; key: string } | null>(null);
@@ -69,7 +78,31 @@ function AssignmentForm({ status, navigate, refresh }: OnboardingScreenProps) {
     );
   }, [channels.data]);
   const joins = useJoinChannels(accountId, status.setup?.version, selection);
-  const conversation = joins.ready[0];
+  const conversation =
+    joins.ready.find((item) => item.id === opened) ?? joins.ready[0];
+  const current = conversation && settings[conversation.id];
+
+  function edit(change: Partial<ChannelSettings>, copy = shared) {
+    if (!current) return;
+    const value = { ...current, ...change };
+    setSettings(
+      Object.fromEntries(
+        selection.map(({ id }) => [
+          id,
+          copy || id === conversation.id ? value : settings[id],
+        ]),
+      ),
+    );
+    const rejected = refused?.externalConversationId;
+    if (
+      rejected &&
+      (copy || rejected === conversation.id) &&
+      value.approver !== settings[rejected].approver
+    )
+      setRefused(undefined);
+    setError(null);
+  }
+
   function choose(choice: Selection) {
     const removing = selection.some((item) => item.id === choice.id);
     const next = removing
@@ -84,61 +117,43 @@ function AssignmentForm({ status, navigate, refresh }: OnboardingScreenProps) {
     setNotice('');
     setSelection(next);
     joins.forgetRemoved(next);
-    if (
+    const reset =
       !next.length ||
       next[0].kind === 'direct' ||
-      selection[0]?.kind === 'direct'
-    ) {
-      setApprover('');
-      setReplyIds([]);
-      setRestricted(false);
-    }
+      selection[0]?.kind === 'direct';
+    if (reset) setShared(false);
+    setSettings(
+      Object.fromEntries(
+        next.map(({ id }) => [
+          id,
+          settings[id] ??
+            (!reset && shared ? settings[selection[0].id] : undefined) ?? {
+              approver: '',
+              restricted: false,
+              replyIds: [],
+            },
+        ]),
+      ),
+    );
+    if (!next.some((item) => item.id === opened)) setOpened(undefined);
+    if (!next.some((item) => item.id === refused?.externalConversationId))
+      setRefused(undefined);
     setError(null);
   }
-  const direct = conversation?.kind === 'direct';
-  const members = useInfiniteQuery({
-    queryKey: ['onboarding', 'members', accountId, conversation?.id],
-    queryFn: ({ pageParam, signal }) =>
-      onboardingApi.members(
-        {
-          providerAccountId: accountId,
-          externalConversationId: conversation!.id,
-          cursor: pageParam,
-          limit: 50,
-        },
-        { signal },
-      ),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (page) => page.nextCursor ?? undefined,
-    enabled: Boolean(accountId && conversation && !direct),
-    staleTime: 0,
-    gcTime: 0,
-    retry: false,
-  });
+  const members = useChannelMembers(accountId, conversation);
   const channelError = channels.isError ? recovery(channels.error) : null;
-  const memberError = members.isError ? recovery(members.error) : null;
+  const memberError = members.error ? recovery(members.error) : null;
   useOnboardingError('assignment', error ?? memberError ?? channelError);
-  const people = [
-    ...new Map(
-      members.data?.pages
-        .flatMap((page) => page.members)
-        .map((member) => [member.externalUserId, member]),
-    ).values(),
-  ];
-  const manual =
-    !members.data &&
-    members.isError &&
-    members.error instanceof OnboardingApiError &&
-    (members.error.status >= 500 || members.error.status === 0);
-  const validApprover =
-    direct ||
-    (Boolean(approver) &&
-      (manual
-        ? /^[A-Za-z0-9][A-Za-z0-9._:@-]{0,127}$/.test(approver)
-        : people.some((member) => member.externalUserId === approver) ||
-          (conversation?.id === saved?.externalConversationId &&
-            approver === saved?.approverExternalUserId)));
-  const canSave = Boolean(accountId && conversation && validApprover);
+  const canSave = Boolean(
+    accountId &&
+    conversation &&
+    joins.ready.every(
+      (item) =>
+        item.kind === 'direct' ||
+        (validApprover(settings[item.id]) &&
+          refused?.externalConversationId !== item.id),
+    ),
+  );
 
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -146,14 +161,9 @@ function AssignmentForm({ status, navigate, refresh }: OnboardingScreenProps) {
     const body: OnboardingAssignmentRequest = {
       expectedVersion: status.setup.version,
       providerAccountId: accountId,
-      channels: joins.ready.map(({ id }) => ({
-        externalConversationId: id,
-        ...(direct ? {} : { approverExternalUserId: approver }),
-        replyAllowedExternalUserIds:
-          restricted && !direct
-            ? [...new Set([...replyIds, approver])].sort()
-            : [],
-      })),
+      channels: joins.ready.map((item) =>
+        assignmentChannel(item, settings[item.id]),
+      ),
     };
     const payload = JSON.stringify(body);
     if (request.current?.payload !== payload)
@@ -165,9 +175,15 @@ function AssignmentForm({ status, navigate, refresh }: OnboardingScreenProps) {
       await onboardingApi.assign(body, { idempotencyKey: request.current.key });
       await refresh();
       navigate('verification');
-      toast.success('Conversation and reply access saved.');
+      toast.success('Channels and reply access saved.');
     } catch (failure) {
-      setError(recovery(failure));
+      if (
+        failure instanceof OnboardingApiError &&
+        failure.externalConversationId
+      ) {
+        setOpened(failure.externalConversationId);
+        setRefused(failure);
+      } else setError(recovery(failure));
     } finally {
       busy.current = false;
       setSaving(false);
@@ -182,9 +198,7 @@ function AssignmentForm({ status, navigate, refresh }: OnboardingScreenProps) {
       aria-labelledby="assignment-title"
     >
       <header className="assignment-heading">
-        <h1 id="assignment-title">
-          Put {status.agent?.name ?? 'your employee'} to work
-        </h1>
+        <h1 id="assignment-title">Put {employee} to work</h1>
         <p className="assignment-workspace">
           <Check aria-hidden="true" />
           {status.workspace?.label ?? 'Slack workspace'} connected
@@ -208,40 +222,38 @@ function AssignmentForm({ status, navigate, refresh }: OnboardingScreenProps) {
             selected={selection}
             choose={choose}
             joins={joins}
-            employee={status.agent?.name ?? 'your employee'}
+            employee={employee}
             notice={notice}
             error={channelError}
           />
-          <div className="assignment-settings">
-            {conversation ? (
+          <ChannelSettingsList
+            selection={selection}
+            ready={joins.ready}
+            opened={conversation?.id}
+            open={setOpened}
+            settings={settings}
+            names={members.names}
+            refused={refused}
+            shared={shared}
+            onShare={(checked) => {
+              if (checked) edit({}, true);
+              setShared(checked);
+            }}
+          >
+            {conversation && current && (
               <MemberFields
                 key={conversation.id}
-                direct={direct}
-                members={people}
-                loading={!direct && members.isPending}
+                employee={employee}
+                {...members.fields}
+                approverName={members.names.get(current.approver)}
                 error={memberError}
-                manual={manual}
-                retry={() => void members.refetch()}
-                more={Boolean(members.hasNextPage)}
-                loadingMore={members.isFetchingNextPage}
-                loadMore={() => void members.fetchNextPage()}
-                approver={approver}
-                setApprover={setApprover}
-                restricted={restricted}
-                setRestricted={setRestricted}
-                replyIds={replyIds}
-                setReplyIds={setReplyIds}
+                {...current}
+                setApprover={(approver) => edit({ approver })}
+                setRestricted={(restricted) => edit({ restricted })}
+                setReplyIds={(replyIds) => edit({ replyIds })}
               />
-            ) : (
-              <section className="assignment-section">
-                <h2>Channel settings</h2>
-                <p className="assignment-help">
-                  Choose a joined channel to set its approver and who can get
-                  replies.
-                </p>
-              </section>
             )}
-          </div>
+          </ChannelSettingsList>
         </fieldset>
       )}
       {error && (

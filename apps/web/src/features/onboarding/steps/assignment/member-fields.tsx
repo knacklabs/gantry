@@ -1,3 +1,4 @@
+import { Info } from 'lucide-react';
 import { useState } from 'react';
 
 import { Button } from '../../../../ui/primitives/button';
@@ -12,11 +13,17 @@ import {
   SelectValue,
 } from '../../../../ui/primitives/select';
 import { Skeleton } from '../../../../ui/primitives/skeleton';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '../../../../ui/primitives/tooltip';
 import type { OnboardingMembersResponse } from '../../api';
 
 type Member = OnboardingMembersResponse['members'][number];
 
 export function MemberFields({
+  employee,
   direct,
   members,
   loading,
@@ -27,12 +34,14 @@ export function MemberFields({
   loadingMore,
   loadMore,
   approver,
+  approverName,
   setApprover,
   restricted,
   setRestricted,
   replyIds,
   setReplyIds,
 }: {
+  employee: string;
   direct: boolean;
   members: Member[];
   loading: boolean;
@@ -43,6 +52,7 @@ export function MemberFields({
   loadingMore: boolean;
   loadMore: () => void;
   approver: string;
+  approverName?: string;
   setApprover: (id: string) => void;
   restricted: boolean;
   setRestricted: (value: boolean) => void;
@@ -50,18 +60,25 @@ export function MemberFields({
   setReplyIds: (ids: string[]) => void;
 }) {
   const [search, setSearch] = useState('');
-  const options = [
-    ...new Map(
-      [
-        ...members,
-        ...[approver, ...replyIds]
-          .filter(Boolean)
-          .filter(
-            (id) => !members.some((member) => member.externalUserId === id),
-          )
-          .map((id) => ({ externalUserId: id, displayName: id })),
-      ].map((member) => [member.externalUserId, member]),
-    ).values(),
+  // Keep saved recipients removable even before their member page loads.
+  const recipients = new Map(
+    members.map((member) => [member.externalUserId, member]),
+  );
+  for (const id of replyIds) {
+    if (!recipients.has(id))
+      recipients.set(id, { externalUserId: id, displayName: id });
+  }
+  const modes = [
+    {
+      label: 'Everyone in the channel',
+      description: `Anyone in this channel can message ${employee} and get a reply.`,
+      value: false,
+    },
+    {
+      label: 'Selected people',
+      description: `Only the people you tick can get a reply. ${employee} does not reply to messages from anyone else in this channel. The approver is always included.`,
+      value: true,
+    },
   ];
   return (
     <>
@@ -104,17 +121,23 @@ export function MemberFields({
                     saving.
                   </p>
                 </Field>
-              ) : options.length > 0 ? (
+              ) : members.length > 0 ? (
                 <Field>
                   <FieldLabel className="sr-only" htmlFor="assignment-approver">
                     Approver
                   </FieldLabel>
                   <Select value={approver} onValueChange={setApprover}>
-                    <SelectTrigger id="assignment-approver" className="w-full">
-                      <SelectValue placeholder="Choose a conversation member" />
+                    <SelectTrigger
+                      id="assignment-approver"
+                      aria-describedby="assignment-approver-help"
+                      className="w-full"
+                    >
+                      <SelectValue placeholder="Choose an approver">
+                        {approverName || approver}
+                      </SelectValue>
                     </SelectTrigger>
                     <SelectContent className="assignment-select">
-                      {options.map((member) => (
+                      {members.map((member) => (
                         <SelectItem
                           key={member.externalUserId}
                           value={member.externalUserId}
@@ -155,37 +178,55 @@ export function MemberFields({
             )}
           </>
         )}
-        <p className="assignment-help">
-          Anything it cannot do alone waits for the approver.
-        </p>
+        {!direct && (
+          <p className="assignment-help" id="assignment-approver-help">
+            Signs off on {employee}&apos;s riskier actions in this channel. Pick
+            a member of this channel.
+          </p>
+        )}
       </section>
       {!direct && (
         <section
           className="assignment-section"
           aria-labelledby="assignment-replies-title"
         >
-          <h2 id="assignment-replies-title">Who may get replies?</h2>
+          <h2 id="assignment-replies-title">Who can it reply to?</h2>
           <fieldset className="assignment-reply-mode">
             <legend className="sr-only">Reply access</legend>
-            {[false, true].map((value) => (
-              <label key={String(value)}>
-                <input
-                  type="radio"
-                  name="assignment-reply-mode"
-                  value={String(value)}
-                  checked={restricted === value}
-                  onChange={() => setRestricted(value)}
-                />
-                {value ? 'Selected people' : 'Everyone'}
-              </label>
+            {modes.map(({ label, description, value }) => (
+              <div key={label} className="assignment-mode">
+                <label>
+                  <input
+                    type="radio"
+                    name="assignment-reply-mode"
+                    value={String(value)}
+                    checked={restricted === value}
+                    aria-describedby={`reply-help-${value}`}
+                    onChange={() => setRestricted(value)}
+                  />
+                  {label}
+                </label>
+                <span id={`reply-help-${value}`} hidden>
+                  {description}
+                </span>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label={`About ${label}`}
+                    >
+                      <Info aria-hidden="true" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent className="assignment-tooltip" sideOffset={4}>
+                    {description}
+                  </TooltipContent>
+                </Tooltip>
+              </div>
             ))}
           </fieldset>
-          <p className="assignment-help">
-            Everyone’s messages are saved.{' '}
-            {restricted
-              ? 'Only selected people can trigger a reply. The approver is always included.'
-              : 'Anyone in the conversation can trigger a reply.'}
-          </p>
           {restricted && (
             <>
               {manual ? (
@@ -207,7 +248,7 @@ export function MemberFields({
                 </Field>
               )}
               <div className="assignment-members">
-                {options
+                {[...recipients.values()]
                   .filter((member) =>
                     member.displayName
                       .toLocaleLowerCase()
