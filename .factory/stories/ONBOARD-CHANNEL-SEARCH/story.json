@@ -19,7 +19,7 @@
   },
   "doc": "plans/ONBOARD-CHANNEL-SEARCH.md",
   "human_touches": 1,
-  "status": "approved",
+  "status": "read",
   "steps": [
     {
       "at": "2026-12-16T09:14:39.838101+00:00",
@@ -36,6 +36,10 @@
     {
       "at": "2026-12-16T09:27:49.410673+00:00",
       "step": "approved"
+    },
+    {
+      "at": "2026-12-16T09:34:56.584162+00:00",
+      "step": "read"
     }
   ],
   "title": "Find Slack channels during onboarding",
