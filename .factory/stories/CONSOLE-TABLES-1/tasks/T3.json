@@ -17,7 +17,7 @@
       "gain": 3,
       "harm": 3,
       "line": 96,
-      "outcome": "open",
+      "outcome": "fixed in round 2",
       "reason": "",
       "round": 1,
       "security": false,
@@ -30,7 +30,7 @@
       "gain": 4,
       "harm": 3,
       "line": 148,
-      "outcome": "open",
+      "outcome": "fixed in round 2",
       "reason": "",
       "round": 1,
       "security": false,
@@ -56,7 +56,7 @@
       "gain": 3,
       "harm": 3,
       "line": 235,
-      "outcome": "open",
+      "outcome": "fixed in round 2",
       "reason": "",
       "round": 1,
       "security": false,
@@ -69,7 +69,7 @@
       "gain": 3,
       "harm": 3,
       "line": 259,
-      "outcome": "open",
+      "outcome": "fixed in round 2",
       "reason": "",
       "round": 1,
       "security": false,
@@ -82,7 +82,7 @@
       "gain": 3,
       "harm": 3,
       "line": 151,
-      "outcome": "open",
+      "outcome": "fixed in round 2",
       "reason": "",
       "round": 1,
       "security": false,
@@ -92,88 +92,33 @@
   ],
   "review": {
     "blocking_level": "P1",
-    "branch_diff": "fa124388bb3b26042a748f3ae8a56925c962c34fce19dce15ab722f034044381",
-    "changed": "1fcc6e19fb53a59b247b40aa818217b0ef7fdcce200a0bd8bc44bc859736bf2d",
-    "commit": "69ccaf8524aaed0ae66e71df5cdebc4dea80cb59",
+    "branch_diff": "22aa85efea2327bb70f7637cf3203df2393324f26e1d1b38f6654000245997b9",
+    "changed": "aaced9c8f980387278fff6f4d5cb9cdd539abf2a788863ce3ae76e2b03798b45",
+    "commit": "972a81f84f4e37e96db8595ff23b2b6d51cbfb9b",
     "dismissals": [],
     "family": "codex",
     "finding_numbers": {
-      "1": 1,
-      "2": 2,
-      "3": 3,
-      "4": 4,
-      "5": 5,
-      "6": 6
+      "1": 3
     },
     "findings": [
       {
-        "body": "Gain 3, Work 2, Harm 3\nRaise: Functional\nCase: normal use - An administrator changes a person's role or disables access and the invitations request fails during refresh.\nThe combined validation throws before either successful response is applied. The grant table therefore continues displaying the old role or status even when the server returned the updated grants. The reverse also affects invitation revocations. Previously each successful response updated its own list. Apply successful refreshes independently and retain the refresh warning for failed reads, while keeping initial failures distinct from empty results.\nAdds work: Preserve successful sibling refreshes; F 2 x H 2 = 4; 2 x C = 2",
-        "file": "apps/web/src/features/auth/authentication-access-route.tsx",
+        "body": "Gain 3, Work 2, Harm 3\nRaise: Test\nCase: normal use - An administrator opens channel accounts or Authentication & Access while the initial read is pending.\nThe repaired test correctly gates both reads and checks the settled empty states. However, lines 45\u201350 only measure the space around the loading label. A panel with invisible skeleton bars would retain exactly those dimensions and pass every assertion. Verify that the placeholders are visibly rendered while the requests are held, using a focused visual assertion that remains independent of private markup.",
+        "file": "apps/core/test/e2e/console-local-tables.postgres.e2e.test.ts",
         "gain": 3,
         "harm": 3,
-        "line": 96,
-        "priority": "P1",
-        "title": "A failed invitations refresh discards successful access grant updates",
-        "work": 2
-      },
-      {
-        "body": "Gain 4, Work 2, Harm 3\nRaise: Test\nCase: normal use - A user opens Roster on a tall display or a short phone.\nThe test records the frame height at 50 rows and only checks that the three-row last page has the same height. A fixed six-row frame would pass both this comparison and the internal scrolling assertion. Measure the available viewport space at different heights and check the minimum against ten normal rows plus the header, including the short last page.",
-        "file": "apps/core/test/e2e/console-roster.postgres.e2e.test.ts",
-        "gain": 4,
-        "harm": 3,
-        "line": 148,
-        "priority": "P1",
-        "title": "Test: Console tables fill the available viewport height, reserve space for at least ten rows and scroll internally when needed.",
-        "work": 2
-      },
-      {
-        "body": "Gain 4, Work 2, Harm 3\nRaise: Test\nCase: normal use - A new installation has no channel accounts or pending invitations.\nThe channel account check waits for empty text without establishing that the read has settled. The gated access check verifies loading but releases the request into populated lists. Both checks would pass if channel accounts showed an empty state immediately during loading or if the settled empty invitations table displayed nothing. Gate the initially empty read, verify the busy skeleton and absence of empty text, then release it and verify the settled empty state. Exercise the new empty invitations branch before seeding invitations.",
-        "file": "apps/core/test/e2e/console-local-tables.postgres.e2e.test.ts",
-        "gain": 4,
-        "harm": 3,
-        "line": 22,
+        "line": 47,
         "priority": "P1",
         "title": "Test: Every table shows a skeleton while loading and a clear empty state when it has no results.",
         "work": 2
-      },
-      {
-        "body": "Gain 3, Work 2, Harm 3\nRaise: Test\nCase: normal use - A user opens the three-row Chat comparison or an empty channel account list.\nThe single-page Chat check and the empty account check only verify a disabled Next button. A pager that hides the size selector, Previous button and numbered current page on small lists would pass the entire new spec. Assert that the complete controls remain available on these paths, with the appropriate disabled and current-page states.",
-        "file": "apps/core/test/e2e/console-local-tables.postgres.e2e.test.ts",
-        "gain": 3,
-        "harm": 3,
-        "line": 235,
-        "priority": "P1",
-        "title": "Test: Every table offers page size, previous and next controls, and page numbers using shadcn base Pagination.",
-        "work": 2
-      },
-      {
-        "body": "Gain 3, Work 1, Harm 3\nRaise: Gate\nCase: normal use - An administrator opens Authentication & Access while the initial read is pending.\nThe recorded functional check describes settled empty lists, pagination and scrolling, but never reports seeing a loading skeleton or verifying that empty text stays hidden during a pending read. That leaves the loading half of covered item 4 unexamined in the required walkthrough. Exercise the delayed read and record what appears before and after it settles.",
-        "file": "apps/web/src/features/auth/authentication-access-route.tsx",
-        "gain": 3,
-        "harm": 3,
-        "line": 259,
-        "priority": "P1",
-        "title": "Gate: functional check",
-        "work": 1
-      },
-      {
-        "body": "Gain 3, Work 2, Harm 3\nRaise: Gate\nCase: normal use - The access tables retain their visible data and controls while their accessible table structure changes.\nThe rule says \u201cTests check behaviour at the boundary the user touches, never markup, internal record formats or private calls.\u201d The new test extracts identities through `tbody tr td:first-child` at lines 151 and 195, counts `tbody tr` at line 233 and depends on the skeleton's private `data-slot` at line 124. Using row headers for identities would break the test despite preserving the displayed records. Use accessible rows, cells and visible loading-state observations for these assertions.",
-        "file": "apps/core/test/e2e/console-local-tables.postgres.e2e.test.ts",
-        "gain": 3,
-        "harm": 3,
-        "line": 151,
-        "priority": "P1",
-        "title": "Standard: Tests check behaviour at the boundary the user touches, never markup",
-        "work": 2
       }
     ],
-    "id": "bbb35715-d456-4b0e-bc53-c72a8b9350bf",
+    "id": "97669c1f-02e1-4cfb-8f4d-fb0ab402fbe5",
     "last_finding_number": 6,
     "status": "blocked"
   },
   "round": 2,
   "stacked_on": "CONSOLE-TABLES-1/T2",
-  "status": "fixing",
+  "status": "hotspot",
   "steps": [
     {
       "at": "2026-12-16T12:12:33.635069+00:00",
@@ -192,8 +137,22 @@
       "at": "2026-12-16T12:32:42.138850+00:00",
       "round": 2,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-16T12:42:23.506410+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-16T12:42:23.507010+00:00",
+      "round": 2,
+      "step": "hold"
     }
   ],
+  "stop": {
+    "at": "2026-12-16T12:42:23.507010+00:00",
+    "file": "apps/core/test/e2e/console-local-tables.postgres.e2e.test.ts",
+    "wait_id": "53a7e95e-eacb-4b53-9adf-167949d067ea"
+  },
   "stuck": {
     "close": "6f2576da-d12b-40bc-943f-ca9b2888008a",
     "head": "f924de80253aa256bb09888e0ef22c869873454d",
