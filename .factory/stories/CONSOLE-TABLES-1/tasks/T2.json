@@ -9,8 +9,97 @@
     "start": "b8ef8317fca281350e8d3d3938b3207a8dcd10ec"
   },
   "human_touches": 0,
+  "known": [
+    {
+      "area": "apps/web/src/ui/compositions/table-frame.tsx",
+      "file": "apps/web/src/ui/compositions/table-frame.tsx",
+      "gain": 3,
+      "harm": 3,
+      "line": 59,
+      "outcome": "open",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Reset internal scrolling when the page size, sort or filters change on page one",
+      "work": 2
+    },
+    {
+      "area": "apps/core/test/e2e/console-tables.postgres.e2e.test.ts",
+      "file": "apps/core/test/e2e/console-tables.postgres.e2e.test.ts",
+      "gain": 3,
+      "harm": 3,
+      "line": 133,
+      "outcome": "open",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Test: Every table shows a skeleton while loading and a clear empty state when it has no results.",
+      "work": 2
+    },
+    {
+      "area": "apps/core/test/e2e/console-tables.postgres.e2e.test.ts",
+      "file": "apps/core/test/e2e/console-tables.postgres.e2e.test.ts",
+      "gain": 3,
+      "harm": 3,
+      "line": 147,
+      "outcome": "open",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Test: Every table offers page size, previous and next controls, and page numbers using shadcn base Pagination.",
+      "work": 2
+    }
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "538d5ad0d7489b317b2578d98d87f21551f1ae2a65922f9f7aca9a110dec63e9",
+    "changed": "4a90a69a72004a2b2525364bb3af8aeedf4c3540f49561e2c336bb516fffb17e",
+    "commit": "b96d840000a6fc3aca26836facd2c99820630024",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {
+      "1": 1,
+      "2": 2,
+      "3": 3
+    },
+    "findings": [
+      {
+        "body": "Gain 3, Work 2, Harm 3\nRaise: Functional\nCase: normal use - a user scrolls to the bottom of the first 50 results and changes the size to 25.\nThe scroll reset depends only on `page`. Since the page remains 1, the browser retains the old scroll position, clamped to the bottom of the shorter list. Sorting or filtering a long first page has the same problem. Users can miss the beginning of the updated results in all four directories. Reset the scroll position when these controls change, while preserving it during background refreshes.\nAdds work: reset scrolling on changes to the displayed result set; F 3 x H 2 = 6; 2 x C = 4",
+        "file": "apps/web/src/ui/compositions/table-frame.tsx",
+        "gain": 3,
+        "harm": 3,
+        "line": 59,
+        "priority": "P1",
+        "title": "Reset internal scrolling when the page size, sort or filters change on page one",
+        "work": 2
+      },
+      {
+        "body": "Gain 3, Work 2, Harm 3\nRaise: Test\nCase: normal use - opening Jobs, Conversations or Archives on a slow connection.\nThe directory test waits directly for the empty message. Each route independently supplies its loading label and starts with an empty array. Removing any of those loading labels would display the empty message during the pending request and still satisfy this test. The delayed People check cannot detect that route-specific failure. Gate the initial reads in the existing directory case and verify the skeleton and absence of the empty message before releasing each request.",
+        "file": "apps/core/test/e2e/console-tables.postgres.e2e.test.ts",
+        "gain": 3,
+        "harm": 3,
+        "line": 133,
+        "priority": "P1",
+        "title": "Test: Every table shows a skeleton while loading and a clear empty state when it has no results.",
+        "work": 2
+      },
+      {
+        "body": "Gain 3, Work 2, Harm 3\nRaise: Test\nCase: normal use - browsing a directory with more than ten jobs or conversations.\nThe directory case checks only the initial size and disabled Next button on empty lists. It would pass if Jobs or Conversations ignored the route page and always rendered page one, or if their page-change callbacks did nothing. People exercises the shared pager but cannot verify those independent router callbacks. Exercise populated directory navigation and verify that numbered, next and previous controls reach the expected records and that changing size returns to page one.",
+        "file": "apps/core/test/e2e/console-tables.postgres.e2e.test.ts",
+        "gain": 3,
+        "harm": 3,
+        "line": 147,
+        "priority": "P1",
+        "title": "Test: Every table offers page size, previous and next controls, and page numbers using shadcn base Pagination.",
+        "work": 2
+      }
+    ],
+    "id": "d7ea20ef-aa8a-4dce-9a38-2cb673967c9a",
+    "last_finding_number": 3,
+    "status": "blocked"
+  },
   "round": 1,
-  "status": "working",
+  "status": "fixing",
   "steps": [
     {
       "at": "2026-12-16T11:42:39.465083+00:00",
@@ -20,6 +109,10 @@
       "at": "2026-12-16T11:42:50.487843+00:00",
       "round": 1,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-16T12:00:13.485984+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
