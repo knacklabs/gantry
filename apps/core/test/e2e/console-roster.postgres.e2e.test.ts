@@ -98,6 +98,9 @@ it.skipIf(!hasPostgresIntegrationDatabase)(
         name: new RegExp(lastAgent.name),
       });
       const region = page.getByRole('region', { name: 'Roster', exact: true });
+      const pager = page.getByRole('navigation', {
+        name: 'Roster pagination',
+      });
       await region.getByText('Roster employee 001').waitFor();
       await page
         .getByRole('heading', { name: 'Roster', exact: true })
@@ -117,12 +120,65 @@ it.skipIf(!hasPostgresIntegrationDatabase)(
       await working.getByRole('cell', { name: 'On shift' }).waitFor();
       await page.getByRole('combobox', { name: 'Rows per page' }).click();
       await page.getByRole('option', { name: '50' }).click();
+
+      for (const height of [1100, 1300]) {
+        await page.setViewportSize({ width: 1440, height });
+        await expect
+          .poll(async () => {
+            const bounds = await region.evaluate((node) => ({
+              bottom: node.getBoundingClientRect().bottom,
+              pageBottom: parseFloat(
+                getComputedStyle(node.closest('main')!).paddingBottom,
+              ),
+            }));
+            const pagerHeight = await pager.evaluate(
+              (node) => node.offsetHeight,
+            );
+            return Math.abs(
+              height - bounds.bottom - pagerHeight - bounds.pageBottom,
+            );
+          })
+          .toBeLessThan(4);
+      }
+
+      const header = region.getByRole('columnheader', { name: 'Employee' });
       const frameHeight = await region.evaluate((node) => node.clientHeight);
+      const minimumHeight = () =>
+        region.evaluate(() => {
+          const rootStyle = getComputedStyle(document.documentElement);
+          const rem = parseFloat(rootStyle.fontSize);
+          const row = parseFloat(
+            rootStyle.getPropertyValue('--table-row-height'),
+          );
+          const heading = parseFloat(
+            rootStyle.getPropertyValue('--table-header-height'),
+          );
+          return Math.floor(rem * (10 * row + heading));
+        });
+      expect(frameHeight).toBeGreaterThanOrEqual(await minimumHeight());
       await region.focus();
+      const headerTop = await header.evaluate(
+        (node) => node.getBoundingClientRect().top,
+      );
+      const pagerTop = await pager.evaluate(
+        (node) => node.getBoundingClientRect().top,
+      );
       await page.keyboard.press('End');
       await expect
         .poll(() => region.evaluate((node) => node.scrollTop))
         .toBeGreaterThan(0);
+      await expect
+        .poll(async () =>
+          Math.abs(
+            (await header.evaluate(
+              (node) => node.getBoundingClientRect().top,
+            )) - headerTop,
+          ),
+        )
+        .toBeLessThanOrEqual(1);
+      expect(
+        await pager.evaluate((node) => node.getBoundingClientRect().top),
+      ).toBe(pagerTop);
       const next = page.getByRole('button', { name: 'Next page' });
       const names: string[] = [];
       for (let number = 1; number <= 3; number++) {
@@ -158,6 +214,24 @@ it.skipIf(!hasPostgresIntegrationDatabase)(
         lastAgent.name,
       ]);
       expect(await next.isDisabled()).toBe(true);
+      await page.setViewportSize({ width: 375, height: 620 });
+      await expect
+        .poll(() => region.evaluate((node) => node.clientHeight))
+        .toBeGreaterThanOrEqual(await minimumHeight());
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth - window.innerWidth,
+        ),
+      ).toBe(0);
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+      await expect
+        .poll(() =>
+          pager.evaluate((node) => {
+            const bounds = node.getBoundingClientRect();
+            return bounds.top >= 0 && bounds.bottom <= window.innerHeight;
+          }),
+        )
+        .toBe(true);
       const paused = table.getByRole('row', {
         name: new RegExp(lastAgent.name),
       });

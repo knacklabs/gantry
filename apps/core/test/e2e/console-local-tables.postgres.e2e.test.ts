@@ -18,11 +18,87 @@ it.skipIf(!hasPostgresIntegrationDatabase)(
   'Independent table controls',
   () =>
     withSignedInConsole(async ({ page, runtime, origin }) => {
-      await page.goto(origin + '/ui/channel-accounts');
-      await page.getByText('No channel accounts connected').waitFor();
-      expect(
-        await page.getByRole('button', { name: 'Next page' }).isDisabled(),
-      ).toBe(true);
+      async function openEmptyList(
+        path: string,
+        endpoint: string,
+        label: string,
+        ...empty: string[]
+      ) {
+        const gate = Promise.withResolvers<void>();
+        const request = page.waitForRequest(origin + endpoint);
+        await page.route(
+          origin + endpoint,
+          async (route) => {
+            await gate.promise;
+            await route.continue();
+          },
+          { times: 1 },
+        );
+        const busy = page.getByRole('status', { name: label });
+        try {
+          await page.goto(origin + path);
+          await request;
+          const loading = busy.getByText(label, { exact: true });
+          await loading.waitFor();
+          expect(await busy.getAttribute('aria-busy')).toBe('true');
+          // The visible loading panel reserves space for placeholders above and below its label.
+          const panel = await busy.boundingBox();
+          const text = await loading.boundingBox();
+          expect(text!.y).toBeGreaterThan(panel!.y + text!.height);
+          expect(panel!.y + panel!.height).toBeGreaterThan(
+            text!.y + 2 * text!.height,
+          );
+          for (const message of empty) {
+            expect(
+              await page.getByText(message, { exact: true }).isVisible(),
+            ).toBe(false);
+          }
+        } finally {
+          gate.resolve();
+        }
+        await busy.waitFor({ state: 'hidden' });
+      }
+
+      async function checkSinglePage(pager: Locator) {
+        const size = pager.getByRole('combobox', { name: 'Rows per page' });
+        await size.waitFor();
+        expect(await size.isEnabled()).toBe(true);
+        expect(await size.innerText()).toContain('10');
+        for (const name of ['Previous page', 'Page 1', 'Next page']) {
+          const button = pager.getByRole('button', { name, exact: true });
+          await button.waitFor();
+          expect(await button.isDisabled()).toBe(true);
+          if (name === 'Page 1')
+            expect(await button.getAttribute('aria-current')).toBe('page');
+        }
+      }
+
+      const emptyAccounts = 'No channel accounts connected';
+      await openEmptyList(
+        '/ui/channel-accounts',
+        '/ui/api/channel-accounts',
+        'Loading channel accounts',
+        emptyAccounts,
+      );
+      await page.getByText(emptyAccounts).waitFor();
+      const accountPager = page.getByRole('navigation', {
+        name: 'Configured accounts pagination',
+      });
+      await checkSinglePage(accountPager);
+
+      const emptyInvites = 'No pending invitations';
+      await openEmptyList(
+        '/ui/settings/authentication-access',
+        '/ui/api/auth/access',
+        'Loading Console access',
+        emptyInvites,
+        'No Console access grants',
+      );
+      await page
+        .getByRole('heading', { name: 'Authentication & Access', exact: true })
+        .waitFor();
+      await page.getByRole('tab', { name: 'Hosted' }).click();
+      await page.getByText(emptyInvites).waitFor();
 
       const appId = 'default' as AppId;
       const now = new Date().toISOString();
@@ -100,44 +176,7 @@ it.skipIf(!hasPostgresIntegrationDatabase)(
         });
       }
 
-      const accessGate = Promise.withResolvers<void>();
-      await page.route(
-        (url) => url.pathname === '/ui/api/auth/access',
-        async (route) => {
-          await accessGate.promise;
-          await route.continue();
-        },
-        { times: 1 },
-      );
-      try {
-        const accessRequest = page.waitForRequest(
-          (request) =>
-            request.method() === 'GET' &&
-            new URL(request.url()).pathname === '/ui/api/auth/access',
-        );
-        await page.goto(`${origin}/ui/settings/authentication-access`);
-        await accessRequest;
-        const busy = page.getByRole('status', {
-          name: 'Loading Console access',
-        });
-        await busy.getByText('Loading Console access').waitFor();
-        await busy.locator('[data-slot="skeleton"]').first().waitFor();
-        expect(await busy.getAttribute('aria-busy')).toBe('true');
-        expect(
-          await page
-            .getByText('No Console access grants', { exact: true })
-            .count(),
-        ).toBe(0);
-      } finally {
-        accessGate.resolve();
-      }
-      await page
-        .getByText('Loading Console access', { exact: true })
-        .waitFor({ state: 'hidden' });
-      await page
-        .getByRole('heading', { name: 'Authentication & Access', exact: true })
-        .waitFor();
-
+      await page.goto(origin + '/ui/settings/authentication-access');
       await page.getByRole('tab', { name: 'Hosted' }).click();
       const invitations = page.getByRole('region', { name: 'Invitations' });
       const grants = page.getByRole('region', { name: 'Access grants' });
@@ -147,37 +186,57 @@ it.skipIf(!hasPostgresIntegrationDatabase)(
       const grantPager = page.getByRole('navigation', {
         name: 'Access grants pagination',
       });
-      const firstCells = (region: Locator) =>
-        region.locator('tbody tr td:first-child').allTextContents();
-      const firstInvites = await firstCells(invitations);
+      const visibleNames = async (region: Locator, pattern: RegExp) =>
+        (await region.getByRole('row', { name: pattern }).allInnerTexts()).map(
+          (text) => text.match(pattern)![0],
+        );
+      const emails = () =>
+        visibleNames(invitations, /local-table-\d+@example\.test/);
+      const people = () =>
+        visibleNames(grants, /Local console|Local access person \d+/);
+      const firstInvites = await emails();
       expect(firstInvites).toHaveLength(10);
       await invitationPager.getByRole('button', { name: 'Page 2' }).click();
-      const lastInvites = await firstCells(invitations);
+      const lastInvites = await emails();
       expect(lastInvites).toHaveLength(2);
       expect(new Set([...firstInvites, ...lastInvites])).toEqual(
         new Set(invitationEmails),
       );
 
-      const firstGrants = await firstCells(grants);
+      const firstGrants = await people();
       expect(firstGrants).toHaveLength(10);
       await grantPager.getByRole('button', { name: 'Page 2' }).click();
-      const lastGrants = await firstCells(grants);
+      const lastGrants = await people();
       expect(lastGrants).toHaveLength(2);
       expect([...firstGrants, ...lastGrants]).toEqual(
         expect.arrayContaining(grantNames),
       );
-      expect(await firstCells(invitations)).toEqual(lastInvites);
+      expect(await emails()).toEqual(lastInvites);
 
       await invitationPager
         .getByRole('combobox', { name: 'Rows per page' })
         .click();
       await page.getByRole('option', { name: '25', exact: true }).click();
 
-      expect(await firstCells(invitations)).toEqual(
-        expect.arrayContaining(invitationEmails),
-      );
+      expect(await emails()).toEqual(expect.arrayContaining(invitationEmails));
       expect(await invitationPager.innerText()).toContain('Page 1 of 1');
-      expect(await firstCells(grants)).toEqual(lastGrants);
+      expect(await people()).toEqual(lastGrants);
+      // Interrupt just the invitations read after a real grant change.
+      const person = grants.getByRole('row', {
+        name: new RegExp(lastGrants[0]!),
+      });
+      await page.route(
+        origin + '/ui/api/auth/invitations',
+        (route) => route.abort(),
+        { times: 1 },
+      );
+      await person.getByRole('button', { name: 'Disable' }).click();
+      await page
+        .getByRole('alert')
+        .filter({ hasText: /Reload the page to see the latest changes/ })
+        .waitFor();
+      await person.getByRole('button', { name: 'Restore' }).waitFor();
+      expect(await emails()).toEqual(expect.arrayContaining(invitationEmails));
       await checkScreen(page, {
         name: 'console-authentication-access',
         path: `${origin}/ui/settings/authentication-access`,
@@ -187,14 +246,8 @@ it.skipIf(!hasPostgresIntegrationDatabase)(
       const accounts = page.getByRole('region', {
         name: 'Configured accounts',
       });
-      const accountPager = page.getByRole('navigation', {
-        name: 'Configured accounts pagination',
-      });
       await accounts.getByRole('table').waitFor();
-      const accountLabels = async () =>
-        (await accounts.locator('tbody tr td:first-child').allInnerTexts()).map(
-          (text) => text.split('\n')[0],
-        );
+      const accountLabels = () => visibleNames(accounts, /Local account \d+/);
       const firstAccounts = await accountLabels();
       expect(firstAccounts).toHaveLength(10);
       await accountPager.getByRole('button', { name: 'Next page' }).click();
@@ -230,13 +283,11 @@ it.skipIf(!hasPostgresIntegrationDatabase)(
         name: 'Shortlist comparison pagination',
       });
       await comparison.getByText('Northstar', { exact: true }).waitFor();
-      expect(await comparison.locator('tbody tr').count()).toBe(3);
+      for (const name of ['Regions', 'Support', 'Migration']) {
+        await comparison.getByRole('row', { name: new RegExp(name) }).waitFor();
+      }
       await comparison.getByText('Included', { exact: true }).waitFor();
-      expect(
-        await comparisonPager
-          .getByRole('button', { name: 'Next page' })
-          .isDisabled(),
-      ).toBe(true);
+      await checkSinglePage(comparisonPager);
       await checkScreen(page, {
         name: 'console-chat-table-preview',
         path: `${origin}/ui/chat/vendor-research?inspector=thread`,

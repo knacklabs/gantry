@@ -62,41 +62,27 @@ export function AuthenticationAccessRoute() {
   const receiptRef = useRef<HTMLParagraphElement>(null);
 
   const reloadAccessData = async (viewer = false) => {
-    const [grantsResponse, invitationsResponse, sessionsResponse] =
-      await Promise.all([
-        viewer
-          ? undefined
-          : fetch('/ui/api/auth/access', { credentials: 'same-origin' }).catch(
-              () => undefined,
-            ),
-        viewer
-          ? undefined
-          : fetch('/ui/api/auth/invitations', {
-              credentials: 'same-origin',
-            }).catch(() => undefined),
-        fetch('/ui/api/auth/sessions', { credentials: 'same-origin' }).catch(
-          () => undefined,
-        ),
-      ]);
-    if (sessionsResponse?.ok) {
-      const body = await sessionsResponse.json();
-      if (Array.isArray(body.sessions)) setSessions(body.sessions);
-      if (typeof body.currentSessionId === 'string')
-        setCurrentSessionId(body.currentSessionId);
-    }
+    const read = (path: string) =>
+      fetch(path, { credentials: 'same-origin' })
+        .then((response) => (response.ok ? response.json() : undefined))
+        .catch(() => undefined);
+    const [access, pending, sessionData] = await Promise.all([
+      viewer ? undefined : read('/ui/api/auth/access'),
+      viewer ? undefined : read('/ui/api/auth/invitations'),
+      read('/ui/api/auth/sessions'),
+    ]);
+    if (Array.isArray(sessionData?.sessions)) setSessions(sessionData.sessions);
+    if (typeof sessionData?.currentSessionId === 'string')
+      setCurrentSessionId(sessionData.currentSessionId);
     if (viewer) return;
-    const access = grantsResponse?.ok ? await grantsResponse.json() : undefined;
-    const pending = invitationsResponse?.ok
-      ? await invitationsResponse.json()
-      : undefined;
-    if (
-      !Array.isArray(access?.grants) ||
-      !Array.isArray(pending?.invitations)
-    ) {
+
+    const hasGrants = Array.isArray(access?.grants);
+    const hasInvitations = Array.isArray(pending?.invitations);
+    if (hasGrants) setGrants(access.grants);
+    if (hasInvitations) setInvitations(pending.invitations);
+    if (!hasGrants || !hasInvitations) {
       throw new Error('Console access could not be loaded.');
     }
-    setGrants(access.grants);
-    setInvitations(pending.invitations);
   };
 
   useEffect(() => {
