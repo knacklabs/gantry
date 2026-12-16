@@ -1,0 +1,15 @@
+{
+  "accounting_since": "2026-12-16T11:24:41.537451+00:00",
+  "doc": "plans/ONBOARD-3.md",
+  "human_touches": 0,
+  "status": "planning",
+  "steps": [
+    {
+      "at": "2026-12-16T11:24:41.514295+00:00",
+      "step": "start"
+    }
+  ],
+  "title": "Select Slack channels in Assign Work",
+  "touch_tracking": true,
+  "touches": 0
+}

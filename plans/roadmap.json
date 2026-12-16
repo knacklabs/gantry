@@ -2664,6 +2664,11 @@
       "key": "ONBOARD-CHANNEL-SEARCH",
       "title": "Find Slack channels during onboarding",
       "order": 175
+    },
+    {
+      "key": "ONBOARD-3",
+      "title": "Select Slack channels in Assign Work",
+      "order": 176
     }
   ],
   "epics": [
