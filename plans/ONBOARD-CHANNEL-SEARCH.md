@@ -21,22 +21,13 @@ The channel list grows as more channels load, and people cannot search channels 
 
 ## Risks
 
-<!-- Each one-way step: deleting data, a destructive migration, a new vendor. -->
-
 Risks: none
 
 ## For the builders
 
-<!-- Everything from here down is for the agents. The owner doesn't see it when approving, and
-tightening it needs no new approval. -->
-
 ### Done-when details
 
-<!-- Under each Done-when item's number: its evidence, edge cases and the tests that prove it.
-Workers and reviewers get the entries of the items they cover. An item with nothing to add has
-no entry. -->
-
-**Approach.** The server searches. It follows Slack's page cursors and returns only the channels whose name contains the search text. The web keeps today's paged list and adds the search text to the request.
+**Approach.** The server searches. It follows Slack's page cursors and uses the existing case-insensitive substring match on name, external reference or ID. The web keeps today's paged list and adds the search text to the request.
 
 - **Why not search in the browser.** Slack's `conversations.list` has no name filter. A browser-side search would have to load every page first: about 20 requests at today's page size of 50 for 1,000 channels, all against a Slack method with a rate limit. It would also need a web-side pure rule, and the web app keeps only its three onboarding unit tests (see `plans/ONBOARD-CONNECT-1.read.md:53`).
 - **Most of the server pieces exist already.**
@@ -70,13 +61,13 @@ no entry. -->
      - **Design.** Follow the onboarding card look already in `workspace.css`. `DataTable` (`apps/web/src/ui/compositions/data-table.tsx`) does not fit: it has a pager and a 680px minimum width, which overflows the 375px layout. The rows stay in `workspace-channels.tsx`, because no other screen shows this row.
    - **Edge cases.**
      - With 375px and 768px viewports, the rows must not wrap and the page must not scroll sideways. The visual `capture()` check (`onboarding-workspace.postgres.e2e.test.ts:832-867`) already asserts that the page is not wider than the viewport.
-     - That `capture()` check also needs the heading and Continue to stay inside the 1280x800 viewport while the box is taller. The step scrolls inside `.workspace-step`; keep it that way.
+     - That `capture()` check also needs the heading and Continue to stay inside the 1280x800 viewport while the box is taller. Keep desktop scrolling in `.workspace-scroll` and the existing mobile page scrolling.
      - Reduced motion: no motion is added.
    - **Tests.**
      - End-to-end case in `apps/core/test/e2e/onboarding-workspace.postgres.e2e.test.ts`: "keeps the Slack channel table ten rows tall while more channels load".
        - Connect. The fixture's first page has 2 channels. Measure the box: its `clientHeight` equals ten times one row's height (within 1px).
-       - Click "Load more channels". The fixture's second page adds 13 more, so there are 15 rows. The box height and the section height have not changed, and the box's `scrollHeight` is larger than its `clientHeight`.
-       - Tab to the box and press End. Its `scrollTop` is now above 0, and the last row (`project-11`) is visible.
+       - Click "Load more channels". The fixture's second page adds 13 more, so there are 15 rows. The box height has not changed (the section can shrink when Load more disappears), and the box's `scrollHeight` is larger than its `clientHeight`.
+       - Tab to the box and press End. Its `scrollTop` is now above 0, and the last row (`project-11`) lies within the box bounds.
      - Re-record the workspace visual baselines whose pixels change (expect `success-*`, and check `empty-*`) with `GANTRY_UPDATE_ONBOARDING_BASELINES=1` on Linux x64. Check them by eye.
 
 2. A search finds matching channels across the workspace.
@@ -87,30 +78,30 @@ no entry. -->
      - The OpenAPI channels operation only (`openapi-onboarding-routes.ts:389-410`). Add `{ name: 'query', in: 'query', required: false, schema: { type: 'string', maxLength: 80 } }` there. Do not add it to the shared `pageParameters` (lines 183-190), because the members route uses them too.
      - Regenerate `packages/sdk/src/generated/openapi.ts` with `npm run generate --workspace @gantry/sdk`. `check:generated` guards it.
    - **Service rule (pure).** `OnboardingWorkspaceService.discover` cleans up the query:
-     - It trims the text and removes one leading `#`, because people type `#general`.
+     - After validating the raw input against the request schema, trim it, remove one leading `#` and trim again for searches like `#general`.
      - Empty text afterwards means no query.
      - A value that is not a string, or that is longer than 80 characters (Slack's longest channel name), is `INVALID_REQUEST`.
    - **Store scan.** `PostgresOnboardingWorkspaceStore.discover` does this when a query is set:
      - It passes `query` to `discovery.discover`, so each page is filtered by the existing `filterDiscoveredConversations`.
-     - It asks Slack for pages of 200. Slack recommends at most 200 per page.
+     - Start at the supplied cursor, if any. Ask Slack for pages of 200. This scans up to 1,000 entries in five calls.
      - It follows `nextCursor` for at most 5 Slack calls per request, the same bound as the Connect loop's `maxDiscoveryPages` (`workspace-store.postgres.ts:201-221`).
        - It stops early once it has at least `limit` matches.
-       - It stops if Slack repeats a cursor.
-     - It returns every match from the pages it read, with `nextCursor` set to Slack's cursor after the last page read, or `null` when Slack has no more pages.
+       - Track cursors including the starting cursor. Stop on a repeat and return no continuation so Load more cannot request the same page again.
+     - It returns every match from the pages it read, with `nextCursor` set to Slack's cursor after the last page read, or `null` at exhaustion or a repeated cursor. Treat `limit` as a search stop threshold. Never drop the tail of a matching page because Slack can only resume at the next page.
      - A search with no match returns `{ items: [], nextCursor }`. It must not call `empty()`, which would show "No conversations found…" as an error.
      - Without a query nothing changes: one Slack call at the requested limit, and `empty()` stays. The existing integration test "continues a filtered empty first page during Connect without changing single-page GET discovery" pins this.
    - **Web.**
-     - Add a search field above the box: an icon, a label for screen readers, "Search Slack channels", and the placeholder "Find a Slack channel". Build it on the shared composition described in Notes.
-     - `use-workspace.ts` keeps the typed text. After 350ms without typing, it sets the search query, the same pause `agent-role-selector.tsx:45-51` uses. The query goes into the `useInfiniteQuery` key and params, as `query` when not empty.
-     - Use `placeholderData: keepPreviousData`, so the rows stay in place while a new search loads. Mark the box `aria-busy` while it is fetching.
+     - Add a search field above the box: an icon, a label for screen readers, "Search Slack channels", and the placeholder "Find a Slack channel". Use the shared composition in Notes and set the input maximum length to 80.
+     - Keep the typed text in `WorkspaceScreen` alongside the Join result (item 3). In `use-workspace.ts`, initialize the settled query from that text on remount. After 350ms without typing, it sets the search query, the same pause `agent-role-selector.tsx:45-51` uses. The query goes into the `useInfiniteQuery` key and params, as `query` when not empty.
+     - Use `placeholderData: keepPreviousData`, so the rows stay in place while a new search loads. Mark the box `aria-busy` while settling or fetching. Disable paging and actions on stale rows until the new results arrive. Reset the box scroll position for a new search, preserve it on Load more.
      - "Load more channels" continues the same search from the returned cursor. "Refresh channels" reloads the current search.
      - **Empty search state**, inside the box, with `role="status"`:
        - No match and no cursor left: `No channels match "<text>".`
        - No match but a cursor is left: `No match in the channels checked so far. Load more channels to keep searching.`
      - Escape in the search field clears it.
-     - A polite live status announces the number of matches after each search settles.
+     - A polite live status announces the number of distinct matches loaded after each search settles. Use the accumulated rows and final cursor for empty states. Keep the usual unfiltered guidance for blank or solely `#` input.
    - **Edge cases.**
-     - **Slack rate limit.** A search makes up to 5 Slack calls, and Slack allows about 20 `conversations.list` calls a minute, with short bursts. If people type fast, Slack can refuse with a rate-limit error. The 350ms pause limits this. A refusal uses the existing error text and the "Retry channels" button. No retry loop is added.
+     - **Slack rate limit.** A search makes up to 5 Slack calls, and several searches can exhaust Slack’s rate limit. If people type fast, Slack can refuse with a rate-limit error. The 350ms pause limits this. A refusal uses the existing error text and "Retry channels" or "Retry channel page" as appropriate. No retry loop is added.
      - Only channels the bot can see are found: every public channel, and private channels and group messages only when the bot is a member. That matches "accessible" in the Done-when.
      - Direct messages have no name. They match only by ID, as today.
    - **Tests.**
@@ -122,7 +113,7 @@ no entry. -->
      - Postgres integration, with only Slack faked, in `apps/core/test/integration/onboarding-workspace.postgres.integration.test.ts`. Let `discoveryPages` entries carry channel names.
        - A query that matches only on the second Slack page returns that match. Both Slack calls carry `limit=200`, and the second carries the first page's cursor.
        - A query with no match on an exhausted workspace returns `{ items: [], nextCursor: null }`, not `CONVERSATION_DISCOVERY_EMPTY`.
-       - A workspace with more pages than the bound stops after 5 Slack calls and returns the next cursor.
+       - Five nonmatching pages return an empty list with a continuation. Resume with that cursor and the same query. With limit 1 and two matches on that page, keep both and stop before the next call. Reuse the fixture for a repeated cursor.
      - End-to-end case: "searches Slack channels that are not loaded and shows an empty search state".
        - Connect, so only page 1 (2 channels) is loaded. Type `project-7`.
        - `project-7` from page 2 appears without clicking "Load more channels". A `conversations.list` call with `cursor=workspace-page-2` happened after typing, and `team-support` is not shown.
@@ -131,53 +122,47 @@ no entry. -->
 3. Joining a match still lets people continue.
    - **Today's gap.** `continue()` and `canContinue` look only at `choices`, the rows on screen (`use-workspace.ts:234-257`). After joining a channel found by search, clearing the search hides that row, and Continue turns off.
    - **Change.**
-     - Keep the ID of the last successful Join in state, apart from the rows on screen. Hold it in `WorkspaceScreen` (`workspace-screen.tsx`), outside the keyed `WorkspaceForm`, and pass it and its setter down: the form remounts when the setup version changes, and the first Join changes that version (`workspace-store.postgres.ts:322-330`), so state inside the form is lost. Reset it only when the setup id changes. The search text may reset on that remount; the joined ID must not.
-     - The end-to-end case below starts with no joined channel, so the first Join is the one that bumps the version; it must still end with Continue enabled.
+     - Keep the ID of the last successful Join and the typed search apart from the rows on screen. Hold it in `WorkspaceScreen` (`workspace-screen.tsx`), outside the keyed `WorkspaceForm`, and pass it and its setter down: the form remounts when the setup version changes, and the first Join changes that version (`workspace-store.postgres.ts:322-330`), so state inside the form is lost. Save the ID on successful Join before status refresh. Preserve both values across version changes for the same setup and account. Reset both on setup or account change and successful reconnect.
+     - The end-to-end case below starts with no joined channel on the initial page or in the matching results, so the first Join is the one that bumps the version; it must still end with Continue enabled.
      - `continue()` confirms the first joined row on screen, or else that saved ID.
      - `canContinue` is true when either exists, with the other conditions unchanged.
-     - "Refresh channels" clears the saved ID, as it clears local Join receipts today. The existing check at `onboarding-workspace.postgres.e2e.test.ts:538-544` needs this.
+     - A successful "Refresh channels" clears the saved ID, as it clears local Join receipts today. The existing check at `onboarding-workspace.postgres.e2e.test.ts:538-544` needs this.
      - Joining sends the same request as today (`onboardingApi.joinChannel`), and the server joins by ID. A channel does not need to be loaded before it is joined.
    - **Fixture.** `apps/core/test/e2e/support/workspace-browser.ts` cannot join a page-2 channel today:
      - `conversations.join` always answers with `PUBLIC` (lines 163-170), so the store's ID check fails for `CPROJECT7`.
      - `conversations.info` reports membership only for `CSECOND01`, `PUBLIC` and `PRIVATE`, and always names the channel `team-support` (lines 148-162).
-     - Fix: keep one ID-to-name table for both pages and a set of joined IDs. `join` reads `channel` from the JSON body, adds it to the set and returns it. `info` returns the real name and membership. Keep today's `slack.joined` and `slack.privateJoined` behaviour for `PUBLIC` and `PRIVATE`, so the existing cases still pass.
+     - Fix: keep one ID-to-name table for both pages and a set of joined IDs. `join` reads `channel` from the JSON body, adds it to the set and returns it. `info` returns the real name and membership. Use the same membership data in `list`, `info` and `join`. Reset the set per test. Keep today's `slack.joined` and `slack.privateJoined` behaviour for `PUBLIC` and `PRIVATE`, so the existing cases still pass.
    - **Tests.** End-to-end case: "joins a public channel found by search with the keyboard and continues to Assign Work".
      - Connect. Use only the keyboard from here: Tab to the search field and type `project-7`.
      - Tab to "Join project-7" and press Enter. The row shows "Joined".
-     - Press Escape to clear the search. `project-7` is no longer listed, and Continue is still enabled.
-     - Tab to Continue and press Enter. The "Put Alex to work" heading appears.
+     - Return to the search field with the keyboard and press Escape. Wait for the first unfiltered page. `project-7` is no longer listed, and Continue is still enabled.
+     - Tab to Continue and press Enter. Check that confirmation looks up `CPROJECT7` and the "Put Alex to work" heading appears.
 
 ## Tasks
 
-<!-- One row per task. Covers: the Done-when numbers it delivers, at most three. Scope: the paths
-it may change. Before writing each Scope, search the code for the files the task needs. The plan
-check refuses two tasks whose Scope paths have the same prefix up to the first wildcard, unless
-one waits for the other through After, directly or through another task; it names both tasks.
-Paths with a segment named `tests`, `test`, `__tests__` or `spec` do not cause Scope overlaps
-and can be shared without an After link. Explicit After links still apply.
-When tasks need the same production file, put it in the first task's Scope with the shared names and stubs;
-tasks that need them wait for that task through After and then own only their files. Keep a file
-that a script can make at build time out of the repo and out of every Scope; when the repo keeps such
-a file on purpose, give its change to one part that the others wait for. Tests: the
-tests it adds or changes. After: the tasks it waits for. When two tasks share a function, field,
-file format or command, the first task pins it: it commits the shared names and stubs plus one
-test that crosses both sides, and the tasks that use it list it under After. Split tasks so each
-owns its files; shared lines (command table, guide list, registry) go to one task or a small last
-wiring task; After only when a task needs another task's code. The
-Developer column is optional: the lead fills or changes a GitHub username here, below For the
-builders, without another approval. Leave it blank for an unassigned part. Forge next uses
-the caller's GitHub login; another developer may start it with a warning. Existing tables
-without Developer still work. The moving-parts line stays last: "none", or each new dependency, service, datastore,
-queue, background job or abstraction layer, with the Done-when item that needs it. -->
+**T1 is done when**
+
+- Search finds later matches and returns a cursor when more pages remain.
+- An exhausted search returns an empty list. Requests without search still read one page.
+
+**T2 is done when**
+
+- The channel list scrolls inside a box ten rows tall.
+- Search finds a channel beyond the first page and distinguishes partial from complete results.
+- A person can join that channel, clear search and continue using the keyboard.
 
 | ID | Name | What it delivers | Covers | Scope | Tests | After | User-facing | Developer |
 |---|---|---|---|---|---|---|---|---|
-| T1 | Search channels on the server | Optional `query` on the channels route, service, store, contract, web request type and OpenAPI operation, with the SDK types regenerated. The service rule trims the text, removes a leading `#` and allows at most 80 characters. With a query, the store reads Slack pages of 200 for at most 5 calls and returns the matches and the next cursor. A search with no match returns an empty list, not an error. With no query, discovery is unchanged. About 120 changed lines. | 2 | `apps/core/src/control/server/routes/browser-onboarding-workspace.ts`, `apps/core/src/control/server/routes/browser-onboarding-contract.ts`, `apps/core/src/control/server/openapi-onboarding-routes.ts`, `apps/core/src/application/onboarding/workspace-service.ts`, `apps/core/src/adapters/storage/postgres/repositories/onboarding/workspace-store.postgres.ts`, `apps/web/src/features/onboarding/api-types.ts`, `packages/sdk/src/generated/openapi.ts` | Query-rule cases in `apps/core/test/unit/application/onboarding/workspace-service.test.ts`; the `query` decode case in `apps/core/test/unit/control/server/browser-onboarding.test.ts`; the three search cases (match on page 2, empty result, 5-call bound with cursor) in `apps/core/test/integration/onboarding-workspace.postgres.integration.test.ts` | | no | |
-| T2 | Ten-row channel table with search | A shared `SearchField` composition, also used by the assignment conversation picker with no pixel change. The workspace channel list becomes a focusable scroll box exactly ten rows tall, with a search field (350ms pause), empty-search states, a match-count announcement and Escape to clear. Continue works after joining a channel found by search. The Slack fake tracks joined channels, and the changed workspace baselines are re-recorded. About 300 changed lines. | 1, 2, 3 | `apps/web/src/ui/compositions/search-field.tsx`, `apps/web/src/features/onboarding/steps/workspace/workspace-channels.tsx`, `apps/web/src/features/onboarding/steps/workspace/workspace-screen.tsx`, `apps/web/src/features/onboarding/steps/workspace/use-workspace.ts`, `apps/web/src/features/onboarding/steps/workspace/workspace.css`, `apps/web/src/features/onboarding/steps/assignment/conversation-picker.tsx`, `apps/web/src/features/onboarding/steps/assignment/assignment.css`, `apps/web/visual-baselines/workspace/*` | Three end-to-end cases in `apps/core/test/e2e/onboarding-workspace.postgres.e2e.test.ts`: "keeps the Slack channel table ten rows tall while more channels load", "searches Slack channels that are not loaded and shows an empty search state", "joins a public channel found by search with the keyboard and continues to Assign Work"; the joined-ID and name table in `apps/core/test/e2e/support/workspace-browser.ts`; `apps/core/test/e2e/onboarding-assignment.postgres.e2e.test.ts` visual cases pass unchanged | T1 | yes | |
+| T1 | Search channels on the server | Optional `query` on the channels route, service, store, contract, web request type and OpenAPI operation, with the SDK types regenerated. The service rule trims the text, removes a leading `#` and allows at most 80 characters. With a query, the store reads Slack pages of 200 for at most 5 calls and returns the matches and the next cursor. A search with no match returns an empty list, not an error. With no query, discovery is unchanged. 6 hand-edited production files and one generated SDK file. About 170 changed lines including tests, excluding generated output. | 2 | `apps/core/src/control/server/routes/browser-onboarding-workspace.ts`, `apps/core/src/control/server/routes/browser-onboarding-contract.ts`, `apps/core/src/control/server/openapi-onboarding-routes.ts`, `apps/core/src/application/onboarding/workspace-service.ts`, `apps/core/src/adapters/storage/postgres/repositories/onboarding/workspace-store.postgres.ts`, `apps/web/src/features/onboarding/api-types.ts`, `packages/sdk/src/generated/openapi.ts` | Query-rule cases in `apps/core/test/unit/application/onboarding/workspace-service.test.ts`; the `query` decode case in `apps/core/test/unit/control/server/browser-onboarding.test.ts`; page-two match, exhausted search, bounded resume, whole-page results and repeated cursor in `apps/core/test/integration/onboarding-workspace.postgres.integration.test.ts`, `npm run check:generated --workspace @gantry/sdk` | | no | |
+| T2 | Ten-row channel table with search | A shared `SearchField` composition, also used by the assignment conversation picker with no pixel change. The workspace channel list becomes a focusable scroll box exactly ten rows tall, with a search field (350ms pause), empty-search states, a match-count announcement and Escape to clear. Continue works after joining a channel found by search. The Slack fake tracks joined channels, and the changed workspace baselines are re-recorded. 7 hand-edited production files. About 350 changed lines including tests, excluding snapshots. | 1, 2, 3 | `apps/web/src/ui/compositions/search-field.tsx`, `apps/web/src/features/onboarding/steps/workspace/workspace-channels.tsx`, `apps/web/src/features/onboarding/steps/workspace/workspace-screen.tsx`, `apps/web/src/features/onboarding/steps/workspace/use-workspace.ts`, `apps/web/src/features/onboarding/steps/workspace/workspace.css`, `apps/web/src/features/onboarding/steps/assignment/conversation-picker.tsx`, `apps/web/src/features/onboarding/steps/assignment/assignment.css`, `apps/web/visual-baselines/workspace/*` | Three end-to-end cases in `apps/core/test/e2e/onboarding-workspace.postgres.e2e.test.ts`: "keeps the Slack channel table ten rows tall while more channels load", "searches Slack channels that are not loaded and shows an empty search state", "joins a public channel found by search with the keyboard and continues to Assign Work"; the joined-ID and name table in `apps/core/test/e2e/support/workspace-browser.ts`; `apps/core/test/e2e/onboarding-assignment.postgres.e2e.test.ts` visual cases pass unchanged | T1 | yes | |
 
 New moving parts: none
 
 ## Notes
+
+- **Scope and order.** No started, unmerged part of another story claims these paths. T1 owns the optional query across both request types and the checked-in SDK output. The route test pins decoding at the service boundary. T2 consumes that contract through the existing `api.ts` query serializer, which already forwards every defined parameter.
+- **Proof and size.** Allow about 100 new test lines for T1 and 150 for T2. Extend the existing discovery page fixture and reuse the workspace browser setup, Connect helpers and visual matrix. Keep the existing retry, refresh and assignment cases. Each numbered browser case below the builder heading owns one user-visible outcome.
+- Ruling: retain the search text through the first Join - the keyed form remount would otherwise remove the matching row before the keyboard user can see Joined and clear the search.
 
 - **Shared search field.** Add `apps/web/src/ui/compositions/search-field.tsx`. No shared search composition exists yet.
   - `TextField` (`apps/web/src/ui/compositions/text-field.tsx`) shows a visible label and uses an `h-9` input, so it does not match onboarding's search look.
