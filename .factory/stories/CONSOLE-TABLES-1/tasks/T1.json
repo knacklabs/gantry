@@ -16,7 +16,7 @@
       "gain": 4,
       "harm": 3,
       "line": 61,
-      "outcome": "open",
+      "outcome": "fixed in round 2",
       "reason": "",
       "round": 1,
       "security": false,
@@ -29,7 +29,7 @@
       "gain": 3,
       "harm": 3,
       "line": 111,
-      "outcome": "open",
+      "outcome": "fixed in round 2",
       "reason": "",
       "round": 1,
       "security": false,
@@ -39,43 +39,19 @@
   ],
   "review": {
     "blocking_level": "P1",
-    "branch_diff": "ee5dc27833254b5d97e7c8e5947bf77808190a80499d43bd5b076b74e050bc81",
-    "changed": "d6aa9b4af8810298a225bd466bb042638f62af9c6ef00859de2038bd58cbec7b",
-    "commit": "b97c1aaadbb2ddec942db9bc3ec21d78b73a5376",
+    "branch_diff": "5dc553b8e13df95d4f2912ec539dd5f134036007794d682945409303a78c00c7",
+    "changed": "a214eb5e8721de5d2a1ea517408d07495406f9aade489e709b6d6bf11bf080cc",
+    "commit": "6ee86839e329a47cb43e091f7c6cacc9285d5329",
     "dismissals": [],
     "family": "codex",
-    "finding_numbers": {
-      "1": 1,
-      "2": 2
-    },
-    "findings": [
-      {
-        "body": "Gain 4, Work 2, Harm 3\nRaise: Gate\nCase: normal use - opening a missing job or following an unavailable record link.\nThe new banner repeats \u201cJob not found\u201d in the existing PageState below it. The width test at console-page-width.postgres.e2e.test.ts:121\u2013124 explicitly requires both copies. The same duplication occurs in channel-account-detail-route.tsx:87, chat-detail-route.tsx:57 and conversation-detail-route.tsx:47. Keep the current title in the breadcrumb and give the body a distinct explanation or recovery prompt. Update the width test to verify the recovery content without requiring a repeated title.",
-        "file": "apps/web/src/features/runtime/routes/job-detail-route.tsx",
-        "gain": 4,
-        "harm": 3,
-        "line": 61,
-        "priority": "P1",
-        "title": "Gate: UI standards",
-        "work": 2
-      },
-      {
-        "body": "Gain 3, Work 2, Harm 3\nRaise: Test\nCase: normal use - returning from Overview to Model providers with browser Back.\nThe width matrix accepts any nonempty heading for Model providers and every other route absent from detailTitles. The provider navigation test checks the Overview title, then verifies only the restored search and controls on Back. Both tests would pass if the provider page displayed \u201cOverview\u201d alongside its restored search. Assert the expected banner title for the provider route on entry and return, and use expected page names for the remaining width-matrix routes.",
-        "file": "apps/core/test/e2e/console-page-width.postgres.e2e.test.ts",
-        "gain": 3,
-        "harm": 3,
-        "line": 111,
-        "priority": "P1",
-        "title": "Test: Page titles appear in the top bar, with search to the left of the theme toggle where useful.",
-        "work": 2
-      }
-    ],
-    "id": "56de4122-f249-42b1-9f76-c484501817c2",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "7a20954c-caa9-407f-bd84-2099e22b9ef4",
     "last_finding_number": 2,
-    "status": "blocked"
+    "status": "clean"
   },
   "round": 2,
-  "status": "fixing",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-16T11:42:19.130741+00:00",
@@ -94,6 +70,10 @@
       "at": "2026-12-16T12:01:37.515922+00:00",
       "round": 2,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-16T12:11:29.504371+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
