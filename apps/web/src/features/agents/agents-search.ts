@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { tablePageSizes } from '../../ui/compositions/table-pager';
+
 export const agentListSearchSchema = z.object({
   tab: z.enum(['agents', 'roles']).catch('agents'),
   kind: z.enum(['all', 'employees', 'people']).catch('all'),
@@ -9,8 +11,8 @@ export const agentListSearchSchema = z.object({
   pageSize: z.coerce
     .number()
     .int()
-    .refine((value) => [25, 50, 100].includes(value))
-    .catch(25),
+    .refine((value) => tablePageSizes.some((size) => size === value))
+    .catch(tablePageSizes[0]),
   role: z.string().catch('all'),
   sort: z.enum(['name', 'status', 'updatedAt']).catch('name'),
   desc: z.coerce.boolean().catch(false),

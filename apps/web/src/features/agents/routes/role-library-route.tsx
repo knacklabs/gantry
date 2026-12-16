@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { ArrowLeft } from 'lucide-react';
+import { useEffect } from 'react';
 
 import { PageContainer } from '../../../ui/compositions/page-container';
 import { PageHeader } from '../../../ui/compositions/page-header';
@@ -23,6 +24,18 @@ export function RoleLibraryRoute() {
     }),
   );
 
+  const total =
+    customRoles.isSuccess && !customRoles.isFetching
+      ? customRoles.data.total
+      : undefined;
+  useEffect(() => {
+    if (total === undefined) return;
+    const lastPage = Math.max(1, Math.ceil(total / search.pageSize));
+    if (search.page > lastPage) {
+      void navigate({ search: { ...search, page: lastPage }, replace: true });
+    }
+  }, [navigate, search, total]);
+
   return (
     <PageContainer>
       <Link
@@ -38,29 +51,18 @@ export function RoleLibraryRoute() {
         description="Reusable instruction templates for AI employees."
       />
       <RolesLibrary
-        builtIns={builtIns.data}
-        data={customRoles.data}
-        error={builtIns.isError || customRoles.isError}
-        builtInsLoading={builtIns.isPending}
-        customRolesLoading={customRoles.isPending}
+        builtIns={builtIns}
+        customRoles={customRoles}
+        page={search.page}
+        pageSize={search.pageSize}
         search={search.q}
         onSearchChange={(q) =>
           void navigate({ search: { ...search, q, page: 1 } })
         }
         onPageChange={(page) => void navigate({ search: { ...search, page } })}
         onPageSizeChange={(pageSize) =>
-          void navigate({
-            search: {
-              ...search,
-              page: 1,
-              pageSize: pageSize as typeof search.pageSize,
-            },
-          })
+          void navigate({ search: { ...search, page: 1, pageSize } })
         }
-        onRetry={() => {
-          void builtIns.refetch();
-          void customRoles.refetch();
-        }}
       />
     </PageContainer>
   );

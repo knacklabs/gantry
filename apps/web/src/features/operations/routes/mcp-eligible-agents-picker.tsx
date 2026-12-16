@@ -1,10 +1,17 @@
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { Users } from 'lucide-react';
+import { useEffect, useState } from 'react';
 
 import { browserFetch } from '../../../lib/auth/browser-auth';
-import { Button } from '../../../ui/primitives/button';
+import { PageState } from '../../../ui/compositions/page-state';
+import { TableFrame } from '../../../ui/compositions/table-frame';
+import {
+  TablePager,
+  tablePageSizes,
+} from '../../../ui/compositions/table-pager';
 import { Checkbox } from '../../../ui/primitives/checkbox';
 import { Input } from '../../../ui/primitives/input';
+import { AgentDetailReadState } from '../../agents/detail/agent-detail-read-state';
 
 type EligibleAgentsPage = {
   agents: Array<{
@@ -13,7 +20,6 @@ type EligibleAgentsPage = {
     status: 'active' | 'disabled' | 'offboarded';
     attachment: 'attached' | 'eligible';
   }>;
-  pageSize: number;
   total: number;
 };
 
@@ -36,12 +42,18 @@ export function McpEligibleAgentsPicker({
 }) {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<number>(tablePageSizes[0]);
   const query = useQuery({
-    queryKey: [...mcpEligibleAgentsKey(serverId), page, search.trim()],
+    queryKey: [
+      ...mcpEligibleAgentsKey(serverId),
+      page,
+      pageSize,
+      search.trim(),
+    ],
     queryFn: async ({ signal }): Promise<EligibleAgentsPage> => {
       const params = new URLSearchParams({
         page: String(page),
-        pageSize: '25',
+        pageSize: String(pageSize),
         q: search.trim(),
       });
       const response = await browserFetch(
@@ -52,18 +64,20 @@ export function McpEligibleAgentsPicker({
       return (await response.json()) as EligibleAgentsPage;
     },
     retry: false,
-    networkMode: 'always',
     staleTime: 0,
   });
 
-  const totalPages = Math.max(
-    1,
-    Math.ceil((query.data?.total ?? 0) / (query.data?.pageSize ?? 25)),
-  );
+  const data = query.data;
+  useEffect(() => {
+    if (data && query.isSuccess && !query.isFetching) {
+      const last = Math.max(1, Math.ceil(data.total / pageSize));
+      if (page > last) setPage(last);
+    }
+  }, [data, page, pageSize, query.isFetching, query.isSuccess]);
   const atLimit = selected.size >= mcpAttachmentLimit;
 
   return (
-    <div className="grid content-start gap-3">
+    <div className="flex flex-auto flex-col gap-3">
       <label className="grid content-start gap-1.5 text-meta font-medium">
         Search AI employees
         <Input
@@ -75,111 +89,104 @@ export function McpEligibleAgentsPicker({
           value={search}
         />
       </label>
-      <div className="h-[240px] overflow-y-auto rounded-lg border border-border">
-        <table className="w-full table-fixed text-left text-ui">
-          <thead className="sticky top-0 z-10 bg-surface-muted text-meta text-text-secondary">
-            <tr>
-              <th className="w-11 p-3" scope="col">
-                <span className="sr-only">Select</span>
-              </th>
-              <th className="w-2/5 p-3 font-medium sm:w-[31%]" scope="col">
-                AI employee
-              </th>
-              <th className="p-3 font-medium" scope="col">
-                Status
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
-            {!query.isError &&
-              query.data?.agents.map((agent) => {
-                const attached = agent.attachment === 'attached';
-                const unavailable = agent.status !== 'active';
-                const checked = selected.has(agent.id);
-                return (
-                  <tr className="h-[44px]" key={agent.id}>
-                    <td className="p-3">
-                      <Checkbox
-                        aria-label={`Select ${agent.name}`}
-                        checked={checked}
-                        className="enabled:border-text-muted"
-                        disabled={
-                          attached ||
-                          unavailable ||
-                          disabled ||
-                          query.isFetching ||
-                          (atLimit && !checked)
-                        }
-                        onCheckedChange={() => onToggle(agent.id)}
-                      />
-                    </td>
-                    <td className="wrap-anywhere p-3 font-medium">
-                      {agent.name}
-                    </td>
-                    <td className="p-3 text-meta text-text-secondary">
-                      {attached
-                        ? 'Attached'
-                        : unavailable
-                          ? `Unavailable · AI employee is ${agent.status}`
-                          : 'Eligible'}
-                    </td>
-                  </tr>
-                );
-              })}
-            {query.isError || !query.data?.agents.length ? (
-              <tr>
-                <td className="p-4 text-text-secondary" colSpan={3}>
-                  {query.isError ? (
-                    <div
-                      className="grid justify-items-start gap-2"
-                      role="alert"
-                    >
-                      <span>
-                        AI employees could not be loaded. Check your connection
-                        and try again.
-                      </span>
-                      <Button
-                        disabled={query.isFetching}
-                        onClick={() => void query.refetch()}
-                        size="sm"
-                        variant="secondary"
-                      >
-                        Reload AI employees
-                      </Button>
-                    </div>
-                  ) : (
-                    <span role="status">
-                      {query.isPending
-                        ? 'Loading AI employees…'
-                        : 'No matching AI employees.'}
-                    </span>
-                  )}
-                </td>
-              </tr>
-            ) : null}
-          </tbody>
-        </table>
-      </div>
-      <div className="flex flex-wrap items-center gap-2 text-meta text-text-secondary">
-        <span>
-          Page {page} of {query.data ? totalPages : '…'}
-        </span>
-        <Button
-          disabled={page <= 1 || query.isFetching}
-          onClick={() => setPage((value) => value - 1)}
-          size="sm"
-          variant="secondary"
+      {/* The dialog body reserves its own header and actions. Let the region
+          fill the remaining space and keep the frame's ten-row minimum. */}
+      <div className="flex flex-auto flex-col rounded-lg border border-border [&>div]:flex [&>div]:flex-auto [&>div]:flex-col [&_[role=region]]:flex-[1_0_0px]">
+        <TableFrame
+          label="AI employees"
+          page={page}
+          scrollResetKey={JSON.stringify([pageSize, search.trim()])}
+          pager={
+            <TablePager
+              label="AI employees"
+              page={page}
+              pageSize={pageSize}
+              disabled={disabled || !data}
+              onPageChange={setPage}
+              onPageSizeChange={(size) => {
+                setPageSize(size);
+                setPage(1);
+              }}
+              {...(data ? { total: data.total } : { hasNext: false })}
+            />
+          }
         >
-          Previous
-        </Button>
-        <Button
-          disabled={page >= totalPages || query.isFetching}
-          onClick={() => setPage((value) => value + 1)}
-          size="sm"
-          variant="secondary"
-        >
-          Next
-        </Button>
+          {!data || query.isError ? (
+            <AgentDetailReadState label="AI employees" query={query} />
+          ) : data.agents.length ? (
+            <table className="w-full table-fixed text-left text-ui">
+              <thead className="text-meta text-text-secondary">
+                <tr className="h-[var(--table-header-height)]">
+                  <th className="w-11 px-3" scope="col">
+                    <span className="sr-only">Select</span>
+                  </th>
+                  <th
+                    className="w-2/5 px-3 py-1 font-medium sm:w-[31%]"
+                    scope="col"
+                  >
+                    AI employee
+                  </th>
+                  <th className="px-3 py-1 font-medium" scope="col">
+                    Status
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {data.agents.map((agent) => {
+                  const attached = agent.attachment === 'attached';
+                  const unavailable = agent.status !== 'active';
+                  const checked = selected.has(agent.id);
+                  return (
+                    <tr className="h-[var(--table-row-height)]" key={agent.id}>
+                      <td className="p-3">
+                        <Checkbox
+                          aria-label={`Select ${agent.name}`}
+                          checked={checked}
+                          className="enabled:border-text-muted"
+                          disabled={
+                            attached ||
+                            unavailable ||
+                            disabled ||
+                            query.isFetching ||
+                            (atLimit && !checked)
+                          }
+                          onCheckedChange={() => onToggle(agent.id)}
+                        />
+                      </td>
+                      <td className="wrap-anywhere px-3 py-1 font-medium">
+                        {agent.name}
+                      </td>
+                      <td className="p-3 text-meta text-text-secondary">
+                        {attached
+                          ? 'Attached'
+                          : unavailable
+                            ? `Unavailable · AI employee is ${agent.status}`
+                            : 'Eligible'}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          ) : page > 1 ? (
+            <PageState kind="loading" title="Loading AI employees" />
+          ) : (
+            <PageState
+              kind="empty"
+              icon={<Users aria-hidden="true" />}
+              title={
+                search.trim()
+                  ? 'No matching AI employees.'
+                  : 'No AI employees yet.'
+              }
+              description={
+                search.trim()
+                  ? 'Try a different name.'
+                  : 'Create an AI employee before you attach this server.'
+              }
+            />
+          )}
+        </TableFrame>
       </div>
       {atLimit ? (
         <p className="m-0 text-meta text-text-secondary" role="status">
