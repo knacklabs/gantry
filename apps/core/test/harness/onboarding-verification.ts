@@ -213,9 +213,13 @@ export function onboardingVerificationFixture() {
       ).save(context('assignment'), {
         setupId: setup.id,
         expectedVersion: setup.version,
-        conversationId: conversation.id,
-        approverUserId: APPROVER_USER,
-        replyUserIds: [REPLY_USER],
+        channels: [
+          {
+            externalConversationId: EXTERNAL_CONVERSATION,
+            approverUserId: APPROVER_USER,
+            replyUserIds: [REPLY_USER],
+          },
+        ],
       });
     } finally {
       assignmentProvider.mockRestore();

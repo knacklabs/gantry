@@ -643,7 +643,8 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       ]);
       expect(failed.status()).toBe(400);
       const saveError = page.getByRole('alert').filter({
-        hasText: 'Check the onboarding fields and try again.',
+        hasText:
+          'UOUTSIDE is not a member of #restricted-members. Choose a member of that channel.',
       });
       await saveError.waitFor();
       await expectReadableText(saveError);

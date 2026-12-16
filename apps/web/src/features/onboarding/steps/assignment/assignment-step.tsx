@@ -129,12 +129,16 @@ function AssignmentForm({ status, navigate, refresh }: OnboardingScreenProps) {
     const body: OnboardingAssignmentRequest = {
       expectedVersion: status.setup.version,
       providerAccountId: accountId,
-      externalConversationId: conversation.id,
-      ...(direct ? {} : { approverExternalUserId: approver }),
-      replyAllowedExternalUserIds:
-        restricted && !direct
-          ? [...new Set([...replyIds, approver])].sort()
-          : [],
+      channels: [
+        {
+          externalConversationId: conversation.id,
+          ...(direct ? {} : { approverExternalUserId: approver }),
+          replyAllowedExternalUserIds:
+            restricted && !direct
+              ? [...new Set([...replyIds, approver])].sort()
+              : [],
+        },
+      ],
     };
     const payload = JSON.stringify(body);
     if (request.current?.payload !== payload)
