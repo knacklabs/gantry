@@ -264,25 +264,17 @@ export class PostgresOnboardingWorkspaceStore implements OnboardingWorkspaceStor
       account.appId,
       new PostgresCapabilitySecretRepository(this.db),
     );
-    const limit = input.limit ?? 100;
-    if (input.query) {
-      return discoverPages(
-        discovery,
-        {
-          providerAccount: account,
-          cursor: input.cursor,
-          query: input.query,
-          limit: 200,
-        },
-        limit,
-      );
-    }
-    const page = await discovery.discover({
-      providerAccount: account,
-      cursor: input.cursor,
-      limit,
-    });
-    if (!page.items.length && !page.nextCursor) empty();
+    const page = await discoverPages(
+      discovery,
+      {
+        providerAccount: account,
+        cursor: input.cursor,
+        query: input.query,
+        limit: 200,
+      },
+      input.limit ?? 100,
+    );
+    if (!input.query && !page.items.length && !page.nextCursor) empty();
     return page;
   }
 
@@ -361,12 +353,8 @@ async function discoverPages(
     });
     items.push(...page.items);
     nextCursor = page.nextCursor;
-    if (
-      items.length >= minimumMatches ||
-      !nextCursor ||
-      cursors.has(nextCursor)
-    )
-      break;
+    if (nextCursor && cursors.has(nextCursor)) nextCursor = null;
+    if (items.length >= minimumMatches || !nextCursor) break;
   }
   return { items, nextCursor };
 }
