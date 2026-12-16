@@ -62,15 +62,21 @@ describe('onboarding dependency rules', () => {
       installationId: null,
       approverPersonId: null,
     });
-    const assignment = invalidateOnboardingChoices(setup, {
-      kind: 'assignment',
-      approverUserId: 'UAPPROVER',
-      replyUserIds: [],
+    const selection = {
+      kind: 'assignment' as const,
       conversationId: 'new-conversation',
       installationId: 'new-installation',
       installationCreatedByOnboarding: false,
       approverPersonId: 'new-approver',
-    });
+      channels: [
+        {
+          conversationId: 'new-conversation',
+          approverUserId: 'UAPPROVER',
+          replyUserIds: [],
+        },
+      ],
+    };
+    const assignment = invalidateOnboardingChoices(setup, selection);
     expect(assignment).toMatchObject({
       modelChoiceFingerprint: 'model',
       modelValidationFingerprint: 'checked',
@@ -91,13 +97,13 @@ describe('onboarding dependency rules', () => {
       const changed = invalidateOnboardingChoices(
         { ...setup, ...assignment },
         {
-          kind: 'assignment',
-          approverUserId: 'UAPPROVER',
-          replyUserIds: [],
-          conversationId: 'new-conversation',
-          installationId: 'new-installation',
-          installationCreatedByOnboarding: false,
-          approverPersonId: 'new-approver',
+          ...selection,
+          channels: [
+            {
+              ...selection.channels[0],
+              conversationId: patch.conversationId ?? selection.conversationId,
+            },
+          ],
           ...patch,
         },
       );
@@ -149,42 +155,47 @@ describe('onboarding dependency rules', () => {
       }),
     ).toBeNull();
     expect(
-      invalidateOnboardingChoices(
-        { ...setup, ...assignment },
-        {
-          kind: 'assignment',
-          approverUserId: 'UAPPROVER',
-          replyUserIds: [],
-          conversationId: 'new-conversation',
-          installationId: 'new-installation',
-          installationCreatedByOnboarding: false,
-          approverPersonId: 'new-approver',
-        },
-      ),
+      invalidateOnboardingChoices({ ...setup, ...assignment }, selection),
     ).toBeNull();
   });
 
-  it('invalidates assignment proof when the reply list changes', () => {
+  it('invalidates assignment proof when any channel setting changes', () => {
     const choice = {
       kind: 'assignment' as const,
-      approverUserId: 'UAPPROVER',
       conversationId: 'conversation',
       installationId: 'installation',
       installationCreatedByOnboarding: true,
       approverPersonId: 'approver',
-      replyUserIds: ['UAPPROVER', 'UREPLIER'],
+      channels: [
+        {
+          conversationId: 'conversation',
+          approverUserId: 'UAPPROVER',
+          replyUserIds: ['UAPPROVER', 'UREPLIER'],
+        },
+        {
+          conversationId: 'conversation-two',
+          approverUserId: 'UAPPROVER2',
+          replyUserIds: ['UAPPROVER2'],
+        },
+      ],
     };
     const saved = { ...setup, ...invalidateOnboardingChoices(setup, choice) };
     expect(
       invalidateOnboardingChoices(saved, {
         ...choice,
-        replyUserIds: ['UREPLIER', 'UAPPROVER', 'UREPLIER'],
+        channels: [
+          {
+            ...choice.channels[0],
+            replyUserIds: ['UREPLIER', 'UAPPROVER', 'UREPLIER'],
+          },
+          choice.channels[1],
+        ],
       }),
     ).toBeNull();
     for (const replyUserIds of [[], ['UAPPROVER']]) {
       const changed = invalidateOnboardingChoices(saved, {
         ...choice,
-        replyUserIds,
+        channels: [{ ...choice.channels[0], replyUserIds }, choice.channels[1]],
       });
       expect(changed).toMatchObject({
         conversationId: 'conversation',
@@ -194,12 +205,16 @@ describe('onboarding dependency rules', () => {
         saved.assignmentChoiceFingerprint,
       );
     }
-    // Two provider aliases can resolve to the same canonical person.
-    expect(
-      invalidateOnboardingChoices(saved, {
-        ...choice,
-        approverUserId: 'UOTHER',
-      }),
-    ).toMatchObject({ assignmentVersion: 8 });
+    const secondApproverChanged = invalidateOnboardingChoices(saved, {
+      ...choice,
+      channels: [
+        choice.channels[0],
+        { ...choice.channels[1], approverUserId: 'UOTHER' },
+      ],
+    });
+    expect(secondApproverChanged).toMatchObject({ assignmentVersion: 8 });
+    expect(secondApproverChanged?.assignmentChoiceFingerprint).not.toBe(
+      saved.assignmentChoiceFingerprint,
+    );
   });
 });

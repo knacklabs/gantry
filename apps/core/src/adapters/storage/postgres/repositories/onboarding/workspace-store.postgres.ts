@@ -236,9 +236,7 @@ export class PostgresOnboardingWorkspaceStore implements OnboardingWorkspaceStor
         kind: 'workspace',
         channel: this.providerId,
         providerAccountId: account.id,
-        validated: page.items.some(
-          (item) => item.joined && (!item.status || item.status === 'active'),
-        ),
+        validated: true,
       });
       const saved = choices
         ? await setups.updateChoices({ ...input, choices, now })

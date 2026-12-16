@@ -2269,8 +2269,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Choose the conversation, approver and people who may trigger replies.
-         * @description Choose the conversation, approver and people who may trigger replies.
+         * Choose channels and set an approver and reply access for each.
+         * @description Choose channels and set an approver and reply access for each.
          */
         post: operations["assignOnboardingConversation"];
         delete?: never;
@@ -9154,6 +9154,15 @@ export interface operations {
                             approverExternalUserId: string | null;
                             replyAllowedExternalUserIds: string[];
                         } | null;
+                        conversations: {
+                            id: string;
+                            title: string;
+                            externalConversationId: string;
+                            /** @enum {string} */
+                            kind: "direct" | "group" | "channel";
+                            approverExternalUserId: string | null;
+                            replyAllowedExternalUserIds: string[];
+                        }[];
                         verification: {
                             id: string;
                             /** @enum {string} */
@@ -9942,9 +9951,11 @@ export interface operations {
                 "application/json": {
                     expectedVersion: number;
                     providerAccountId: string;
-                    externalConversationId: string;
-                    approverExternalUserId?: string;
-                    replyAllowedExternalUserIds: string[];
+                    channels: {
+                        externalConversationId: string;
+                        approverExternalUserId?: string;
+                        replyAllowedExternalUserIds: string[];
+                    }[];
                 };
             };
         };

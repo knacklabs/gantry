@@ -3,23 +3,21 @@ import path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { PostgresOnboardingAssignmentStore } from '@core/adapters/storage/postgres/repositories/onboarding/assignment-store.postgres.js';
+import { closeRuntimeStorage } from '@core/adapters/storage/postgres/runtime-store.js';
 import { PostgresOnboardingSetupRepository } from '@core/adapters/storage/postgres/repositories/onboarding/setup-repository.postgres.js';
 import { PostgresOnboardingSetupStore } from '@core/adapters/storage/postgres/repositories/onboarding/setup-store.postgres.js';
 import { PostgresSettingsRevisionRepository } from '@core/adapters/storage/postgres/repositories/settings-revision-repository.postgres.js';
-import { OnboardingAssignmentService } from '@core/application/onboarding/assignment-service.js';
+import type { OnboardingAssignmentService } from '@core/application/onboarding/assignment-service.js';
 import { OnboardingSetupService } from '@core/application/onboarding/setup-service.js';
-import { createRepositoryRuntimeSecretProvider } from '@core/adapters/credentials/repository-runtime-secret-provider.js';
-import { RuntimeSecretConversationDiscovery } from '@core/channels/control-provider-catalog.js';
-import { RuntimeSecretConversationMembershipValidator } from '@core/channels/conversation-membership-validation.js';
 import { applyConversationInstallToSettings } from '@core/config/settings/conversation-install-settings.js';
-import { editOnboardingAssignmentSettings } from '@core/config/settings/onboarding-assignment-settings.js';
 import { SettingsDesiredStateService } from '@core/config/settings/desired-state-service.js';
 import { parseRuntimeSettings } from '@core/config/settings/runtime-settings.js';
 import { renderRuntimeSettingsYaml } from '@core/config/settings/runtime-settings-renderer.js';
 import { loadSenderAllowlist } from '@core/platform/sender-allowlist.js';
 import { senderMayTrigger } from '@core/runtime/group-trigger-policy.js';
 import { CURRENT_SETTINGS_READER_VERSION } from '@core/config/settings/settings-import-service.js';
+import type { OnboardingStatusResponse } from '@core/control/server/routes/browser-onboarding-contract.js';
+import type { ControlRouteContext } from '@core/control/server/handler-context.js';
 import {
   settingsFromRevisionDocument,
   settingsToRevisionDocument,
@@ -31,6 +29,10 @@ import {
   hasPostgresIntegrationDatabase,
   type PostgresIntegrationRuntime,
 } from '../harness/postgres-integration-runtime.js';
+import {
+  createOnboardingAssignmentService,
+  openOnboardingBrowserApi,
+} from '../harness/onboarding-browser-api.js';
 
 const APP = 'default' as never;
 const ACCOUNT = 'assignment-slack';
@@ -47,6 +49,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
     let setup: OnboardingSetup;
     let oldConversation: Conversation;
     let nextConversation: Conversation;
+    let secondConversation: Conversation;
     let keptConversation: Conversation;
     let keptInstallId: string;
     let botJoined: boolean;
@@ -58,12 +61,27 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       actorId: 'administrator',
       idempotencyKey,
     });
-    const input = (conversation: Conversation, version = setup.version) => ({
+    const input = (
+      conversation: Conversation,
+      version = setup.version,
+      options: {
+        approverUserId?: string | null;
+        replyUserIds?: string[];
+      } = {},
+    ) => ({
       setupId: setup.id,
       expectedVersion: version,
-      conversationId: conversation.id,
-      approverUserId: 'UAPPROVER',
-      replyUserIds: ['UREPLIER'],
+      channels: [
+        {
+          externalConversationId: conversation.externalRef!.value,
+          ...(options.approverUserId === null
+            ? {}
+            : {
+                approverUserId: options.approverUserId ?? 'UAPPROVER',
+              }),
+          replyUserIds: options.replyUserIds ?? ['UREPLIER'],
+        },
+      ],
     });
     const latestSettings = async () => {
       const revision = await revisions.getLatestSettingsRevision(APP);
@@ -132,6 +150,10 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       };
       oldConversation = conversation('COLD00001');
       nextConversation = conversation('CNEXT0001');
+      secondConversation = {
+        ...conversation('CALERTS01'),
+        title: 'alerts',
+      };
       keptConversation = conversation('CKEEP0001');
       applyConversationInstallToSettings({
         settings,
@@ -160,6 +182,9 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       );
       await runtime.repositories.conversations.saveConversation(
         nextConversation,
+      );
+      await runtime.repositories.conversations.saveConversation(
+        secondConversation,
       );
       const kept =
         await runtime.repositories.providerAccounts.getConversationInstall({
@@ -205,37 +230,28 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
             });
           if (endpoint.pathname !== '/api/conversations.members')
             throw new Error('Unexpected provider call');
+          const channel = endpoint.searchParams.get('channel');
           return Response.json({
             ok: true,
-            members: ['UAPPROVER', 'UREPLIER'],
+            members:
+              channel === 'CALERTS01'
+                ? ['USECONDAPPROVER', 'USECONDREPLY']
+                : ['UAPPROVER', 'UREPLIER'],
             response_metadata: { next_cursor: '' },
           });
         }),
       );
-      service = new OnboardingAssignmentService(
-        new PostgresOnboardingAssignmentStore(
-          runtime.service.db,
-          new RuntimeSecretConversationMembershipValidator(
-            createRepositoryRuntimeSecretProvider({
-              appId: APP,
-              repository: runtime.repositories.capabilitySecrets,
-            }),
-          ),
-          editOnboardingAssignmentSettings,
-          new RuntimeSecretConversationDiscovery(
-            createRepositoryRuntimeSecretProvider({
-              appId: APP,
-              repository: runtime.repositories.capabilitySecrets,
-            }),
-          ),
-        ),
-      );
+      service = createOnboardingAssignmentService(runtime, APP);
     }, 60_000);
 
     afterEach(async () => {
       vi.unstubAllGlobals();
       vi.unstubAllEnvs();
-      await runtime?.cleanup();
+      try {
+        await runtime?.cleanup();
+      } finally {
+        await closeRuntimeStorage().catch(() => undefined);
+      }
     });
 
     it('switching conversation disables only the onboarding installation', async () => {
@@ -558,12 +574,15 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         approverPersonId: principal!.personId,
       });
       await expect(
-        service.save(context('assign'), { ...request, replyUserIds: [] }),
+        service.save(context('assign'), {
+          ...request,
+          channels: [{ ...request.channels[0]!, replyUserIds: [] }],
+        }),
       ).rejects.toMatchObject({ code: 'IDEMPOTENCY_CONFLICT' });
       const unrestricted = await service.save(context('everyone'), {
         ...request,
         expectedVersion: first.setupVersion!,
-        replyUserIds: [],
+        channels: [{ ...request.channels[0]!, replyUserIds: [] }],
       });
       expect(unrestricted.installationId).toBe(first.installationId);
       expect(
@@ -670,9 +689,11 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           lookup,
         ),
       ).toBeNull();
-      const { conversationId: _conversationId, ...choices } =
-        input(oldConversation);
-      const request = { ...choices, externalConversationId };
+      const base = input(oldConversation);
+      const request = {
+        ...base,
+        channels: [{ ...base.channels[0]!, externalConversationId }],
+      };
       const assigned = await service.save(context('new-selection'), request);
       expect(
         await runtime.repositories.conversations.getConversationByExternalRef(
@@ -692,8 +713,13 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
     it('automatically binds a direct conversation counterpart as approver', async () => {
       const direct = conversation('DDIRECT01', 'direct');
       await runtime.repositories.conversations.saveConversation(direct);
-      const { approverUserId: _approverUserId, ...request } = input(direct);
-      await service.save(context('direct'), { ...request, replyUserIds: [] });
+      await service.save(
+        context('direct'),
+        input(direct, setup.version, {
+          approverUserId: null,
+          replyUserIds: [],
+        }),
+      );
       const selected = Object.values(
         (await latestSettings()).conversations,
       ).find((entry) => entry.externalId === 'DDIRECT01');
@@ -713,13 +739,242 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       });
     });
 
+    const assignmentApi = () =>
+      openOnboardingBrowserApi(
+        runtime,
+        {
+          saveOnboardingAssignment: service.save.bind(service),
+        } as ControlRouteContext,
+        APP,
+      );
+    const assignmentPath = '/ui/api/onboarding/assignment';
+    const channels = [
+      {
+        externalConversationId: 'COLD00001',
+        approverExternalUserId: 'UAPPROVER',
+        replyAllowedExternalUserIds: ['UREPLIER'],
+      },
+      {
+        externalConversationId: 'CALERTS01',
+        approverExternalUserId: 'USECONDAPPROVER',
+        replyAllowedExternalUserIds: ['USECONDREPLY'],
+      },
+    ];
+    const installs = () =>
+      runtime.repositories.providerAccounts.listConversationInstalls(
+        APP,
+        setup.agentId as never,
+      );
+
+    it('saves and restores each channel’s settings and disables only the dropped channel on resave', async () => {
+      const api = await assignmentApi();
+      const status = async () => {
+        const response = await api.request('GET', '/ui/api/onboarding/status');
+        expect(response.status).toBe(200);
+        return (await response.json()) as OnboardingStatusResponse;
+      };
+      try {
+        const before = await revisions.getLatestSettingsRevision(APP);
+        const saved = await api.request(
+          'POST',
+          assignmentPath,
+          {
+            expectedVersion: setup.version,
+            providerAccountId: ACCOUNT,
+            channels,
+          },
+          'save-two',
+        );
+        expect(saved.status).toBe(200);
+        const first = await saved.json();
+        expect(first.conversationId).toBe(oldConversation.id);
+        expect((await revisions.getLatestSettingsRevision(APP))?.revision).toBe(
+          before!.revision + 1,
+        );
+        const active = await installs();
+        const settings = Object.values((await latestSettings()).conversations);
+        const rows = [
+          {
+            id: oldConversation.id,
+            title: oldConversation.title,
+            kind: 'channel',
+            ...channels[0],
+            replyAllowedExternalUserIds: ['UAPPROVER', 'UREPLIER'],
+          },
+          {
+            id: secondConversation.id,
+            title: secondConversation.title,
+            kind: 'channel',
+            ...channels[1],
+            replyAllowedExternalUserIds: ['USECONDAPPROVER', 'USECONDREPLY'],
+          },
+        ];
+        for (const row of rows) {
+          expect(active).toContainEqual(
+            expect.objectContaining({
+              id: `onboarding-install:${setup.id}:${row.id}`,
+              conversationId: row.id,
+              status: 'active',
+            }),
+          );
+          expect(
+            settings.find(
+              (entry) => entry.externalId === row.externalConversationId,
+            ),
+          ).toMatchObject({
+            controlApprovers: [row.approverExternalUserId],
+            senderPolicy: {
+              allow: row.replyAllowedExternalUserIds,
+              mode: 'trigger',
+            },
+          });
+        }
+        const principal =
+          await runtime.repositories.conversations.resolveConversationApproverPrincipal(
+            {
+              appId: APP,
+              conversationId: oldConversation.id,
+              externalUserId: 'UAPPROVER',
+            },
+          );
+        expect(principal?.personId).toBeTruthy();
+        expect(await setups.getByAppId(APP)).toMatchObject({
+          conversationId: oldConversation.id,
+          approverPersonId: principal!.personId,
+        });
+        const restored = await status();
+        expect(restored.conversation).toEqual(rows[0]);
+        expect(restored.conversations).toEqual(rows);
+
+        const removed = await api.request(
+          'POST',
+          assignmentPath,
+          {
+            expectedVersion: first.setupVersion,
+            providerAccountId: ACCOUNT,
+            channels: [channels[1]],
+          },
+          'keep-second',
+        );
+        expect(removed.status).toBe(200);
+        const second = await removed.json();
+        expect(second.setupVersion).toBeGreaterThan(first.setupVersion);
+        expect(second.installationId).toBe(
+          `onboarding-install:${setup.id}:${secondConversation.id}`,
+        );
+        expect(await setups.getByAppId(APP)).toMatchObject({
+          version: second.setupVersion,
+          conversationId: secondConversation.id,
+          installationId: second.installationId,
+        });
+        const updated = await latestSettings();
+        for (const [externalId, state] of [
+          ['COLD00001', 'disabled'],
+          ['CALERTS01', 'active'],
+        ]) {
+          const entry = Object.values(updated.conversations).find(
+            (item) => item.externalId === externalId,
+          );
+          expect(Object.values(entry!.installedAgents)).toEqual([
+            expect.objectContaining({ status: state }),
+          ]);
+        }
+        expect((await desired().reconcile(updated)).invalidReferences).toEqual(
+          [],
+        );
+        expect(await installs()).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              id: first.installationId,
+              status: 'disabled',
+            }),
+            expect.objectContaining({
+              id: second.installationId,
+              status: 'active',
+            }),
+            expect.objectContaining({ id: keptInstallId, status: 'active' }),
+          ]),
+        );
+        expect((await status()).conversations).toEqual([rows[1]]);
+      } finally {
+        await api.close();
+      }
+    });
+
+    it.each([
+      {
+        reason: 'a nonmember approver',
+        rejected: { ...channels[1], approverExternalUserId: 'UOUTSIDER' },
+        message:
+          'UOUTSIDER is not a member of #alerts. Choose a member of that channel.',
+      },
+      {
+        reason: 'a pre-existing installation outside the first position',
+        rejected: { ...channels[0], externalConversationId: 'CKEEP0001' },
+        message:
+          'The employee already works in #CKEEP0001. Select that channel first or remove it from this assignment.',
+      },
+    ])(
+      'names the channel with $reason and rolls back all channels',
+      async ({ rejected, message }) => {
+        const before = await revisions.getLatestSettingsRevision(APP);
+        const existing = await installs();
+        const api = await assignmentApi();
+        try {
+          const response = await api.request('POST', assignmentPath, {
+            expectedVersion: setup.version,
+            providerAccountId: ACCOUNT,
+            channels: [channels[0], rejected],
+          });
+          expect(response.status).toBe(400);
+          expect(await response.json()).toMatchObject({
+            error: {
+              code: 'INVALID_REQUEST',
+              message,
+              details: {
+                externalConversationId: rejected.externalConversationId,
+              },
+            },
+          });
+        } finally {
+          await api.close();
+        }
+        expect(await setups.getByAppId(APP)).toEqual(setup);
+        expect(await revisions.getLatestSettingsRevision(APP)).toEqual(before);
+        expect(await installs()).toEqual(existing);
+        expect(
+          await runtime.repositories.conversations.listConversationApprovers(
+            oldConversation.id,
+          ),
+        ).toEqual([]);
+      },
+    );
+
+    it('refuses a direct message mixed with another selected channel', async () => {
+      const request = input(oldConversation);
+      const existing = await installs();
+      await expect(
+        service.save(context('mixed-direct'), {
+          ...request,
+          channels: [
+            ...request.channels,
+            { externalConversationId: 'DDIRECT02', replyUserIds: [] },
+          ],
+        }),
+      ).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
+      expect(await setups.getByAppId(APP)).toEqual(setup);
+      expect(await installs()).toEqual(existing);
+    });
+
     it('rejects nonmembers and stale or cross-app assignment without changing saved choices', async () => {
       const before = await revisions.getLatestSettingsRevision(APP);
       await expect(
-        service.save(context('outsider'), {
-          ...input(oldConversation),
-          approverUserId: 'UOUTSIDER',
-        }),
+        service.save(
+          context('outsider'),
+          input(oldConversation, setup.version, {
+            approverUserId: 'UOUTSIDER',
+          }),
+        ),
       ).rejects.toThrow();
       await expect(
         service.save(
