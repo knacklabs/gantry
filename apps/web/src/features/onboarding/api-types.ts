@@ -114,6 +114,7 @@ export interface OnboardingPageRequest {
 }
 export interface OnboardingWorkspaceDiscoverRequest extends OnboardingPageRequest {
   providerAccountId: string;
+  query?: string;
 }
 export interface OnboardingWorkspaceConnectRequest extends OnboardingVersionRequest {
   appToken: string;

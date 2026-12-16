@@ -51,7 +51,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
     let slackTeamName: string | undefined;
     let botScopes: string[];
     let discoveryPages:
-      | Array<{ empty: boolean; nextCursor: string }>
+      | Array<{ names: string[]; nextCursor: string }>
       | undefined;
     let privateChannel: boolean;
     let joined: boolean;
@@ -158,6 +158,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       joinError = undefined;
       calls = [];
       nextCursor = 'next-page';
+      let channelNumber = 10000000;
       vi.stubGlobal(
         'fetch',
         vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
@@ -194,18 +195,15 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
                 ? { ok: false, error: providerError }
                 : {
                     ok: true,
-                    channels:
-                      (page?.empty ?? empty)
-                        ? []
-                        : [
-                            {
-                              id: CHANNEL,
-                              name: 'general',
-                              is_member: joined,
-                              is_im: channelKind === 'direct',
-                              is_mpim: channelKind === 'group',
-                            },
-                          ],
+                    channels: (page?.names ?? (empty ? [] : ['general'])).map(
+                      (name) => ({
+                        id: page ? 'C' + String(channelNumber++) : CHANNEL,
+                        name,
+                        is_member: joined,
+                        is_im: channelKind === 'direct',
+                        is_mpim: channelKind === 'group',
+                      }),
+                    ),
                     response_metadata: {
                       next_cursor: page?.nextCursor ?? nextCursor,
                     },
@@ -669,10 +667,10 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       },
     );
 
-    it('continues a filtered empty first page during Connect without changing single-page GET discovery', async () => {
+    it('continues past empty Slack pages during Connect and fills the channel batch', async () => {
       discoveryPages = [
-        { empty: true, nextCursor: 'usable-page' },
-        { empty: false, nextCursor: '' },
+        { names: [], nextCursor: 'usable-page' },
+        { names: ['general'], nextCursor: '' },
       ];
       const connected = await service.connect(
         context('filtered-connect'),
@@ -684,20 +682,120 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       expect(connectPages).toHaveLength(2);
       expect(connectPages[1]!.searchParams.get('cursor')).toBe('usable-page');
       calls = [];
+      // Slack can filter most or all of a page before the batch is full.
+      const teams = Array.from({ length: 30 }, (_, i) => 'team-' + i);
       discoveryPages = [
-        { empty: true, nextCursor: 'later-page' },
-        { empty: false, nextCursor: '' },
+        { names: ['general'], nextCursor: 'second' },
+        { names: [], nextCursor: 'third' },
+        { names: teams, nextCursor: 'fourth' },
       ];
-      expect(
-        await service.discover({
+      const batch = await service.discover({
+        appId: APP,
+        providerAccountId: connected.providerAccountId!,
+        limit: 20,
+      });
+      expect(batch.items.map((item) => item.title)).toEqual([
+        'general',
+        ...teams,
+      ]);
+      expect(batch.nextCursor).toBe('fourth');
+      const requests = calls.filter(
+        (url) => url.pathname === '/api/conversations.list',
+      );
+      expect(requests.map((url) => url.searchParams.get('cursor'))).toEqual([
+        null,
+        'second',
+        'third',
+      ]);
+      for (const url of requests)
+        expect(url.searchParams.get('limit')).toBe('200');
+    });
+
+    it.each([
+      {
+        outcome:
+          'finds a match on the second page and stops at the requested limit',
+        pages: [
+          { names: ['general'], nextCursor: 'page-2' },
+          { names: ['project-7'], nextCursor: 'page-3' },
+        ],
+        cursors: [null, 'page-2'],
+        items: [expect.objectContaining({ title: 'project-7' })],
+        nextCursor: 'page-3',
+      },
+      {
+        outcome: 'returns no matches when the workspace is exhausted',
+        pages: [{ names: ['general'], nextCursor: '' }],
+        cursors: [null],
+        items: [],
+        nextCursor: null,
+      },
+      {
+        outcome: 'stops when Slack repeats the starting cursor',
+        pages: [{ names: ['general'], nextCursor: 'start' }],
+        cursors: ['start'],
+        items: [],
+        nextCursor: null,
+      },
+    ])(
+      'Slack channel search $outcome',
+      async ({ pages, cursors, items, nextCursor }) => {
+        const connected = await service.connect(context('connect'), input());
+        calls = [];
+        discoveryPages = pages;
+        const result = await service.discover({
           appId: APP,
           providerAccountId: connected.providerAccountId!,
-          limit: 2,
-        }),
-      ).toEqual({ items: [], nextCursor: 'later-page' });
-      expect(
-        calls.filter((url) => url.pathname === '/api/conversations.list'),
-      ).toHaveLength(1);
+          cursor: cursors[0] ?? undefined,
+          query: 'project',
+          limit: 1,
+        });
+        expect(result).toEqual({ items, nextCursor });
+        const requests = calls.filter(
+          (url) => url.pathname === '/api/conversations.list',
+        );
+        expect(requests.map((url) => url.searchParams.get('cursor'))).toEqual(
+          cursors,
+        );
+        for (const url of requests)
+          expect(url.searchParams.get('limit')).toBe('200');
+      },
+    );
+
+    it('resumes after five pages and keeps every match on the last page', async () => {
+      const connected = await service.connect(context('connect'), input());
+      const request = {
+        appId: APP,
+        providerAccountId: connected.providerAccountId!,
+        query: 'project',
+        limit: 1,
+      };
+      calls = [];
+      discoveryPages = [
+        ...Array.from({ length: 5 }, (_, index) => ({
+          names: ['team-' + index],
+          nextCursor: 'page-' + (index + 2),
+        })),
+        { names: ['project-7', 'general', 'project-8'], nextCursor: 'page-7' },
+      ];
+      const first = await service.discover(request);
+      expect(first).toEqual({ items: [], nextCursor: 'page-6' });
+      const cursors = () =>
+        calls
+          .filter((url) => url.pathname === '/api/conversations.list')
+          .map((url) => url.searchParams.get('cursor'));
+      expect(cursors()).toEqual([null, 'page-2', 'page-3', 'page-4', 'page-5']);
+      calls = [];
+      const resumed = await service.discover({
+        ...request,
+        cursor: first.nextCursor!,
+      });
+      expect(resumed.items.map((item) => item.title)).toEqual([
+        'project-7',
+        'project-8',
+      ]);
+      expect(resumed.nextCursor).toBe('page-7');
+      expect(cursors()).toEqual(['page-6']);
     });
 
     it.each(['exhausted', 'repeated', 'unending'])(
@@ -708,7 +806,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         nextCursor = scenario === 'exhausted' ? '' : 'same-page';
         if (scenario === 'unending')
           discoveryPages = Array.from({ length: 5 }, (_, index) => ({
-            empty: true,
+            names: [],
             nextCursor: `page-${index + 1}`,
           }));
         await expect(
@@ -796,14 +894,14 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       expect(await revisions.getLatestSettingsRevision(APP)).toEqual(before);
     });
 
-    it('returns one bounded discovery page without making unjoined public channels eligible and refuses foreign accounts', async () => {
+    it('keeps unjoined public channels ineligible and refuses foreign accounts', async () => {
       const connected = await service.connect(context('connect'), input());
       calls = [];
       const page = await service.discover({
         appId: APP,
         providerAccountId: connected.providerAccountId!,
         cursor: 'requested-page',
-        limit: 2,
+        limit: 1,
       });
       expect(page.items).toEqual([expect.objectContaining({ joined: false })]);
       expect(page.nextCursor).toBe('next-page');
@@ -820,8 +918,11 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       );
       expect(upstream).toHaveLength(1);
       expect(upstream[0]!.searchParams.get('cursor')).toBe('requested-page');
-      expect(upstream[0]!.searchParams.get('limit')).toBe('2');
-      empty = true;
+      expect(upstream[0]!.searchParams.get('limit')).toBe('200');
+      discoveryPages = Array.from({ length: 5 }, (_, i) => ({
+        names: [],
+        nextCursor: 'more-' + i,
+      }));
       expect(
         await service.discover({
           appId: APP,
@@ -829,7 +930,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           cursor: 'filtered-page',
           limit: 2,
         }),
-      ).toEqual({ items: [], nextCursor: 'next-page' });
+      ).toEqual({ items: [], nextCursor: 'more-4' });
       await expect(
         service.discover({
           appId: 'other-app',

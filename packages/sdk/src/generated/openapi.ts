@@ -2552,6 +2552,90 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ui/api/archives": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List kept employee archives, newest first.
+         * @description Read kept data in the signed-in app. Requires an administrator browser session and same-origin access.
+         */
+        get: operations["listBrowserArchives"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ui/api/archives/{archiveId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show kept conversations and short memory values.
+         * @description Read kept data in the signed-in app. Requires an administrator browser session and same-origin access.
+         */
+        get: operations["getBrowserArchive"];
+        put?: never;
+        post?: never;
+        /**
+         * Permanently delete everything kept in this archive.
+         * @description Permanently erase kept data. Requires canonical Origin, CSRF token and recent sign-in in hosted mode. Attachment cleanup follows the database commit; leftover refs appear in cleanupFailed. There is no restore.
+         */
+        delete: operations["deleteBrowserArchive"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ui/api/archives/{archiveId}/conversations/{conversationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read kept messages with sender, time, text and attachment names.
+         * @description Read kept data in the signed-in app. Requires an administrator browser session and same-origin access.
+         */
+        get: operations["getBrowserArchiveConversation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ui/api/archives/{archiveId}/kinds/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Permanently delete one kept kind; remove the archive after its last kind.
+         * @description Permanently erase kept data. Requires canonical Origin, CSRF token and recent sign-in in hosted mode. Attachment cleanup follows the database commit; leftover refs appear in cleanupFailed. There is no restore.
+         */
+        delete: operations["deleteBrowserArchiveKind"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ui/api/agents/{agentId}/workflow-map": {
         parameters: {
             query?: never;
@@ -9562,6 +9646,7 @@ export interface operations {
                 providerAccountId: string;
                 cursor?: string;
                 limit?: number;
+                query?: string;
             };
             header?: never;
             path?: never;
@@ -10796,6 +10881,313 @@ export interface operations {
             };
             /** @description Deletion refused. Nothing changed. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    listBrowserArchives: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Request succeeded. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        archives: {
+                            id: string;
+                            name: string;
+                            /** Format: date-time */
+                            deletedAt: string;
+                            kindsKept: ("conversations" | "memory")[];
+                            counts: {
+                                conversations: number;
+                                messages: number;
+                                memory: number;
+                            };
+                        }[];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            /** @description Sign in is required. Hosted deletes require recent sign-in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Administrator and same-origin access are required. Deletes also require CSRF. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Archive or kept conversation not found in this app. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    getBrowserArchive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                archiveId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Request succeeded. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        archive: {
+                            id: string;
+                            name: string;
+                            /** Format: date-time */
+                            deletedAt: string;
+                            kindsKept: ("conversations" | "memory")[];
+                            conversations: {
+                                conversationId: string;
+                                label: string | null;
+                                messageCount: number;
+                            }[];
+                            memory: {
+                                id: string;
+                                kind: string;
+                                key: string;
+                                value: string;
+                            }[];
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            /** @description Sign in is required. Hosted deletes require recent sign-in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Administrator and same-origin access are required. Deletes also require CSRF. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Archive or kept conversation not found in this app. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    deleteBrowserArchive: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                archiveId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Request succeeded. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        deleted: true;
+                        cleanupFailed: string[];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            /** @description Sign in is required. Hosted deletes require recent sign-in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Administrator and same-origin access are required. Deletes also require CSRF. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Archive or kept conversation not found in this app. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    getBrowserArchiveConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                archiveId: string;
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Request succeeded. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        messages: {
+                            id: string;
+                            senderDisplayName: string | null;
+                            direction: string;
+                            /** Format: date-time */
+                            sentAt: string;
+                            text: string;
+                            attachments: {
+                                name: string | null;
+                                type: string | null;
+                            }[];
+                        }[];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            /** @description Sign in is required. Hosted deletes require recent sign-in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Administrator and same-origin access are required. Deletes also require CSRF. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Archive or kept conversation not found in this app. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    deleteBrowserArchiveKind: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path: {
+                archiveId: string;
+                kind: "conversations" | "memory";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Request succeeded. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        deleted: true;
+                        cleanupFailed: string[];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            /** @description Sign in is required. Hosted deletes require recent sign-in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Administrator and same-origin access are required. Deletes also require CSRF. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Archive or kept conversation not found in this app. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

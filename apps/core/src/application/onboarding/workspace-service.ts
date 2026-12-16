@@ -20,6 +20,7 @@ export interface OnboardingWorkspaceJoinInput {
 export interface OnboardingWorkspaceDiscoveryInput {
   appId: string;
   providerAccountId: string;
+  query?: string;
   cursor?: string;
   limit?: number;
 }
@@ -64,11 +65,18 @@ export class OnboardingWorkspaceService {
         (!Number.isInteger(input.limit) ||
           input.limit < 1 ||
           input.limit > 100)) ||
+      (input.query !== undefined &&
+        (typeof input.query !== 'string' || input.query.length > 80)) ||
       (input.cursor !== undefined &&
         (typeof input.cursor !== 'string' || input.cursor.length > 1000))
     )
       invalid();
-    return this.store.discover({ ...input, limit: input.limit ?? 100 });
+    const query = input.query?.trim().replace(/^#/, '').trimStart();
+    return this.store.discover({
+      ...input,
+      query: query || undefined,
+      limit: input.limit ?? 100,
+    });
   }
   join(
     context: OnboardingMutationContext,

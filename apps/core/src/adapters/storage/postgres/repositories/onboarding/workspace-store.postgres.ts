@@ -199,25 +199,11 @@ export class PostgresOnboardingWorkspaceStore implements OnboardingWorkspaceStor
         });
       await accounts.saveProviderAccount(account);
       const discovery = this.createDiscovery(appId, secretRepository);
-      let page = await discovery.discover({
-        providerAccount: account,
-        limit: 100,
-      });
-      const cursors = new Set<string>();
-      const maxDiscoveryPages = 5;
-      for (
-        let pages = 1;
-        !page.items.length && page.nextCursor && pages < maxDiscoveryPages;
-        pages++
-      ) {
-        if (cursors.has(page.nextCursor)) break;
-        cursors.add(page.nextCursor);
-        page = await discovery.discover({
-          providerAccount: account,
-          cursor: page.nextCursor,
-          limit: 100,
-        });
-      }
+      const page = await discoverPages(
+        discovery,
+        { providerAccount: account, limit: 100 },
+        1,
+      );
       if (!page.items.length) empty();
       const revisions = new PostgresSettingsRevisionRepository(tx);
       const latest = await revisions.getLatestSettingsRevision(appId);
@@ -274,15 +260,21 @@ export class PostgresOnboardingWorkspaceStore implements OnboardingWorkspaceStor
 
   async discover(input: Parameters<OnboardingWorkspaceStore['discover']>[0]) {
     const account = await ownedAccount(this.db, input, this.providerId);
-    const page = await this.createDiscovery(
+    const discovery = this.createDiscovery(
       account.appId,
       new PostgresCapabilitySecretRepository(this.db),
-    ).discover({
-      providerAccount: account,
-      cursor: input.cursor,
-      limit: input.limit ?? 100,
-    });
-    if (!page.items.length && !page.nextCursor) empty();
+    );
+    const page = await discoverPages(
+      discovery,
+      {
+        providerAccount: account,
+        cursor: input.cursor,
+        query: input.query,
+        limit: 200,
+      },
+      input.limit ?? 100,
+    );
+    if (!input.query && !page.items.length && !page.nextCursor) empty();
     return page;
   }
 
@@ -344,6 +336,29 @@ export class PostgresOnboardingWorkspaceStore implements OnboardingWorkspaceStor
     });
   }
 }
+async function discoverPages(
+  discovery: ProviderConversationDiscoveryPort,
+  input: Parameters<ProviderConversationDiscoveryPort['discover']>[0],
+  minimumMatches: number,
+) {
+  const maxDiscoveryPages = 5;
+  const cursors = new Set<string>();
+  const items: DiscoveredConversation[] = [];
+  let nextCursor: string | null = input.cursor ?? null;
+  for (let pages = 0; pages < maxDiscoveryPages; pages++) {
+    if (nextCursor) cursors.add(nextCursor);
+    const page = await discovery.discover({
+      ...input,
+      cursor: nextCursor ?? undefined,
+    });
+    items.push(...page.items);
+    nextCursor = page.nextCursor;
+    if (nextCursor && cursors.has(nextCursor)) nextCursor = null;
+    if (items.length >= minimumMatches || !nextCursor) break;
+  }
+  return { items, nextCursor };
+}
+
 async function lockSetup(
   db: CanonicalDb,
   input: { setupId: string; appId: string },
