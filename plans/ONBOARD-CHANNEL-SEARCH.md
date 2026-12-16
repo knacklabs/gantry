@@ -4,7 +4,8 @@
 
 ## What changes for you
 
-- Keep the Slack channel list ten rows tall and scroll its rows inside the table.
+- Keep the Slack channel list ten rows tall and scroll its rows inside the table. (Source: owner request, 16 December 2026)
+- Load the first 20 channels, then load 10 more each time the person scrolls near the end of the list, with skeleton rows while they load. (Source: owner request, 16 December 2026)
 - Let people search all accessible workspace channels using the onboarding design and shared components.
 
 Design: none (keeps the existing onboarding channel table and adds the shared search field already used in the assignment step; no new screen or step)
@@ -18,6 +19,7 @@ The channel list grows as more channels load, and people cannot search channels 
 1. **The channel table stays ten rows tall as channels load, with rows scrolling inside it.**
 2. **A search finds matching accessible channels across the workspace, including channels that were not initially loaded.**
 3. **People can still join a matching public channel and continue onboarding.**
+4. **The table first loads 20 channels and loads 10 more as the person scrolls near the end, showing skeleton rows while loading, with no Load more button.**
 
 ## Risks
 
@@ -138,6 +140,8 @@ Risks: none
      - Return to the search field with the keyboard and press Escape. Wait for the first unfiltered page. `project-7` is no longer listed, and Continue is still enabled.
      - Tab to Continue and press Enter. Check that confirmation looks up `CPROJECT7` and the "Put Alex to work" heading appears.
 
+4. Loading as the person scrolls, with skeleton rows. Evidence, edge cases and tests are in Notes under "Owner change, 16 December 2026". Delivered by T2.
+
 ## Tasks
 
 **T1 is done when**
@@ -154,7 +158,7 @@ Risks: none
 | ID | Name | What it delivers | Covers | Scope | Tests | After | User-facing | Developer |
 |---|---|---|---|---|---|---|---|---|
 | T1 | Search channels on the server | Optional `query` on the channels route, service, store, contract, web request type and OpenAPI operation, with the SDK types regenerated. The service rule trims the text, removes a leading `#` and allows at most 80 characters. With a query, the store reads Slack pages of 200 for at most 5 calls and returns the matches and the next cursor. A search with no match returns an empty list, not an error. With no query, discovery is unchanged. 6 hand-edited production files and one generated SDK file. About 170 changed lines including tests, excluding generated output. | 2 | `apps/core/src/control/server/routes/browser-onboarding-workspace.ts`, `apps/core/src/control/server/routes/browser-onboarding-contract.ts`, `apps/core/src/control/server/openapi-onboarding-routes.ts`, `apps/core/src/application/onboarding/workspace-service.ts`, `apps/core/src/adapters/storage/postgres/repositories/onboarding/workspace-store.postgres.ts`, `apps/web/src/features/onboarding/api-types.ts`, `packages/sdk/src/generated/openapi.ts` | Query-rule cases in `apps/core/test/unit/application/onboarding/workspace-service.test.ts`; the `query` decode case in `apps/core/test/unit/control/server/browser-onboarding.test.ts`; page-two match, exhausted search, bounded resume, whole-page results and repeated cursor in `apps/core/test/integration/onboarding-workspace.postgres.integration.test.ts`, `npm run check:generated --workspace @gantry/sdk` | | no | |
-| T2 | Ten-row channel table with search | A shared `SearchField` composition, also used by the assignment conversation picker with no pixel change. The workspace channel list becomes a focusable scroll box exactly ten rows tall, with a search field (350ms pause), empty-search states, a match-count announcement and Escape to clear. Continue works after joining a channel found by search. The Slack fake tracks joined channels, and the changed workspace baselines are re-recorded. 7 hand-edited production files. About 350 changed lines including tests, excluding snapshots. | 1, 2, 3 | `apps/web/src/ui/compositions/search-field.tsx`, `apps/web/src/features/onboarding/steps/workspace/workspace-channels.tsx`, `apps/web/src/features/onboarding/steps/workspace/workspace-screen.tsx`, `apps/web/src/features/onboarding/steps/workspace/use-workspace.ts`, `apps/web/src/features/onboarding/steps/workspace/workspace.css`, `apps/web/src/features/onboarding/steps/assignment/conversation-picker.tsx`, `apps/web/src/features/onboarding/steps/assignment/assignment.css`, `apps/web/visual-baselines/workspace/*` | Three end-to-end cases in `apps/core/test/e2e/onboarding-workspace.postgres.e2e.test.ts`: "keeps the Slack channel table ten rows tall while more channels load", "searches Slack channels that are not loaded and shows an empty search state", "joins a public channel found by search with the keyboard and continues to Assign Work"; the joined-ID and name table in `apps/core/test/e2e/support/workspace-browser.ts`; `apps/core/test/e2e/onboarding-assignment.postgres.e2e.test.ts` visual cases pass unchanged | T1 | yes | |
+| T2 | Ten-row channel table with search | A shared `SearchField` composition, also used by the assignment conversation picker with no pixel change. The workspace channel list becomes a focusable scroll box exactly ten rows tall, with a search field (350ms pause), empty-search states, a match-count announcement and Escape to clear. Continue works after joining a channel found by search. The Slack fake tracks joined channels, and the changed workspace baselines are re-recorded. 7 hand-edited production files. About 350 changed lines including tests, excluding snapshots. | 1, 3, 4 | `apps/web/src/ui/compositions/search-field.tsx`, `apps/web/src/features/onboarding/steps/workspace/workspace-channels.tsx`, `apps/web/src/features/onboarding/steps/workspace/workspace-screen.tsx`, `apps/web/src/features/onboarding/steps/workspace/use-workspace.ts`, `apps/web/src/features/onboarding/steps/workspace/workspace.css`, `apps/web/src/features/onboarding/steps/assignment/conversation-picker.tsx`, `apps/web/src/features/onboarding/steps/assignment/assignment.css`, `apps/web/visual-baselines/workspace/*` | Three end-to-end cases in `apps/core/test/e2e/onboarding-workspace.postgres.e2e.test.ts`: "keeps the Slack channel table ten rows tall while more channels load", "searches Slack channels that are not loaded and shows an empty search state", "joins a public channel found by search with the keyboard and continues to Assign Work"; the joined-ID and name table in `apps/core/test/e2e/support/workspace-browser.ts`; `apps/core/test/e2e/onboarding-assignment.postgres.e2e.test.ts` visual cases pass unchanged | T1 | yes | |
 
 New moving parts: none
 
@@ -175,7 +179,15 @@ New moving parts: none
 - **End-to-end tests run nightly.** The three named cases in `apps/core/test/e2e/onboarding-workspace.postgres.e2e.test.ts` are the proof for review. Pull request CI runs the Postgres integration test from T1.
 - Ruling: search on the server, following Slack's cursors - Slack has no name filter, and loading every page in the browser costs about 20 rate-limited requests for 1,000 channels.
 - Ruling: at most 5 Slack calls of 200 per search request, then return a cursor - this is the same bound as Connect, it stays within Slack's per-page advice, and "Load more channels" continues the search.
-- Ruling: keep "Load more channels" below the ten-row box instead of loading pages as the person scrolls - it keeps today's paging, retry and end-to-end checks, and the box stays a fixed size either way.
+- Ruling (superseded by the owner, 16 December 2026): the owner asked for loading as the person scrolls instead of the Load more button - first page 20, then 10 per page, with skeleton rows.
 - Ruling: move the assignment conversation picker onto the shared search field - the owner's rule is one shared component, not copies per screen; its pixels must not change.
 - Ruling: Continue remembers the last joined channel even when the search hides it, and "Refresh channels" clears it - this keeps Done-when 3 working and keeps today's refresh rule.
 - Ruling: keep the last joined channel ID in WorkspaceScreen, above the keyed form - the first Join bumps the setup version and remounts the form (cold read round 1).
+- Owner change, 16 December 2026: "instead of 10 rows make it fetch 20 with infinite loading as user scrolls in batches of 10 and show skeleton loaders". Builder notes for T2:
+  - This is Done-when item 4, delivered by T2.
+  - The box stays exactly ten rows tall. The first request asks for `limit: 20`; each next page asks for `limit: 10` (carry the limit in the `useInfiniteQuery` page param with the cursor). T1's route already accepts limit 1-100 and treats it as the search stop threshold, so T1 is unchanged.
+  - Remove the "Load more channels" button. Put a sentinel row at the end of the scroll box and use an IntersectionObserver with the box as `root` and a rootMargin of about two rows; when it is visible, `hasNextPage` is true and no page is in flight, fetch the next page. Keyboard users reach it by scrolling the focusable box with arrow keys or Page Down.
+  - While a page loads, show three skeleton rows inside the box using the shared skeleton primitive added by CONSOLE-LOADING-1 (search `apps/web/src/ui` for it; do not copy a new one). The first load shows ten skeleton rows. Mark the box `aria-busy` while fetching.
+  - Search: the same scroll loading continues the search from the returned cursor. To bound Slack calls when nothing matches, auto-continue at most 3 consecutive pages that add no new rows; then show the existing text "No match in the channels checked so far." with a "Keep searching" button that loads the next page and resets the count.
+  - A failed page shows the existing error text with a Retry button in place of the skeleton rows; scrolling does not retry it in a loop.
+  - Tests: replace the end-to-end steps that click "Load more channels" with scrolling the box to the end (`box.scrollTop = box.scrollHeight`) and waiting for the next rows. Add an end-to-end case "loads 20 Slack channels, then 10 more as the list scrolls, with skeleton rows while loading": the fixture returns more than 30 channels, first render shows 20 rows, scrolling to the end shows skeleton rows (hold the fixture's next response), then 30 rows; the box height is unchanged throughout. Keep "Refresh channels".
