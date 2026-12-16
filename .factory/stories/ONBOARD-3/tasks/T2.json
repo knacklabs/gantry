@@ -1,0 +1,13 @@
+{
+  "accounting_since": "2026-12-16T13:03:44.728260+00:00",
+  "branch": "task/ONBOARD-3-T2",
+  "human_touches": 0,
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-16T13:03:44.703691+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true
+}
