@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 
 import { PageContainer } from '../../../ui/compositions/page-container';
-import { PageHeader } from '../../../ui/compositions/page-header';
+import { PageHeader, ConsoleTitle } from '../../../ui/compositions/page-header';
 import { PageState } from '../../../ui/compositions/page-state';
 import { Panel } from '../../../ui/compositions/panel';
 import { RouteTabs, type RouteTab } from '../../../ui/compositions/route-tabs';
@@ -53,12 +53,15 @@ function ChatDetail() {
 
   if (!session) {
     return (
-      <PageState
-        kind="empty"
-        icon={<SearchX size={18} aria-hidden="true" />}
-        title="Session not found"
-        description="This preview snapshot does not contain that chat session."
-      />
+      <>
+        <ConsoleTitle>Session not found</ConsoleTitle>
+        <PageState
+          kind="empty"
+          icon={<SearchX size={18} aria-hidden="true" />}
+          title="Session not found"
+          description="This preview snapshot does not contain that chat session."
+        />
+      </>
     );
   }
 

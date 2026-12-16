@@ -14,6 +14,7 @@ import {
   startTestControlServer,
 } from '../harness/control-http-server.js';
 
+import { seedHistoryAccount } from '../harness/signed-in-console.js';
 import { checkScreen } from '../../../../.forge/design/render-check.mjs';
 
 describe.skipIf(!hasPostgresIntegrationDatabase)(
@@ -95,7 +96,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         ['Employees', ['Roster', 'Skills']],
         ['Workspace', ['People', 'Model providers', 'Tools']],
         ['Runtime', ['Jobs', 'Diagnostics', 'Models', 'Guardrails']],
-        ['Account', ['Profile', 'Authentication & Access']],
+        ['Account', ['Profile', 'Authentication & Access', 'Archives']],
       ] as const;
       for (const [groupName, labels] of navigation) {
         const group = sidebar.getByRole('navigation', { name: groupName });
@@ -187,6 +188,14 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         path: `${origin}/ui/overview`,
       });
 
+      await account.getByRole('link', { name: 'Archives' }).click();
+      const settings = header.getByRole('navigation', { name: 'breadcrumb' });
+      await settings.getByRole('heading', { name: 'Archives' }).waitFor();
+      expect(
+        await settings.getByText('Settings', { exact: true }).isVisible(),
+      ).toBe(true);
+      expect(await settings.locator('a').count()).toBe(0);
+
       const theme = await page.locator('html').getAttribute('data-theme');
       const nextTheme = theme === 'dark' ? 'light' : 'dark';
       await page
@@ -215,5 +224,98 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         expect(new URL(page.url()).pathname).toBe(`/ui${route}`);
       }
     });
+
+    it('Breadcrumbs survive delayed detail reads', async () => {
+      await seedHistoryAccount(runtime, new Date().toISOString());
+      const gate = Promise.withResolvers<void>();
+      const url = origin + '/ui/api/channel-accounts';
+      await page.route(
+        url,
+        async (route) => {
+          await gate.promise;
+          await route.continue();
+        },
+        { times: 1 },
+      );
+      const trail = page.getByRole('navigation', { name: 'breadcrumb' });
+      const current = trail.locator('[aria-current="page"]');
+      const parent = trail.getByRole('link', {
+        name: 'Channel accounts',
+        exact: true,
+      });
+      try {
+        await Promise.all([
+          page.waitForRequest(url),
+          page.goto(origin + '/ui/channel-accounts/history'),
+        ]);
+        await parent.waitFor();
+        await current.getByRole('status', { name: 'Loading' }).waitFor();
+        expect(await current.textContent()).toBe('Loading channel account');
+      } finally {
+        gate.resolve();
+      }
+      await expect.poll(() => current.textContent()).toBe('History workspace');
+      expect(await current.getByRole('status').count()).toBe(0);
+      const before = await page.evaluate(() => performance.timeOrigin);
+      await parent.click();
+      await page.waitForURL(origin + '/ui/channel-accounts');
+      expect(await page.evaluate(() => performance.timeOrigin)).toBe(before);
+      await page.goto(origin + '/ui/channel-accounts/missing');
+      await expect
+        .poll(() => current.textContent())
+        .toBe('Channel account unavailable');
+      await page.goto(origin + '/ui/runtime/models');
+      await trail.getByText('Runtime', { exact: true }).waitFor();
+      expect(await trail.locator('a').count()).toBe(0);
+      expect(await current.textContent()).toBe('Models');
+    }, 30_000);
+
+    it('provider search clears on exit', async () => {
+      await page.goto(origin + '/ui/providers');
+      const banner = page.getByRole('banner');
+      const search = banner.getByRole('searchbox', {
+        name: 'Search providers',
+      });
+      await page
+        .getByRole('main')
+        .getByText('OpenAI', { exact: true })
+        .first()
+        .waitFor();
+      await search.fill('absent-provider');
+      await page.getByText('No model providers match these filters.').waitFor();
+      expect(
+        await search.evaluate((input) => input === document.activeElement),
+      ).toBe(true);
+      await page.keyboard.press('Tab');
+      expect(
+        await banner
+          .getByRole('button', { name: /Switch to .* theme/ })
+          .evaluate((button) => button === document.activeElement),
+      ).toBe(true);
+      await page.getByRole('link', { name: 'Overview', exact: true }).click();
+      await banner.getByRole('heading', { name: 'Overview' }).waitFor();
+      expect(await page.getByLabel('Search providers').count()).toBe(0);
+      await page.goBack();
+      await page.setViewportSize({ width: 375, height: 812 });
+      await search.waitFor();
+      expect(await search.inputValue()).toBe('absent-provider');
+      const theme = banner.getByRole('button', { name: /Switch to .* theme/ });
+      const fieldBox = await search.boundingBox();
+      const themeBox = await theme.boundingBox();
+      if (!fieldBox || !themeBox) throw new Error('Missing phone controls');
+      expect(fieldBox.x + fieldBox.width).toBeLessThanOrEqual(themeBox.x);
+      expect(Math.abs(fieldBox.y - themeBox.y)).toBeLessThan(fieldBox.height);
+      await banner.getByRole('button', { name: 'Open navigation' }).waitFor();
+      await banner.getByRole('button', { name: 'Enter full screen' }).waitFor();
+      await search.press('Escape');
+      await page
+        .getByRole('main')
+        .getByText('OpenAI', { exact: true })
+        .first()
+        .waitFor();
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBeLessThanOrEqual(375);
+    }, 30_000);
   },
 );

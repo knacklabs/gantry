@@ -3,7 +3,11 @@ import { Link, useParams } from '@tanstack/react-router';
 import { ArrowLeft, RefreshCw, SearchX, UserRound } from 'lucide-react';
 
 import { PageContainer } from '../../../ui/compositions/page-container';
-import { PageHeader } from '../../../ui/compositions/page-header';
+import {
+  PageHeader,
+  ConsoleTitle,
+  PendingTitle,
+} from '../../../ui/compositions/page-header';
 import { PageState } from '../../../ui/compositions/page-state';
 import { Panel } from '../../../ui/compositions/panel';
 import { StatusBadge } from '../../../ui/compositions/status-badge';
@@ -124,6 +128,12 @@ export function PersonDetailRoute() {
       >
         <ArrowLeft size={15} aria-hidden="true" /> People
       </Link>
+      {!person &&
+        (directory.isPending ? (
+          <PendingTitle>Loading person</PendingTitle>
+        ) : (
+          <ConsoleTitle>Person unavailable</ConsoleTitle>
+        ))}
       {content}
     </PageContainer>
   );

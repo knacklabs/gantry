@@ -15,6 +15,7 @@ import {
   browserCsrfHeader,
   browserFetch,
 } from '../../../lib/auth/browser-auth';
+import { ConsoleTitle } from '../../../ui/compositions/page-header';
 import { TextField } from '../../../ui/compositions/text-field';
 import { Button } from '../../../ui/primitives/button';
 import {
@@ -62,9 +63,12 @@ import {
 export function AgentCreateRoute() {
   const navigate = useNavigate({ from: '/agents/new' });
   return (
-    <AgentCreateDialog
-      onClose={() => void navigate({ to: '/agents', replace: true })}
-    />
+    <>
+      <ConsoleTitle>Onboard an AI employee</ConsoleTitle>
+      <AgentCreateDialog
+        onClose={() => void navigate({ to: '/agents', replace: true })}
+      />
+    </>
   );
 }
 

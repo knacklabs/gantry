@@ -55,6 +55,15 @@ it.skipIf(!hasPostgresIntegrationDatabase)(
         },
       });
 
+      const detailTitles: Record<string, string> = {
+        [`conversations/${encodeURIComponent(conversationId)}`]: 'Dispatch',
+        [`agents/${encodeURIComponent('agent:reader')}`]: 'History reader',
+        [`people/${encodeURIComponent(personId)}`]: 'Sam Lee',
+        'channel-accounts/history': 'History workspace',
+        'chat/weekly-support-review': 'Weekly support review',
+        'jobs/stock': 'Count stock',
+        'jobs/missing': 'Job not found',
+      };
       const routes = [
         'overview',
         'interactions',
@@ -95,13 +104,29 @@ it.skipIf(!hasPostgresIntegrationDatabase)(
         for (const route of routes) {
           const path = `${origin}/ui/${route}`;
           await page.goto(path);
-          const title =
-            route === 'jobs/missing'
-              ? container.getByText('Job not found', { exact: true })
-              : container.getByRole('heading', { level: 1 });
-          await expect
-            .poll(() => title.isVisible(), { message: route, timeout: 10_000 })
-            .toBe(true);
+          // The banner owns the title now. Wait separately for the page body.
+          await container.waitFor();
+          const title = page.getByRole('banner').getByRole('heading', {
+            level: 1,
+            name: detailTitles[route] ?? /.+/,
+            exact: true,
+          });
+          await title.waitFor({ timeout: 10_000 });
+          if (detailTitles[route]) {
+            expect(
+              await title.locator('[aria-current="page"]').textContent(),
+              route,
+            ).toBe(detailTitles[route]);
+          }
+          if (route === 'jobs/missing') {
+            await container
+              .getByText('Job not found', { exact: true })
+              .waitFor();
+          }
+          expect(
+            await page.getByRole('heading', { level: 1 }).count(),
+            route,
+          ).toBe(1);
           await page.evaluate(() => document.fonts.ready);
           const box = await container.boundingBox();
           if (!box) throw new Error(`Missing page on ${route}`);
