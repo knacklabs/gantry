@@ -1,6 +1,13 @@
 {
   "accounting_since": "2026-12-16T12:12:18.110098+00:00",
   "branch": "task/ONBOARD-3-T1",
+  "chat": {
+    "approval": "ed908fd5924eeb89fac97490de049ec8f58857dfac737eadbe177e10fc7b7d22",
+    "claude": null,
+    "conversation": "01a27ec4-b21f-74b0-9776-6aa96df66192",
+    "head": null,
+    "start": "ff3686e6176ecd3aa35ac2d159667ea8145044fa"
+  },
   "human_touches": 0,
   "round": 1,
   "status": "working",
