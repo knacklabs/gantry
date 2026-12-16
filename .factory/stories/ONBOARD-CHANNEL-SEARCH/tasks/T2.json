@@ -2,6 +2,13 @@
   "accounting_since": "2026-12-16T09:53:07.249700+00:00",
   "base": "700459b21e16bd8c1be8a3c4744e299be46ad693",
   "branch": "task/ONBOARD-CHANNEL-SEARCH-T2",
+  "chat": {
+    "approval": "5b879e3fcf95383eb1ca75991ae62993dedbf79bd0fe27e4f5ee6bc07b48d281",
+    "claude": null,
+    "conversation": "01a27e45-4593-7f31-8acd-7670c69f8eeb",
+    "head": null,
+    "start": "f67ddb3100ddf24206f0208d600a34a0f7ccfad0"
+  },
   "human_touches": 0,
   "round": 1,
   "stacked_on": "ONBOARD-CHANNEL-SEARCH/T1",
