@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { auditPageSizeSchema } from './components/audit-pagination';
 
 export const jobStatuses = [
   'active',
@@ -31,5 +32,6 @@ export const modelSearchSchema = z.object({
 });
 
 export const activitySearchSchema = z.object({
+  pageSize: auditPageSizeSchema,
   page: z.coerce.number().int().min(1).max(42_949_673).catch(1),
 });

@@ -1,7 +1,12 @@
-import { AlertTriangle, CircleCheck, Image } from 'lucide-react';
+// forge-ui-ignore bold-text: Preserve the existing Chat form labels while changing only the table preview.
+import { Table2, AlertTriangle, CircleCheck, Image } from 'lucide-react';
 
 import { useConnectionGate } from '../../../ui/compositions/connection-gate';
+import { PageState } from '../../../ui/compositions/page-state';
 import { StatusBadge } from '../../../ui/compositions/status-badge';
+import { TableFrame } from '../../../ui/compositions/table-frame';
+import { TablePager } from '../../../ui/compositions/table-pager';
+import { useLocalTablePage } from '../../../ui/compositions/use-local-table-page';
 import { Button } from '../../../ui/primitives/button';
 import type { InteractionPreview } from '../chat-preview';
 import { InteractionFrame } from './interaction-frame';
@@ -44,40 +49,7 @@ export function ContentInteractionRenderer({
   }
 
   if (descriptor.kind === 'table') {
-    return (
-      <InteractionFrame title={descriptor.title}>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[480px] border-collapse text-left text-xs">
-            <thead>
-              <tr>
-                {descriptor.columns.map((column) => (
-                  <th
-                    className="border-b border-border bg-surface-muted px-3 py-2 text-text"
-                    key={column}
-                  >
-                    {column}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {descriptor.rows.map((row, rowIndex) => (
-                <tr key={rowIndex}>
-                  {row.map((cell, cellIndex) => (
-                    <td
-                      className="border-b border-border px-3 py-2 text-text-secondary last:border-b-0"
-                      key={cellIndex}
-                    >
-                      {cell}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </InteractionFrame>
-    );
+    return <TableInteraction descriptor={descriptor} />;
   }
 
   if (descriptor.kind === 'form')
@@ -145,6 +117,60 @@ function FormInteraction({
       >
         Submit form
       </Button>
+    </InteractionFrame>
+  );
+}
+
+function TableInteraction({
+  descriptor,
+}: {
+  descriptor: Extract<InteractionPreview, { kind: 'table' }>;
+}) {
+  const { rows, frame, pager } = useLocalTablePage(
+    descriptor.title,
+    descriptor.rows,
+  );
+  return (
+    <InteractionFrame title={descriptor.title}>
+      <TableFrame {...frame} pager={<TablePager {...pager} />}>
+        {rows?.length ? (
+          <table className="w-full min-w-[480px] border-collapse text-left text-xs">
+            <thead className="h-[var(--table-header-height)]">
+              <tr>
+                {descriptor.columns.map((column) => (
+                  <th
+                    className="border-b border-border bg-surface-muted px-3 py-2 text-text"
+                    key={column}
+                  >
+                    {column}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row, rowIndex) => (
+                <tr className="h-[var(--table-row-height)]" key={rowIndex}>
+                  {row.map((cell, cellIndex) => (
+                    <td
+                      className="border-b border-border px-3 py-2 text-text-secondary last:border-b-0"
+                      key={cellIndex}
+                    >
+                      {cell}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <PageState
+            kind="empty"
+            title="No rows were provided."
+            description="Ask for a table with records."
+            icon={<Table2 aria-hidden="true" />}
+          />
+        )}
+      </TableFrame>
     </InteractionFrame>
   );
 }
