@@ -1,13 +1,13 @@
 ---
 reader: claude (opus), a subagent of this Claude Code session because the reader is this session's tool
-read_at: 2026-12-16T11:40:33.867205+00:00
+read_at: 2026-12-16T11:41:12.598624+00:00
 seconds:
-read_hash: a8c161aa170fc24b8b2db0c3be0b6b1eb9c49585
-round: 1
-passed: no
-doc_seen: a8c161aa170fc24b8b2db0c3be0b6b1eb9c49585
+read_hash: 36a6c8d9a5bab14c8117511469c6d78587fe44b9
+round: 2
+passed: yes
+doc_seen: 36a6c8d9a5bab14c8117511469c6d78587fe44b9
 spec_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
-notes_seen: d4da157af29a5b3c3e5c8d089948693d0642aa3d
+notes_seen: 912ac2df2f8878670166aa626cc5d358c2d3edcb
 answers_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
 conversation:
 session:
@@ -47,3 +47,7 @@ Only a genuine trade-off goes to the human, as a question with options.
    Case: normal use - T4 and T5 are built in parallel and both change agents-search.ts, or roles ship without the owner's 10/25/50 sizes.
    Gain 4, Work 1, Harm 2
    Disposition: keep agents-search.ts added to T4's Scope and T5 now waits on T4.
+
+## Round 2
+
+No findings.
