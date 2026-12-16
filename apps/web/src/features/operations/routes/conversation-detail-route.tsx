@@ -3,7 +3,11 @@ import { Link, useParams } from '@tanstack/react-router';
 import { ArrowLeft, MessagesSquare } from 'lucide-react';
 
 import { PageContainer } from '../../../ui/compositions/page-container';
-import { PageHeader } from '../../../ui/compositions/page-header';
+import {
+  PageHeader,
+  ConsoleTitle,
+  PendingTitle,
+} from '../../../ui/compositions/page-header';
 import { PageState } from '../../../ui/compositions/page-state';
 import { Panel } from '../../../ui/compositions/panel';
 import { StatusBadge } from '../../../ui/compositions/status-badge';
@@ -36,12 +40,21 @@ export function ConversationDetailRoute() {
         Conversations
       </Link>
       {loading || unavailable ? (
-        <PageState
-          kind={loading ? 'loading' : 'error'}
-          icon={<MessagesSquare aria-hidden="true" />}
-          title={loading ? 'Loading messages' : 'Conversation unavailable'}
-          description="Return to Conversations and refresh the list."
-        />
+        <>
+          {loading ? (
+            <PendingTitle>Loading conversation</PendingTitle>
+          ) : (
+            <ConsoleTitle>Conversation unavailable</ConsoleTitle>
+          )}
+          <PageState
+            kind={loading ? 'loading' : 'error'}
+            icon={<MessagesSquare aria-hidden="true" />}
+            title={
+              loading ? 'Loading messages' : 'We couldn’t load the messages'
+            }
+            description="Return to Conversations and refresh the list."
+          />
+        </>
       ) : (
         <>
           <PageHeader
