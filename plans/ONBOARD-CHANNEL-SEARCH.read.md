@@ -1,13 +1,13 @@
 ---
 reader: codex (gpt-6.1-sol)
-read_at: 2026-12-16T09:26:25.206268+00:00
-seconds: 124.504
-read_hash: e1fc54b2e3a7c9560847f227107e7e935cb1c202
-round: 1
-passed: no
-doc_seen: e1fc54b2e3a7c9560847f227107e7e935cb1c202
+read_at: 2026-12-16T09:27:08.658407+00:00
+seconds: 20.91
+read_hash: ff7346dc98f91d0ab622567cb80c61e763373475
+round: 2
+passed: yes
+doc_seen: ff7346dc98f91d0ab622567cb80c61e763373475
 spec_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
-notes_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+notes_seen: d7da466cc7451b4db0b1cafe2c6e0cd3f30d0fb6
 answers_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
 conversation: 01a27e2a-c4ad-7560-9ac9-dd19172483de
 session:
@@ -42,3 +42,7 @@ Only a genuine trade-off goes to the human, as a question with options.
    The plan at `plans/ONBOARD-CHANNEL-SEARCH.md:134-136` keeps the successful Join ID in local state. However, `workspace-screen.tsx:19-24` recreates the entire form whenever the setup version changes. The first Join validates the workspace and changes that version (`workspace-store.postgres.ts:322-330`); `use-workspace.ts:179` then refreshes status. This discards both the search and the saved Join ID. The initial page returns without the joined channel, leaving Continue disabled. T2 does not account for this state lifetime, and its Scope excludes `workspace-screen.tsx`.
    Gain 5, Work 2, Harm 3
    Disposition: keep The saved Join ID now lives in WorkspaceScreen above the keyed form; T2 scope adds workspace-screen.tsx and the e2e starts with no joined channel.
+
+## Round 2
+
+No findings.

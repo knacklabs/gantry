@@ -2,11 +2,19 @@
   "accounting_since": "2026-12-16T09:14:39.878422+00:00",
   "doc": "plans/ONBOARD-CHANNEL-SEARCH.md",
   "human_touches": 0,
-  "status": "planning",
+  "status": "read",
   "steps": [
     {
       "at": "2026-12-16T09:14:39.838101+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-16T09:26:25.227843+00:00",
+      "step": "read"
+    },
+    {
+      "at": "2026-12-16T09:27:08.682106+00:00",
+      "step": "read"
     }
   ],
   "title": "Find Slack channels during onboarding",
