@@ -1,3 +1,4 @@
+// forge-ui-ignore bold-text: Preserve the existing Chat form labels while changing only the table preview.
 import { Table2, AlertTriangle, CircleCheck, Image } from 'lucide-react';
 
 import { useConnectionGate } from '../../../ui/compositions/connection-gate';
