@@ -2,7 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import { ApplicationError } from '../../../../../application/common/application-error.js';
 import { CapabilitySecretService } from '../../../../../application/capability-secrets/capability-secret-service.js';
-import type { OnboardingWorkspaceStore } from '../../../../../application/onboarding/workspace-service.js';
+import {
+  OnboardingMembershipError,
+  type OnboardingWorkspaceStore,
+} from '../../../../../application/onboarding/workspace-service.js';
 import type {
   ProviderConversationDiscoveryPort,
   DiscoveredConversation,
@@ -303,10 +306,7 @@ export class PostgresOnboardingWorkspaceStore implements OnboardingWorkspaceStor
         item.externalId !== input.externalConversationId ||
         (item.status && item.status !== 'active')
       )
-        throw new ApplicationError(
-          'UNAVAILABLE',
-          'The bot is not in this channel. Join the public channel or invite the bot, then retry.',
-        );
+        throw new OnboardingMembershipError();
       const [joinedConversationId] = await persistPage(tx, account, [item]);
       const now = nowIso();
       const choices = invalidateOnboardingChoices(setup, {

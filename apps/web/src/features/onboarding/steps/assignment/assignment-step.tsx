@@ -1,6 +1,6 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import { Button } from '../../../../ui/primitives/button';
 import { toast } from '../../../../ui/primitives/toast';
@@ -13,9 +13,10 @@ import { useOnboardingError } from '../../errors';
 import type { OnboardingScreenProps } from '../registry';
 import { ConversationPicker } from './conversation-picker';
 import {
-  useSlackChannels,
-  type ConversationChoice,
-} from '../../channels/use-slack-channels';
+  useJoinChannels,
+  type Selection,
+} from '../../channels/use-join-channels';
+import { useSlackChannels } from '../../channels/use-slack-channels';
 import { MemberFields } from './member-fields';
 import './assignment.css';
 
@@ -36,18 +37,16 @@ export function AssignmentStep(props: OnboardingScreenProps) {
 
 function AssignmentForm({ status, navigate, refresh }: OnboardingScreenProps) {
   const accountId = status.setup?.providerAccountId ?? '';
-  const saved = status.conversation;
-  const [conversation, setConversation] = useState<ConversationChoice | null>(
-    saved
-      ? {
-          id: saved.externalConversationId,
-          name: saved.title,
-          kind: saved.kind,
-          joined: true,
-          isPrivate: false,
-        }
-      : null,
+  const saved = status.conversations[0];
+  const [selection, setSelection] = useState<Selection[]>(() =>
+    status.conversations.map((item) => ({
+      id: item.externalConversationId,
+      name: item.title,
+      kind: item.kind,
+      joined: true,
+    })),
   );
+  const [notice, setNotice] = useState('');
   const [approver, setApprover] = useState(saved?.approverExternalUserId ?? '');
   const [restricted, setRestricted] = useState(
     Boolean(saved?.replyAllowedExternalUserIds.length),
@@ -62,6 +61,40 @@ function AssignmentForm({ status, navigate, refresh }: OnboardingScreenProps) {
   const [search, setSearch] = useState('');
   const list = useSlackChannels(accountId, status.setup?.version, search);
   const { channels } = list;
+  // Keep Slack's latest privacy and membership even after the search changes.
+  useEffect(() => {
+    if (!channels.data) return;
+    setSelection((current) =>
+      current.map((item) => list.byId.get(item.id) ?? item),
+    );
+  }, [channels.data]);
+  const joins = useJoinChannels(accountId, status.setup?.version, selection);
+  const conversation = joins.ready[0];
+  function choose(choice: Selection) {
+    const removing = selection.some((item) => item.id === choice.id);
+    const next = removing
+      ? selection.filter((item) => item.id !== choice.id)
+      : choice.kind === 'direct' || selection[0]?.kind === 'direct'
+        ? [choice]
+        : [...selection, choice];
+    if (next.length > 10) {
+      setNotice('Choose up to 10 channels.');
+      return;
+    }
+    setNotice('');
+    setSelection(next);
+    joins.forgetRemoved(next);
+    if (
+      !next.length ||
+      next[0].kind === 'direct' ||
+      selection[0]?.kind === 'direct'
+    ) {
+      setApprover('');
+      setReplyIds([]);
+      setRestricted(false);
+    }
+    setError(null);
+  }
   const direct = conversation?.kind === 'direct';
   const members = useInfiniteQuery({
     queryKey: ['onboarding', 'members', accountId, conversation?.id],
@@ -103,7 +136,8 @@ function AssignmentForm({ status, navigate, refresh }: OnboardingScreenProps) {
       (manual
         ? /^[A-Za-z0-9][A-Za-z0-9._:@-]{0,127}$/.test(approver)
         : people.some((member) => member.externalUserId === approver) ||
-          approver === saved?.approverExternalUserId));
+          (conversation?.id === saved?.externalConversationId &&
+            approver === saved?.approverExternalUserId)));
   const canSave = Boolean(accountId && conversation && validApprover);
 
   async function save(event: FormEvent) {
@@ -112,16 +146,14 @@ function AssignmentForm({ status, navigate, refresh }: OnboardingScreenProps) {
     const body: OnboardingAssignmentRequest = {
       expectedVersion: status.setup.version,
       providerAccountId: accountId,
-      channels: [
-        {
-          externalConversationId: conversation.id,
-          ...(direct ? {} : { approverExternalUserId: approver }),
-          replyAllowedExternalUserIds:
-            restricted && !direct
-              ? [...new Set([...replyIds, approver])].sort()
-              : [],
-        },
-      ],
+      channels: joins.ready.map(({ id }) => ({
+        externalConversationId: id,
+        ...(direct ? {} : { approverExternalUserId: approver }),
+        replyAllowedExternalUserIds:
+          restricted && !direct
+            ? [...new Set([...replyIds, approver])].sort()
+            : [],
+      })),
     };
     const payload = JSON.stringify(body);
     if (request.current?.payload !== payload)
@@ -157,7 +189,10 @@ function AssignmentForm({ status, navigate, refresh }: OnboardingScreenProps) {
           <Check aria-hidden="true" />
           {status.workspace?.label ?? 'Slack workspace'} connected
         </p>
-        <p>Choose its conversation and who signs off on anything risky.</p>
+        <p>
+          Choose the Slack channels it works in and who signs off on anything
+          risky.
+        </p>
       </header>
       {!accountId ? (
         <p role="alert">Connect a Slack workspace before assigning work.</p>
@@ -170,15 +205,11 @@ function AssignmentForm({ status, navigate, refresh }: OnboardingScreenProps) {
             list={list}
             search={search}
             setSearch={setSearch}
-            selected={conversation}
-            choose={(choice) => {
-              if (conversation?.id === choice.id) return;
-              setConversation(choice);
-              setApprover('');
-              setReplyIds([]);
-              setRestricted(false);
-              setError(null);
-            }}
+            selected={selection}
+            choose={choose}
+            joins={joins}
+            employee={status.agent?.name ?? 'your employee'}
+            notice={notice}
             error={channelError}
           />
           <div className="assignment-settings">
@@ -240,6 +271,13 @@ function AssignmentForm({ status, navigate, refresh }: OnboardingScreenProps) {
           <ArrowLeft aria-hidden="true" />
           Back
         </Button>
+        {joins.count > 0 && (
+          <p className="assignment-help">
+            {joins.count} selected{' '}
+            {joins.count === 1 ? 'channel is' : 'channels are'} not joined and
+            will not be saved.
+          </p>
+        )}
         <Button type="submit" disabled={!canSave || saving}>
           {saving ? 'Saving…' : 'Continue'}
           <ArrowRight aria-hidden="true" />

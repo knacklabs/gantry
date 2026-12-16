@@ -84,6 +84,7 @@ export class OnboardingApiError extends Error {
     readonly code: OnboardingErrorCode,
     readonly status: number,
     message?: unknown,
+    readonly retryAfterSeconds?: number,
   ) {
     super(
       typeof message === 'string' && message.trim()
@@ -126,11 +127,19 @@ async function request<T>(
     if (options.signal?.aborted) throw error;
     throw new OnboardingApiError('INTERNAL_ERROR', 0);
   }
+  const retry = response.headers.get('Retry-After');
+  const retryAfterSeconds =
+    retry && /^\d+$/.test(retry) ? Number(retry) : undefined;
   let body: unknown;
   try {
     body = await response.json();
   } catch {
-    throw new OnboardingApiError('INTERNAL_ERROR', response.status);
+    throw new OnboardingApiError(
+      'INTERNAL_ERROR',
+      response.status,
+      undefined,
+      retryAfterSeconds,
+    );
   }
   if (!response.ok) {
     const error =
@@ -156,6 +165,7 @@ async function request<T>(
         : 'INTERNAL_ERROR',
       response.status,
       message,
+      retryAfterSeconds,
     );
   }
   return body as T;

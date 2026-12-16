@@ -162,9 +162,6 @@
   padding: 1px 6px;
   background: color-mix(in srgb, currentColor 12%, transparent);
 }
-.channel-pill[data-state='joining'] {
-  border-style: dashed;
-}
 .channel-pill[data-state='needs-invite'] {
   background: var(--status-attention-soft);
   color: var(--text);
@@ -250,10 +247,58 @@
   animation: none;
   transition: none;
 }
+.assignment-tip,
+.assignment-join {
+  display: flex;
+  gap: 8px;
+}
+.assignment-tip {
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface-muted);
+  overflow-wrap: anywhere;
+}
+.assignment-tip svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+}
+.assignment-tip code {
+  color: var(--text);
+}
+.assignment-join {
+  align-items: center;
+  flex-wrap: wrap;
+}
+.assignment-join [data-slot='button'] {
+  font-size: 12px;
+}
+.channel-label {
+  flex-basis: 100%;
+  font: 12px/1.5 var(--font-mono);
+  color: var(--text-secondary);
+}
+.channel-pill[data-state='joining'] {
+  border-style: dashed;
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+.assignment-navigation p {
+  align-self: center;
+  text-align: center;
+}
 @media (width < 768px) {
   .assignment-navigation {
     position: static;
+    flex-wrap: wrap;
     padding: 0;
+  }
+  .assignment-navigation p {
+    order: -1;
+    flex-basis: 100%;
   }
   .assignment-heading h1 {
     font-size: 26px;

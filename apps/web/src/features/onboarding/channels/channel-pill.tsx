@@ -1,15 +1,15 @@
 import { Hash, LoaderCircle, LockKeyhole, MessageCircle } from 'lucide-react';
-import type { ComponentProps } from 'react';
+import { useId, type ComponentProps } from 'react';
 
 import { Button } from '../../../ui/primitives/button';
 import { Skeleton } from '../../../ui/primitives/skeleton';
-import type { ConversationChoice } from './use-slack-channels';
+import type { Selection } from './use-join-channels';
 
 const labels = {
   idle: '',
   joining: 'Joining…',
   joined: 'Joined',
-  'needs-invite': 'Needs invite',
+  'needs-invite': 'Waiting for invite… checking',
   failed: 'Failed',
 };
 
@@ -17,35 +17,60 @@ export function ChannelPill({
   channel,
   state,
   selected,
+  failure,
   ...props
 }: ComponentProps<typeof Button> & {
-  channel: ConversationChoice;
+  channel: Selection;
+  failure?: string;
   state: keyof typeof labels;
   selected: boolean;
 }) {
+  const description = useId();
   const [Icon, typeLabel] =
     channel.kind === 'direct'
       ? ([MessageCircle, 'Direct message'] as const)
-      : channel.isPrivate
-        ? ([LockKeyhole, 'Private channel'] as const)
-        : ([Hash, 'Public channel'] as const);
+      : channel.kind === 'group'
+        ? ([LockKeyhole, 'Group conversation'] as const)
+        : channel.isPrivate === undefined
+          ? ([Hash, 'Channel'] as const)
+          : channel.isPrivate
+            ? ([LockKeyhole, 'Private channel'] as const)
+            : ([Hash, 'Public channel'] as const);
   return (
-    <Button
-      {...props}
-      type="button"
-      variant="outline"
-      className="channel-pill"
-      data-state={state}
-      aria-pressed={selected}
-    >
-      <Icon aria-hidden="true" />
-      <span className="sr-only">{typeLabel}</span>
-      <span>{channel.name}</span>
-      {state === 'joining' && (
-        <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />
+    <>
+      <Button
+        {...props}
+        type="button"
+        variant="outline"
+        className="channel-pill"
+        data-state={state}
+        aria-pressed={selected}
+        title={failure}
+        aria-describedby={
+          failure
+            ? description
+            : state === 'needs-invite'
+              ? 'invite-tip'
+              : undefined
+        }
+      >
+        <Icon aria-hidden="true" />
+        <span className="sr-only">{typeLabel}</span>
+        <span>{channel.name}</span>
+        {state === 'joining' && (
+          <LoaderCircle
+            aria-hidden="true"
+            className="motion-safe:animate-spin"
+          />
+        )}
+        {labels[state] && <span className="channel-tag">{labels[state]}</span>}
+      </Button>
+      {failure && (
+        <span className="sr-only" id={description}>
+          {failure}
+        </span>
       )}
-      {labels[state] && <span className="channel-tag">{labels[state]}</span>}
-    </Button>
+    </>
   );
 }
 

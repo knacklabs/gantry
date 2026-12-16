@@ -244,7 +244,8 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
     it('loads 20 Slack channels, then 10 more as the list scrolls, with skeleton rows while loading', async () => {
       // Three surplus channels carry over. The next five Slack pages only
       // provide two more, so filling the next ten needs another request.
-      const all = slack.pages.flat();
+      // The bot cannot list private channels before it is invited.
+      const all = slack.pages.flat().filter(({ id }) => id !== 'GPRIVATE1');
       slack.pages = [
         all.slice(0, 23),
         all.slice(23, 25),

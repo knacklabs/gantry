@@ -80,6 +80,7 @@ export function useSlackChannels(
   return {
     channels,
     choices,
+    byId,
     query,
     paused,
     keepSearching: () => setResumeAt(pages.length),
