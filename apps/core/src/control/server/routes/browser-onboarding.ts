@@ -9,7 +9,7 @@ import {
   setNoStore,
 } from '../browser-auth-boundary.js';
 import type { ControlRouteContext } from '../handler-context.js';
-import { OnboardingApproverError } from '../../../application/onboarding/assignment-service.js';
+import { OnboardingAssignmentChannelError } from '../../../application/onboarding/assignment-service.js';
 import { sendApplicationError, sendError } from '../http.js';
 import { logger } from '../../../infrastructure/logging/logger.js';
 import {
@@ -136,7 +136,7 @@ export async function handleBrowserOnboardingRoutes(
         'Onboarding request failed',
       );
     // Only the channel-specific correction and fixed provider guidance are safe to show.
-    if (error instanceof OnboardingApproverError) {
+    if (error instanceof OnboardingAssignmentChannelError) {
       sendError(res, 400, error.code, error.message, {
         externalConversationId: error.externalConversationId,
       });

@@ -31,11 +31,15 @@ import {
   hasPostgresIntegrationDatabase,
   type PostgresIntegrationRuntime,
 } from '../harness/postgres-integration-runtime.js';
-import { openOnboardingBrowserApi } from '../harness/onboarding-browser-api.js';
+import {
+  createOnboardingAssignmentService,
+  openOnboardingBrowserApi,
+} from '../harness/onboarding-browser-api.js';
 
 const APP = 'default' as never;
 const CHANNEL = 'C12345678';
 const SECOND_CHANNEL = 'C87654321';
+const ASSIGNMENT_CHANNEL = 'C99999999';
 const BOT = 'xoxb-onboarding-test-secret';
 const APP_TOKEN = 'xapp-onboarding-test-secret';
 
@@ -230,11 +234,18 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
               channel: {
                 id: endpoint.searchParams.get('channel') ?? CHANNEL,
                 name: 'general',
-                is_member: false,
+                is_member:
+                  endpoint.searchParams.get('channel') === ASSIGNMENT_CHANNEL,
                 is_private: privateChannel,
               },
             });
           }
+          if (endpoint.pathname === '/api/conversations.members')
+            return Response.json({
+              ok: true,
+              members: ['UAPPROVER'],
+              response_metadata: { next_cursor: '' },
+            });
           if (endpoint.pathname === '/api/conversations.join') {
             const { channel } = JSON.parse(String(init?.body)) as {
               channel: string;
@@ -1095,23 +1106,31 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           )
         ).rows,
       ).toEqual([]);
-      const connectedSetup = await setups.getByAppId(APP);
-      if (!connectedSetup) throw new Error('Missing connected setup');
-      const assigned = await setups.updateChoices({
-        appId: APP,
-        setupId: setup.id,
-        expectedVersion: connectedSetup.version,
-        choices: {
-          ...connectedSetup,
-          assignmentChoiceFingerprint: 'saved-assignment-choice',
-          assignmentVersion: connectedSetup.version + 1,
+      await createOnboardingAssignmentService(runtime, APP).save(
+        context('assignment'),
+        {
+          setupId: setup.id,
+          expectedVersion: connected.setupVersion!,
+          channels: [
+            {
+              externalConversationId: ASSIGNMENT_CHANNEL,
+              approverUserId: 'UAPPROVER',
+              replyUserIds: [],
+            },
+          ],
         },
-        now: new Date().toISOString(),
-      });
-      if (!assigned) throw new Error('Assignment choices were not saved');
+      );
+      const savedAssignment = await setups.getByAppId(APP);
+      if (
+        !savedAssignment?.conversationId ||
+        !savedAssignment.installationId ||
+        !savedAssignment.approverPersonId
+      )
+        throw new Error('Assignment references were not saved');
+      const assignedVersion = savedAssignment.version;
       const request = {
         setupId: setup.id,
-        expectedVersion: assigned.version,
+        expectedVersion: assignedVersion,
         providerAccountId: connected.providerAccountId!,
         externalConversationId: CHANNEL,
       };
@@ -1143,16 +1162,12 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       expect(
         (
           await query(
-            "SELECT * FROM conversations WHERE provider_account_id = $1 AND status = 'active'",
+            "SELECT id FROM conversations WHERE provider_account_id = $1 AND status = 'active'",
             [connected.providerAccountId],
           )
         ).rows,
-      ).toEqual([]);
-      expect(await setups.getByAppId(APP)).toMatchObject({
-        assignmentChoiceFingerprint: 'saved-assignment-choice',
-        assignmentVersion: assigned.assignmentVersion,
-        conversationId: null,
-      });
+      ).toEqual([{ id: savedAssignment.conversationId }]);
+      expect(await setups.getByAppId(APP)).toEqual(savedAssignment);
       privateChannel = true;
       const joins = calls.filter(
         (url) => url.pathname === '/api/conversations.join',
@@ -1169,16 +1184,8 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       privateChannel = false;
       joinError = undefined;
       const first = await service.join(context('join'), request);
-      expect(first.setupVersion).toBe(assigned.version);
-      const afterFirstJoin = await setups.getByAppId(APP);
-      expect(afterFirstJoin).toMatchObject({
-        version: assigned.version,
-        assignmentChoiceFingerprint: 'saved-assignment-choice',
-        assignmentVersion: assigned.assignmentVersion,
-        conversationId: assigned.conversationId,
-        installationId: assigned.installationId,
-        approverPersonId: assigned.approverPersonId,
-      });
+      expect(first.setupVersion).toBe(assignedVersion);
+      expect(await setups.getByAppId(APP)).toEqual(savedAssignment);
       const afterJoin = calls.length;
       expect(await workspace().join(context('join'), request)).toEqual(first);
       expect(calls).toHaveLength(afterJoin);
@@ -1187,15 +1194,8 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         externalConversationId: SECOND_CHANNEL,
       };
       const second = await service.join(context('join-second'), secondRequest);
-      expect(second.setupVersion).toBe(assigned.version);
-      expect(await setups.getByAppId(APP)).toMatchObject({
-        version: assigned.version,
-        assignmentChoiceFingerprint: 'saved-assignment-choice',
-        assignmentVersion: assigned.assignmentVersion,
-        conversationId: assigned.conversationId,
-        installationId: assigned.installationId,
-        approverPersonId: assigned.approverPersonId,
-      });
+      expect(second.setupVersion).toBe(assignedVersion);
+      expect(await setups.getByAppId(APP)).toEqual(savedAssignment);
       expect(
         (
           await query(
@@ -1206,6 +1206,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       ).toEqual([
         { id: first.conversationId, status: 'active' },
         { id: second.conversationId, status: 'active' },
+        { id: savedAssignment.conversationId, status: 'active' },
       ]);
       expect(
         (

@@ -1,6 +1,13 @@
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 
+import { PostgresOnboardingAssignmentStore } from '@core/adapters/storage/postgres/repositories/onboarding/assignment-store.postgres.js';
+import { OnboardingAssignmentService } from '@core/application/onboarding/assignment-service.js';
+import { createRepositoryRuntimeSecretProvider } from '@core/adapters/credentials/repository-runtime-secret-provider.js';
+import { RuntimeSecretConversationDiscovery } from '@core/channels/control-provider-catalog.js';
+import { RuntimeSecretConversationMembershipValidator } from '@core/channels/conversation-membership-validation.js';
+import { editOnboardingAssignmentSettings } from '@core/config/settings/onboarding-assignment-settings.js';
+import type { AppId } from '@core/domain/app/app.js';
 import { _setRuntimeStorageForTest } from '@core/adapters/storage/postgres/runtime-store.js';
 import { PostgresAuthenticationRepository } from '@core/adapters/storage/postgres/repositories/authentication-repository.postgres.js';
 import { hashAuthToken } from '@core/application/auth/auth-foundations.js';
@@ -9,6 +16,24 @@ import type { ControlRouteContext } from '@core/control/server/handler-context.j
 import type { PostgresIntegrationRuntime } from './postgres-integration-runtime.js';
 
 const nativeFetch = globalThis.fetch.bind(globalThis);
+
+export function createOnboardingAssignmentService(
+  runtime: PostgresIntegrationRuntime,
+  appId: AppId,
+) {
+  const secrets = createRepositoryRuntimeSecretProvider({
+    appId,
+    repository: runtime.repositories.capabilitySecrets,
+  });
+  return new OnboardingAssignmentService(
+    new PostgresOnboardingAssignmentStore(
+      runtime.service.db,
+      new RuntimeSecretConversationMembershipValidator(secrets),
+      editOnboardingAssignmentSettings,
+      new RuntimeSecretConversationDiscovery(secrets),
+    ),
+  );
+}
 
 export async function openOnboardingBrowserApi(
   runtime: PostgresIntegrationRuntime,

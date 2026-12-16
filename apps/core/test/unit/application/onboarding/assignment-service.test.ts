@@ -67,7 +67,7 @@ describe('onboarding assignment command validation', () => {
       expectedVersion: 1,
       channels: [
         {
-          externalConversationId: ' C1 ',
+          externalConversationId: ' C3 ',
           approverUserId: ' UAPPROVER ',
           replyUserIds: ['UREPLY2', 'UREPLY1', 'UREPLY2'],
         },
@@ -85,7 +85,7 @@ describe('onboarding assignment command validation', () => {
         expectedVersion: 1,
         channels: [
           {
-            externalConversationId: 'C1',
+            externalConversationId: 'C3',
             approverUserId: 'UAPPROVER',
             replyUserIds: ['UREPLY1', 'UREPLY2'],
           },

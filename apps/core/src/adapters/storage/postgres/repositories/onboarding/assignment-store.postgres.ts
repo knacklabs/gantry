@@ -3,7 +3,7 @@ import { and, eq } from 'drizzle-orm';
 import { ApplicationError } from '../../../../../application/common/application-error.js';
 import { PersonIdentityService } from '../../../../../application/identity/person-identity-service.js';
 import {
-  OnboardingApproverError,
+  OnboardingAssignmentChannelError,
   type OnboardingAssignmentStore,
 } from '../../../../../application/onboarding/assignment-service.js';
 import { invalidateOnboardingChoices } from '../../../../../application/onboarding/invalidation.js';
@@ -190,8 +190,30 @@ export class PostgresOnboardingAssignmentStore implements OnboardingAssignmentSt
           createdAt: canonical?.createdAt ?? materializedAt,
           updatedAt: materializedAt,
         };
-        await conversations.saveConversation(conversation);
         const conversationId = conversation.id;
+        const title = conversation.title ?? channel.externalConversationId;
+        const ownId =
+          `${prefix}${conversation.id}` as ConversationInstall['id'];
+        const existing = await accounts.getConversationInstall({
+          appId,
+          agentId,
+          conversationId,
+          exactThreadId: true,
+        });
+        const owned = !existing || existing.id === ownId;
+        if (existing && !owned && existing.status !== 'active') {
+          throw new ApplicationError(
+            'CONFLICT',
+            'This conversation installation is disabled. Choose an active conversation.',
+          );
+        }
+        // Only the first selection has a saved reference outside onboarding's own installs.
+        if (!owned && channels.length > 0)
+          throw new OnboardingAssignmentChannelError(
+            channel.externalConversationId,
+            `The employee already works in #${title}. Select that channel first or remove it from this assignment.`,
+          );
+        await conversations.saveConversation(conversation);
         let approver = channel.approverUserId;
         if (conversation.kind === 'direct') {
           try {
@@ -226,10 +248,9 @@ export class PostgresOnboardingAssignmentStore implements OnboardingAssignmentSt
             error instanceof ApplicationError &&
             error.code === 'INVALID_CONTROL_ALLOWLIST'
           )
-            throw new OnboardingApproverError(
+            throw new OnboardingAssignmentChannelError(
               channel.externalConversationId,
-              conversation.title ?? channel.externalConversationId,
-              approver,
+              `${approver} is not a member of #${title}. Choose a member of that channel.`,
             );
           throw error;
         }
@@ -247,21 +268,6 @@ export class PostgresOnboardingAssignmentStore implements OnboardingAssignmentSt
         const allow = channel.replyUserIds.length
           ? [...new Set([...channel.replyUserIds, approver])].sort()
           : ('*' as const);
-        const ownId =
-          `${prefix}${conversation.id}` as ConversationInstall['id'];
-        const existing = await accounts.getConversationInstall({
-          appId,
-          agentId,
-          conversationId,
-          exactThreadId: true,
-        });
-        const owned = !existing || existing.id === ownId;
-        if (existing && !owned && existing.status !== 'active') {
-          throw new ApplicationError(
-            'CONFLICT',
-            'This conversation installation is disabled. Choose an active conversation.',
-          );
-        }
         const install =
           existing?.status === 'active'
             ? existing

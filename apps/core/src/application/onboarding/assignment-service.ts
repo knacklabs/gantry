@@ -13,16 +13,12 @@ export interface OnboardingAssignmentInput {
   }>;
 }
 
-export class OnboardingApproverError extends ApplicationError {
+export class OnboardingAssignmentChannelError extends ApplicationError {
   constructor(
     readonly externalConversationId: string,
-    title: string,
-    approver: string,
+    message: string,
   ) {
-    super(
-      'INVALID_REQUEST',
-      `${approver} is not a member of #${title}. Choose a member of that channel.`,
-    );
+    super('INVALID_REQUEST', message);
   }
 }
 
