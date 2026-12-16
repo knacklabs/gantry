@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   OnboardingWorkspaceService,
   type OnboardingWorkspaceStore,
@@ -50,6 +50,11 @@ describe('onboarding workspace command validation', () => {
         service.connect(context, { ...connect, ...patch }),
       ).toThrowError(expect.objectContaining(invalid));
     }
+    for (const query of ['x'.repeat(81), 123 as never]) {
+      expect(() =>
+        service.discover({ appId: 'app', providerAccountId: 'account', query }),
+      ).toThrowError(expect.objectContaining(invalid));
+    }
     for (const limit of [0, -1, 1.5, 101, Number.NaN]) {
       expect(() =>
         service.discover({ appId: 'app', providerAccountId: 'account', limit }),
@@ -78,4 +83,29 @@ describe('onboarding workspace command validation', () => {
       ).toThrowError(expect.objectContaining(invalid));
     }
   });
+
+  it.each([
+    ['  #eng ', 'eng'],
+    ['   ', undefined],
+    [' # ', undefined],
+    ['x'.repeat(80), 'x'.repeat(80)],
+  ] as const)(
+    'normalizes the Slack channel search %j',
+    async (query, expected) => {
+      const discover = vi
+        .fn<OnboardingWorkspaceStore['discover']>()
+        .mockResolvedValue({ items: [], nextCursor: null });
+      const service = new OnboardingWorkspaceService({
+        connect: vi.fn(),
+        discover,
+        join: vi.fn(),
+      });
+      await service.discover({
+        appId: 'app',
+        providerAccountId: 'account',
+        query,
+      });
+      expect(discover.mock.calls[0]![0].query).toBe(expected);
+    },
+  );
 });

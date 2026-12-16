@@ -362,13 +362,14 @@ it('decodes one bounded channel query without losing the opaque cursor', async (
   });
   const result = await invoke(
     'GET',
-    'slack/channels?providerAccountId=account%3Aone&cursor=page%2B%2F%3D&limit=2',
+    'slack/channels?providerAccountId=account%3Aone&cursor=page%2B%2F%3D&limit=2&query=%23eng',
   );
   expect(result.status).toBe(200);
   expect(workspace.discover).toHaveBeenCalledWith({
     appId: 'app:one',
     providerAccountId: 'account:one',
     cursor: 'page+/=',
+    query: '#eng',
     limit: 2,
   });
   expect(result.body).toEqual({
@@ -383,6 +384,11 @@ it('decodes one bounded channel query without losing the opaque cursor', async (
     ],
     nextCursor: 'next',
   });
+  const repeated = await invoke(
+    'GET',
+    'slack/channels?providerAccountId=account&query=eng&query=ops',
+  );
+  expect(repeated.status).toBe(400);
 });
 
 it.each([

@@ -392,7 +392,16 @@ export const onboardingOpenApiPaths: Record<
       'discoverOnboardingSlackChannels',
       'List visible Slack conversations and bot membership.',
       {
-        parameters: [accountParameter, ...pageParameters],
+        parameters: [
+          accountParameter,
+          ...pageParameters,
+          {
+            name: 'query',
+            in: 'query',
+            required: false,
+            schema: { type: 'string', maxLength: 80 },
+          },
+        ],
         response: object({
           items: {
             type: 'array',

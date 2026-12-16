@@ -55,7 +55,7 @@ export async function handleOnboardingWorkspaceRoute(
     if (
       [...params.keys()].some(
         (key) =>
-          !['providerAccountId', 'cursor', 'limit'].includes(key) ||
+          !['providerAccountId', 'cursor', 'limit', 'query'].includes(key) ||
           params.getAll(key).length !== 1,
       )
     )
@@ -66,6 +66,7 @@ export async function handleOnboardingWorkspaceRoute(
     const page = await service.discover({
       appId,
       providerAccountId: params.get('providerAccountId') ?? '',
+      query: params.get('query') ?? undefined,
       cursor: params.get('cursor') ?? undefined,
       limit: Number(params.get('limit') ?? 100),
     });

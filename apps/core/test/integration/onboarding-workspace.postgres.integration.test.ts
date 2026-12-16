@@ -51,7 +51,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
     let slackTeamName: string | undefined;
     let botScopes: string[];
     let discoveryPages:
-      | Array<{ empty: boolean; nextCursor: string }>
+      | Array<{ empty?: boolean; name?: string; nextCursor: string }>
       | undefined;
     let privateChannel: boolean;
     let joined: boolean;
@@ -200,7 +200,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
                         : [
                             {
                               id: CHANNEL,
-                              name: 'general',
+                              name: page?.name ?? 'general',
                               is_member: joined,
                               is_im: channelKind === 'direct',
                               is_mpim: channelKind === 'group',
@@ -699,6 +699,60 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         calls.filter((url) => url.pathname === '/api/conversations.list'),
       ).toHaveLength(1);
     });
+
+    it.each([
+      {
+        outcome:
+          'finds a match on the second page and stops at the requested limit',
+        pages: [
+          { name: 'general', nextCursor: 'page-2' },
+          { name: 'project-7', nextCursor: 'page-3' },
+        ],
+        cursors: [null, 'page-2'],
+        items: [expect.objectContaining({ title: 'project-7' })],
+        nextCursor: 'page-3',
+      },
+      {
+        outcome: 'returns no matches when the workspace is exhausted',
+        pages: [{ name: 'general', nextCursor: '' }],
+        cursors: [null],
+        items: [],
+        nextCursor: null,
+      },
+      {
+        outcome:
+          'returns the continuation cursor after five pages without a match',
+        pages: Array.from({ length: 6 }, (_, index) => ({
+          name: 'team-' + index,
+          nextCursor: 'page-' + (index + 2),
+        })),
+        cursors: [null, 'page-2', 'page-3', 'page-4', 'page-5'],
+        items: [],
+        nextCursor: 'page-6',
+      },
+    ])(
+      'Slack channel search $outcome',
+      async ({ pages, cursors, items, nextCursor }) => {
+        const connected = await service.connect(context('connect'), input());
+        calls = [];
+        discoveryPages = pages;
+        const result = await service.discover({
+          appId: APP,
+          providerAccountId: connected.providerAccountId!,
+          query: 'project',
+          limit: 1,
+        });
+        expect(result).toEqual({ items, nextCursor });
+        const requests = calls.filter(
+          (url) => url.pathname === '/api/conversations.list',
+        );
+        expect(requests.map((url) => url.searchParams.get('cursor'))).toEqual(
+          cursors,
+        );
+        for (const url of requests)
+          expect(url.searchParams.get('limit')).toBe('200');
+      },
+    );
 
     it.each(['exhausted', 'repeated', 'unending'])(
       'leaves %s empty discovery incomplete with bounded provider calls',
