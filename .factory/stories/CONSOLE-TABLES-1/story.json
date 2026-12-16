@@ -1,0 +1,15 @@
+{
+  "accounting_since": "2026-12-16T11:14:33.415682+00:00",
+  "doc": "plans/CONSOLE-TABLES-1.md",
+  "human_touches": 0,
+  "status": "planning",
+  "steps": [
+    {
+      "at": "2026-12-16T11:14:33.390520+00:00",
+      "step": "start"
+    }
+  ],
+  "title": "Consistent Console tables and page headers",
+  "touch_tracking": true,
+  "touches": 0
+}

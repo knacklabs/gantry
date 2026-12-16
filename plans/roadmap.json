@@ -2664,6 +2664,11 @@
       "key": "ONBOARD-CHANNEL-SEARCH",
       "title": "Find Slack channels during onboarding",
       "order": 175
+    },
+    {
+      "key": "CONSOLE-TABLES-1",
+      "title": "Consistent Console tables and page headers",
+      "order": 176
     }
   ],
   "epics": [
