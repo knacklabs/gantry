@@ -16,7 +16,7 @@
       "gain": 4,
       "harm": 3,
       "line": 216,
-      "outcome": "open",
+      "outcome": "fixed in round 2",
       "reason": "",
       "round": 1,
       "security": false,
@@ -29,7 +29,7 @@
       "gain": 3,
       "harm": 3,
       "line": 1106,
-      "outcome": "open",
+      "outcome": "fixed in round 2",
       "reason": "",
       "round": 1,
       "security": false,
@@ -42,7 +42,7 @@
       "gain": 3,
       "harm": 3,
       "line": 70,
-      "outcome": "open",
+      "outcome": "fixed in round 2",
       "reason": "",
       "round": 1,
       "security": false,
@@ -78,76 +78,19 @@
   ],
   "review": {
     "blocking_level": "P1",
-    "branch_diff": "d5eb3d10c7aa57b8b7fe25da9c5c116389099c3bc54700f30eb2f27f5e0a056d",
-    "changed": "3b68ddc36bfd0126b5bc201e3553381d9b7ecf012ea0f792a7f651b22abf7126",
-    "commit": "806be47a358ec22897c839a861829a72327c6221",
+    "branch_diff": "b236b7e876eee2b30f2f580ab0058771a745ce2213eb00597e4ae82457a746ce",
+    "changed": "5257a5c662812802b24bc9d6c9eb2a9abed7e1451867b1cd1ab91093654bc3d3",
+    "commit": "9be6d5f9c5a5e7a6d36c7839020721db018b19f8",
     "dismissals": [],
     "family": "codex",
-    "finding_numbers": {
-      "1": 1,
-      "2": 2,
-      "3": 3,
-      "4": 4,
-      "5": 5
-    },
-    "findings": [
-      {
-        "body": "Gain 4, Work 2, Harm 3\nRaise: Functional.\nCase: normal use - select a new channel first and a channel where the employee already has an active installation second. The store reuses that installation and edits its approver and reply policy at assignment-store.postgres.ts:258\u2013285. Status only restores onboarding-owned installations plus the first conversation, so the second channel disappears immediately after a successful save. Preserve the ability to identify explicitly selected existing installations, or refuse an assignment that cannot be restored before changing its settings.",
-        "file": "apps/core/src/control/server/routes/browser-onboarding-status.ts",
-        "gain": 4,
-        "harm": 3,
-        "line": 216,
-        "priority": "P1",
-        "title": "Secondary channels with existing installations disappear from saved assignments",
-        "work": 2
-      },
-      {
-        "body": "Gain 3, Work 2, Harm 3\nRaise: Test.\nCase: normal use - return to Assign Work after saving an assignment and join another channel. The fixture sets only the assignment fingerprint and version on a newly connected workspace. Its conversation, installation and approver IDs remain null. The subsequent equality checks would therefore pass if Join cleared all three references. Seed a real saved assignment with non-null references and verify both joins preserve them.",
-        "file": "apps/core/test/integration/onboarding-workspace.postgres.integration.test.ts",
-        "gain": 3,
-        "harm": 3,
-        "line": 1106,
-        "priority": "P1",
-        "title": "Gate: Same-version joins do not prove that a saved assignment survives",
-        "work": 2
-      },
-      {
-        "body": "Gain 3, Work 1, Harm 3\nRaise: Test.\nCase: normal use - select a channel whose Slack ID sorts after the next selection. The service test supplies C1 followed by C2, and the integration test at onboarding-assignment.postgres.integration.test.ts:770\u2013780 supplies COLD00001 followed by CSECOND01. Both would pass if normalization sorted channel IDs and changed the Say Hello channel. Use a selection whose ID order differs from sorted order and assert that its first entry remains the primary conversation.",
-        "file": "apps/core/test/unit/application/onboarding/assignment-service.test.ts",
-        "gain": 3,
-        "harm": 3,
-        "line": 70,
-        "priority": "P1",
-        "title": "Test: Say Hello uses the first selected channel",
-        "work": 1
-      },
-      {
-        "body": "Gain 2, Work 3, Harm 2\nThe updated browser case proves that reloading resumes at Assign Work, but still expects Continue to be disabled before joining. The approved task split assigns the Continue interaction and forward navigation checks to T4.",
-        "file": "apps/core/test/e2e/onboarding-workspace.postgres.e2e.test.ts",
-        "gain": 2,
-        "harm": 2,
-        "line": 711,
-        "priority": "P2",
-        "title": "Later: T4 owns Continue without joining and navigation to previously reached steps",
-        "work": 3
-      },
-      {
-        "body": "Gain 2, Work 3, Harm 2\nThe browser still submits exactly one channel. T3 owns submitting and restoring several selections, and T5 owns restoring each channel's distinct approver and reply settings. Their browser cases remain necessary to prove the complete user journey.",
-        "file": "apps/web/src/features/onboarding/steps/assignment/assignment-step.tsx",
-        "gain": 2,
-        "harm": 2,
-        "line": 132,
-        "priority": "P2",
-        "title": "Later: T3 and T5 own multi-channel submission and restoration in Assign Work",
-        "work": 3
-      }
-    ],
-    "id": "a5ce4637-88e0-4a27-ba34-1a23f200a542",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "21eb5699-1ab4-461d-a7c7-8ff373079469",
     "last_finding_number": 5,
-    "status": "blocked"
+    "status": "clean"
   },
   "round": 2,
-  "status": "fixing",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-16T12:12:18.087339+00:00",
@@ -166,6 +109,10 @@
       "at": "2026-12-16T12:36:45.866009+00:00",
       "round": 2,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-16T12:47:25.376653+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
