@@ -343,6 +343,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .onboarding,
   .onboarding *,
   .onboarding-notifications,
   .onboarding-notifications * {
@@ -351,6 +352,7 @@
   }
 }
 
+:root[data-motion='reduced'] .onboarding,
 :root[data-motion='reduced'] .onboarding *,
 :root[data-motion='reduced'] .onboarding-notifications,
 :root[data-motion='reduced'] .onboarding-notifications * {

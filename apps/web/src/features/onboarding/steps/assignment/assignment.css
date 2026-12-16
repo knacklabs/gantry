@@ -70,21 +70,6 @@
   color: var(--text);
   font-size: 13px;
 }
-.assignment-search {
-  position: relative;
-}
-.assignment-search > svg {
-  position: absolute;
-  left: 11px;
-  top: 12px;
-  width: 14px;
-  height: 14px;
-  color: var(--text-secondary);
-  pointer-events: none;
-}
-.assignment-search input {
-  padding-left: 32px;
-}
 .assignment-help {
   color: var(--text-secondary);
   font-size: 12px;
