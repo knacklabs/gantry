@@ -123,7 +123,7 @@
     "last_finding_number": 4,
     "status": "blocked"
   },
-  "round": 1,
+  "round": 2,
   "stacked_on": "CONSOLE-TABLES-1/T2",
   "status": "fixing",
   "steps": [
@@ -139,13 +139,18 @@
     {
       "at": "2026-12-16T12:30:26.997823+00:00",
       "step": "review"
+    },
+    {
+      "at": "2026-12-16T12:30:58.201451+00:00",
+      "round": 2,
+      "step": "resume"
     }
   ],
   "stuck": {
-    "close": null,
-    "head": "47bc439933331209e13b2f617d0fc81e5bcda6ae",
+    "close": "58e2a9eb-6be6-47f8-a221-1da5802c399e",
+    "head": "c755894163c7a657b7ae4d624ad5dbd0839b2370",
     "keys": {},
-    "round": null
+    "round": 1
   },
   "touch_tracking": true,
   "worker": "codex"
