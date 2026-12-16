@@ -16,7 +16,7 @@ const steps = [
   },
   {
     title: 'Assign Work',
-    description: 'Choose its conversation and approver.',
+    description: 'Choose its channels and approver.',
   },
   {
     title: 'Say Hello',
@@ -29,10 +29,12 @@ export type OnboardingStep = 1 | 2 | 3 | 4;
 export function OnboardingShell({
   children,
   step,
+  reached,
   onStepChange,
 }: {
   children: ReactNode;
   step: OnboardingStep;
+  reached: OnboardingStep;
   onStepChange: (step: OnboardingStep) => void;
 }) {
   const { effectiveTheme, setTheme } = usePreferences();
@@ -77,10 +79,10 @@ export function OnboardingShell({
                   data-state={
                     !markStep
                       ? 'empty'
-                      : markStep < step
-                        ? 'complete'
-                        : markStep === step
-                          ? 'current'
+                      : markStep === step
+                        ? 'current'
+                        : markStep < reached
+                          ? 'complete'
                           : 'pending'
                   }
                 />
@@ -92,16 +94,20 @@ export function OnboardingShell({
               {steps.map((item, index) => {
                 const number = (index + 1) as OnboardingStep;
                 return (
-                  <li key={item.title} data-complete={number < step}>
+                  <li key={item.title} data-complete={number < reached}>
                     <Button
                       variant="ghost"
                       className="onboarding-step"
                       aria-current={number === step ? 'step' : undefined}
-                      disabled={number >= step}
+                      disabled={number === step || number > reached}
                       onClick={() => onStepChange(number)}
                     >
                       <span className="onboarding-step-number">
-                        {number < step ? <Check aria-hidden="true" /> : number}
+                        {number < reached ? (
+                          <Check aria-hidden="true" />
+                        ) : (
+                          number
+                        )}
                       </span>
                       <span className="onboarding-step-copy">
                         <span>{item.title}</span>

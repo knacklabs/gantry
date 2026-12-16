@@ -1,5 +1,4 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useSlackChannels } from '../../channels/use-slack-channels';
 import { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import type { z } from 'zod';
@@ -11,33 +10,19 @@ import type { OnboardingScreenProps } from '../registry';
 
 import { credentialsSchema } from './slack-tokens';
 
-type WorkspaceRetry = 'connect' | { id: string; confirmOnly: boolean };
-
 export function revealWorkspaceError(element: HTMLElement | null) {
   element?.scrollIntoView({ block: 'nearest' });
 }
 
-export function workspaceError(error: unknown) {
-  return error instanceof OnboardingApiError
-    ? error.message
-    : 'This request could not finish. Please retry.';
+function workspaceError(error: unknown) {
+  if (!(error instanceof OnboardingApiError))
+    return 'This request could not finish. Please retry.';
+  if (error.status === 0 && !navigator.onLine)
+    return 'You’re offline. Reconnect and try again.';
+  return error.message;
 }
 
-export function useWorkspace({
-  status,
-  refresh,
-  navigate,
-  search,
-  setSearch,
-  lastJoined,
-  setLastJoined,
-}: OnboardingScreenProps & {
-  search: string;
-  setSearch: (value: string) => void;
-  lastJoined: string | null;
-  setLastJoined: (value: string | null) => void;
-}) {
-  const accountId = status.setup?.providerAccountId ?? '';
+export function useWorkspace({ status, refresh }: OnboardingScreenProps) {
   const form = useForm<z.infer<typeof credentialsSchema>>({
     mode: 'onTouched',
     resolver: zodResolver(credentialsSchema),
@@ -48,7 +33,7 @@ export function useWorkspace({
   });
   const [failure, setFailure] = useState<{
     error: unknown;
-    retry?: WorkspaceRetry;
+    retry?: boolean;
   } | null>(null);
   const error = failure?.error;
   const retry = failure?.retry;
@@ -70,20 +55,10 @@ export function useWorkspace({
       document.removeEventListener('visibilitychange', onReturn);
     };
   }, [failure, reauth, retry]);
-  const [pending, setPending] = useState<string | null>(null);
+  const [pending, setPending] = useState<'connect' | 'reload' | null>(null);
   const [editing, setEditing] = useState(false);
-  const [failedJoin, setFailedJoin] = useState<string | null>(null);
-  const [joined, setJoined] = useState<Set<string>>(new Set());
   const connectKey = useRef<string | null>(null);
-  const joinKeys = useRef(new Map<string, { key: string; version: number }>());
   const busy = useRef(false);
-  const list = useSlackChannels(accountId, status.setup?.version, search);
-  const { channels } = list;
-  const choices = list.choices.map((item) => ({
-    ...item,
-    joined: item.joined || joined.has(item.id) || item.id === lastJoined,
-  }));
-  const confirmId = choices.find((item) => item.joined)?.id ?? lastJoined;
   const dirty = form.formState.isDirty;
   useEffect(() => {
     if (!dirty) return;
@@ -94,18 +69,10 @@ export function useWorkspace({
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
   const message = error == null ? null : workspaceError(error);
-  useOnboardingError(
-    'workspace',
-    message ?? (channels.isError ? workspaceError(channels.error) : null),
-  );
-  const report = (error: unknown, retry?: WorkspaceRetry) => {
-    setFailure({ error, retry });
-  };
+  useOnboardingError('workspace', message);
   const edit = () => {
     connectKey.current = null;
-    setFailure((current) =>
-      !failedJoin || current?.retry === 'connect' ? null : current,
-    );
+    setFailure(null);
   };
   const connect = form.handleSubmit(async (values) => {
     if (busy.current || !status.setup) return;
@@ -114,74 +81,29 @@ export function useWorkspace({
     setFailure(null);
     connectKey.current ??= crypto.randomUUID();
     try {
-      const result = await onboardingApi.connectWorkspace(
+      await onboardingApi.connectWorkspace(
         { ...values, expectedVersion: status.setup.version },
         { idempotencyKey: connectKey.current },
       );
       // No raw credentials survive a successful save, even if reloading fails.
       form.reset();
       connectKey.current = null;
-      joinKeys.current.clear();
-      setFailedJoin(null);
-      setJoined(new Set());
-      setSearch('');
-      setLastJoined(null);
       await refresh();
-      if (
-        result.providerAccountId === accountId &&
-        result.setupVersion === status.setup.version
-      )
-        await channels.refetch();
       setEditing(false);
       toast.success(
-        'Slack workspace connected. Check its channels to continue.',
+        'Slack workspace connected. Continue to choose its channels.',
       );
     } catch (failure) {
-      report(failure, 'connect');
+      setFailure({ error: failure, retry: true });
     } finally {
       busy.current = false;
       setPending(null);
     }
   });
-  const join = async (id: string, confirmOnly = false) => {
-    if (busy.current || !status.setup) return;
-    busy.current = true;
-    setPending(confirmOnly ? 'confirm' : id);
-    setFailure(null);
-    const intent = `${confirmOnly ? 'confirm' : 'join'}:${id}`;
-    const request = joinKeys.current.get(intent) ?? {
-      key: crypto.randomUUID(),
-      version: status.setup.version,
-    };
-    joinKeys.current.set(intent, request);
-    try {
-      await onboardingApi.joinChannel(
-        {
-          expectedVersion: request.version,
-          providerAccountId: accountId,
-          externalConversationId: id,
-          ...(confirmOnly ? { confirmOnly: true } : {}),
-        },
-        { idempotencyKey: request.key },
-      );
-      if (!confirmOnly) setLastJoined(id);
-      await refresh();
-      if (confirmOnly) navigate('assignment');
-      joinKeys.current.delete(intent);
-      setJoined((previous) => new Set([...previous, id]));
-      setFailedJoin(null);
-      if (!confirmOnly)
-        toast.success('Channel joined. Continue to choose its approver.');
-    } catch (failure) {
-      setFailedJoin(id);
-      report(failure, { id, confirmOnly });
-    } finally {
-      busy.current = false;
-      setPending(null);
-    }
-  };
   const reload = async () => {
     if (busy.current) return;
+    busy.current = true;
+    setPending('reload');
     try {
       await refresh();
       form.reset();
@@ -189,24 +111,10 @@ export function useWorkspace({
       connectKey.current = null;
       setFailure(null);
     } catch (failure) {
-      report(failure);
-    }
-  };
-  const refreshChannels = async () => {
-    const result = await channels.refetch();
-    if (result.isSuccess) {
-      setJoined(new Set());
-      setLastJoined(null);
-    }
-    if (
-      result.isSuccess &&
-      (!failedJoin ||
-        result.data.pages.some((page) =>
-          page.items.some((item) => item.id === failedJoin && item.joined),
-        ))
-    ) {
-      setFailedJoin(null);
-      setFailure((current) => (current?.retry === 'connect' ? current : null));
+      setFailure({ error: failure });
+    } finally {
+      busy.current = false;
+      setPending(null);
     }
   };
   return {
@@ -218,34 +126,16 @@ export function useWorkspace({
     error: message,
     pending,
     connect,
-    join,
     reload,
-    ...list,
-    choices,
-    search,
-    setSearch,
-    refreshChannels,
-    continue: () => {
-      if (confirmId) return join(confirmId, true);
-    },
-    retryLast: () =>
-      retry && retry !== 'connect'
-        ? join(retry.id, retry.confirmOnly)
-        : connect(),
-    retryLabel:
-      retry && retry !== 'connect'
-        ? retry.confirmOnly
-          ? 'Retry confirmation'
-          : 'Retry join'
-        : 'Retry connect',
+    retryLast: connect,
+    retryLabel: 'Retry connect',
     canContinue: Boolean(
-      accountId &&
+      status.setup?.providerAccountId &&
       !pending &&
       !dirty &&
-      !failedJoin &&
-      channels.fetchStatus === 'idle' &&
-      !channels.isError &&
-      confirmId,
+      (status.step === 'assignment' ||
+        status.step === 'verification' ||
+        status.step === 'complete'),
     ),
     reauth,
     canRetry: reauth || (error === null && !!retry),

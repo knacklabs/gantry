@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { slack, teams, discord, telegram } from '../../../../assets/providers';
 import { OnboardingFooter } from '../../shell/onboarding-footer';
 
@@ -6,7 +5,6 @@ import { rootRoute } from '../../../../app/root-route';
 import { Button } from '../../../../ui/primitives/button';
 import type { OnboardingScreenProps } from '../registry';
 import { WorkspaceConnect } from './workspace-connect';
-import { WorkspaceChannels } from './workspace-channels';
 import { revealWorkspaceError, useWorkspace } from './use-workspace';
 import './workspace.css';
 
@@ -19,29 +17,9 @@ const providers = [
 
 export function WorkspaceScreen(props: OnboardingScreenProps) {
   const setup = props.status.setup;
-  return (
-    <WorkspaceAccount
-      key={`${setup?.id}:${setup?.providerAccountId}`}
-      {...props}
-    />
-  );
+  return <WorkspaceForm key={`${setup?.id}:${setup?.version}`} {...props} />;
 }
-
-function WorkspaceAccount(props: OnboardingScreenProps) {
-  const [search, setSearch] = useState('');
-  const [lastJoined, setLastJoined] = useState<string | null>(null);
-  return (
-    <WorkspaceForm
-      search={search}
-      setSearch={setSearch}
-      lastJoined={lastJoined}
-      setLastJoined={setLastJoined}
-      key={`${props.status.setup?.id}:${props.status.setup?.version}`}
-      {...props}
-    />
-  );
-}
-function WorkspaceForm(props: Parameters<typeof useWorkspace>[0]) {
+function WorkspaceForm(props: OnboardingScreenProps) {
   const { status, navigate } = props;
   const { session } = rootRoute.useRouteContext();
   const state = useWorkspace(props);
@@ -77,7 +55,7 @@ function WorkspaceForm(props: Parameters<typeof useWorkspace>[0]) {
             <span className="workspace-provider-name">
               {name}
               {name !== 'Slack' && (
-                <span className="text-[10px]">Coming soon</span>
+                <span className="text-[12px]">Coming soon</span>
               )}
             </span>
           </Button>
@@ -85,7 +63,6 @@ function WorkspaceForm(props: Parameters<typeof useWorkspace>[0]) {
       </div>
       <div className="workspace-scroll">
         <WorkspaceConnect state={state} connected={connected} status={status} />
-        {connected && <WorkspaceChannels state={state} />}
         {(state.error != null || state.canRetry) && (
           <div className="workspace-error">
             {state.error != null && (
@@ -141,9 +118,9 @@ function WorkspaceForm(props: Parameters<typeof useWorkspace>[0]) {
       <OnboardingFooter
         backDisabled={Boolean(state.pending) || state.dirty}
         disabled={!state.canContinue}
-        pending={state.pending === 'confirm'}
+        pending={false}
         onBack={() => navigate('model')}
-        onNext={() => void state.continue()}
+        onNext={() => navigate('assignment')}
       />
     </section>
   );

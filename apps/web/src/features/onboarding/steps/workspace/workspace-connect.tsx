@@ -135,7 +135,7 @@ export function WorkspaceConnect({
               <Button
                 type="button"
                 variant="link"
-                className="p-0 text-xs text-text-secondary underline"
+                className="p-0 text-[12px] text-text-secondary underline"
                 disabled={Boolean(state.pending)}
                 onClick={state.reconnect}
               >

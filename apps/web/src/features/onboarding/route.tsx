@@ -138,6 +138,7 @@ function OnboardingRoute() {
   return screen.railStep ? (
     <OnboardingShell
       step={screen.railStep}
+      reached={onboardingScreens[controller.status.step].railStep ?? 1}
       onStepChange={(step: OnboardingStep) =>
         navigate(
           (['model', 'workspace', 'assignment', 'verification'] as const)[
