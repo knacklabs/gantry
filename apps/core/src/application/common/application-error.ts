@@ -26,12 +26,14 @@ export class ApplicationError<
   constructor(
     readonly code: Code,
     message: string,
-    options?: ErrorOptions & { details?: string[] },
+    options?: ErrorOptions & { details?: string[]; retryAfterSeconds?: number },
   ) {
     super(message, options);
     this.name = 'ApplicationError';
     this.details = options?.details;
+    this.retryAfterSeconds = options?.retryAfterSeconds;
   }
 
+  readonly retryAfterSeconds?: number;
   readonly details?: string[];
 }

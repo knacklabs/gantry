@@ -21,8 +21,11 @@ export type OnboardingChoiceChange =
     }
   | ({
       kind: 'assignment';
-      approverUserId: string;
-      replyUserIds: string[];
+      channels: Array<{
+        conversationId: string;
+        approverUserId: string;
+        replyUserIds: string[];
+      }>;
     } & AssignmentChoice);
 
 // A null result means navigation or an unchanged choice: do not call updateChoices.
@@ -67,10 +70,15 @@ export function invalidateOnboardingChoices(
     };
     const fingerprint = stableSha256Json({
       ...assignment,
-      approverUserId: change.approverUserId.trim(),
-      replyUserIds: [
-        ...new Set(change.replyUserIds.map((value) => value.trim())),
-      ].sort(),
+      channels: change.channels.map(
+        ({ conversationId, approverUserId, replyUserIds }) => ({
+          conversationId,
+          approverUserId: approverUserId.trim(),
+          replyUserIds: [
+            ...new Set(replyUserIds.map((value) => value.trim())),
+          ].sort(),
+        }),
+      ),
     });
     if (setup.assignmentChoiceFingerprint === fingerprint) return null;
     return {

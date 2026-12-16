@@ -45,6 +45,7 @@ export async function handleOnboardingStatusRoute(
     slackCreateManifestUrl: null,
     slackPermissionGroups: slackManifestPermissionGroups(),
     conversation: null,
+    conversations: [],
     verification: null,
     step: 'identity',
   };
@@ -199,35 +200,68 @@ export async function handleOnboardingStatusRoute(
     ) &&
     setup.assignmentChoiceFingerprint !== null &&
     setup.assignmentVersion !== null;
-  if (
-    conversation?.appId === appId &&
-    conversation.providerAccountId === account?.id &&
-    (conversation.kind === 'direct' ||
-      conversation.kind === 'group' ||
-      conversation.kind === 'channel')
-  ) {
+  if (account?.appId === appId && account.agentId === agent.id) {
     const configured = Object.values(
       object(revision?.settingsDocument.conversations),
-    )
-      .map(object)
-      .find(
+    ).map(object);
+    const installs =
+      await storage.repositories.providerAccounts.listConversationInstalls(
+        appId,
+        agent.id,
+      );
+    const ids = new Set(
+      installs
+        .filter(
+          (entry) =>
+            entry.id.startsWith(`onboarding-install:${setup.id}:`) &&
+            entry.status === 'active' &&
+            !entry.threadId &&
+            entry.providerAccountId === account.id,
+        )
+        .map((entry) => entry.conversationId),
+    );
+    if (conversation) ids.add(conversation.id);
+    for (const id of ids) {
+      const first = id === setup.conversationId;
+      const item = first
+        ? conversation
+        : await storage.repositories.conversations.getConversation(id);
+      if (
+        item?.appId !== appId ||
+        item.providerAccountId !== account.id ||
+        (item.kind !== 'direct' &&
+          item.kind !== 'group' &&
+          item.kind !== 'channel')
+      )
+        continue;
+      const binding = first
+        ? approvers.find((entry) => entry.personId === setup.approverPersonId)
+        : (
+            await storage.repositories.conversations.listConversationApprovers(
+              id,
+            )
+          )[0];
+      const settings = configured.find(
         (entry) =>
           entry.provider_account === account.id &&
-          entry.external_id === conversation.externalRef?.value,
+          entry.external_id === item.externalRef?.value,
       );
-    const allow = object(configured?.sender_policy).allow;
-    result.conversation = {
-      id: conversation.id,
-      title: conversation.title ?? '',
-      externalConversationId: conversation.externalRef?.value ?? '',
-      kind: conversation.kind,
-      approverExternalUserId:
-        approvers.find((binding) => binding.personId === setup.approverPersonId)
-          ?.externalUserId ?? null,
-      replyAllowedExternalUserIds: Array.isArray(allow)
-        ? allow.filter((id): id is string => typeof id === 'string')
-        : [],
-    };
+      const allow = object(settings?.sender_policy).allow;
+      const row = {
+        id: item.id,
+        title: item.title ?? '',
+        externalConversationId: item.externalRef?.value ?? '',
+        kind: item.kind,
+        approverExternalUserId: binding?.externalUserId ?? null,
+        replyAllowedExternalUserIds: Array.isArray(allow)
+          ? allow.filter((id): id is string => typeof id === 'string')
+          : [],
+      };
+      if (first) result.conversation = row;
+      else result.conversations.push(row);
+    }
+    result.conversations.sort((a, b) => a.title.localeCompare(b.title));
+    if (result.conversation) result.conversations.unshift(result.conversation);
   }
   if (validModel && validWorkspace && validAssignment)
     result.step = 'verification';

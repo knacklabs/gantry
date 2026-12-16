@@ -246,6 +246,8 @@ export function sendApplicationError(
       sendError(res, 409, overrides?.[error.code] ?? error.code, error.message);
       return true;
     case 'RATE_LIMITED':
+      if (error.retryAfterSeconds !== undefined)
+        res.setHeader('Retry-After', error.retryAfterSeconds);
       sendError(
         res,
         429,

@@ -19,6 +19,7 @@ const completed: OnboardingStatusResponse = {
   slackCreateManifestUrl: null,
   slackPermissionGroups: [],
   conversation: null,
+  conversations: [],
   verification: {
     id: 'verification',
     status: 'completed',

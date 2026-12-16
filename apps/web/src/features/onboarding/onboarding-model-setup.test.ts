@@ -29,6 +29,7 @@ function status(
     slackCreateManifestUrl: null,
     slackPermissionGroups: [],
     conversation: null,
+    conversations: [],
     verification: null,
   };
 }

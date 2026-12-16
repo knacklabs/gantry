@@ -36,6 +36,7 @@ const storage = vi.hoisted(() => ({
     providerAccounts: {
       getProviderAccount: vi.fn(),
       getConversationInstall: vi.fn(),
+      listConversationInstalls: vi.fn(async () => []),
     },
     conversations: {
       getConversation: vi.fn(),
@@ -948,9 +949,13 @@ it('resumes assignment when its referenced approver is unavailable or no longer 
 const assignmentChoices = {
   expectedVersion: 3,
   providerAccountId: 'account:one',
-  externalConversationId: 'C123',
-  approverExternalUserId: 'U123',
-  replyAllowedExternalUserIds: ['U456'],
+  channels: [
+    {
+      externalConversationId: 'C123',
+      approverExternalUserId: 'U123',
+      replyAllowedExternalUserIds: ['U456'],
+    },
+  ],
 };
 const memberPath =
   'members?providerAccountId=account%3Aone&externalConversationId=C123';
@@ -986,29 +991,74 @@ it('saves browser assignment choices through the assignment service with session
       idempotencyKey: 'browser-request-one',
       setupId: 'setup:one',
       expectedVersion: 3,
-      externalConversationId: 'C123',
-      approverUserId: 'U123',
-      replyUserIds: ['U456'],
+      channels: [
+        {
+          externalConversationId: 'C123',
+          approverUserId: 'U123',
+          replyUserIds: ['U456'],
+        },
+      ],
     }),
   );
 });
 it('forwards an omitted approver for resolution by the assignment service', async () => {
   assignmentFixture();
   assignmentStore.save.mockResolvedValue(setupReceipt);
-  const { approverExternalUserId: _approver, ...choices } = assignmentChoices;
+  const choices = {
+    ...assignmentChoices,
+    channels: [
+      {
+        externalConversationId: 'C123',
+        replyAllowedExternalUserIds: ['U456'],
+      },
+    ],
+  };
   expect((await invoke('POST', 'assignment', { body: choices })).status).toBe(
     200,
   );
   expect(assignmentStore.save).toHaveBeenCalledWith(
-    expect.not.objectContaining({ approverUserId: expect.anything() }),
+    expect.objectContaining({
+      channels: [
+        {
+          externalConversationId: 'C123',
+          replyUserIds: ['U456'],
+        },
+      ],
+    }),
   );
 });
 it.each([
   { expectedVersion: 0 },
   { expectedVersion: '3' },
-  { replyAllowedExternalUserIds: [false] },
-  { approverExternalUserId: 'bad user' },
-  { unexpected: 'private-value' },
+  {
+    channels: [
+      {
+        externalConversationId: 'C123',
+        approverExternalUserId: 'U123',
+        replyAllowedExternalUserIds: [false],
+      },
+    ],
+  },
+  {
+    channels: [
+      {
+        externalConversationId: 'C123',
+        approverExternalUserId: 'bad user',
+        replyAllowedExternalUserIds: ['U456'],
+      },
+    ],
+  },
+  { unexpectedField: 'private-value' },
+  {
+    channels: [
+      {
+        externalConversationId: 'C123',
+        approverExternalUserId: 'U123',
+        replyAllowedExternalUserIds: ['U456'],
+        unexpectedField: 'private-value',
+      },
+    ],
+  },
 ])('rejects invalid assignment fields before saving: %j', async (invalid) => {
   assignmentFixture();
   expect(

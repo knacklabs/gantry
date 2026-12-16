@@ -6,10 +6,20 @@ import { onboardingRequestHash } from './operations.js';
 export interface OnboardingAssignmentInput {
   setupId: string;
   expectedVersion: number;
-  conversationId?: string;
-  externalConversationId?: string;
-  approverUserId?: string;
-  replyUserIds: string[];
+  channels: Array<{
+    externalConversationId: string;
+    approverUserId?: string;
+    replyUserIds: string[];
+  }>;
+}
+
+export class OnboardingAssignmentChannelError extends ApplicationError {
+  constructor(
+    readonly externalConversationId: string,
+    message: string,
+  ) {
+    super('INVALID_REQUEST', message);
+  }
 }
 
 // The database store commits the assignment, desired state and receipt together.
@@ -38,34 +48,51 @@ export class OnboardingAssignmentService {
       ].every(
         (value) => typeof value === 'string' && value.trim().length > 0,
       ) ||
-      ![input.conversationId, input.externalConversationId].some(
-        (value) => typeof value === 'string' && value.trim().length > 0,
-      ) ||
       context.idempotencyKey.length > 200 ||
       !Number.isInteger(input.expectedVersion) ||
       input.expectedVersion < 1 ||
-      !Array.isArray(input.replyUserIds) ||
-      !input.replyUserIds.every(validUserId) ||
-      (input.approverUserId !== undefined && !validUserId(input.approverUserId))
+      !Array.isArray(input.channels) ||
+      input.channels.length < 1 ||
+      input.channels.length > 10
     ) {
       throw new ApplicationError(
         'INVALID_REQUEST',
-        'Choose a conversation, valid members and a request key.',
+        'Choose 1 to 10 channels and a valid request key.',
       );
     }
-    const choices: OnboardingAssignmentInput = {
+    const seen = new Set<string>();
+    const channels = input.channels.map((channel) => {
+      const externalConversationId =
+        typeof channel?.externalConversationId === 'string'
+          ? channel.externalConversationId.trim()
+          : '';
+      if (
+        !externalConversationId ||
+        seen.has(externalConversationId) ||
+        !Array.isArray(channel.replyUserIds) ||
+        !channel.replyUserIds.every(validUserId) ||
+        (channel.approverUserId !== undefined &&
+          !validUserId(channel.approverUserId))
+      )
+        throw new ApplicationError(
+          'INVALID_REQUEST',
+          'Choose distinct channels and valid members.',
+        );
+      seen.add(externalConversationId);
+      return {
+        externalConversationId,
+        ...(channel.approverUserId
+          ? { approverUserId: channel.approverUserId.trim() }
+          : {}),
+        replyUserIds: [
+          ...new Set(channel.replyUserIds.map((value) => value.trim())),
+        ].sort(),
+      };
+    });
+    const choices = {
       setupId: input.setupId,
       expectedVersion: input.expectedVersion,
-      ...(input.conversationId ? { conversationId: input.conversationId } : {}),
-      ...(input.externalConversationId
-        ? { externalConversationId: input.externalConversationId }
-        : {}),
-      ...(input.approverUserId
-        ? { approverUserId: input.approverUserId.trim() }
-        : {}),
-      replyUserIds: [
-        ...new Set(input.replyUserIds.map((value) => value.trim())),
-      ].sort(),
+      channels,
     };
     return this.store.save({
       ...context,
