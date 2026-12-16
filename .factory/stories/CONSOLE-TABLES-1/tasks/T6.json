@@ -9,8 +9,49 @@
     "start": "f9d6275e074879d37723709bd94d01eddfc1403a"
   },
   "human_touches": 0,
+  "known": [
+    {
+      "area": "apps/core/test/e2e/console-search.postgres.e2e.test.ts",
+      "file": "apps/core/test/e2e/console-search.postgres.e2e.test.ts",
+      "gain": 3,
+      "harm": 3,
+      "line": 15,
+      "outcome": "open",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Standard: All other test setup goes through the app's real APIs",
+      "work": 2
+    }
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "d5490b323173ed751be104107e7d2ca6c224fcb1f9a58878f038b7b8004b618e",
+    "changed": "da120309b18431f7eb79d76f05b339539cd799b7f64ecc0cbc23bd89ccced534",
+    "commit": "74f9901989109a51757b09a4044654c6152af5ee",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {
+      "1": 1
+    },
+    "findings": [
+      {
+        "body": "Gain 3, Work 2, Harm 3\nRaise: Gate\nThe new browser test creates both People records directly through PostgresPersonIdentityRepository inside the signed-in test callback. The testing standard permits direct database inserts only for the initial worker seed and requires that \u201cAll other test setup goes through the app's real APIs, including admin APIs, user APIs and webhooks.\u201d Reuse the worker's seeded identities or create the scenario through the supported application boundary.\nCase: normal use - every execution of the new search journey bypasses the required test setup boundary.",
+        "file": "apps/core/test/e2e/console-search.postgres.e2e.test.ts",
+        "gain": 3,
+        "harm": 3,
+        "line": 15,
+        "priority": "P1",
+        "title": "Standard: All other test setup goes through the app's real APIs",
+        "work": 2
+      }
+    ],
+    "id": "0a011af3-6283-466e-9603-908ee72c72da",
+    "last_finding_number": 1,
+    "status": "blocked"
+  },
   "round": 1,
-  "status": "working",
+  "status": "fixing",
   "steps": [
     {
       "at": "2026-12-16T12:51:26.463887+00:00",
@@ -20,6 +61,10 @@
       "at": "2026-12-16T12:51:38.150448+00:00",
       "round": 1,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-16T13:07:57.181725+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
