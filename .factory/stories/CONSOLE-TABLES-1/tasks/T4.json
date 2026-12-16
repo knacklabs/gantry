@@ -1,0 +1,15 @@
+{
+  "accounting_since": "2026-12-16T12:12:49.501306+00:00",
+  "base": "5d8de27d1fe59b0936f400db38ad2d1df060cf46",
+  "branch": "task/CONSOLE-TABLES-1-T4",
+  "human_touches": 0,
+  "stacked_on": "CONSOLE-TABLES-1/T2",
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-16T12:12:49.477590+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true
+}
