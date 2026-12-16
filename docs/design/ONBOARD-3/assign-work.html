@@ -7,7 +7,7 @@
 <style>
 :root{
   --canvas:#f2f1ee;--surface:#ffffff;--surface-muted:#f9f8f6;--surface-strong:#edebe7;
-  --text:#1b1a18;--text-secondary:#555350;--text-muted:#8b8881;
+  --text:#1b1a18;--text-secondary:#555350;--text-muted:#6b6863;
   --border:#e6e4df;--border-strong:#d4d1cb;
   --ink:#1b1a18;--ink-hover:#302e2a;--ink-on:#f7f6f4;
   --status-success:#5d7f58;--status-success-soft:#e2ebdf;
@@ -20,7 +20,7 @@
 }
 [data-theme=dark]{
   --canvas:#131211;--surface:#1d1c1a;--surface-muted:#242220;--surface-strong:#2b2926;
-  --text:#f0eeea;--text-secondary:#b5b1aa;--text-muted:#807c75;
+  --text:#f0eeea;--text-secondary:#b5b1aa;--text-muted:#a39f98;
   --border:#2c2a27;--border-strong:#3b3833;
   --ink:#f0eeea;--ink-hover:#ffffff;--ink-on:#1b1a18;
   --status-success:#84a87e;--status-success-soft:#222b20;
@@ -37,15 +37,15 @@ svg{flex:none}
 .rail{border-right:1px solid var(--border);padding:24px 18px;display:grid;align-content:start;gap:6px;background:var(--surface-muted)}
 .brand{font-family:var(--font-display);font-weight:700;font-size:15px;margin-bottom:18px}
 .step{display:grid;grid-template-columns:28px 1fr;gap:10px;padding:8px;border-radius:10px;border:0;background:transparent;text-align:left}
-.step[disabled]{opacity:.5;cursor:default}
+.step[disabled]{cursor:default}
 .step[aria-current]{background:var(--surface)}
 .num{display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:var(--surface-strong);font-family:var(--font-mono);font-size:12px}
 .done .num{background:var(--status-success-soft);color:var(--status-success)}
 .step b{display:block;font-weight:500;font-size:12.5px}
-.step small{color:var(--text-muted);font-size:12px}
+.step small{color:var(--text-secondary);font-size:12px}
 .content{overflow:hidden;padding:32px 40px 24px;display:flex;flex-direction:column;gap:18px;min-height:0}
 h1{margin:0;font-family:var(--font-display);font-weight:700;font-size:30px;line-height:1.05;letter-spacing:-0.038em}
-.connected{display:inline-flex;align-items:center;gap:8px;padding:4px 12px;border:1px solid var(--status-success);border-radius:999px;background:var(--status-success-soft);color:var(--status-success);font-size:12px}
+.connected{display:inline-flex;align-items:center;gap:8px;padding:4px 12px;border:1px solid var(--status-success);border-radius:999px;background:var(--status-success-soft);color:var(--text);font-size:12px}
 .lede{margin:6px 0 0;color:var(--text-secondary)}
 .cards{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));align-items:stretch;min-height:0}
 .card{display:flex;flex-direction:column;border:1px solid var(--border);border-radius:14px;background:var(--surface);box-shadow:var(--shadow-panel);min-height:0}
@@ -71,7 +71,7 @@ h1{margin:0;font-family:var(--font-display);font-weight:700;font-size:30px;line-
 .pill.joined .tag{color:var(--ink-on)}
 .pill.invite{background:var(--status-attention-soft);border-color:var(--status-attention);color:var(--status-attention)}
 .pill.invite .tag{background:var(--surface)}
-.pill.failed{background:var(--danger-soft);border-color:var(--danger);color:var(--danger)}
+.pill.failed{background:var(--danger-soft);border-color:var(--danger);color:var(--text)}
 .pill.failed .tag{background:var(--surface)}
 .pill.joining{border-style:dashed}
 .spin{animation:spin 1s linear infinite}
@@ -102,10 +102,8 @@ code{font-family:var(--font-mono);font-size:12px;padding:1px 5px;border-radius:5
   <!-- forge-ui-ignore shell-fold: the onboarding rail is the existing onboarding layout, unchanged by this story -->
   <aside class="rail" aria-label="Setup progress">
     <div class="brand">Gantry</div>
-    <!-- forge-ui-ignore low-contrast: mockup copies the shipped onboarding rail colours; the build uses the app tokens, checked by the existing visual and contrast tests -->
     <button class="step done" type="button"><span class="num">&#10003;</span><span><b>Create Employee</b><small>Pick the model your employee thinks with.</small></span></button>
     <button class="step done" type="button"><span class="num">&#10003;</span><span><b>Connect Workspace</b><small>Connect Slack so your team can reach it.</small></span></button>
-    <!-- forge-ui-ignore low-contrast: mockup copies the shipped onboarding rail colours; the build uses the app tokens, checked by the existing visual and contrast tests -->
     <button class="step" type="button" aria-current="step"><span class="num">3</span><span><b>Assign Work</b><small>Choose its channels and approver.</small></span></button>
     <button class="step" type="button" disabled><span class="num">4</span><span><b>Say Hello</b><small>Send a message and see a real reply.</small></span></button>
   </aside>
@@ -114,7 +112,6 @@ code{font-family:var(--font-mono);font-size:12px;padding:1px 5px;border-radius:5
     <header>
       <div class="row" style="justify-content:flex-start;gap:12px;flex-wrap:wrap">
         <h1 id="title">Put Alex to work</h1>
-        <!-- forge-ui-ignore low-contrast: mockup copies the shipped connected badge colours; the build uses the app tokens -->
         <span class="connected">Connected to Acme Support</span>
       </div>
       <p class="lede">Choose the Slack channels it works in and who signs off on anything risky.</p>
@@ -154,7 +151,6 @@ code{font-family:var(--font-mono);font-size:12px;padding:1px 5px;border-radius:5
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
               finance-ops <span class="tag">Needs invite</span>
             </button>
-            <!-- forge-ui-ignore low-contrast: the Failed pill colour stands for the app status token; the build uses the app tokens -->
             <button class="pill failed" type="button" aria-pressed="true" aria-describedby="fail-1">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></svg>
               project-1 <span class="tag">Failed</span>
