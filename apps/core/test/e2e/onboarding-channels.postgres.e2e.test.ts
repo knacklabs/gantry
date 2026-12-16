@@ -166,8 +166,18 @@ describe.skipIf(!hasPostgresIntegrationDatabase)('Assign Work channels', () => {
     await box.getByRole('button', { name: /team-support/ }).click();
     await page.getByRole('combobox', { name: 'Approver' }).click();
     await page.getByRole('option', { name: 'Alex Morgan' }).click();
-    await page.getByLabel('Selected people').check();
+    await page.getByRole('radio', { name: 'Selected people' }).check();
     await page.getByRole('checkbox', { name: 'Alex Morgan' }).waitFor();
+    const settings = page.getByRole('region', {
+      name: 'Channel settings',
+      exact: true,
+    });
+    const supportRow = settings.getByRole('button', { name: /team-support/ });
+    const sameForAll = settings.getByRole('switch', {
+      name: 'Same for all channels',
+      exact: true,
+    });
+    expect(await supportRow.getAttribute('aria-expanded')).toBe('true');
     for (const [width, height] of [
       [1440, 900],
       [1920, 1000],
@@ -185,8 +195,11 @@ describe.skipIf(!hasPostgresIntegrationDatabase)('Assign Work channels', () => {
         page.getByRole('heading', { name: 'Put Alex to work' }),
         page.getByRole('searchbox', { name: 'Search Slack channels' }),
         box,
+        settings.getByRole('heading', { name: 'Channel settings' }),
+        supportRow,
+        sameForAll,
         page.getByRole('combobox', { name: 'Approver' }),
-        page.getByLabel('Selected people'),
+        page.getByRole('radio', { name: 'Selected people' }),
         page.getByLabel('Search loaded members'),
         page.locator('.assignment-members'),
         page.getByRole('checkbox', { name: 'Alex Morgan' }),

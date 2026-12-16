@@ -86,6 +86,7 @@ export class OnboardingApiError extends Error {
     message?: unknown,
     readonly retryAfterSeconds?: number,
     readonly notMember = false,
+    readonly externalConversationId?: string,
   ) {
     super(
       typeof message === 'string' && message.trim()
@@ -172,6 +173,12 @@ async function request<T>(
         typeof details === 'object' &&
         'isMember' in details &&
         details.isMember === false,
+      details &&
+        typeof details === 'object' &&
+        'externalConversationId' in details &&
+        typeof details.externalConversationId === 'string'
+        ? details.externalConversationId
+        : undefined,
     );
   }
   return body as T;
