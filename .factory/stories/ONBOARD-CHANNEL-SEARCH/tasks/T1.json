@@ -1,6 +1,13 @@
 {
   "accounting_since": "2026-12-16T09:27:58.757012+00:00",
   "branch": "task/ONBOARD-CHANNEL-SEARCH-T1",
+  "chat": {
+    "approval": "da0d1bad065068cb331dae327e8eddef50a9995c09481ac62b7c773b8182018b",
+    "claude": null,
+    "conversation": "01a27e2e-498a-7952-8454-9a9d11d19e77",
+    "head": null,
+    "start": "f366c351cd668a7e0b634db1a8c7e4b97a5efffa"
+  },
   "human_touches": 0,
   "round": 1,
   "status": "working",
