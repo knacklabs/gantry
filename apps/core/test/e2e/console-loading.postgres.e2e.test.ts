@@ -1,6 +1,8 @@
 import type { Page } from 'playwright-core';
 import { expect, it } from 'vitest';
 
+import { checkTableScroll } from '../harness/console-table-scroll.js';
+import { checkScreen } from '../../../../.forge/design/render-check.mjs';
 import { PostgresPersonIdentityRepository } from '@core/adapters/storage/postgres/repositories/person-identity-repository.postgres.js';
 import type { AppId } from '@core/domain/app/app.js';
 import { hasPostgresIntegrationDatabase } from '../harness/postgres-integration-runtime.js';
@@ -126,9 +128,26 @@ it.skipIf(!hasPostgresIntegrationDatabase)(
 
 // reason: built-in and custom roles come from the signed-in Postgres runtime.
 it.skipIf(!hasPostgresIntegrationDatabase)(
-  'Custom roles show loading until results arrive',
+  'Custom roles show loading, page server results and retain URL context',
   () =>
     withSignedInConsole(async ({ page, origin }) => {
+      const pager = page.getByRole('navigation', {
+        name: 'Custom roles pagination',
+      });
+      const customRoles = page.getByRole('region', { name: 'Custom roles' });
+      const skeleton = customRoles.locator('[data-slot="skeleton"]').first();
+      let loadingHeight = 0;
+      const minimumFrameHeight = async () =>
+        customRoles.evaluate((node) => {
+          const root = document.documentElement;
+          const styles = getComputedStyle(node);
+          const rem = parseFloat(getComputedStyle(root).fontSize);
+          return (
+            rem *
+            (10 * parseFloat(styles.getPropertyValue('--table-row-height')) +
+              parseFloat(styles.getPropertyValue('--table-header-height')))
+          );
+        });
       await checkDelayedRead(
         page,
         (url) =>
@@ -140,15 +159,125 @@ it.skipIf(!hasPostgresIntegrationDatabase)(
           await page
             .getByRole('button', { name: /Built-in Generalist/ })
             .waitFor();
+          await customRoles.getByText('Loading custom roles').waitFor();
+          await skeleton.waitFor({ state: 'visible' });
+          expect(await pager.getByText(/0 records/).isVisible()).toBe(false);
+          loadingHeight = await customRoles.evaluate(
+            (node) => node.clientHeight,
+          );
+          expect(loadingHeight).toBeGreaterThanOrEqual(
+            Math.floor(await minimumFrameHeight()),
+          );
           expect(await page.getByText('No custom roles yet.').isVisible()).toBe(
             false,
           );
-          expect(
-            await page.getByText('0 custom roles', { exact: true }).isVisible(),
-          ).toBe(false);
         },
       );
       await page.getByText('No custom roles yet.').waitFor();
+      await skeleton.waitFor({ state: 'hidden' });
+      expect(
+        await pager
+          .getByRole('button', { name: 'Page 1' })
+          .getAttribute('aria-current'),
+      ).toBe('page');
+      expect(await customRoles.evaluate((node) => node.clientHeight)).toBe(
+        loadingHeight,
+      );
+      const pageSize = pager.getByRole('combobox', { name: 'Rows per page' });
+      expect(await pageSize.innerText()).toBe('10');
+
+      const csrf = (await page.context().cookies()).find(
+        (cookie) => cookie.name === 'gantry_csrf',
+      )?.value;
+      if (!csrf)
+        throw new Error('The Console sign-in did not set a CSRF cookie.');
+      const headers = { origin, 'x-csrf-token': csrf };
+      const names = Array.from(
+        { length: 21 },
+        (_, index) =>
+          (index < 10 ? 'Design ' : 'Support ') +
+          String(index).padStart(2, '0'),
+      );
+      for (const name of names) {
+        const response = await page.request.post(`${origin}/ui/api/roles`, {
+          headers,
+          data: { name, prompt: `Instructions for ${name}` },
+        });
+        expect(response.status(), await response.text()).toBe(201);
+      }
+
+      await page.reload();
+      const roleNames = () =>
+        expect.poll(
+          () =>
+            customRoles
+              .getByRole('cell', { name: /^(Design|Support) / })
+              .allTextContents(),
+          { timeout: 10000 },
+        );
+      await roleNames().toEqual(names.slice(0, 10));
+
+      await pager.getByRole('button', { name: 'Page 2' }).click();
+      await roleNames().toEqual(names.slice(10, 20));
+      await pager.getByRole('button', { name: 'Previous page' }).click();
+      await roleNames().toEqual(names.slice(0, 10));
+      await pager.getByRole('button', { name: 'Page 2' }).click();
+      await roleNames().toEqual(names.slice(10, 20));
+      await pager.getByRole('button', { name: 'Next page' }).click();
+      await roleNames().toEqual(names.slice(20));
+      expect(
+        await pager.getByRole('button', { name: 'Next page' }).isDisabled(),
+      ).toBe(true);
+
+      await checkScreen(page, {
+        name: 'console-custom-roles',
+        path: `${origin}/ui/roles?page=3&pageSize=10`,
+      });
+
+      await pageSize.click();
+      await page.getByRole('option', { name: '25', exact: true }).click();
+      await roleNames().toEqual(names);
+      await checkTableScroll(
+        customRoles,
+        pager,
+        customRoles.getByRole('row').filter({ hasText: 'Support 20' }),
+      );
+      expect(new URL(page.url()).searchParams.get('page')).toBe('1');
+      expect(new URL(page.url()).searchParams.get('pageSize')).toBe('25');
+
+      await page.reload();
+      await roleNames().toEqual(names);
+      await pageSize.click();
+      await page.getByRole('option', { name: '10', exact: true }).click();
+      await pager.getByRole('button', { name: 'Page 3' }).click();
+      const search = page.getByRole('textbox', { name: 'Search custom roles' });
+      await search.fill('Support');
+      await roleNames().toEqual(names.slice(10, 20));
+      expect(new URL(page.url()).searchParams.get('page')).toBe('1');
+      await pager.getByRole('button', { name: 'Page 2' }).click();
+      await roleNames().toEqual(names.slice(20));
+      expect(
+        await page
+          .getByRole('button', { name: /Built-in Generalist/ })
+          .isVisible(),
+      ).toBe(true);
+
+      await customRoles
+        .getByRole('button', { name: 'Actions for Support 20' })
+        .click();
+      await page.getByRole('menuitem', { name: 'Delete' }).click();
+      await page.getByRole('button', { name: 'Delete role' }).click();
+      await roleNames().toEqual(names.slice(10, 20));
+      expect(new URL(page.url()).searchParams.get('page')).toBe('1');
+
+      await search.fill('nothing matches');
+      await customRoles.getByText('No matching custom roles.').waitFor();
+      expect(new URL(page.url()).searchParams.get('page')).toBe('1');
+      expect(new URL(page.url()).searchParams.get('pageSize')).toBe('10');
+      await page.reload();
+      await customRoles.getByText('No matching custom roles.').waitFor();
+      expect(await search.inputValue()).toBe('nothing matches');
+      expect(new URL(page.url()).searchParams.get('pageSize')).toBe('10');
     }),
   60_000,
 );
