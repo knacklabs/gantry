@@ -1,5 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
+import { checkTableScroll } from '../harness/console-table-scroll.js';
 import { checkScreen } from '../../../../.forge/design/render-check.mjs';
 import { pendingInteractionsPostgres } from '@core/adapters/storage/postgres/schema/worker-coordination.js';
 import { beginDurableQuestionInteraction } from '@core/application/interactions/durable-interaction-handler.js';
@@ -7,6 +8,8 @@ import { recordDurableQuestionAnswerProgress } from '@core/application/interacti
 import type { ConversationId } from '@core/domain/conversation/conversation.js';
 import type { MessageId } from '@core/domain/messages/messages.js';
 import type { ProviderAccountId } from '@core/domain/provider/provider.js';
+import { RUNTIME_EVENT_TYPES } from '@core/domain/events/runtime-event-types.js';
+import { systemPrincipal } from '@core/domain/identity/principal-ref.js';
 import type { AppId } from '@core/domain/app/app.js';
 import { hasPostgresIntegrationDatabase } from '../harness/postgres-integration-runtime.js';
 import {
@@ -66,6 +69,95 @@ async function seedWaitingQuestions() {
 describe.skipIf(!hasPostgresIntegrationDatabase)(
   'Console activity (Postgres)',
   () => {
+    it(
+      'Activity size, pending and empty recovery',
+      () =>
+        withSignedInConsole(async ({ page, runtime, origin }) => {
+          for (let index = 1; index <= 26; index++) {
+            await runtime.repositories.runtimeEvents.appendRuntimeEvent({
+              appId,
+              eventType: RUNTIME_EVENT_TYPES.JOB_STARTED,
+              actor: systemPrincipal(`dispatch-${index}`),
+              payload: {},
+              createdAt: new Date(Date.UTC(2030, 0, 1, 0, index)).toISOString(),
+            });
+          }
+          const gate = Promise.withResolvers<void>();
+          await page.route(
+            '**/ui/api/activity?*',
+            async (route) => {
+              await gate.promise;
+              await route.continue();
+            },
+            { times: 1 },
+          );
+          const region = page.getByRole('region', { name: 'Audit events' });
+          const pager = page.getByRole('navigation', {
+            name: 'Audit pagination',
+          });
+          const previous = pager.getByRole('button', { name: 'Previous page' });
+          const next = pager.getByRole('button', { name: 'Next page' });
+          const size = pager.getByRole('combobox', { name: 'Rows per page' });
+          const empty = region.getByText('No audit events on this page');
+          await page.setViewportSize({ width: 375, height: 667 });
+          try {
+            await page.goto(origin + '/ui/activity?page=4');
+            await region
+              .getByRole('status', { name: 'Loading activity' })
+              .waitFor();
+            await region.locator('[data-slot="skeleton"]').first().waitFor();
+            expect(await region.getAttribute('aria-busy')).toBe('true');
+            expect(await empty.isVisible()).toBe(false);
+            expect(await previous.isEnabled()).toBe(true);
+          } finally {
+            gate.resolve();
+          }
+          await empty.waitFor();
+          expect(
+            await region.evaluate(
+              (el) =>
+                el.clientHeight /
+                parseFloat(getComputedStyle(document.documentElement).fontSize),
+            ),
+          ).toBeGreaterThanOrEqual(33.75);
+          expect(await next.isDisabled()).toBe(true);
+          await previous.click();
+          await region
+            .getByRole('cell', { name: 'System · dispatch-6', exact: true })
+            .waitFor();
+          await size.click();
+          await page.getByRole('option', { name: '25', exact: true }).click();
+          const actors = region.getByRole('cell', {
+            name: /^System · dispatch-/,
+          });
+          await expect.poll(() => actors.count()).toBe(25);
+          await checkTableScroll(region, pager, region.getByRole('row').last());
+          await next.click();
+          await expect
+            .poll(() => actors.allTextContents())
+            .toEqual(['System · dispatch-1']);
+          await page.reload();
+          await expect
+            .poll(() => actors.allTextContents())
+            .toEqual(['System · dispatch-1']);
+          expect(await next.isDisabled()).toBe(true);
+          await page.context().setOffline(true);
+          try {
+            await expect.poll(() => previous.isDisabled()).toBe(true);
+            expect(await size.isDisabled()).toBe(true);
+          } finally {
+            await page.context().setOffline(false);
+          }
+          await previous.click();
+          await expect.poll(() => actors.count()).toBe(25);
+          await checkScreen(page, {
+            name: 'console-activity-pages',
+            path: page.url(),
+          });
+        }),
+      120_000,
+    );
+
     it(
       'Waiting on you saves the selected answer and removes the answered question after reload',
       () =>

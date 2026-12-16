@@ -233,7 +233,7 @@ async function seedEmployeeTabs(
 describe.skipIf(!hasPostgresIntegrationDatabase)(
   'Console employee detail tabs (Postgres)',
   () => {
-    it('item 4 walks the employee tabs and reads jobs, approvers, audit pages and settings. Employee dialogs fit both widths, use the shared sizes and show plain action labels', async () => {
+    it('Audit sizes cross a server boundary. item 4 walks the employee tabs and reads jobs, approvers, audit pages and settings. Employee dialogs fit both widths, use the shared sizes and show plain action labels', async () => {
       let api: Awaited<ReturnType<typeof startTestControlServer>> | undefined;
       let web: ViteDevServer | undefined;
       let browser: Browser | undefined;
@@ -527,9 +527,6 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         await auditPanel
           .getByRole('heading', { name: 'Audit record', exact: true })
           .waitFor();
-        await auditPanel
-          .getByText('Page 1 · 50 records per page', { exact: true })
-          .waitFor();
         const auditActors = () =>
           auditPanel
             .getByRole('cell', { name: /^System · reader-/ })
@@ -539,15 +536,61 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
             { length: newest - oldest + 1 },
             (_, index) => `System · reader-${newest - index}`,
           );
-        expect(await auditActors()).toEqual(expectedActors(101, 52));
-        const previousAuditPage = auditPanel.getByRole('button', {
-          name: 'Previous audit page',
-          exact: true,
+        // The default now shows ten events. A 50-row selection still exposes the full block.
+        await expect.poll(auditActors).toEqual(expectedActors(101, 92));
+        const pager = auditPanel.getByRole('navigation', {
+          name: 'Audit pagination',
         });
-        const nextAuditPage = auditPanel.getByRole('button', {
-          name: 'Next audit page',
-          exact: true,
+        const previousAuditPage = pager.getByRole('button', {
+          name: 'Previous page',
         });
+        const nextAuditPage = pager.getByRole('button', { name: 'Next page' });
+        const size = pager.getByRole('combobox', { name: 'Rows per page' });
+        const chooseSize = async (rows: number) => {
+          await size.click();
+          await page
+            .getByRole('option', { name: String(rows), exact: true })
+            .click();
+          await expect
+            .poll(auditActors)
+            .toEqual(expectedActors(101, 102 - rows));
+        };
+        expect(await previousAuditPage.isDisabled()).toBe(true);
+        for (const newest of [91, 81, 71, 61, 51]) {
+          await nextAuditPage.click();
+          await expect
+            .poll(auditActors)
+            .toEqual(expectedActors(newest, newest - 9));
+        }
+        await chooseSize(25);
+        await pager
+          .getByRole('button', { name: 'Page 2', exact: true })
+          .click();
+        await expect.poll(auditActors).toEqual(expectedActors(76, 52));
+        await nextAuditPage.click();
+        await waitForTab('audit', 3);
+        await expect.poll(auditActors).toEqual(expectedActors(51, 27));
+        const gate = Promise.withResolvers<void>();
+        await page.route(
+          '**/audit?page=2',
+          async (route) => {
+            await gate.promise;
+            await route.continue();
+          },
+          { times: 1 },
+        );
+        try {
+          await page.reload();
+          const busy = auditPanel.getByRole('status', {
+            name: 'Loading the audit record',
+          });
+          await busy.locator('[data-slot="skeleton"]').first().waitFor();
+          expect(await previousAuditPage.isEnabled()).toBe(true);
+        } finally {
+          gate.resolve();
+        }
+        await expect.poll(auditActors).toEqual(expectedActors(51, 27));
+        await chooseSize(50);
         expect(await previousAuditPage.isDisabled()).toBe(true);
 
         await nextAuditPage.click();

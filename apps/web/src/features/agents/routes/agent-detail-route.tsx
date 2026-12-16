@@ -35,7 +35,7 @@ import { AgentCreateDialog } from './agent-create-route';
 
 export function AgentDetailRoute() {
   const { agentId } = useParams({ from: '/agents/$agentId' });
-  const { tab, auditPage } = useSearch({ from: '/agents/$agentId' });
+  const { tab, auditPage, pageSize } = useSearch({ from: '/agents/$agentId' });
   const navigate = useNavigate({ from: '/agents/$agentId' });
   const queryClient = useQueryClient();
   const detail = useQuery(agentDetailQuery(agentId));
@@ -113,9 +113,15 @@ export function AgentDetailRoute() {
       <AgentAuditTab
         agentId={agent.id}
         page={auditPage ?? 1}
-        onPageChange={(page) =>
+        pageSize={pageSize}
+        onPageChange={(page, pageSize) =>
           void navigate({
-            search: { tab: 'audit', auditPage: page === 1 ? undefined : page },
+            resetScroll: false,
+            search: {
+              tab: 'audit',
+              auditPage: page === 1 ? undefined : page,
+              pageSize,
+            },
           })
         }
       />

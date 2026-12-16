@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { auditPageSizeSchema } from '../runtime/components/audit-pagination';
 
 import { tablePageSizes } from '../../ui/compositions/table-pager';
 
@@ -32,6 +33,7 @@ const agentDetailTabSchema = z.enum([
 export type AgentDetailTab = z.infer<typeof agentDetailTabSchema>;
 
 export const agentDetailSearchSchema = z.object({
+  pageSize: auditPageSizeSchema,
   tab: agentDetailTabSchema.catch('overview'),
   auditPage: z.coerce
     .number()

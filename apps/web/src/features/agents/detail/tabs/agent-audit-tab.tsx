@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 
+import { auditPagination } from '../../../runtime/components/audit-pagination';
 import { RuntimeEventTable } from '../../../runtime/components/runtime-event-table';
 import { agentAuditQuery } from '../../agents-queries';
 import { AgentDetailReadState } from '../agent-detail-read-state';
@@ -7,13 +8,16 @@ import { AgentDetailReadState } from '../agent-detail-read-state';
 export function AgentAuditTab({
   agentId,
   page,
+  pageSize,
   onPageChange,
 }: {
   agentId: string;
   page: number;
-  onPageChange: (page: number) => void;
+  pageSize?: number;
+  onPageChange: (page: number, pageSize: number) => void;
 }) {
-  const audit = useQuery(agentAuditQuery(agentId, page));
+  const pagination = auditPagination(page, pageSize);
+  const audit = useQuery(agentAuditQuery(agentId, pagination.block));
   return (
     <div className="p-5">
       <section className="min-w-0 rounded-[11px] border border-border">
@@ -23,10 +27,15 @@ export function AgentAuditTab({
             Recorded events for this AI employee, newest first.
           </p>
         </header>
-        {!audit.isSuccess || audit.fetchStatus === 'paused' ? (
+        {audit.isError || audit.fetchStatus === 'paused' ? (
           <AgentDetailReadState label="the audit record" query={audit} />
         ) : (
-          <RuntimeEventTable data={audit.data} onPageChange={onPageChange} />
+          <RuntimeEventTable
+            pagination={pagination}
+            loadingLabel="Loading the audit record"
+            data={audit.data}
+            onPageChange={onPageChange}
+          />
         )}
       </section>
     </div>
