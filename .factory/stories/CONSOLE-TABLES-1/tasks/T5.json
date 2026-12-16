@@ -9,8 +9,49 @@
     "start": "74b494b8e675fa9e04e535bc5e8312ce605e48fe"
   },
   "human_touches": 0,
+  "known": [
+    {
+      "area": "apps/core/test/e2e/console-activity.postgres.e2e.test.ts",
+      "file": "apps/core/test/e2e/console-activity.postgres.e2e.test.ts",
+      "gain": 3,
+      "harm": 2,
+      "line": 77,
+      "outcome": "follow-up",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Standard: All other test setup goes through the app's real APIs",
+      "work": 2
+    }
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "eb78e6bdb27a9501b7bb9047c4490e8f896f9b5b30b65b0c6496090ac9866383",
+    "changed": "1143d31c97948fa4e6df0b967d2cddd610d71cfb39cfdd93c0984803c7f557c8",
+    "commit": "0b7907c2d2986ed35aeb3a2fb71ee66e00ed180c",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {
+      "1": 1
+    },
+    "findings": [
+      {
+        "body": "Gain 3, Work 2, Harm 2\nRaise: Gate. The new Activity test writes 26 events directly through `runtime.repositories.runtimeEvents.appendRuntimeEvent` inside the individual signed-in browser case. The testing standard permits direct database setup only for the initial worker seed and requires other setup to use the application's real APIs. Move these events into the permitted initial fixture seed or generate them through the application's supported operations.\nCase: normal use - every execution of the new Activity browser test bypasses the required setup boundary.",
+        "file": "apps/core/test/e2e/console-activity.postgres.e2e.test.ts",
+        "gain": 3,
+        "harm": 2,
+        "line": 77,
+        "priority": "P1",
+        "title": "Standard: All other test setup goes through the app's real APIs",
+        "work": 2
+      }
+    ],
+    "id": "e4937076-ae53-4874-a01d-02c11ecf01f7",
+    "last_finding_number": 1,
+    "status": "clean"
+  },
   "round": 1,
-  "status": "working",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-16T12:51:47.707676+00:00",
@@ -20,6 +61,10 @@
       "at": "2026-12-16T12:51:58.801016+00:00",
       "round": 1,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-16T13:07:32.288425+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
