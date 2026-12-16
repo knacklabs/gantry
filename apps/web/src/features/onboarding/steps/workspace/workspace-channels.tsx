@@ -1,5 +1,5 @@
 import { Check, Hash, LockKeyhole } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { useLoadOnScroll } from '../../channels/use-load-on-scroll';
 
 import { SearchField } from '../../../../ui/compositions/search-field';
 import { Button } from '../../../../ui/primitives/button';
@@ -17,20 +17,8 @@ export function WorkspaceChannels({
 }) {
   const { channels, choices, pending, join, refreshChannels } = state;
   const { query, canScroll, loadMore, paused } = state;
-  const box = useRef<HTMLDivElement>(null);
-  const end = useRef<HTMLDivElement>(null);
+  const { box, end } = useLoadOnScroll(canScroll, loadMore, '0px 0px 72px');
   const settled = channels.isSuccess && channels.fetchStatus === 'idle';
-  useEffect(() => {
-    if (!canScroll || !end.current) return;
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) loadMore();
-      },
-      { root: box.current, rootMargin: '0px 0px 72px' },
-    );
-    observer.observe(end.current);
-    return () => observer.disconnect();
-  }, [canScroll, loadMore]);
   return (
     <section
       className="workspace-channel-section"

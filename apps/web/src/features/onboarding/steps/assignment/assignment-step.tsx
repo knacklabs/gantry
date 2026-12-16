@@ -11,10 +11,11 @@ import {
 } from '../../api';
 import { useOnboardingError } from '../../errors';
 import type { OnboardingScreenProps } from '../registry';
+import { ConversationPicker } from './conversation-picker';
 import {
-  ConversationPicker,
+  useSlackChannels,
   type ConversationChoice,
-} from './conversation-picker';
+} from '../../channels/use-slack-channels';
 import { MemberFields } from './member-fields';
 import './assignment.css';
 
@@ -58,20 +59,9 @@ function AssignmentForm({ status, navigate, refresh }: OnboardingScreenProps) {
   const [error, setError] = useState<string | null>(null);
   const request = useRef<{ payload: string; key: string } | null>(null);
   const busy = useRef(false);
-  const channels = useInfiniteQuery({
-    queryKey: ['onboarding', 'channels', accountId],
-    queryFn: ({ pageParam, signal }) =>
-      onboardingApi.channels(
-        { providerAccountId: accountId, cursor: pageParam, limit: 50 },
-        { signal },
-      ),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (page) => page.nextCursor ?? undefined,
-    enabled: Boolean(accountId),
-    staleTime: 0,
-    gcTime: 0,
-    retry: false,
-  });
+  const [search, setSearch] = useState('');
+  const list = useSlackChannels(accountId, status.setup?.version, search);
+  const { channels } = list;
   const direct = conversation?.kind === 'direct';
   const members = useInfiniteQuery({
     queryKey: ['onboarding', 'members', accountId, conversation?.id],
@@ -95,13 +85,6 @@ function AssignmentForm({ status, navigate, refresh }: OnboardingScreenProps) {
   const channelError = channels.isError ? recovery(channels.error) : null;
   const memberError = members.isError ? recovery(members.error) : null;
   useOnboardingError('assignment', error ?? memberError ?? channelError);
-  const choices = [
-    ...new Map(
-      channels.data?.pages
-        .flatMap((page) => page.items)
-        .map((choice) => [choice.id, choice]),
-    ).values(),
-  ];
   const people = [
     ...new Map(
       members.data?.pages
@@ -167,20 +150,6 @@ function AssignmentForm({ status, navigate, refresh }: OnboardingScreenProps) {
       aria-labelledby="assignment-title"
     >
       <header className="assignment-heading">
-        <span className="assignment-mark" aria-hidden="true">
-          {Array.from({ length: 9 }, (_, index) => (
-            <span
-              key={index}
-              data-state={
-                index === 8
-                  ? 'complete'
-                  : [2, 4, 6].includes(index)
-                    ? 'current'
-                    : 'empty'
-              }
-            />
-          ))}
-        </span>
         <h1 id="assignment-title">
           Put {status.agent?.name ?? 'your employee'} to work
         </h1>
@@ -198,7 +167,9 @@ function AssignmentForm({ status, navigate, refresh }: OnboardingScreenProps) {
             Conversation, approver and reply access
           </legend>
           <ConversationPicker
-            choices={choices}
+            list={list}
+            search={search}
+            setSearch={setSearch}
             selected={conversation}
             choose={(choice) => {
               if (conversation?.id === choice.id) return;
@@ -208,33 +179,38 @@ function AssignmentForm({ status, navigate, refresh }: OnboardingScreenProps) {
               setRestricted(false);
               setError(null);
             }}
-            loading={channels.isPending}
             error={channelError}
-            retry={() => void channels.refetch()}
-            more={Boolean(channels.hasNextPage)}
-            loadingMore={channels.isFetchingNextPage}
-            loadMore={() => void channels.fetchNextPage()}
           />
-          {conversation && (
-            <MemberFields
-              key={conversation.id}
-              direct={direct}
-              members={people}
-              loading={!direct && members.isPending}
-              error={memberError}
-              manual={manual}
-              retry={() => void members.refetch()}
-              more={Boolean(members.hasNextPage)}
-              loadingMore={members.isFetchingNextPage}
-              loadMore={() => void members.fetchNextPage()}
-              approver={approver}
-              setApprover={setApprover}
-              restricted={restricted}
-              setRestricted={setRestricted}
-              replyIds={replyIds}
-              setReplyIds={setReplyIds}
-            />
-          )}
+          <div className="assignment-settings">
+            {conversation ? (
+              <MemberFields
+                key={conversation.id}
+                direct={direct}
+                members={people}
+                loading={!direct && members.isPending}
+                error={memberError}
+                manual={manual}
+                retry={() => void members.refetch()}
+                more={Boolean(members.hasNextPage)}
+                loadingMore={members.isFetchingNextPage}
+                loadMore={() => void members.fetchNextPage()}
+                approver={approver}
+                setApprover={setApprover}
+                restricted={restricted}
+                setRestricted={setRestricted}
+                replyIds={replyIds}
+                setReplyIds={setReplyIds}
+              />
+            ) : (
+              <section className="assignment-section">
+                <h2>Channel settings</h2>
+                <p className="assignment-help">
+                  Choose a joined channel to set its approver and who can get
+                  replies.
+                </p>
+              </section>
+            )}
+          </div>
         </fieldset>
       )}
       {error && (

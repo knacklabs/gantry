@@ -552,10 +552,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
             .isChecked(),
         ).toBe(true);
         await page
-          .getByRole('button', { name: 'Load more conversations', exact: true })
-          .click();
-        await page
-          .getByLabel('Search conversations', { exact: true })
+          .getByLabel('Search Slack channels', { exact: true })
           .fill('customer');
         await page.getByRole('button', { name: /customer-success/ }).click();
         await page
@@ -609,10 +606,10 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
 
     it('automatically assigns a DM counterpart and validates a manual approver when member discovery is unavailable', async () => {
       await openAssignment();
+      // Short Slack pages now fill automatically until the picker has 20 choices.
       await page
-        .getByRole('button', { name: 'Load more conversations', exact: true })
+        .getByRole('button', { name: /Direct message Alex Morgan/ })
         .click();
-      await page.getByRole('button', { name: /Alex Morgan/ }).click();
       await save();
       expect(
         Object.values((await readSettings()).conversations).find(
@@ -620,9 +617,6 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         )?.controlApprovers,
       ).toEqual(['UAPPROVER']);
       await openAssignment();
-      await page
-        .getByRole('button', { name: 'Load more conversations', exact: true })
-        .click();
       await page.getByRole('button', { name: /restricted-members/ }).click();
       const manual = page.getByLabel('Approver Slack member ID', {
         exact: true,
@@ -723,6 +717,11 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
             }
             await openAssignment(visual.page);
             await prepareStaticVisual(visual);
+            if (state === 'initial' || state === 'focused') {
+              await visual.page
+                .getByRole('button', { name: /restricted-members/ })
+                .waitFor();
+            }
             if (state === 'initial') {
               await visual.page
                 .getByRole('button', { name: /team-support/ })
@@ -738,7 +737,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
                 .waitFor();
               await visual.page.keyboard.press('Tab');
               await visual.page
-                .getByLabel('Search conversations', { exact: true })
+                .getByLabel('Search Slack channels', { exact: true })
                 .focus();
             } else if (state === 'empty') {
               await visual.page
@@ -750,12 +749,6 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
             } else if (state === 'discovery-error') {
               await visual.page.getByRole('alert').waitFor();
             } else {
-              await visual.page
-                .getByRole('button', {
-                  name: 'Load more conversations',
-                  exact: true,
-                })
-                .click();
               await visual.page
                 .getByRole('button', { name: /restricted-members/ })
                 .click();
