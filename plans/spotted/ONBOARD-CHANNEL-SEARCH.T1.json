@@ -1,0 +1,26 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/core/src/adapters/storage/postgres/repositories/onboarding/workspace-store.postgres.ts\tClear repeated Slack cursors before returning search results\tONBOARD-CHANNEL-SEARCH/T1",
+      "kind": "bug",
+      "path": "apps/core/src/adapters/storage/postgres/repositories/onboarding/workspace-store.postgres.ts",
+      "line": 371,
+      "text": "Clear repeated Slack cursors before returning search results",
+      "from": "blocking",
+      "item": "ONBOARD-CHANNEL-SEARCH/T1",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/core/test/integration/onboarding-workspace.postgres.integration.test.ts\tGate: bounded search resume, whole-page results and repeated cursors\tONBOARD-CHANNEL-SEARCH/T1",
+      "kind": "bug",
+      "path": "apps/core/test/integration/onboarding-workspace.postgres.integration.test.ts",
+      "line": 731,
+      "text": "Gate: bounded search resume, whole-page results and repeated cursors",
+      "from": "blocking",
+      "item": "ONBOARD-CHANNEL-SEARCH/T1",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

@@ -9,8 +9,73 @@
     "start": "f366c351cd668a7e0b634db1a8c7e4b97a5efffa"
   },
   "human_touches": 0,
+  "known": [
+    {
+      "area": "apps/core/src/adapters/storage/postgres/repositories/onboarding/workspace-store.postgres.ts",
+      "file": "apps/core/src/adapters/storage/postgres/repositories/onboarding/workspace-store.postgres.ts",
+      "gain": 4,
+      "harm": 3,
+      "line": 371,
+      "outcome": "open",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Clear repeated Slack cursors before returning search results",
+      "work": 2
+    },
+    {
+      "area": "apps/core/test/integration/onboarding-workspace.postgres.integration.test.ts",
+      "file": "apps/core/test/integration/onboarding-workspace.postgres.integration.test.ts",
+      "gain": 3,
+      "harm": 3,
+      "line": 731,
+      "outcome": "open",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Gate: bounded search resume, whole-page results and repeated cursors",
+      "work": 2
+    }
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "ae7823f9c85e52ccf4f9a658d74ef051228ada17dd850ba0f63a10b0512642af",
+    "changed": "91eb3173c465e35a889d30d41e4d99bd01f15d6c4894770e8d7f96204c360c79",
+    "commit": "9f42b5be75bdaea01cc9f455fd4ec1d03c7c6b30",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {
+      "1": 1,
+      "2": 2
+    },
+    "findings": [
+      {
+        "body": "Gain 4, Work 2, Harm 3\nRaise: Functional\nCase: normal use - continuing a search when Slack repeats a pagination cursor.\nThe loop detects a repeated cursor at line 367 but returns it unchanged at line 371. A client following that continuation can request the same page repeatedly, receive duplicate results and consume Slack's rate limit without advancing. Return a null continuation whenever the cursor has already been visited, including when the same page also reaches the match threshold.",
+        "file": "apps/core/src/adapters/storage/postgres/repositories/onboarding/workspace-store.postgres.ts",
+        "gain": 4,
+        "harm": 3,
+        "line": 371,
+        "priority": "P1",
+        "title": "Clear repeated Slack cursors before returning search results",
+        "work": 2
+      },
+      {
+        "body": "Gain 3, Work 2, Harm 3\nRaise: Gate\nCase: normal use - searching a workspace that needs more than five Slack pages.\nThe integration case at lines 722\u2013731 checks that the fifth call returns page-6, but never resumes from it. Every search fixture contains at most one channel per page, and none repeats a cursor. The tests therefore miss the current repeated-cursor defect and would also pass if search ignored the supplied cursor or discarded additional matches after reaching the limit. Extend the fixture to resume with the same query, return two distinct matches at limit 1, verify both are retained without another call, and assert that a repeated cursor produces a null continuation.",
+        "file": "apps/core/test/integration/onboarding-workspace.postgres.integration.test.ts",
+        "gain": 3,
+        "harm": 3,
+        "line": 731,
+        "priority": "P1",
+        "title": "Gate: bounded search resume, whole-page results and repeated cursors",
+        "work": 2
+      }
+    ],
+    "id": "1675af26-9292-4317-996f-7f4441f22bb8",
+    "last_finding_number": 2,
+    "status": "blocked"
+  },
   "round": 1,
-  "status": "working",
+  "status": "fixing",
   "steps": [
     {
       "at": "2026-12-16T09:27:58.733783+00:00",
@@ -20,6 +85,10 @@
       "at": "2026-12-16T09:28:11.564507+00:00",
       "round": 1,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-16T09:34:44.675180+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
