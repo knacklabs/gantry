@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import type { ColumnDef } from '@tanstack/react-table';
 import { RefreshCw, Users } from 'lucide-react';
-import { useMemo, type FormEvent } from 'react';
+import { useMemo } from 'react';
 
 import { DataTable } from '../../../ui/compositions/data-table';
 import { PageContainer } from '../../../ui/compositions/page-container';
@@ -11,7 +11,10 @@ import { PageState } from '../../../ui/compositions/page-state';
 import { Panel } from '../../../ui/compositions/panel';
 import { SelectField } from '../../../ui/compositions/select-field';
 import { StatusBadge } from '../../../ui/compositions/status-badge';
-import { TextField } from '../../../ui/compositions/text-field';
+import {
+  ConsoleSearch,
+  useSearchDraft,
+} from '../../../ui/compositions/console-search';
 import { Badge } from '../../../ui/primitives/badge';
 import { Button } from '../../../ui/primitives/button';
 import {
@@ -120,13 +123,7 @@ export function PeopleRoute() {
     [people, provider, query, status],
   );
 
-  function submitSearch(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    void navigate({
-      search: { ...search, q: String(form.get('q') ?? ''), page: 1 },
-    });
-  }
+  const draft = useSearchDraft(search.q);
 
   return (
     <PageContainer className="[&_[data-variant=success]]:text-status-attention dark:[&_[data-variant=success]]:text-status-success">
@@ -135,19 +132,14 @@ export function PeopleRoute() {
         title="People"
         description="People and service identities recorded from your connected accounts."
       />
-      <form
-        className="grid items-end gap-3 max-md:[&_[role=combobox]]:min-h-11 md:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_160px_180px_auto]"
-        onSubmit={submitSearch}
-      >
-        <TextField
-          className="placeholder:text-text-secondary max-md:min-h-11"
-          defaultValue={search.q}
-          id="people-search"
-          key={search.q}
-          label="Search people"
-          name="q"
-          placeholder="Name or provider identity"
-        />
+      <ConsoleSearch
+        id="people-search"
+        label="Search people"
+        placeholder="Name or provider identity"
+        {...draft}
+        onSubmit={(q) => void navigate({ search: { ...search, q, page: 1 } })}
+      />
+      <div className="grid items-end gap-3 max-md:[&_[role=combobox]]:min-h-11 md:grid-cols-[160px_180px]">
         <SelectField
           label="Provider"
           value={search.provider}
@@ -167,10 +159,7 @@ export function PeopleRoute() {
           }
           options={statusOptions}
         />
-        <Button className="max-md:min-h-11" variant="secondary" type="submit">
-          Search
-        </Button>
-      </form>
+      </div>
       <Panel
         className="min-w-0"
         title="People directory"

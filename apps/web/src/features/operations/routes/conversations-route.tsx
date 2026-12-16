@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import type { ColumnDef } from '@tanstack/react-table';
 import { MessagesSquare, RefreshCw } from 'lucide-react';
-import { type FormEvent, useMemo } from 'react';
+import { useMemo } from 'react';
 
 import { PageState } from '../../../ui/compositions/page-state';
 import { DataTable } from '../../../ui/compositions/data-table';
@@ -11,7 +11,10 @@ import { PageHeader } from '../../../ui/compositions/page-header';
 import { Panel } from '../../../ui/compositions/panel';
 import { SelectField } from '../../../ui/compositions/select-field';
 import { StatusBadge } from '../../../ui/compositions/status-badge';
-import { TextField } from '../../../ui/compositions/text-field';
+import {
+  ConsoleSearch,
+  useSearchDraft,
+} from '../../../ui/compositions/console-search';
 import { Button } from '../../../ui/primitives/button';
 import type { ChannelConversation } from '../../channel-accounts/channel-account-queries';
 import { conversationsQuery } from '../operations-queries';
@@ -28,13 +31,7 @@ export function ConversationsRoute() {
       (!query || conversation.title?.toLowerCase().includes(query)),
   );
 
-  function submitSearch(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    void navigate({
-      search: { ...search, q: String(form.get('q') ?? ''), page: 1 },
-    });
-  }
+  const draft = useSearchDraft(search.q);
 
   const columns = useMemo<ColumnDef<ChannelConversation>[]>(
     () => [
@@ -91,17 +88,14 @@ export function ConversationsRoute() {
         }
       />
 
-      <form
-        className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_190px_auto]"
-        onSubmit={submitSearch}
-      >
-        <TextField
-          defaultValue={search.q}
-          id="conversation-search"
-          label="Search conversations"
-          name="q"
-          placeholder="Conversation title"
-        />
+      <ConsoleSearch
+        id="conversation-search"
+        label="Search conversations"
+        placeholder="Conversation title"
+        {...draft}
+        onSubmit={(q) => void navigate({ search: { ...search, q, page: 1 } })}
+      />
+      <div className="grid items-end gap-3 sm:max-w-52">
         <SelectField
           label="Status"
           value={search.status}
@@ -115,10 +109,7 @@ export function ConversationsRoute() {
             void navigate({ search: { ...search, status, page: 1 } })
           }
         />
-        <Button variant="secondary" type="submit">
-          Search
-        </Button>
-      </form>
+      </div>
 
       {conversations.isPaused || conversations.isError ? (
         <PageState

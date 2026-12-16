@@ -4,7 +4,10 @@ import { useEffect, useState } from 'react';
 
 import { PageState } from '../../../ui/compositions/page-state';
 import { Button } from '../../../ui/primitives/button';
-import { Input } from '../../../ui/primitives/input';
+import {
+  ConsoleSearch,
+  useSearchDraft,
+} from '../../../ui/compositions/console-search';
 import { TableFrame } from '../../../ui/compositions/table-frame';
 import { TablePager } from '../../../ui/compositions/table-pager';
 import { AgentDetailReadState } from '../detail/agent-detail-read-state';
@@ -33,8 +36,7 @@ export function RolesLibrary({
   onSearchChange: (search: string) => void;
 }) {
   const [editor, setEditor] = useState<RoleEditorTarget>();
-  const [query, setQuery] = useState(search);
-  useEffect(() => setQuery(search), [search]);
+  const { value: query, onChange } = useSearchDraft(search);
   useEffect(() => {
     if (query === search) return;
     const timeout = window.setTimeout(() => onSearchChange(query), 350);
@@ -54,6 +56,13 @@ export function RolesLibrary({
   const filtered = Boolean(search.trim());
   return (
     <div className="grid min-w-0 grid-cols-1 gap-3">
+      <ConsoleSearch
+        id="role-search"
+        label="Search custom roles"
+        placeholder="Search custom roles…"
+        value={query}
+        onChange={onChange}
+      />
       <section className="grid min-w-0 grid-cols-1 gap-3">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
@@ -85,18 +94,6 @@ export function RolesLibrary({
             <p className="mt-1 mb-0 text-[length:var(--table-meta-font-size)] text-text-secondary">
               Reusable templates · edits affect future AI employees only
             </p>
-          </div>
-          <div className="w-full sm:w-56">
-            <label className="sr-only" htmlFor="role-search">
-              Search custom roles
-            </label>
-            <Input
-              id="role-search"
-              className="h-9 bg-surface px-3 text-[13px]"
-              placeholder="Search custom roles…"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-            />
           </div>
         </header>
         <TableFrame
