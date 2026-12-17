@@ -32,7 +32,8 @@ review limit. This is one full review for a fix and the configured limit for a s
 Accept makes the open findings follow-ups in Known issues with the owner's reason.
 
 From the second review round, close checks the previous round's findings and new P0s that
-happen in normal use. The reviewer says fixed or not fixed for each previous finding.
+happen in normal use. The reviewer rechecks only open blocking findings from the previous round,
+not already-fixed or settled findings, plus P0 regressions and unmet mandatory or plan checks.
 Forge records each new finding below P0 as a follow-up in the item's advice.
 This rule applies only after a real blocked model review, never after a skipped review.
 Fixes and story parts keep these follow-ups as advice in every later round.

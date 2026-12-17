@@ -23,7 +23,9 @@ merges or stops. Forge's own `plans/spotted.json` and `.factory/` files never co
 
 Before each direct merge, Forge fetches the default branch. If it moved, a repo that tests in CI
 can reuse the pull request's passing checks. Forge checks that the trees combine cleanly and that
-the incoming changes leave the item's files and shared test inputs alone. For a single pytest
+the incoming changes leave the item's files and shared test inputs alone. When `.forge/database-tests.toml`
+is present, Forge also refreshes checks if incoming changes touch a database test group already
+selected by the pull request. For a single pytest
 command with Forge's picker or no fast test command, it also checks for changes to related tests
 and Python files those tests name. GitHub can still require the pull request branch to be up to date.
 
@@ -202,6 +204,44 @@ Close refuses a removed check together with other changes. Land the removal in i
 own fix whose `--done` names `forge.toml` and that changes only `checks`, `test_place` and the generated workflow from
 `forge sync`. The refusal names each removed check. Merge then waits for the checks
 that the branch and default branch share. Added checks keep their usual checks.
+
+### Related database tests on pull requests
+
+When a client's pull request command skips database tests, declare the database test groups in
+`.forge/database-tests.toml` and run `forge sync`. Each `[[groups]]` entry names a unique `name`,
+non-empty `tests` and `source` path lists, optional `shared` paths (schema, migrations or fixtures),
+and the `command` that prepares its temporary database and runs only that group:
+
+```toml
+[[groups]]
+name = "conversations"
+tests = ["apps/api/test/conversations*.db.test.ts"]
+source = ["apps/api/src/conversations/**"]
+shared = ["prisma/schema.prisma", "prisma/migrations/**"]
+command = "devtools/scripts/test-db.sh --workspace api apps/api/test/conversations.db.test.ts"
+```
+
+On Linux runners Forge executes each group's `command` with `bash -e -o pipefail`. If a command
+starts and stops a temporary database inline, register cleanup with `trap '<cleanup>' EXIT` (or use
+a launcher script with `set -euo pipefail` and an `EXIT` trap) so cleanup always runs without hiding
+a failing test's exit status.
+
+Forge syncs `.forge/pr-database.py` and adds a conditional `database-tests` job to
+`.github/workflows/forge.yml` using the configured test runner (never moved by docs-test routing)
+with read-only permissions and the full suite's toolchain setup. Pull requests select from the
+base-to-head diff (matching both old and new paths for moves) and run against the combined checkout.
+Merge queue candidates check out `merge_group.head_sha` and require a valid `merge_group.base_sha`
+ancestor. Unrelated changes skip `database-tests` before it claims a runner. A missing or invalid
+list, failed selection, or a failed, skipped, cancelled or missing result for selected groups blocks
+the required `tests` check. The full run on the default branch still runs the client's full command.
+
+Run selected groups in sequence with one temporary Postgres instance at a time and at most two test
+workers on a Linux runner with Docker. Budget 4 vCPUs and 16 GiB of RAM per concurrent job as a
+starting point, and measure peak memory for the job and database together before lowering the
+client's runner size. New CI repos can place `.forge/database-tests.toml` before `forge init` to
+include it in the first commit; existing repos can commit it on the default branch or add it and run
+`forge sync` on an upgrade branch. Shipped TypeScript and Python starters already run their
+database-backed API tests through their normal check and need no separate list.
 
 ## Faster checks for an existing app
 
