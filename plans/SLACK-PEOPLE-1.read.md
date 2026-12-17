@@ -1,21 +1,21 @@
 ---
 reader: codex (gpt-6.1-sol)
-read_at: 2026-12-17T10:01:42.092701+00:00
-seconds: 205.519
-read_hash: 96bbfad242560044e587318bd37d1c40056b6457
-round: 1
-passed: no
-doc_seen: 96bbfad242560044e587318bd37d1c40056b6457
+read_at: 2026-12-17T10:04:07.069356+00:00
+seconds: 48.632
+read_hash: 8a096c90133330d8fbb1cf34ef6dcda6fe7fab50
+round: 2
+passed: yes
+doc_seen: 8a096c90133330d8fbb1cf34ef6dcda6fe7fab50
 spec_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
-notes_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+notes_seen: e3b9f5b3ddfc41e3b4cd9b8d3935274aa46fcf4c
 answers_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
 conversation: 01a28370-31c8-7940-a80a-d05b1480f38b
 session:
 loop_choice:
 loop_reason:
 read_bar: narrow
-run_started_at: 2026-12-17T09:58:16.484005+00:00
-run_ended_at: 2026-12-17T10:01:41.988365+00:00
+run_started_at: 2026-12-17T10:03:18.342535+00:00
+run_ended_at: 2026-12-17T10:04:06.965518+00:00
 ---
 # Cold read notes
 
@@ -58,3 +58,7 @@ Only a genuine trade-off goes to the human, as a question with options.
    [The plan](/plans/SLACK-PEOPLE-1.md:144) refreshes the current members query and saved-person lookup. Existing member queries are separate per channel and remain fresh indefinitely (`use-channel-members.ts:17–31`). Returning to the other channel therefore retains codes and the permission hint. Its cached entries also participate in the shared map (`:47–54`). Pin account-wide refresh of previously loaded member queries and cover switching back after permission recovery.
    Gain 4, Work 2, Harm 3
    Disposition: keep fixed in the plan: "Check again" now sends one refresh=1 request that replaces the server's cached entry for the account. It then resets every members and people query for the account, and the note reads only the open channel's status (item 4 Hint, Ruling). The item 4 e2e case now switches back to a channel opened earlier and sees names with no note.
+
+## Round 2
+
+No findings.
