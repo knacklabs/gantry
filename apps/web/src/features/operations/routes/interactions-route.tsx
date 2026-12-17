@@ -106,9 +106,9 @@ export function InteractionsRoute() {
   return (
     <PageContainer className="wrap-anywhere">
       <PageHeader
-        eyebrow="Operations"
+        eyebrow="Today"
         title="Waiting on you"
-        description="Answer questions from your AI employees."
+        description="Questions your employees need you to answer."
         action={
           <Badge variant="attention">
             {isPending

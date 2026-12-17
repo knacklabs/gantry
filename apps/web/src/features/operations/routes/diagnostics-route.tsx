@@ -109,9 +109,9 @@ export function DiagnosticsRoute() {
   return (
     <PageContainer>
       <PageHeader
-        eyebrow="Operations"
+        eyebrow="Runtime"
         title="Diagnostics"
-        description="Check whether the runtime is ready to accept work."
+        description="Checks that Gantry is ready to work."
         action={
           <Button
             className="pointer-coarse:min-h-11"

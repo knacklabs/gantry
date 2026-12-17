@@ -128,9 +128,9 @@ export function PeopleRoute() {
   return (
     <PageContainer className="[&_[data-variant=success]]:text-status-attention dark:[&_[data-variant=success]]:text-status-success">
       <PageHeader
-        eyebrow="Relationships"
+        eyebrow="Workspace"
         title="People"
-        description="People and service identities recorded from your connected accounts."
+        description="People your employees talk to."
       />
       <ConsoleSearch
         id="people-search"

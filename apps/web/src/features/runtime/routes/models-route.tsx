@@ -18,7 +18,7 @@ export function ModelsRoute() {
       <PageHeader
         eyebrow="Runtime"
         title="Models"
-        description="A model is configured when its provider has an active credential for this workspace."
+        description="Models your employees can use."
       />
       <ModelCatalog />
     </PageContainer>

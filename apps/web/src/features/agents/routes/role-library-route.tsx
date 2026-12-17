@@ -46,9 +46,9 @@ export function RoleLibraryRoute() {
         Back to directory
       </Link>
       <PageHeader
-        eyebrow="Administration"
+        eyebrow="Employees"
         title="Role library"
-        description="Reusable instruction templates for AI employees."
+        description="Reusable instructions for new employees."
       />
       <RolesLibrary
         builtIns={builtIns}

@@ -22,7 +22,7 @@ export function ActivityRoute() {
       <PageHeader
         eyebrow="Runtime"
         title="Activity"
-        description="View recorded events in this workspace, newest first."
+        description="Everything that happened, newest first."
       />
       <Panel className="min-w-0 overflow-hidden">
         {query.isError || query.fetchStatus === 'paused' ? (
