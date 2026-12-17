@@ -32,7 +32,7 @@ export function LocalAuthorizationPage() {
       .then((response) => {
         if (response.ok) {
           setMessage('This browser is authorized.');
-          window.setTimeout(() => window.location.replace('/ui'), 600);
+          window.setTimeout(() => window.location.replace('/ui/'), 600);
           return;
         }
         return response.json().then((body) => setMessage(body.error?.message));
