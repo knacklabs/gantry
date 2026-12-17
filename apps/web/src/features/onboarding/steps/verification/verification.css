@@ -1,123 +1,200 @@
 .verification-step {
-  display: grid;
-  align-content: safe center;
-  gap: 18px;
-  width: min(100%, 560px);
+  /* forge-ui-ignore raw-hex: Step four alone uses the approved green accent. */
+  --hello-accent: #1c5c46;
+  --font-mono: 'DM Mono', ui-monospace, monospace;
   min-height: 100%;
+  align-content: safe center;
   margin-inline: auto;
+  overflow-wrap: anywhere;
+  grid-template-columns: minmax(0, 1fr);
+  display: grid;
+  width: min(100%, 560px);
+  gap: 16px;
+  /* forge-ui-ignore slow-motion: Match the approved one-time step entrance. */
+  animation: onboarding-rise 0.42s var(--ease-gantry) both;
 }
-
 .verification-heading {
   display: grid;
-  gap: 7px;
   justify-items: center;
+  gap: 5px;
   text-align: center;
 }
-
 .verification-heading h1 {
   margin: 0;
-  font-size: clamp(22px, 2.8vw, 30px);
-  line-height: 1.1;
+  font-family: var(--font-display);
+  font-size: 34px;
+  /* forge-ui-ignore bold-text: Approved Say Hello display title. */
+  font-weight: 700;
   letter-spacing: -0.038em;
+  line-height: 1.05;
 }
-
-.verification-heading p,
-.verification-card > p {
+.verification-heading p {
   max-width: 46ch;
   margin: 0;
   color: var(--text-secondary);
-  font-size: 13.5px;
+  font-size: 14.5px;
   line-height: 1.6;
-  text-wrap: pretty;
 }
-
-.verification-card {
+.onboarding-hello {
+  grid-template-columns: minmax(0, 1fr);
   display: grid;
+  gap: 12px;
   justify-items: center;
-  gap: 14px;
-  padding: 24px 18px;
+  width: 100%;
+  overflow: hidden;
   border: 1px solid var(--border);
   border-radius: 16px;
   background: var(--surface);
+  box-shadow: var(--shadow-panel);
+  padding: 22px 18px;
   text-align: center;
 }
-
-.verification-card h2 {
-  margin: 0;
-  font-size: 18px;
-}
-
-.verification-icon {
-  width: 36px;
-  height: 36px;
-  color: var(--text);
-}
-
-.verification-code {
-  display: grid;
-  gap: 8px;
-  width: 100%;
-  padding: 14px;
+.onboarding-ping {
+  display: flex;
+  width: min(100%, 430px);
+  min-width: 0;
+  align-items: center;
+  gap: 9px;
   border: 1px dashed var(--border-strong);
   border-radius: 10px;
   background: var(--surface-muted);
+  padding: 7px 9px 7px 13px;
+  text-align: left;
+}
+/* Today's code is longer than the branch's, so the message wraps instead of being cut. */
+.onboarding-ping code {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.onboarding-ping button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  font-size: 12.8px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.onboarding-ping button svg {
+  width: 14px;
+  height: 14px;
+}
+.onboarding-sweep {
+  width: min(100%, 230px);
+  height: 3px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--surface-strong);
+}
+.onboarding-sweep i {
+  display: block;
+  width: 40%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--hello-accent);
+  /* forge-ui-ignore slow-motion: The approved waiting indicator repeats until Ready and respects reduced motion. */
+  animation: onboarding-sweep 1.9s ease-in-out infinite;
+}
+.onboarding-hello > p {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
   font-size: 13px;
 }
-
-.verification-code input {
-  height: 44px;
-  font-family: var(--font-mono);
-  text-align: center;
-  background: var(--surface);
-  color: var(--text);
+.onboarding-hello > p svg {
+  width: 16px;
+  height: 16px;
+  color: var(--status-success);
 }
-
-.verification-code p,
-.verification-card .verification-note {
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: 12px;
-}
-
-.verification-actions,
 .verification-footer {
-  display: flex;
   flex-wrap: wrap;
-  justify-content: center;
-  gap: 10px;
-}
-
-.verification-footer {
+  display: flex;
+  align-items: center;
   justify-content: space-between;
+  gap: 14px;
+  margin-top: 6px;
+  border-top: 1px solid var(--border);
+  padding-top: 18px;
 }
-
-.verification-step :is(button, a) {
-  min-height: 44px;
-  white-space: normal;
-}
-
-.verification-step a {
+.verification-step :is(.onboarding-primary, .onboarding-secondary) {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
   gap: 8px;
-  padding: 10px 14px;
+  border-radius: 9px;
+  padding: 0 18px;
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+}
+.verification-footer svg {
+  width: 15px;
+  height: 15px;
+}
+.verification-step .onboarding-secondary {
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-secondary);
+}
+.verification-step .onboarding-primary {
+  border: 1px solid var(--ink);
+  background: var(--ink);
+  color: var(--ink-on);
+}
+.verification-step button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
 }
 
-.verification-step :is(button, a, input):focus-visible {
-  outline: 2px solid var(--text);
+@keyframes onboarding-sweep {
+  from {
+    transform: translateX(-110%);
+  }
+  to {
+    transform: translateX(280%);
+  }
+}
+@keyframes onboarding-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+[data-theme='dark'] .verification-step {
+  /* forge-ui-ignore raw-hex: Keep the approved dark accent local to this step. */
+  --hello-accent: #5fae8c;
+}
+.verification-step :is(button, a):focus-visible {
+  outline: 2px solid var(--focus-ring);
   outline-offset: 3px;
 }
-
-.verification-step .verification-error {
-  display: grid;
-  gap: 10px;
-  color: var(--text);
+.verification-step .onboarding-primary:hover {
+  background: var(--ink-hover);
 }
-
-.verification-error p {
-  margin: 0;
+.verification-step .onboarding-secondary:hover,
+.onboarding-ping button:hover {
+  background: var(--surface-strong);
 }
-
-@media (width < 768px) {
-  .verification-step {
-    padding-block: 20px;
-  }
+.verification-step a:active {
+  translate: 0 1px;
+}
+.onboarding-hello small {
+  color: var(--text-secondary);
+  font-size: 13px;
 }

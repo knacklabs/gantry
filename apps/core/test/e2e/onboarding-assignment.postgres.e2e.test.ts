@@ -438,7 +438,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       ]);
       expect(response.status()).toBe(200);
       await page
-        .getByRole('heading', { name: 'Say Hello', exact: true })
+        .getByRole('heading', { name: 'Ping Alex', exact: true })
         .waitFor();
     }
 
@@ -738,7 +738,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       await hello.focus();
       await page.keyboard.press('Enter');
       await page
-        .getByRole('heading', { name: 'Say Hello', exact: true })
+        .getByRole('heading', { name: 'Ping Alex', exact: true })
         .waitFor();
       await assignment.click();
       await page.getByRole('heading', { name: 'Put Alex to work' }).waitFor();
@@ -1331,7 +1331,11 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       const sam = page.getByRole('checkbox', { name: 'Sam Rivera' });
       await sam.click();
       await save();
-      await page.getByText(/verification code in private-project/).waitFor();
+      // Step four now gives generic instructions. Check the actual saved channel.
+      const saved = await page.request.get(
+        `${origin}/ui/api/onboarding/status`,
+      );
+      expect((await saved.json()).conversation.title).toBe('private-project');
       await page.getByRole('button', { name: 'Back', exact: true }).click();
       await expect
         .poll(() => first.textContent())

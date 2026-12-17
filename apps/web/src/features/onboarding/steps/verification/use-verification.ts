@@ -1,7 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
-import { toast } from '../../../../ui/primitives/toast';
 import { onboardingApi, OnboardingApiError } from '../../api';
 import { useOnboardingError } from '../../errors';
 import type { OnboardingScreenProps } from '../registry';
@@ -21,15 +20,28 @@ export function useVerification({ status, refresh }: OnboardingScreenProps) {
   const [failedAction, setFailedAction] = useState<'create' | 'project' | null>(
     null,
   );
-  const creating = useRef<{ reissue: boolean; key: string } | null>(null);
+  const arrived = useRef(false);
   const projecting = useRef<{ verificationId: string; key: string } | null>(
     null,
   );
   const working = useRef(false);
-  const id = issued?.id ?? status.verification?.id;
+  // Read the latest on arrival, then track our own ID so another tab's
+  // replacement shows as invalidated instead of silently switching codes.
+  const issuedId = issued?.id;
+  const id = issuedId ?? status.verification?.id;
   const check = useQuery({
-    queryKey: ['onboarding', 'verification', setup.id, setup.version, id],
-    queryFn: ({ signal }) => onboardingApi.verification({}, { signal }),
+    queryKey: [
+      'onboarding',
+      'verification',
+      setup.id,
+      setup.version,
+      issuedId,
+      id,
+    ],
+    queryFn: ({ signal }) =>
+      onboardingApi.verification(issuedId ? { verificationId: issuedId } : {}, {
+        signal,
+      }),
     enabled: !!id && status.step === 'verification',
     initialData: issued
       ? {
@@ -38,36 +50,65 @@ export function useVerification({ status, refresh }: OnboardingScreenProps) {
           projectionStatus: 'pending' as const,
           expiresAt: issued.expiresAt,
         }
-      : (status.verification ?? undefined),
+      : undefined,
     refetchInterval: (query) =>
-      query.state.error ||
-      ['satisfied', 'completed', 'expired', 'invalidated'].includes(
+      !query.state.error &&
+      ['completed', 'expired', 'invalidated'].includes(
         query.state.data?.status ?? '',
       )
         ? false
         : REPLY_CHECK_INTERVAL_MS,
+    // Keep reporting connection failures inline while the browser is offline.
+    networkMode: 'always',
     gcTime: 0,
     staleTime: 0,
     retry: false,
   });
-  const checkError = check.isError
-    ? check.error instanceof OnboardingApiError
-      ? check.error.message
-      : 'Reply status could not load. Retry the status check before continuing.'
-    : null;
-  useOnboardingError('verification', message || checkError);
   const verification = check.data;
-  const ready = verification?.status === 'satisfied';
-  const expired =
-    verification?.status === 'expired' ||
-    verification?.status === 'invalidated';
-  const code =
-    !ready &&
-    !expired &&
-    verification?.status !== 'completed' &&
-    issued?.id === verification?.id
-      ? issued?.code
-      : undefined;
+  const checkError =
+    check.error instanceof OnboardingApiError && check.error.status
+      ? check.error.message
+      : check.isError
+        ? 'Gantry could not check for your message. Check your connection. Gantry will try again.'
+        : null;
+  useOnboardingError('verification', message || checkError);
+
+  useEffect(() => {
+    if (
+      busy ||
+      working.current ||
+      status.step !== 'verification' ||
+      check.isError
+    )
+      return;
+    if (!arrived.current) {
+      if (id && !check.isFetchedAfterMount) return;
+      arrived.current = true;
+      if (
+        !verification ||
+        verification.status === 'pending' ||
+        verification.status === 'invalidated'
+      ) {
+        void create();
+        return;
+      }
+    }
+    if (
+      verification?.status === 'satisfied' &&
+      verification.projectionStatus === 'pending' &&
+      projecting.current?.verificationId !== verification.id
+    )
+      void project();
+    // The parent renders status refresh failures with its own retry control.
+    if (verification?.status === 'completed') void refresh().catch(() => {});
+  }, [
+    busy,
+    status.step,
+    check.isError,
+    check.isFetchedAfterMount,
+    id,
+    verification,
+  ]);
 
   async function perform(
     action: 'create' | 'project',
@@ -82,37 +123,34 @@ export function useVerification({ status, refresh }: OnboardingScreenProps) {
       await operation();
     } catch (error) {
       const text =
-        error instanceof OnboardingApiError
+        error instanceof OnboardingApiError && error.status
           ? error.message
-          : 'Verification could not finish. Retry to check your saved progress.';
+          : action === 'create'
+            ? 'Gantry could not prepare your Slack message. Retry with a new challenge.'
+            : 'Gantry could not finish setup. Retry runtime update.';
       setMessage(text);
       setFailedAction(action);
-      // A lost response may already have saved the challenge or its satisfaction.
-      await Promise.allSettled([refresh(), check.refetch()]);
+      // Recheck a lost response without replacing this step with a page load error.
+      if (id) await check.refetch();
     } finally {
       working.current = false;
       setBusy(false);
     }
   }
 
-  async function create(reissue: boolean, retry = false) {
-    if (working.current) return;
-    if (!retry || !creating.current)
-      creating.current = { reissue, key: crypto.randomUUID() };
-    const attempt = creating.current;
+  async function create() {
     await perform('create', async () => {
-      setIssued(null);
       const result = await onboardingApi.createChallenge(
-        { expectedVersion: setup.version, reissue: attempt.reissue },
-        { idempotencyKey: attempt.key },
+        { expectedVersion: setup.version, reissue: true },
+        { idempotencyKey: crypto.randomUUID() },
       );
-      if (result.verificationId && result.expiresAt && result.challenge)
-        setIssued({
-          id: result.verificationId,
-          code: result.challenge,
-          expiresAt: result.expiresAt,
-        });
-      toast.success('Verification code created. Send it in Slack.');
+      if (!result.verificationId || !result.expiresAt || !result.challenge)
+        throw new Error('Incomplete challenge');
+      setIssued({
+        id: result.verificationId,
+        code: result.challenge,
+        expiresAt: result.expiresAt,
+      });
       await refresh();
     });
   }
@@ -133,7 +171,6 @@ export function useVerification({ status, refresh }: OnboardingScreenProps) {
         },
         { idempotencyKey: attempt.key },
       );
-      setIssued(null);
       await refresh();
       await check.refetch();
     });
@@ -141,14 +178,12 @@ export function useVerification({ status, refresh }: OnboardingScreenProps) {
 
   return {
     verification,
-    ready,
-    expired,
-    code,
+    slackMessage: issued
+      ? `@${status.agent!.name} are you there? · ${issued.code}`
+      : null,
     busy,
-    message,
+    error: message || checkError,
     failedAction,
-    check,
-    checkError,
     create,
     project,
   };

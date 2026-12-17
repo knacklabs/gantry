@@ -38,3 +38,27 @@ export function GantryMark({ className }: { className: string }) {
     />
   );
 }
+
+const gridSizes = { hero: 'gap-[3px] [&>i]:size-[13px]' };
+
+export function GantryGridMark({ size }: { size: keyof typeof gridSizes }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`grid grid-cols-3 [&>i]:rounded-[2px] ${gridSizes[size]}`}
+    >
+      {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((cell) => (
+        <i
+          key={cell}
+          className={
+            cell === 9
+              ? 'bg-(--hello-accent)'
+              : [3, 5, 7].includes(cell)
+                ? 'bg-(--ink)'
+                : 'bg-(--surface-strong)'
+          }
+        />
+      ))}
+    </span>
+  );
+}
