@@ -7,6 +7,7 @@
 - Show each person’s real name, Slack display name, and photo when available.
 - Exclude bots from approver and selected-people choices. If your Slack app does not have the Users permission yet, Slack does not say which members are bots. Until you add it, only the employee’s own bot is hidden.
 - Keep existing Slack connections working and explain how to add the Users permission when names are unavailable.
+- Only one new Slack permission is needed: Users (users:read), which lets Gantry see people's names and photos and tell which members are bots. It reads no email addresses. Everything else step 3 uses (listing, joining and checking channels, listing members, sending messages) is already granted. (Source: owner request, 17 December 2026: "also check if any permission needs to be updated for slack connection to access all these")
 
 Design: docs/design/SLACK-PEOPLE-1/ (ed13552ea46cd55d46cdc68b084877398d151242)
 
