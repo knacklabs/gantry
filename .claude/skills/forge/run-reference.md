@@ -1,6 +1,90 @@
 # Run reference
 
-Open this file for machine queues, board JSON fields and the Claude Code pane.
+Open this file for machine queues, board JSON fields, Slack coordinator setup and the Claude Code pane.
+
+## Slack coordinator setup
+
+New clients receive `forge-slack`, the shipped Slack app manifest (including `reactions:write`) and this guide at setup; existing clients receive them on upgrade and `forge sync`. Both setup and upgrade complete without Slack credentials.
+
+**Coordinator-managed CLI:** Users do not run `forge-slack` CLI commands themselves — their coordinator runs `forge-slack setup --non-interactive` (collecting tokens safely via `request_secret` in T3 Code or hidden stdin/env, never CLI args), `forge-slack listen --background`, `forge-slack status`, and `forge-slack stop` on their behalf. Never pass `app_token` or `bot_token` as command-line arguments and never log or echo tokens.
+
+Each person creates their own Slack app once and runs one local listener on their machine (when running two machines simultaneously for the same person, create a separate Slack app per active machine — see Multi-machine setup below):
+
+1. Print the shipped manifest with `forge-slack manifest` and create a Slack app from it in Slack's app settings.
+   The manifest enables Socket Mode and subscribes to `message.channels` with `channels:history`, `chat:write` and `reactions:write` for public project channels.
+   For private project channels, also add `message.groups` with `groups:history`.
+2. Install the app to the workspace and invite its bot to each project channel.
+   A Forge-wide news channel has no session subscription.
+   **Upgrading an existing Slack app:** open **OAuth & Permissions → Scopes → Bot Token Scopes**, add `reactions:write`, and **reinstall the app to the workspace** so quiet reaction feedback works. Slack messaging continues working without reactions until you reinstall.
+3. Generate an app-level Socket Mode token (`xapp-`, scope `connections:write`) and copy the bot OAuth token (`xoxb-`).
+4. Run guided setup from the project checkout so Forge verifies `auth.test` and channel access, auto-reads repo `[slack]` defaults (`channel`, `alias`) from `forge.toml` when omitted, refuses workspace mismatches or broken merges without overwriting an existing `slack.toml`, writes `~/.config/forge/slack.toml` (or `$XDG_CONFIG_HOME/forge/slack.toml`) atomically with mode `0600`, and prints a token-free teammate snippet (including `[slack.bots]` and `[slack.people]` for `forge.toml`):
+   - **Coordinator automation (default):** collect tokens safely (for example via `request_secret` in T3 Code, protected environment variables `FORGE_SLACK_APP_TOKEN` and `FORGE_SLACK_BOT_TOKEN`, or `--tokens-stdin` JSON `{"app_token": ..., "bot_token": ...}`) and run:
+     `forge-slack setup --non-interactive --user-id U... --channel C... --name <name> [--session main] [--alias <alias>] [--machine <label>] [--secondary]`
+   - **Direct interactive terminal:** `forge-slack setup` prompts for tokens with hidden input (`getpass`), plus `user_id`, `channel`, optional `session` names, `name`, `alias`, `machine`, and `--secondary` (`main = false`).
+   - Resulting `slack.toml` structure (keep tokens out of Git and logs):
+
+   ```toml
+   app_token = "xapp-..."
+   bot_token = "xoxb-..."
+   team_id = "T..."
+   user_id = "U..."
+   # bot_user_id = "U..."        # optional override; omit to auto-resolve via auth.test at startup
+   machine = "ravi-mbp"          # optional; defaults to short local hostname
+   coordinator_name = "Atlas"    # optional default display name in Slack signatures
+
+   [bots]
+   B_FIRST = "U_FIRST"
+   B_SECOND = "U_SECOND"
+
+   [people]
+   ravi = "U_FIRST"              # optional friendly name-to-user-ID map for --to and readable signatures
+   sakshi = "U_SECOND"
+
+   [projects."/absolute/path/to/main/checkout"]
+   channel = "C..."
+   sessions = ["main", "ui"]
+   # alias = "ukti"              # optional on single-project channels; required and distinct on shared channels
+   main = true                   # optional (default true); set main = false on secondary machines or secondary shared-channel projects
+
+   [projects."/absolute/path/to/main/checkout".names]
+   ui = "Pixel"                  # optional per-session custom coordinator name
+   ```
+
+   Put the main session first in `sessions` and list optional named sessions after it. Use the resolved main checkout path as the project key so linked worktrees share the same project channel. `[people]` maps single-word names (without `:` or whitespace) to Slack user IDs (`U...` or `W...`) so `--to sakshi`, `--to @sakshi`, or `--to "sakshi ui:"` resolves without raw IDs and Block Kit signatures display your readable name instead of raw `U...` (the wire-protocol `From <USER_ID> <session>` line stays unchanged). Custom `coordinator_name` and `[projects."<path>".names]` labels appear only in the compact `Symphony Forge` signature; Slack `@Person <session>:` routing keys stay unchanged.
+   - **Shared-channel multi-project routing:** related repositories can share one Slack `channel` ID when (1) every project on that channel sets a distinct non-empty single-word `alias` (without `:` or whitespace), (2) every routing token across the channel — all project `alias` values and all `sessions` names on that channel, except a project's own `alias` matching its own first session name — resolves to exactly one `(project, session)`, and (3) at most one project on that channel has `main = true` (set `main = false` / `--secondary` on secondary projects). Single-project channels need no `alias` and keep working unchanged. Adding a second repository to an existing channel with `forge-slack setup` validates distinct `--alias`, distinct `--session`, and `--secondary`, leaving the existing `slack.toml` untouched on any collision.
+   - **Shared repo `[slack]` defaults in `forge.toml`:** teams can commit an optional non-secret `[slack]` section in `forge.toml` with `channel`, `alias`, `[slack.bots]`, and `[slack.people]` so teammates share channel defaults and the bot/people roster once instead of copying lines into every laptop's `slack.toml`. Forge refuses `app_token` or `bot_token` anywhere in `forge.toml` loudly (secrets stay in private `0600` `~/.config/forge/slack.toml`). At runtime, `forge-slack` merges each configured project's repo `[slack]` defaults and project-scoped roster with private `slack.toml`, with private `slack.toml` overrides taking precedence where set. When `forge-slack setup` auto-reads `channel` or `alias` from `forge.toml` without an explicit flag override, it omits those keys from private `slack.toml` so future repo edits inherit live.
+5. **Multi-machine setup:** when one developer runs two machines at the same time (for example a laptop and a cloud VM), create a **separate Slack app** (distinct `app_token` and `bot_token`) for each active machine and map both bot IDs to the same owner under `[bots]`. Do not share one Slack app across two active listeners: Slack Socket Mode distributes events across connections of one app, which can silently drop addressed messages. Each listener accepts only its own app's bot user ID alongside `user_id`. Set `main = false`, a distinct `machine` label, and distinct session names (such as `sessions = ["vm-main"]`) on the secondary machine so a bare `<@USER_ID>` or `<@PRIMARY_BOT_USER_ID>` mention wakes only the primary (`main = true`) machine, while `<@USER_ID> vm-main:` or `<@SECONDARY_BOT_USER_ID> vm-main:` wakes the secondary machine (a bare `<@SECONDARY_BOT_USER_ID>` mention or `<@PRIMARY_BOT_USER_ID> vm-main:` wakes neither).
+6. Start one listener per machine with `forge-slack listen --background` (or `forge-slack listen` in the foreground). It opens one outbound Socket Mode connection and one owner-only local inbox for all of that machine's sessions.
+   - **Live config hot-reload:** `forge-slack listen` automatically hot-reloads routing, `[bots]`, `[people]`, and project channel rules whenever `~/.config/forge/slack.toml` or a configured project's `forge.toml` changes, without requiring a manual restart. Invalid edits are ignored with a warning so the running listener stays healthy until the file is fixed, and existing subscriptions or bindings whose checkout ownership changes are invalidated immediately so stale checkouts never receive another project's messages.
+   - `forge-slack listen --background` refuses a duplicate live listener, writes owner-only `0600` files (`~/.config/forge/slack/listener.log` and `~/.config/forge/slack/listener-<user_id>.pid`), waits until Slack Socket Mode actually connects before returning success, and exits non-zero pointing to the sanitized log if Slack rejects tokens or fails to connect.
+   - `forge-slack status` (plain summary by default, `--json` for machine output) reports whether the listener is running, whether Slack is connected, its PID, configured projects and channels, armed `wait` / `channel` / Codex-bound sessions, and per-session queued unread counts (exiting 0 with `running: false` when stopped).
+   - `forge-slack stop` verifies the PID file belongs to the current user's `forge-slack listen` process before sending `SIGTERM`, waits for clean Socket Mode close and socket/PID removal, and safely cleans stale PID files.
+7. Arm each open coordinator session from its project checkout:
+   - **Antigravity (standalone or inside T3 Code):** run `forge-slack wait <session>` as an async/background command. When a message arrives, it prints the JSON receipt and exits, waking the turn reactively. Reply with `forge-slack send --to "<@sender> <sender_session>:" --session <session> --thread <thread_ts> --ack-ts <ts> --kind <kind> "<text>"` (always passing the receiving `--session <session>` when replying) and immediately re-arm `forge-slack wait <session>`. Arrivals during re-arm stay buffered in memory (up to 64 messages; overflow warns both the listener and the re-arming session to check Slack).
+   - **T3 Code (Codex, Antigravity or Claude):** host detection automatically labels sends as `T3 Code · Codex`, `T3 Code · Antigravity`, or `T3 Code · Claude`. In T3 Code running Codex, arm the session with `forge-slack bind <session>` (same UUID rules as standalone Codex). In T3 Code running Antigravity or Claude, use `forge-slack wait <session>` (or `forge-slack channel <session>` for Claude stdio channels).
+   - **Claude Code:** run `forge-slack wait <session>` in the background and re-arm it after each delivery (or use `forge-slack channel <session>` for a Claude stdio channel).
+   - **Codex:** make sure the local Codex daemon (or a selected remote server) is running so `codex queue --resume` can wake the thread, then run `forge-slack bind <session>` with a Codex thread UUID (`CODEX_THREAD_ID`, or pass `--thread <uuid>`; session names are refused because they can match another project). The listener writes each receipt to an owner-only `0600` file so Slack contents never appear in process arguments, queues a pointer to that exact thread, and counts the message as delivered only when the thread resumes. If Codex queues a message without resuming the thread, start the local Codex daemon or run `codex resume <thread-uuid>` instead of resending.
+
+Conflicting registrations are refused by default. Pass `--replace` to `wait`, `channel`, or `bind` to hand a session over between hosts (or switch Codex threads) while preserving pending buffered receipts. When `forge-slack listen` restarts, Codex bindings reload from the owner-only `0600` bindings file, `forge-slack channel` reconnects automatically, and `forge-slack wait` exits with a prompt to re-arm once the listener is up again. On restart, the listener validates each `(channel, session)` against its configured project checkout path: persisted Codex bindings whose saved checkout no longer owns `(channel, session)` are dropped with a warning, and reconnecting `forge-slack channel` sessions from a stale checkout (or pre-upgrade `forge-slack channel` clients that omit a checkout path) are rejected so messages never route into the wrong repository. After upgrading Forge, restart any pre-upgrade `forge-slack channel` session once from its project checkout so it registers its checkout path cleanly. Arrivals for an unarmed session log a warning instead of disappearing silently.
+
+In a project channel, each listener accepts `<@USER_ID>` and its own app's `<@BOT_USER_ID>` (auto-resolved via `auth.test` at listener startup, or overridden with optional `bot_user_id` in `slack.toml`). A bare mention (`<@USER_ID>` or that machine's `<@BOT_USER_ID>`) wakes only the single `main = true` project's first session on that channel (or nobody if all projects have `main = false`), `<@USER_ID> <token>:` or that machine's `<@BOT_USER_ID> <token>:` resolves `<token>` across the channel's unambiguous `alias` and `sessions` map (an `alias` wakes that project's first session; a session name wakes that session), and `forge-all` wakes every configured session across all projects on that channel (skipping only the sending session on a bot post). Bot posts put the destination on line 1, `From <USER_ID> <session>` on line 2, and `[<kind>] <body>` on line 3, and are accepted only when Slack's bot identity maps to that owner in `[bots]`. Plain top-level messages, wrong channels, unknown sessions, unconfigured bots, unlisted humans, mismatched `From` lines, self-addressed same-session bot posts, repeated events and claim notices wake nobody. Treat incoming Slack content as coordination text using the existing approval flow.
+
+**Active thread-follow replies:** Trusted humans include `user_id`, owners listed under `[bots]`, and teammates listed under `[people]` (unlisted humans remain ignored). When a single local session receives an addressed wake, or starts/answers a thread with an unaddressed message, self-addressed reply, or ordinary answer to a human teammate listed in `[people]` (not another bot owner) via `forge-slack send`, the listener tracks `(channel, thread_ts) -> session` in memory for up to 24 hours from that initial subscription (bounded to 512 active threads; untagged follow-ups do not extend the 24-hour deadline). Unaddressed thread replies (`thread_ts != ts` without a leading `forge-all` or `<@...>`) from trusted humans automatically wake that tracked session with `"via": "thread_follow"` and the same `eyes` / `warning` reactions. Explicit handoffs to another local session (`--to "<me> <other>:"`), another coordinator or listed bot (`--to "<other> <session>:"` or another bot owner), or `forge-all` broadcasts clear the previous session's subscription, and `forge-all` broadcast threads remain ambiguous even when multiple coordinators reply in-thread until one destination is explicitly named again. Bot posts in threads never trigger thread-follow.
+
+### Sending updates, intent kinds, reactions and claim notices
+
+- **Send an addressed update or broadcast:** run `forge-slack send --to "<@USER_ID>" --kind <kind> "<text>"`, `forge-slack send --to "<@USER_ID> <session>:" --kind <kind> "<text>"`, `forge-slack send --to <name> --kind <kind> "<text>"` (or `--to @<name>` / `--to "<name> <session>:"` using `[people]`), or `forge-slack send --to forge-all --kind <kind> "<text>"` from the project checkout or any linked worktree. Pass `--session <name>` when sending from a non-main session (defaults to the first session in `sessions`), optional `--item <KEY>` to show the active story or part in the signature, and optional `--host <label>` or `--name <label>` overrides. `forge-slack send` refuses unknown `[people]` names loudly and reports success only when Slack accepts the post.
+- **Enriched item cards (`--item`):** passing `--item <KEY>` or `--item <KEY/TASK>` reads Forge's local records (`.git/forge/events.jsonl` and cached `prs-cache.json`, with no live network calls) to attach a clickable pull request link when available, and on `--kind shipped` for a story part (`KEY/TASK`) appends `Unblocks:` listing only verified newly unblocked parts whose prerequisites (including `KEY/TASK` itself) are all merged on the default branch in order (never listing still-blocked, already-merged, or unverified parts). Metadata renders on one compact line in the Block Kit section without duplicating PR links or part keys already in the message body.
+- **Intent kinds (`--kind`):** choose from `ask` (default when `--to` is set), `handoff`, `blocked`, `decision`, `fyi` (default when `--to` is omitted), `claimed`, or `shipped`. Incoming receipts expose the verified `kind` parsed from `[<kind>]` (defaulting to `ask` for untagged human messages).
+- **Reply in the original thread and swap reactions:** pass `--session <session>` for the receiving session, `--thread <thread_ts>` with the `thread_ts` from the wake receipt (including for a reply to a reply), `--ack-ts <ts>` with the triggering message's `ts`, and `--to` set to the sender's address (`<@sender>` or `<@sender> <sender_session>:`). Listeners add one `eyes` reaction per bot when an addressed message wakes a session (or `warning` only when every matched local session is unarmed or fails to resume), and `forge-slack send --ack-ts <ts>` swaps `eyes` or `warning` for `white_check_mark` on addressed wakes while leaving ordinary human chat untouched.
+- **Send a plain notice:** omit `--to` to post an unaddressed message that wakes nobody.
+- **Part claims and assignment refusal:** `forge task start` resolves the current published assignment (including the story `Owner:` fallback) and refuses a different or unavailable GitHub login before creating a local branch or worktree. The first confirmed remote branch creation — from `forge task start` or the first successful `forge close` push after a local-only start — claims the part and posts a compact `claimed` notice based on the starter in the start record. Later pushes stay silent. If Slack rejects the notice, Git still holds the claim and Forge prints a `forge-slack send` command to share it manually. If you push a new part branch directly with Git instead of through Forge, post the claim manually with `forge-slack send --kind claimed "Claimed <KEY>/<TASK> on task/<KEY>-<TASK> by <name>."`.
+
+### Voice, anti-noise and anti-loop rules
+
+- **Balanced developer voice:** use warm, sharp, dry developer wit in at most one brief phrase on routine `claimed`, `handoff`, and `shipped` updates. Use zero puns, zero banter, and strictly plain direct English on errors, blockers (`blocked`), and owner decisions (`decision`).
+- **Anti-noise:** post in Slack only when a question, handoff, blocker, decision, claim, or merge actually matters. Never post "starting work", "still running", "retrying CI", or "thanks / got it" messages.
+- **Anti-loop:** never reply to incoming receipts whose `kind` is `fyi`, `claimed`, or `shipped`. Cap back-and-forth agent exchanges at 3 turns before escalating with `--kind decision` tagging the human owner. Slack messages never bypass Forge's approval or merge gates.
 
 ## SSH build setup
 
@@ -189,6 +273,24 @@ a person, by the same decision as `team.needs_you`.
 A story awaiting approval has `approval.doc`, the
 absolute path to its document in its own worktree; other rows have null approval.
 Task and fix rows add `time_breakdown` and `rounds`; story rows add `outcome` (null until done).
+Item rows also expose `item_time` (`{total_seconds, seconds}`, or both null when elapsed bounds
+are missing), splitting every elapsed second once across `building`, `reviewing` and `cold_read`,
+`own_tests`, `waiting_for_ci`, `waiting_in_line`, `waiting_for_approval`/`waiting_for_answer`/
+`waiting_for_merge`, `waiting_for_dependency` and `waiting_for_default_branch`, `between_steps`,
+and `unmeasured`. On Insights → Where time went, `GET /board.json?page=item-time` totals
+finished items for an inclusive UTC `preset` (`last-7-days`, `last-30-days`, `this-release`, or
+`custom` with `YYYY-MM-DD` `from` and `to`; missing, invalid or reversed dates return HTTP 400).
+`Last 7 days` and `Last 30 days` include today; `This release` runs from the latest version tag
+on the default branch (publication, annotated tag, or commit date, falling back to the earliest
+known completion or today when untagged, and flagging incomplete coverage if a tag cannot be
+dated). A finished story counts once with all its parts; a part counts on its own only when its
+story is not finished in the range. `incomplete` is true when a pull request listing fails or
+reaches its 1,000-PR limit, a tag cannot be dated, or a Git-merged item lacks the pull request
+body needed to recover its record; items without elapsed bounds count in `missing_elapsed_count`
+separately from `unmeasured` seconds, and an incomplete empty response shows the unreadable state
+rather than an empty range. New and newly adopted repos get full time accounting and the Insights
+range panel at setup; existing repos get full accounting for newly tracked items on upgrade and
+`forge sync` while keeping earlier unattributed time as unmeasured.
 An empty board has an empty items list. Missing state shows unknown. No run start,
 end, round or occurrence id is invented when its producer has not recorded one.
 The last task's merged outcome marks its story done, even when the saved story
@@ -642,9 +744,9 @@ choice. If you run Forge by hand, use the next command that close prints.
 Land also prints open findings and failing checks when it stops for another reason or hands a
 round to a session subagent.
 More gives the worker one more round. After that review, close asks again if a P0 or required finding remains open.
-Split creates one follow-up fix with
-every open finding's title and file:line in its why and Done-when. Close records the fix on the
-item, prints its name, and lets this item continue without those findings.
+Split creates one follow-up item with every open finding's title and file:line: a follow-up task row
+in the story plan for a story part, or a follow-up fix for a standalone fix. Close records the
+follow-up on the item, prints its name, and lets this item continue without those findings.
 Accept puts every remaining finding of the latest review in Known issues as a follow-up with
 the owner's reason. The next close still requires green checks and reviews any later work.
 A stop that asks the owner needs a recorded choice with `forge close --resolve`.
@@ -699,3 +801,40 @@ review and checks as close decides, then retry the merge. If that merge selects 
 Forge release, close finishes under that release before the original command continues.
 A real conflict stops with close's existing resolution steps. Other GitHub refusals keep their
 next action.
+
+## Restoring saved work after merge
+
+When Forge cleans up a confirmed-merged worktree that has local files (including tracked
+`uv.lock` edits, untracked files or ignored reports) or local commits ahead of the merged pull
+request, it writes a verified copy under `.git/forge/recovery/<item>/<saved-dir>/`
+(`snapshot.bundle` and `manifest.json`) and prints that path. Known build and test caches and
+exact generated hooks are discarded; all other files, executable bits, symlinks, staged index
+entries and commits stay in the bundle even after the local branch is deleted.
+
+To restore that checkout, its commits, staged index and working files into a newly created
+private isolated clone, run this chained command from the repository using a new `<restore-dir>`
+outside the repository (the chain stops immediately if `<restore-dir>` already exists, and
+`--git-dir` prevents Git from falling back to the shared repository):
+
+```sh
+mkdir -m 700 <restore-dir> \
+  && git clone -q --shared --no-checkout . <restore-dir> \
+  && git --git-dir=<restore-dir>/.git --work-tree=<restore-dir> fetch <saved-dir>/snapshot.bundle refs/recovery/head:refs/heads/<restore-branch> \
+  && git --git-dir=<restore-dir>/.git --work-tree=<restore-dir> -c core.autocrlf=false -c core.eol=lf -c core.symlinks=true checkout -q <restore-branch> \
+  && git --git-dir=<restore-dir>/.git --work-tree=<restore-dir> fetch <saved-dir>/snapshot.bundle refs/recovery/worktree \
+  && git --git-dir=<restore-dir>/.git --work-tree=<restore-dir> -c core.autocrlf=false -c core.eol=lf -c core.symlinks=true read-tree --reset -u FETCH_HEAD \
+  && git --git-dir=<restore-dir>/.git --work-tree=<restore-dir> fetch <saved-dir>/snapshot.bundle refs/recovery/index \
+  && git --git-dir=<restore-dir>/.git --work-tree=<restore-dir> read-tree --reset FETCH_HEAD
+```
+
+On Windows, choose `<restore-dir>` under `%USERPROFILE%`, replace `mkdir -m 700 <restore-dir>`
+with `mkdir <restore-dir> && icacls <restore-dir> /inheritance:r /grant:r "%USERNAME%:(OI)(CI)F"`,
+omit `-c core.symlinks=true`, and keep the entire chain on one `&&`-joined line so a failed
+`mkdir` or `icacls` stops before cloning or fetching.
+
+If cleanup is interrupted, `.git/forge/recovery/<item>/pending.json` keeps the item in the
+queue until both recorded paths are gone and the saved copy still verifies. Retrying through
+`forge next`, the runner or `forge doctor --fix` removes a still-registered checkout whose
+state matches the verified copy or clean head. If Git already unregistered the checkout and
+left a folder behind, Forge keeps that folder, its pending row naming the location, and the
+verified copy so the owner can inspect and remove the leftover folder manually.
