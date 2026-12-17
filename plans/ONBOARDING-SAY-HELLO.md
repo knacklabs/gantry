@@ -112,7 +112,7 @@ Risks: none
      - Send the current message through `runtimeProof` with the reply paused, and wait for `inbound_received`. Reload. No POST is sent, the status reads "Message received", and the message box is gone. Release the reply.
 
 3. Status, finishing by itself, and the console.
-   - **Status labels.** The label comes from one pure function in `verification-state.ts` that the screen calls. Its inputs are the latest check, `canOpenConsole(status)`, whether this screen holds a message, and whether the last create failed. Rows are checked from the top, and the first match wins. A failed create beats a `pending` check: if the create response was lost, the server holds a `pending` verification but the screen has no code, so it shows the error and "Retry with a new challenge", not an empty box under "Waiting for your Slack message".
+   - **Status labels.** The label comes from one pure function in `verification-state.ts` that the screen calls. Its inputs are the latest check, `canOpenConsole(status)`, whether this screen holds a message, whether the last create failed, and whether the last runtime update request failed in the browser (a network error or an error answer, kept like today's `failedAction === 'project'`, `use-verification.ts:89`). Rows are checked from the top, and the first match wins. A failed create beats a `pending` check: if the create response was lost, the server holds a `pending` verification but the screen has no code, so it shows the error and "Retry with a new challenge", not an empty box under "Waiting for your Slack message".
 
      | Today's state | Status line | Check | Bar | Button |
      |---|---|---|---|---|
@@ -121,14 +121,14 @@ Risks: none
      | `pending` with a message held | "Waiting for your Slack message" | no | yes | none |
      | `inbound_received` | "Message received" | yes | yes | none |
      | `satisfied`, update running or not started | "Message received" | yes | yes | none |
-     | `satisfied` with `projectionStatus: failed` | "The verification run failed" | no | yes | "Retry runtime update" |
+     | `satisfied` with `projectionStatus: failed`, or `satisfied` and the last update request failed in the browser | "The verification run failed" | no | yes | "Retry runtime update" |
      | `completed`, but `canOpenConsole` not yet true | "Message received" | yes | yes | none |
      | `canOpenConsole(status)` | "Ready" | yes | no | none |
      | `expired` | "This challenge expired" | no | yes | "Retry with a new challenge" |
      | the screen's own message `invalidated` | "A newer challenge replaced this one" | no | yes | "Retry with a new challenge" |
 
    - **Finishing by itself.** When the check reads `satisfied` with `projectionStatus: pending`, call `project()` once per verification ID, keeping today's per-verification idempotency key. Then `refresh()` the status, so `canOpenConsole` turns true. Keep today's `working` guard, so a poll cannot start a second update.
-   - **Failed update.** On `projectionStatus: failed`, or on a project error, show the error inline. "Retry runtime update" calls `project()` again with the same key, as today.
+   - **Failed update.** On `projectionStatus: failed`, or when the update request fails in the browser before the server records anything (network error, aborted request, error answer), show the error inline and "Retry runtime update". The automatic call is still made only once per verification, so this button is the only way on. It calls `project()` again with the same key, as today, so a request that did reach the server is replayed, not run twice. For a network failure the inline error is "Gantry could not finish setup. Retry runtime update."
    - **Polling.** Keep polling the check every 2 seconds until `completed`, `expired` or `invalidated`. A failed check shows its message inline and keeps polling, so no extra button is needed (the reference branch keeps polling too).
    - **Channel.** The verification already uses `setup.conversationId`, the channel saved in step 3. Nothing changes here.
    - **Tests.** In `onboarding-verification.postgres.e2e.test.ts`, rewrite "opens the Console only after a Slack reply and runtime update, preserving lost-code and satisfied retry progress" as "finishes setup by itself after the Slack reply and opens the console only at Ready":
@@ -136,13 +136,13 @@ Risks: none
      - Open step 4 and read the message. "Open the console" is a disabled button.
      - The server does not add the approver to the reply list; the web form does (`channel-settings.ts:50`). So `createAssignedSetup` sends `replyAllowedExternalUserIds: [APPROVER, REPLIER]`, as the form would.
      - Send the exact message text from `APPROVER` (not `REPLIER`) in `CHANNEL` through `runtimeProof`, with the reply paused. The status reads "Message received" with no click.
-     - Automatic projection starts the moment any open step 4 page sees `satisfied`, so the block must be in place first. Pin this order:
+     - Automatic projection starts the moment any open step 4 page sees `satisfied`, so each failure must be set up before step 4 opens. Pin this order on the one verification:
        1. Navigate the page away from step 4 (for example to `/ui/overview`), then release the reply and wait for `satisfied` through `GET /verification`.
-       2. Freeze `Date` and create the `.settings.yaml.<pid>.<now>.tmp` directory, as `failRuntimeProjection` does today.
-       3. Open step 4 and wait for the automatic `POST /onboarding/verification/project`. It answers `RUNTIME_PROJECTION_FAILED`.
-       - `failRuntimeProjection` changes from clicking Apply to steps 2 and 3. The visual matrix's `runtime-failed` capture uses the same order.
-     - The status reads "The verification run failed", and the alert holds the server message. Unblock, restore real timers and press "Retry runtime update".
-     - The status reads "Ready" with no other click. "Open the console" is a link to `/ui/`.
+       2. **Browser-side failure.** `page.route('**/ui/api/onboarding/verification/project', (route) => route.abort('failed'))`. Open step 4. The automatic request fails without reaching the server. The status reads "The verification run failed", the inline alert shows, "Retry runtime update" is enabled and "Open the console" stays disabled. `GET /verification` still reads `projectionStatus: pending`. Unroute.
+       3. **Server-side failure.** Freeze `Date` and create the `.settings.yaml.<pid>.<now>.tmp` directory, as `failRuntimeProjection` does today. Press "Retry runtime update". The `POST /onboarding/verification/project` answers `RUNTIME_PROJECTION_FAILED`, the status still reads "The verification run failed", and the alert holds the server message. Both POSTs carry the same idempotency key.
+       4. Unblock, restore real timers and press "Retry runtime update".
+       - `failRuntimeProjection` changes from clicking Apply to step 3's setup. The visual matrix's `runtime-failed` capture sets up the block before opening step 4 and waits for the automatic POST.
+     - The status reads "Ready". "Open the console" is a link to `/ui/`.
      - The reply in Slack contains "Verification answer". The sent outbound row has a `run_id`.
      - Opening the console shows no "Finish employee setup" reminder.
    - Update the `Say Hello` heading waits in `apps/core/test/e2e/onboarding-assignment.postgres.e2e.test.ts` (about lines 441 and 741) and in the verification file's helpers (about lines 273 and 414) to `Ping Alex`. The rail button `{ name: /Say Hello/ }` (about line 692) stays, because the rail is unchanged.
