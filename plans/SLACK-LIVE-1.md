@@ -19,7 +19,7 @@
 - Slack is changing this feature. Its documents say the method behind the "is thinking…" line will be replaced by a newer one. If Slack stops showing the line in some places, the skip described above applies, and a later change can move to the newer method.
 - A new decision replaces the earlier rule that Slack shows no working signal.
 
-Design: docs/design/SLACK-LIVE-1/ (52553c36d1d08ba4480cd1c5b9416a5c918baadd)
+Design: docs/design/SLACK-LIVE-1/ (8bf4621056b8f3ce067703fabeb358c10f289fe8)
 
 ## Why
 
