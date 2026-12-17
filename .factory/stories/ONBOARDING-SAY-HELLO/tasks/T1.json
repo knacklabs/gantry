@@ -9,8 +9,98 @@
     "start": "e8201fc3fb7f023779580da282feac9e69cf523a"
   },
   "human_touches": 0,
+  "known": [
+    {
+      "area": "apps/web/src/features/onboarding/steps/verification/use-verification.ts",
+      "file": "apps/web/src/features/onboarding/steps/verification/use-verification.ts",
+      "gain": 4,
+      "harm": 3,
+      "line": 144,
+      "outcome": "open",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Retrying an invalidated challenge can cancel a Slack message already received in another tab",
+      "work": 2
+    },
+    {
+      "area": "apps/web/src/features/onboarding/steps/verification/verification.css",
+      "file": "apps/web/src/features/onboarding/steps/verification/verification.css",
+      "gain": 3,
+      "harm": 3,
+      "line": 195,
+      "outcome": "follow-up",
+      "reason": "Not done names no owner-approved Done-when item; builder details are guidance.",
+      "round": 1,
+      "security": false,
+      "title": "Not done: With reduced motion on, nothing moves.",
+      "work": 1
+    },
+    {
+      "area": "apps/core/test/e2e/onboarding-verification.postgres.e2e.test.ts",
+      "file": "apps/core/test/e2e/onboarding-verification.postgres.e2e.test.ts",
+      "gain": 3,
+      "harm": 3,
+      "line": 816,
+      "outcome": "open",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Test: Step 4 matches the requested branch's design, illustration, animation and copy in light and dark, on phone and desktop.",
+      "work": 2
+    }
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "5225c630a56a74a71046843b393b2c4da8c4e3ad684168a0f03efa24fd8f7d80",
+    "changed": "fc700fa2138c1a60e1d7b2f650f38b70b50eae4e2a13750d9c9a80ff43476764",
+    "commit": "2df8c628807d1f9c0fb6cf9060fb0eee1c128de3",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {
+      "1": 1,
+      "2": 2,
+      "3": 3
+    },
+    "findings": [
+      {
+        "body": "Gain 4, Work 2, Harm 3\nRaise: Functional\nCase: normal use - an administrator opens step 4 twice, sends the newer message, then returns to the original tab and presses Retry.\nThe original tab tracks its invalidated ID at line 42 and stops polling it. Retry unconditionally sends `reissue: true`, which the documented server contract says invalidates even `inbound_received` verifications. This can discard a message Gantry has already received while the employee is responding. If the newer verification is already satisfied, reissue is refused and the error handler at line 134 still checks the obsolete ID. Read the latest verification before replacing a stale challenge and resume it when delivery has already begun.\nAdds work: Check the latest verification on stale-challenge retry; F 2 x H 2 = 4; 2 x C = 4",
+        "file": "apps/web/src/features/onboarding/steps/verification/use-verification.ts",
+        "gain": 4,
+        "harm": 3,
+        "line": 144,
+        "priority": "P1",
+        "title": "Retrying an invalidated challenge can cancel a Slack message already received in another tab",
+        "work": 2
+      },
+      {
+        "body": "Gain 3, Work 1, Harm 3\nRaise: Not done\nCase: normal use - a person with reduced motion enabled presses the enabled Open the console link.\nThe new unconditional `a:active` rule moves the link down one pixel while pressed. Disabling CSS animations and transitions does not disable the standalone `translate` property. Use a stationary pressed treatment or restrict this displacement to users who allow motion, covering both system and saved preferences.",
+        "file": "apps/web/src/features/onboarding/steps/verification/verification.css",
+        "follow_up": "Not done names no owner-approved Done-when item; builder details are guidance.",
+        "gain": 3,
+        "harm": 3,
+        "line": 195,
+        "priority": "P1",
+        "title": "Not done: With reduced motion on, nothing moves.",
+        "work": 1
+      },
+      {
+        "body": "Gain 3, Work 2, Harm 3\nRaise: Test\nCase: normal use - the entrance animation is removed or continues to run with reduced motion enabled.\nThe visual matrix checks only the sweep in normal motion. In reduced motion it polls until running animations disappear, so an incorrectly enabled 420 ms entrance can finish and still pass. The subsequent baseline capture freezes animations. Record the entrance animation when the screen mounts and assert that it starts only with motion enabled. The reduced-motion checks should also cover the console link's pressed displacement, which `getAnimations()` cannot detect.",
+        "file": "apps/core/test/e2e/onboarding-verification.postgres.e2e.test.ts",
+        "gain": 3,
+        "harm": 3,
+        "line": 816,
+        "priority": "P1",
+        "title": "Test: Step 4 matches the requested branch's design, illustration, animation and copy in light and dark, on phone and desktop.",
+        "work": 2
+      }
+    ],
+    "id": "af934cf5-003f-4c89-86d6-22590ab939c4",
+    "last_finding_number": 3,
+    "status": "blocked"
+  },
   "round": 1,
-  "status": "working",
+  "status": "fixing",
   "steps": [
     {
       "at": "2026-12-17T12:06:51.472003+00:00",
@@ -20,6 +110,10 @@
       "at": "2026-12-17T12:07:04.659988+00:00",
       "round": 1,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-17T12:35:34.238160+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
