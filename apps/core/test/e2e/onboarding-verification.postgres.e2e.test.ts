@@ -619,7 +619,11 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         expect((await savedStatus(page)).setup).toEqual(assigned.setup);
         vi.useRealTimers();
         // Reissue at real time so Slack's event follows the verification.
+        const stale = await context.newPage();
+        await signIn(stale);
+        await waitStatus(stale, waiting);
         const latest = await prepareMessage(page);
+        await waitStatus(stale, 'A newer challenge replaced this one');
         const keys = requests.map(
           (request) => request.headers()['idempotency-key'],
         );
@@ -630,8 +634,18 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           await waitStatus(page, 'Message received');
           expect(await page.locator('.onboarding-ping').count()).toBe(0);
           expect(requests).toHaveLength(6);
+          // A retry in the replaced tab must join this delivery, never cancel it.
+          await button(stale, retryLabel).click();
+          await expect.poll(() => button(stale, 'Back').isEnabled()).toBe(true);
+          expect(await currentCheck(page)).toMatchObject({
+            id: latest.verificationId,
+            status: 'inbound_received',
+          });
+          await waitStatus(stale, 'Message received');
+          expect(await ping(stale).count()).toBe(0);
+          await page.goto(`${origin}/ui/overview`);
         });
-        await waitStatus(page, 'Ready');
+        await waitStatus(stale, 'Ready');
         expect(visual.blockedRequests).toEqual([]);
       } finally {
         vi.useRealTimers();
@@ -782,6 +796,17 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
               });
               const { page } = visual;
               try {
+                // Listen before navigation. The entrance can end before the first poll.
+                await page.addInitScript(() => {
+                  document.addEventListener('animationstart', (event) => {
+                    if (
+                      event.animationName === 'onboarding-rise' &&
+                      event.target instanceof Element &&
+                      event.target.matches('.verification-step')
+                    )
+                      document.documentElement.dataset.sawEntrance = 'yes';
+                  });
+                });
                 await signIn(page);
                 const mask = await maskCode(page);
                 for (const viewport of Object.values(
@@ -820,6 +845,25 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
                     expect(
                       await page.locator('.onboarding-sweep').count(),
                     ).toBe(0);
+                  const entrance = page.locator('html[data-saw-entrance]');
+                  if (motion === 'none') await entrance.waitFor();
+                  else {
+                    expect(await entrance.count()).toBe(0);
+                    if (name === 'ready') {
+                      const link = page.getByRole('link', {
+                        name: consoleLabel,
+                      });
+                      await link.hover();
+                      const before = await link.boundingBox();
+                      await page.mouse.down();
+                      expect(
+                        await link.evaluate((el) => el.matches(':active')),
+                      ).toBe(true);
+                      expect(await link.boundingBox()).toEqual(before);
+                      await page.mouse.move(0, 0);
+                      await page.mouse.up();
+                    }
+                  }
                   await page.mouse.move(0, 0);
                   await assertOnboardingVisualBaseline(
                     { ...visual, viewport },

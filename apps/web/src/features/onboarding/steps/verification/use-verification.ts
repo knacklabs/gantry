@@ -138,8 +138,21 @@ export function useVerification({ status, refresh }: OnboardingScreenProps) {
     }
   }
 
-  async function create() {
+  async function create(retry = false) {
     await perform('create', async () => {
+      // Another tab may have sent a newer message while ours was stale.
+      // Reissuing would cancel even an inbound message awaiting its reply.
+      if (retry && id) {
+        const latest = await onboardingApi.verification();
+        if (
+          ['inbound_received', 'satisfied', 'completed'].includes(latest.status)
+        ) {
+          setIssued(null);
+          // Without an issued ID the query already follows the latest check.
+          if (!issuedId) await check.refetch();
+          return;
+        }
+      }
       const result = await onboardingApi.createChallenge(
         { expectedVersion: setup.version, reissue: true },
         { idempotencyKey: crypto.randomUUID() },
@@ -184,7 +197,7 @@ export function useVerification({ status, refresh }: OnboardingScreenProps) {
     busy,
     error: message || checkError,
     failedAction,
-    create,
+    create: () => create(true),
     project,
   };
 }
