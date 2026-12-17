@@ -2,11 +2,19 @@
   "accounting_since": "2026-12-17T11:47:30.633837+00:00",
   "doc": "plans/ONBOARDING-SAY-HELLO.md",
   "human_touches": 0,
-  "status": "planning",
+  "status": "read",
   "steps": [
     {
       "at": "2026-12-17T11:47:30.610142+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-17T12:04:26.189362+00:00",
+      "step": "read"
+    },
+    {
+      "at": "2026-12-17T12:05:49.311209+00:00",
+      "step": "read"
     }
   ],
   "title": "Restore the Say Hello design",

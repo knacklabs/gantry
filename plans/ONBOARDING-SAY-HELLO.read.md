@@ -1,21 +1,21 @@
 ---
 reader: codex (gpt-6.1-sol)
-read_at: 2026-12-17T12:04:26.068566+00:00
-seconds: 191.095
-read_hash: 92d7a146d97ef50bb873072de9b62dff867a8ec4
-round: 1
-passed: no
-doc_seen: 92d7a146d97ef50bb873072de9b62dff867a8ec4
+read_at: 2026-12-17T12:05:49.188179+00:00
+seconds: 35.819
+read_hash: a57878a924bdeb592303bf98a2e87477a24db825
+round: 2
+passed: yes
+doc_seen: a57878a924bdeb592303bf98a2e87477a24db825
 spec_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
-notes_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+notes_seen: 0a6d920133d5fa91fe6d7bb49180e96dc291e6a8
 answers_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
 conversation: 01a283e0-c7ec-7351-b6db-d52bda5cb51a
 session:
 loop_choice:
 loop_reason:
 read_bar: narrow
-run_started_at: 2026-12-17T12:01:14.880544+00:00
-run_ended_at: 2026-12-17T12:04:25.960509+00:00
+run_started_at: 2026-12-17T12:05:13.271029+00:00
+run_ended_at: 2026-12-17T12:05:49.076199+00:00
 ---
 # Cold read notes
 
@@ -49,3 +49,7 @@ Only a genuine trade-off goes to the human, as a question with options.
    Raise: Test
    The current browser query requests the latest verification without an ID (`apps/web/src/features/onboarding/steps/verification/use-verification.ts:32`); the server returns the replacement rather than the old verification’s `invalidated` state (`apps/core/src/adapters/storage/postgres/repositories/onboarding/verification-store.postgres.ts:150`). With the proposed boolean “holds a message” input, that replacement can appear as `pending` alongside the first tab’s unusable message. The test at `plans/ONBOARDING-SAY-HELLO.md:108` reloads the original screen and checks invalidation through a direct API request. It would pass while an already open tab never shows the promised replacement label or retry button.
    Gain 3, Work 2, Harm 3
+
+## Round 2
+
+No findings.
