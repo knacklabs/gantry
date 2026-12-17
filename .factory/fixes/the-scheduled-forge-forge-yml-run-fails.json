@@ -2,6 +2,13 @@
   "accounting_since": "2026-12-17T10:37:52.775149+00:00",
   "base": "51c7ff0aaed43e9e7bc440ef4fadedc7026e2f2c",
   "branch": "fix/the-scheduled-forge-forge-yml-run-fails",
+  "chat": {
+    "approval": null,
+    "claude": null,
+    "conversation": "01a28394-9f21-78f2-a858-39f99c1992bf",
+    "head": null,
+    "start": "89d9e275247aad92510db1f81b970bea5f6d0fe8"
+  },
   "done_when": "Full test suite (1); full-suite-result of the scheduled forge (forge.yml) workflow pass again on the next scheduled run on main",
   "fix_kind": "mechanical",
   "fix_kind_explicit": true,
