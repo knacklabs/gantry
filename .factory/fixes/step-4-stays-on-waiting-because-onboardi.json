@@ -7,19 +7,36 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
+  "land": {
+    "rounds": 0,
+    "stop": null
+  },
+  "round": 1,
   "scope": [
     "apps/core/src/adapters/storage/postgres/repositories/onboarding/assignment-store.postgres.ts",
     "apps/core/src/adapters/storage/postgres/repositories/onboarding/workspace-store.postgres.ts",
     "apps/core/test/harness/onboarding-verification.ts",
     "apps/core/test/integration/onboarding-verification.postgres.integration.test.ts"
   ],
-  "status": "started",
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-17T19:33:53.859885+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-17T19:34:39.756161+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
+  "stuck": {
+    "close": null,
+    "head": "bf3858389cf9c60aa3a5f73465f5239de64d51dc",
+    "keys": {},
+    "round": null
+  },
   "touch_tracking": true,
-  "why": "Step 4 stays on waiting because onboarding saves the Slack channel conversation as conversation:<account>:<channel>, while the runtime stores the employee's Slack messages under conversation:<account>:sl:<channel>, so the challenge reply is never matched."
+  "why": "Step 4 stays on waiting because onboarding saves the Slack channel conversation as conversation:<account>:<channel>, while the runtime stores the employee's Slack messages under conversation:<account>:sl:<channel>, so the challenge reply is never matched.",
+  "worker": "claude"
 }
