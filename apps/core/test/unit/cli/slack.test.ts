@@ -31,7 +31,9 @@ import { runtimeSecretNameForAgent } from '@core/domain/provider/provider-runtim
 import {
   SLACK_APP_MANIFEST,
   SLACK_FEATURE_BOT_SCOPES,
+  SLACK_PEOPLE_BOT_SCOPES,
   SLACK_REQUIRED_BOT_SCOPES,
+  slackManifestPermissionGroups,
 } from '@core/cli/slack-install-scopes.js';
 
 const groupsStore = vi.hoisted(() => new Map<string, any>());
@@ -125,10 +127,11 @@ const strongEncryptionKey = Buffer.from(
 ).toString('base64');
 
 describe('Slack install scopes', () => {
-  it('uses one canonical fresh-install manifest with canvas and file scopes', () => {
+  it('uses one canonical fresh-install manifest with people scopes', () => {
     expect(SLACK_APP_MANIFEST.oauth_config.scopes.bot).toEqual([
       ...SLACK_REQUIRED_BOT_SCOPES,
       ...SLACK_FEATURE_BOT_SCOPES,
+      ...SLACK_PEOPLE_BOT_SCOPES,
     ]);
     expect(SLACK_FEATURE_BOT_SCOPES).toEqual([
       'channels:join',
@@ -138,6 +141,16 @@ describe('Slack install scopes', () => {
       'canvases:write',
       'reactions:write',
     ]);
+    expect(SLACK_PEOPLE_BOT_SCOPES).toEqual(['users:read']);
+  });
+
+  it('shows the people permission group in setup', () => {
+    expect(slackManifestPermissionGroups().at(-1)).toEqual({
+      title: "People's names and photos",
+      description:
+        'See the names and photos of people in your channels, so you can choose an approver by name.',
+      scopes: ['users:read'],
+    });
   });
 
   it('detects an upgraded Slack install missing canvas scopes', async () => {
@@ -155,9 +168,12 @@ describe('Slack install scopes', () => {
             {
               headers: {
                 'content-type': 'application/json',
-                'x-oauth-scopes': SLACK_REQUIRED_BOT_SCOPES.filter(
-                  (scope) => !scope.startsWith('canvases:'),
-                ).join(','),
+                'x-oauth-scopes': [
+                  ...SLACK_REQUIRED_BOT_SCOPES,
+                  ...SLACK_FEATURE_BOT_SCOPES.filter(
+                    (scope) => !scope.startsWith('canvases:'),
+                  ),
+                ].join(','),
               },
             },
           ),
@@ -172,44 +188,48 @@ describe('Slack install scopes', () => {
       ok: true,
       warning: expect.stringMatching(/canvases:read, canvases:write/),
     });
+    expect(result.warning).toContain('users:read');
   });
 
-  it('warns without failing when a valid Slack token lacks files:read', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(
-        async () =>
-          new Response(
-            JSON.stringify({
-              ok: true,
-              team: 'Existing workspace',
-              team_id: 'T1',
-              user_id: 'U1',
-            }),
-            {
-              headers: {
-                'content-type': 'application/json',
-                'x-oauth-scopes': [
-                  ...SLACK_REQUIRED_BOT_SCOPES,
-                  ...SLACK_FEATURE_BOT_SCOPES.filter(
-                    (scope) => scope !== 'files:read',
-                  ),
-                ].join(','),
+  it.each(['files:read', 'users:read'])(
+    'warns without failing when a valid Slack token lacks %s',
+    async (missing) => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(
+          async () =>
+            new Response(
+              JSON.stringify({
+                ok: true,
+                team: 'Existing workspace',
+                team_id: 'T1',
+                user_id: 'U1',
+              }),
+              {
+                headers: {
+                  'content-type': 'application/json',
+                  'x-oauth-scopes': SLACK_APP_MANIFEST.oauth_config.scopes.bot
+                    .filter((scope) => scope !== missing)
+                    .join(','),
+                },
               },
-            },
-          ),
-      ),
-    );
+            ),
+        ),
+      );
 
-    await expect(validateSlackBotToken('xoxb-existing')).resolves.toMatchObject(
-      {
+      await expect(
+        validateSlackBotToken('xoxb-existing'),
+      ).resolves.toMatchObject({
         ok: true,
         warning: expect.stringMatching(
-          /files:read.*reinstall.*docs\/operations\/slack-app-install\.md/i,
+          new RegExp(
+            missing + '.*reinstall.*docs/operations/slack-app-install\\.md',
+            'i',
+          ),
         ),
-      },
-    );
-  });
+      });
+    },
+  );
 });
 
 vi.mock('@core/cli/runtime-group-db.js', () => ({

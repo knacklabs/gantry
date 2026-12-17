@@ -209,6 +209,26 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
                 user: 'UAPPROVER',
               },
             });
+          if (url.pathname === '/api/auth.test')
+            return Response.json({
+              ok: true,
+              user_id: 'UBOTSELF1',
+            });
+          if (url.pathname === '/api/users.list')
+            return Response.json({
+              ok: true,
+              members: [
+                ...Object.entries(names).map(([id, real_name]) => ({
+                  id,
+                  real_name,
+                })),
+                { id: 'UBOTSELF1' },
+                { id: 'UOTHERBOT', is_bot: true },
+                { id: 'UGONE0001', deleted: true },
+                { id: 'USLACKBOT' },
+              ],
+              response_metadata: { next_cursor: '' },
+            });
           if (url.pathname === '/api/users.info') {
             const id = url.searchParams.get('user') ?? '';
             return Response.json({
@@ -231,7 +251,16 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           const pages =
             channel === 'CNEXT0001'
               ? [['USECOND', 'UREPLIER'], ['UOUTSIDER']]
-              : [['UAPPROVER'], ['UREPLIER', 'UOUTSIDER']];
+              : [
+                  [
+                    'UAPPROVER',
+                    'UBOTSELF1',
+                    'UOTHERBOT',
+                    'UGONE0001',
+                    'USLACKBOT',
+                  ],
+                  ['UREPLIER', 'UOUTSIDER'],
+                ];
           return Response.json({
             ok: true,
             members: pages[second ? 1 : 0],
@@ -707,6 +736,43 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         .click();
       await page.getByRole('option', { name, exact: true }).click();
     }
+
+    it("hides bots, removed people and the employee's own bot from the approver and reply lists", async () => {
+      await openAssignment();
+      await page
+        .getByRole('region', { name: 'Slack channel list' })
+        .getByRole('button', { name: /team-support/ })
+        .click();
+      const approver = page.getByRole('combobox', {
+        name: 'Approver',
+        exact: true,
+      });
+      const expectPeople = async (
+        role: 'option' | 'checkbox',
+        people: string[],
+      ) => {
+        for (const name of people)
+          await page.getByRole(role, { name, exact: true }).waitFor();
+        expect(await page.getByRole(role).count()).toBe(people.length);
+      };
+      await approver.click();
+      await expectPeople('option', ['Alex Morgan']);
+      await page.keyboard.press('Escape');
+      await page
+        .getByRole('button', { name: 'Load more members', exact: true })
+        .click();
+      await page
+        .getByRole('button', { name: /Load(ing)? more members/ })
+        .waitFor({ state: 'hidden' });
+      const people = ['Alex Morgan', 'Sam Rivera', 'Taylor Chen'];
+      await approver.click();
+      await expectPeople('option', people);
+      await page
+        .getByRole('option', { name: 'Alex Morgan', exact: true })
+        .click();
+      await page.getByRole('radio', { name: 'Selected people' }).check();
+      await expectPeople('checkbox', people);
+    }, 60_000);
 
     it('sets the approver and replies for each channel, with explainers and Same for all', async () => {
       await openAssignment();

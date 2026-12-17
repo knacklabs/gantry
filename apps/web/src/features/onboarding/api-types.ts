@@ -143,9 +143,30 @@ export type OnboardingWorkspaceJoinResponse = OnboardingOperationResult;
 export interface OnboardingMembersRequest extends OnboardingPageRequest {
   providerAccountId: string;
   externalConversationId: string;
+  refresh?: 1;
+}
+export interface OnboardingPerson {
+  externalUserId: string;
+  displayName: string;
+  handle?: string;
+  avatarUrl?: string;
+}
+export interface OnboardingPeopleRequest {
+  providerAccountId: string;
+  externalUserIds: string[];
+  refresh?: 1;
+}
+export type OnboardingNamesStatus =
+  | 'shown'
+  | 'needs_permission'
+  | 'unavailable';
+export interface OnboardingPeopleResponse {
+  people: OnboardingPerson[];
+  namesStatus: OnboardingNamesStatus;
 }
 export interface OnboardingMembersResponse {
-  members: Array<{ externalUserId: string; displayName: string }>;
+  members: OnboardingPerson[];
+  namesStatus: OnboardingNamesStatus;
   nextCursor: string | null;
 }
 export interface OnboardingAssignmentRequest extends OnboardingVersionRequest {

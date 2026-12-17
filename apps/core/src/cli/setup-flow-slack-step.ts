@@ -1,6 +1,6 @@
 import * as p from '@clack/prompts';
 import {
-  SLACK_FEATURE_BOT_SCOPES,
+  SLACK_OPTIONAL_BOT_SCOPES,
   SLACK_REQUIRED_BOT_SCOPES,
 } from './slack-install-scopes.js';
 import {
@@ -32,7 +32,7 @@ export async function runSlackStep(draft: SetupDraft): Promise<FlowAction> {
       '1. Create a Slack app from app settings for the target workspace.',
       '2. Add a bot user and bot scopes for posting, conversation discovery, and message events.',
       `   Required bot scopes: ${SLACK_REQUIRED_BOT_SCOPES.join(', ')}.`,
-      `   Optional bot scopes: ${SLACK_FEATURE_BOT_SCOPES.join(', ')}.`,
+      `   Optional bot scopes: ${SLACK_OPTIONAL_BOT_SCOPES.join(', ')}.`,
       '3. Enable Socket Mode and generate an app-level token with connections:write.',
       '4. For Slack DMs, enable App Home > Messages Tab and allow users to send messages from the tab.',
       '5. Install or reinstall the app to the workspace after changing any scope or App Home setting; existing installations need reauthorization.',

@@ -22,7 +22,10 @@ import { handleOnboardingModelRoute } from './browser-onboarding-model.js';
 import { handleOnboardingSetupRoute } from './browser-onboarding-setup.js';
 import { handleOnboardingStatusRoute } from './browser-onboarding-status.js';
 import { handleOnboardingWorkspaceRoute } from './browser-onboarding-workspace.js';
-import { handleOnboardingMembersRoute } from './browser-onboarding-members.js';
+import {
+  handleOnboardingMembersRoute,
+  handleOnboardingPeopleRoute,
+} from './browser-onboarding-members.js';
 import { handleOnboardingAssignmentRoute } from './browser-onboarding-assignment.js';
 import { handleOnboardingVerificationRoute } from './browser-onboarding-verification.js';
 
@@ -129,6 +132,8 @@ export async function handleBrowserOnboardingRoutes(
       await handleOnboardingAssignmentRoute(input);
     else if (pathname === ONBOARDING_ROUTES.members.path)
       await handleOnboardingMembersRoute(input);
+    else if (pathname === ONBOARDING_ROUTES.people.path)
+      await handleOnboardingPeopleRoute(input);
     else await handleOnboardingVerificationRoute(input);
   } catch (error) {
     if (!(error instanceof ApplicationError))

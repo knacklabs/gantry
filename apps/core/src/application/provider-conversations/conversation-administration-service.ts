@@ -42,11 +42,24 @@ export interface ConversationMemberPage {
   nextCursor: string | null;
 }
 
+export interface ConversationPerson {
+  externalUserId: string;
+  displayName: string;
+  handle?: string;
+  avatarUrl?: string;
+}
+
+export interface MemberDescription {
+  people: ConversationPerson[];
+  namesStatus: 'shown' | 'needs_permission' | 'unavailable';
+}
+
 export interface ConversationMembershipValidator {
-  resolveMemberDisplayName?(input: {
+  describeMembers?(input: {
     providerAccount: ProviderAccount;
-    externalUserId: string;
-  }): Promise<string | null>;
+    externalUserIds: string[];
+    refresh?: boolean;
+  }): Promise<MemberDescription | null>;
   resolveDirectConversationCounterpart?(
     input: ConversationMembershipValidationInput,
   ): Promise<string | null>;
@@ -254,37 +267,43 @@ export class ConversationAdministrationService {
     return page;
   }
 
+  async describeMembers(input: {
+    providerAccount: ProviderAccount;
+    externalUserIds: string[];
+    refresh?: boolean;
+  }): Promise<MemberDescription> {
+    return (
+      (await this.membershipValidator?.describeMembers?.(input)) ?? {
+        people: input.externalUserIds.map((externalUserId) => ({
+          externalUserId,
+          displayName: externalUserId,
+        })),
+        namesStatus: 'unavailable',
+      }
+    );
+  }
+
   async listConversationMembers(
     input: {
       appId: AppId;
       conversationId: ConversationId;
       cursor?: string;
       limit: number;
+      refresh?: boolean;
     },
     selection?: {
       conversation: Conversation;
       providerAccount: ProviderAccount;
     },
-  ): Promise<{
-    members: Array<{ externalUserId: string; displayName: string }>;
-    nextCursor: string | null;
-  }> {
-    const page = await this.listConversationMemberIds(input, selection);
-    const { providerAccount } =
-      selection ?? (await this.requireConversation(input));
-    const members = await Promise.all(
-      page.members.map(async (externalUserId) => ({
-        externalUserId,
-        displayName:
-          (
-            await this.membershipValidator?.resolveMemberDisplayName?.({
-              providerAccount,
-              externalUserId,
-            })
-          )?.trim() || externalUserId,
-      })),
-    );
-    return { members, nextCursor: page.nextCursor };
+  ) {
+    const selected = selection ?? (await this.requireConversation(input));
+    const page = await this.listConversationMemberIds(input, selected);
+    const { people, namesStatus } = await this.describeMembers({
+      providerAccount: selected.providerAccount,
+      externalUserIds: page.members,
+      refresh: input.refresh,
+    });
+    return { members: people, namesStatus, nextCursor: page.nextCursor };
   }
 
   async isControlApproverAllowed(input: {

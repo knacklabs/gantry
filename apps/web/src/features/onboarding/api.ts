@@ -3,6 +3,8 @@ import type {
   OnboardingAssignmentRequest,
   OnboardingAssignmentResponse,
   OnboardingErrorCode,
+  OnboardingPeopleRequest,
+  OnboardingPeopleResponse,
   OnboardingMembersRequest,
   OnboardingMembersResponse,
   OnboardingModelCheckRequest,
@@ -236,6 +238,8 @@ export const onboardingApi = {
       body,
       options,
     ),
+  people: (params: OnboardingPeopleRequest, options?: ReadOptions) =>
+    request<OnboardingPeopleResponse>(query('people', params), options),
   members: (params: OnboardingMembersRequest, options?: ReadOptions) =>
     request<OnboardingMembersResponse>(query('members', params), options),
   assign: (

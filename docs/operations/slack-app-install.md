@@ -4,8 +4,14 @@ Gantry's Slack bot installation requests these bot scopes:
 
 `chat:write`, `files:read`, `files:write`, `canvases:read`,
 `canvases:write`, `app_mentions:read`, `channels:read`, `channels:history`,
-`groups:read`, `groups:history`, `im:read`, `im:history`, `mpim:read`, and
-`mpim:history`, `channels:join`, and `reactions:write`.
+`groups:read`, `groups:history`, `im:read`, `im:history`, `mpim:read`,
+`mpim:history`, `channels:join`, `reactions:write`, and `users:read`.
+
+`users:read` is optional. It lets Gantry show people's names and photos and
+identify bots in channel member lists. It does not grant access to email
+addresses. Existing installations can continue without it. Slack does not
+provide names, photos, or bot status for other members until you add this
+permission. Add `users:read` in Slack app settings and reinstall the app.
 
 `reactions:write` is optional. It lets Gantry add and remove message reactions,
 including the seen and running indicators. Gantry accepts a token without this
