@@ -1,5 +1,6 @@
 {
   "accounting_since": "2026-12-17T08:35:13.425065+00:00",
+  "allow_large": "Owner asked for this fix: change the post-sign-in redirect to /ui/ in browser-auth.ts and auth-pages.tsx, keeping ?reauthenticated=1",
   "base": "0814b4de8f7a3e7d5a5c556c06b07587ad066daa",
   "branch": "fix/after-sign-in-the-redirect-omits-the-tra",
   "chat": {
@@ -12,7 +13,7 @@
   "done_when": "Successful sign-in opens the console at /ui/, and reauthentication keeps its confirmation parameter.",
   "fix_kind": "backend",
   "fix_kind_explicit": true,
-  "human_touches": 0,
+  "human_touches": 1,
   "kind": "fix",
   "round": 1,
   "scope": [
@@ -21,7 +22,7 @@
     "apps/web/src/features/auth/auth-pages.test.tsx",
     "apps/web/src/features/auth/auth-pages.tsx"
   ],
-  "status": "working",
+  "status": "started",
   "steps": [
     {
       "at": "2026-12-17T08:35:13.400786+00:00",
@@ -39,7 +40,11 @@
     "keys": {},
     "round": null
   },
+  "touch_ids": [
+    "318ebe9a8775702914f9a3af"
+  ],
   "touch_tracking": true,
+  "touches": 1,
   "why": "After sign-in, the redirect omits the trailing slash required by the local development server, so people see an error page instead of the console.",
   "worker": "codex"
 }
