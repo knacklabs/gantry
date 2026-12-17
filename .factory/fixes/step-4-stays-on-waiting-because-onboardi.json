@@ -1,0 +1,25 @@
+{
+  "accounting_since": "2026-12-17T19:33:53.910355+00:00",
+  "base": "6ea71e8ff87a4dd9b06e29e57bc68139885be99f",
+  "branch": "fix/step-4-stays-on-waiting-because-onboardi",
+  "done_when": "After the approver sends the code and the employee replies in Slack, the onboarding verification becomes satisfied and step 4 moves on, proven by a Postgres integration test in which the conversation row is not pre-created by the harness.",
+  "fix_kind": "backend",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "scope": [
+    "apps/core/src/adapters/storage/postgres/repositories/onboarding/assignment-store.postgres.ts",
+    "apps/core/src/adapters/storage/postgres/repositories/onboarding/workspace-store.postgres.ts",
+    "apps/core/test/harness/onboarding-verification.ts",
+    "apps/core/test/integration/onboarding-verification.postgres.integration.test.ts"
+  ],
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-17T19:33:53.859885+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true,
+  "why": "Step 4 stays on waiting because onboarding saves the Slack channel conversation as conversation:<account>:<channel>, while the runtime stores the employee's Slack messages under conversation:<account>:sl:<channel>, so the challenge reply is never matched."
+}
