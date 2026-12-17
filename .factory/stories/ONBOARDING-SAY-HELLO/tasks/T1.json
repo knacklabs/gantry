@@ -1,0 +1,13 @@
+{
+  "accounting_since": "2026-12-17T12:06:51.497992+00:00",
+  "branch": "task/ONBOARDING-SAY-HELLO-T1",
+  "human_touches": 0,
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-17T12:06:51.472003+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true
+}
