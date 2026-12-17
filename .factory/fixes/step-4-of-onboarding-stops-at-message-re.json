@@ -7,16 +7,33 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
+  "known": [],
   "land": {
     "rounds": 0,
     "stop": null
+  },
+  "review": {
+    "branch_diff": "d666877271f85f0938d07e1c6e2efdf8157dc621c267d408d587b061c073d373",
+    "changed": "b9d0ffdd8a797f48d9cc2d83841813f3c9ed5c7c2ced55c264fc94725356ca45",
+    "commit": "9d5bb5d59f369b436cf6be9b54090da16f8a7caf",
+    "dismissals": [],
+    "finding_numbers": {},
+    "findings": [],
+    "id": "c0113a50-a148-4afc-94e8-52ff8b915e68",
+    "last_finding_number": 0,
+    "mechanical": true,
+    "skipped": {
+      "by": "Ashirwad Shetye",
+      "reason": "Owner asked to review with subagents because Codex is over its limit and the Claude CLI is signed out. An independent Claude subagent that did not build reviewed the diff: ready, no blocking findings."
+    },
+    "status": "clean"
   },
   "round": 1,
   "scope": [
     "apps/core/src/adapters/storage/postgres/repositories/onboarding/verification-store.postgres.ts",
     "apps/core/test/integration/onboarding-verification.postgres.integration.test.ts"
   ],
-  "status": "working",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-17T20:36:50.093913+00:00",
@@ -26,6 +43,10 @@
       "at": "2026-12-17T20:37:11.265534+00:00",
       "round": 1,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-17T20:44:41.648433+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
