@@ -19,7 +19,7 @@ const severity = { shown: 0, unavailable: 1, needs_permission: 2 };
 export function useChannelMembers(
   accountId: string,
   conversation: Selection | undefined,
-  savedIds: string[],
+  selectedIds: string[],
 ) {
   const client = useQueryClient();
   const [checking, setChecking] = useState(false);
@@ -53,7 +53,7 @@ export function useChannelMembers(
         people.set(person.externalUserId, person);
   }
 
-  const requestedIds = [...new Set(savedIds)]
+  const requestedIds = [...new Set(selectedIds)]
     .filter((id) => !people.has(id))
     .sort();
   const peopleLookup = useQuery({
@@ -148,13 +148,18 @@ export function useChannelMembers(
   return {
     people,
     filteredIds: peopleLookup.data?.filteredIds,
-    resolving: requestedIds.length > 0 && !direct && peopleLookup.isPending,
+    resolving:
+      checking ||
+      (requestedIds.length > 0 && !direct && peopleLookup.isPending),
     error: refreshError ?? members.error,
     fields: {
       direct,
       members: pagePeople,
       loading: !direct && (members.isPending || emptyWithNextPage),
       manual,
+      retryPeople: peopleLookup.isError
+        ? () => void peopleLookup.refetch()
+        : undefined,
       retry: () => {
         setRefreshError(undefined);
         void members.refetch();

@@ -140,15 +140,13 @@ function AssignmentForm({ status, navigate, refresh }: OnboardingScreenProps) {
       setRefused(undefined);
     setError(null);
   }
-  const selectedConversationIds = new Set(selection.map(({ id }) => id));
-  const savedPeopleIds = status.conversations
-    .filter((item) => selectedConversationIds.has(item.externalConversationId))
-    .flatMap((item) => [
-      item.approverExternalUserId ?? '',
-      ...item.replyAllowedExternalUserIds,
-    ])
-    .filter(Boolean);
-  const members = useChannelMembers(accountId, conversation, savedPeopleIds);
+  const selectedPeopleIds = Object.values(settings).flatMap(
+    ({ approver, replyIds }) =>
+      /^[UW][A-Z0-9]{2,20}$/.test(approver)
+        ? [approver, ...replyIds]
+        : replyIds,
+  );
+  const members = useChannelMembers(accountId, conversation, selectedPeopleIds);
   useEffect(() => {
     if (!members.filteredIds?.length) return;
     const filtered = new Set(members.filteredIds);

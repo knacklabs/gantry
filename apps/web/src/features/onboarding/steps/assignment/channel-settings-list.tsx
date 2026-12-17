@@ -106,10 +106,7 @@ export function ChannelSettingsList({
                         {approver ? (
                           <>
                             <PersonAvatar person={approver} size="tiny" />
-                            <PersonLabel
-                              person={{ ...approver, handle: undefined }}
-                              variant="inline"
-                            />
+                            <PersonLabel person={approver} variant="inline" />
                           </>
                         ) : kind === 'direct' ? (
                           name

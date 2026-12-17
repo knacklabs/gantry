@@ -177,6 +177,7 @@ export function workspaceBrowser() {
             members: slack.members.map((id) => ({
               id,
               real_name: memberName(id),
+              is_bot: id === 'UOTHERBOT',
             })),
             response_metadata: { next_cursor: '' },
           });

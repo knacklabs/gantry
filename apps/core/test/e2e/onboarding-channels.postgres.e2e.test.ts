@@ -413,7 +413,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)('Assign Work channels', () => {
   it('connects without the Users permission and the approver list explains how to add it', async () => {
     const { page, slack, calls } = fixture.current;
     slack.usersPermission = false;
-    slack.members.push('UBOT12345');
+    slack.members.push('UBOT12345', 'UOTHERBOT');
     const { box, pills } = await openChannels(false);
     await box.press('End');
     await expect.poll(() => pills.count()).toBe(30);
@@ -432,7 +432,11 @@ describe.skipIf(!hasPostgresIntegrationDatabase)('Assign Work channels', () => {
         .click();
       await settings.getByRole('button', { name }).click();
       await hint.waitFor();
-      expect(await hint.textContent()).toContain('users:read');
+      expect(await hint.getByRole('listitem').allInnerTexts()).toEqual([
+        "Open your Slack app's settings and go to OAuth & Permissions.",
+        'Under Bot Token Scopes, add users:read (the Users permission).',
+        'Click Reinstall to Workspace, then come back and press Check again.',
+      ]);
       const link = hint.getByRole('link', { name: 'Open Slack app settings' });
       expect(await link.getAttribute('href')).toBe(
         'https://api.slack.com/apps',
@@ -454,14 +458,23 @@ describe.skipIf(!hasPostgresIntegrationDatabase)('Assign Work channels', () => {
           id === 'UBOT12345' ? 0 : 1,
         );
       }
-      await page.keyboard.press('Escape');
+      await options.filter({ hasText: 'UAPPROVER' }).click();
     }
     await captureAssignmentState(page, 'users-permission-note', hint);
+    await page.getByRole('radio', { name: 'Selected people' }).check();
+    const bot = page.getByRole('checkbox', { name: 'UOTHERBOT' });
+    await bot.check();
+    const project = settings.getByRole('button', { name: /project-1\b/ });
+    expect(await project.textContent()).toContain('2 people');
     slack.usersPermission = true;
     await page
       .getByRole('button', { name: 'Check again', exact: true })
       .click();
     await hint.waitFor({ state: 'hidden' });
+    await expect
+      .poll(() => project.textContent())
+      .toContain('Alex Morgan · 1 person');
+    expect(await bot.count()).toBe(0);
     for (const name of [/project-1\b/, /team-support/]) {
       await settings.getByRole('button', { name }).click();
       await approver.click();

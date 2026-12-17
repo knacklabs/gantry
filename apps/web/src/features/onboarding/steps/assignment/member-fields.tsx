@@ -29,6 +29,7 @@ export function MemberFields({
   error,
   manual,
   retry,
+  retryPeople,
   more,
   loadingMore,
   loadMore,
@@ -51,6 +52,7 @@ export function MemberFields({
   error: string | null;
   manual: boolean;
   retry: () => void;
+  retryPeople?: () => void;
   more: boolean;
   loadingMore: boolean;
   loadMore: () => void;
@@ -153,7 +155,7 @@ export function MemberFields({
                   pageCount={pageCount}
                   error={error}
                   footer={
-                    namesStatus === 'needs_permission'
+                    namesStatus !== 'shown'
                       ? `${employee} itself is not listed. Other bots are hidden once Slack shares names.`
                       : undefined
                   }
@@ -175,6 +177,14 @@ export function MemberFields({
               <Button type="button" variant="outline" onClick={retry}>
                 Retry members
               </Button>
+            )}
+            {retryPeople && (
+              <div className="assignment-join assignment-help" role="alert">
+                Could not load saved names. Your selections are still here.
+                <Button type="button" variant="outline" onClick={retryPeople}>
+                  Retry saved names
+                </Button>
+              </div>
             )}
             {more && (
               <Button

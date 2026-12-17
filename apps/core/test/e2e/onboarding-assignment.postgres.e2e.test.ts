@@ -120,6 +120,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
     let profiles: Record<string, { display_name: string; image_72?: string }> =
       {};
     let extraMembers: string[] = [];
+    let rateLimited = false;
     let customerJoined = true;
     const originalFetch = globalThis.fetch;
     const latest = async () => {
@@ -139,6 +140,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       paginatedChannelFixture = false;
       profiles = {};
       extraMembers = [];
+      rateLimited = false;
       customerJoined = true;
       vi.stubEnv('SECRET_ENCRYPTION_KEY', randomBytes(32).toString('base64'));
       vi.stubEnv('SECRET_ENCRYPTION_KEYRING_JSON', '');
@@ -220,6 +222,8 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
               ok: true,
               user_id: 'UBOTSELF1',
             });
+          if (url.pathname === '/api/users.list' && rateLimited)
+            return new Response(null, { status: 429 });
           if (url.pathname === '/api/users.list')
             return Response.json({
               ok: true,
@@ -377,7 +381,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       await target.goto(
         await createLocalAuthorizationUrl({ canonicalOrigin: origin }),
       );
-      await target.waitForURL(`${origin}/ui/onboarding`);
+      await target.waitForURL(`${origin}/ui/onboarding`, { timeout: 15_000 });
     }
     async function openAssignment(target: Page = page) {
       const failures: Array<{ pathname: string; status: number }> = [];
@@ -893,11 +897,11 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       await page.keyboard.press('Enter');
       expect(await approver.innerText()).toContain('Priya Raman');
       expect(await approver.innerText()).toContain('@priya');
-      expect(
-        await approver.evaluate(
-          (trigger) => trigger === document.activeElement,
-        ),
-      ).toBe(true);
+      await expect
+        .poll(() =>
+          approver.evaluate((trigger) => trigger === document.activeElement),
+        )
+        .toBe(true);
       await page.getByRole('radio', { name: 'Selected people' }).check();
       await page
         .getByRole('checkbox', { name: 'Sam Rivera', exact: true })
@@ -917,10 +921,10 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       await openAssignment();
       await expect
         .poll(() => first.textContent())
-        .toContain('Alex Morgan · 2 people');
+        .toContain('Alex Morgan@alex · 2 people');
       await expect
         .poll(() => second.textContent())
-        .toContain('Priya Raman · 2 people');
+        .toContain('Priya Raman@priya · 2 people');
       await captureAssignmentState(page, 'channel-row-summaries', settings);
       expect(await second.getAttribute('aria-expanded')).toBe('false');
       expect(
@@ -997,6 +1001,64 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       await expect
         .poll(() => second.textContent())
         .toContain('Priya Raman · 106 people');
+      await second.click();
+      for (const name of ['Person 0', 'Person 104']) {
+        expect(
+          await page.getByRole('checkbox', { name, exact: true }).isChecked(),
+        ).toBe(true);
+      }
+    }, 60_000);
+
+    it('retries saved names without losing selected replies when the lookup fails', async () => {
+      await saveAssignment([
+        {
+          externalConversationId: 'COLD00001',
+          approverExternalUserId: 'UAPPROVER',
+          replyAllowedExternalUserIds: ['UREPLIER'],
+        },
+      ]);
+      await page.route(
+        '**/ui/api/onboarding/people?*',
+        (route) => route.abort(),
+        { times: 1 },
+      );
+      await openAssignment();
+      await page
+        .getByText(
+          'Could not load saved names. Your selections are still here.',
+        )
+        .waitFor();
+      expect(
+        await page.getByRole('checkbox', { name: 'UREPLIER' }).isChecked(),
+      ).toBe(true);
+      await page.getByRole('button', { name: 'Retry saved names' }).click();
+      expect(
+        await page.getByRole('checkbox', { name: 'Sam Rivera' }).isChecked(),
+      ).toBe(true);
+    }, 60_000);
+
+    it('warns about bots and offers code search when Slack rate limits names', async () => {
+      rateLimited = true;
+      await openAssignment();
+      await page
+        .getByRole('region', { name: 'Slack channel list' })
+        .getByRole('button', { name: /team-support/ })
+        .click();
+      await page.getByText('Slack did not send names just now.').waitFor();
+      await page
+        .getByRole('combobox', { name: 'Approver', exact: true })
+        .click();
+      await page.getByRole('option').filter({ hasText: 'UOTHERBOT' }).waitFor();
+      expect(
+        await page
+          .getByRole('combobox', { name: 'Search by member code' })
+          .isVisible(),
+      ).toBe(true);
+      expect(
+        await page
+          .getByText(/Other bots are hidden once Slack shares names/)
+          .isVisible(),
+      ).toBe(true);
     }, 60_000);
 
     it('keeps bots out of saved selected people after a reload', async () => {
