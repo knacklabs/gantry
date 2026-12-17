@@ -1,6 +1,13 @@
 {
   "accounting_since": "2026-12-17T10:11:37.140883+00:00",
   "branch": "task/SLACK-PEOPLE-1-T1",
+  "chat": {
+    "approval": "2bce1d037ca1f3adc4269f11b3e4ae798553b8d000788d11baf040a91aaf0542",
+    "claude": null,
+    "conversation": "01a2837c-8ef1-79c3-8b89-4896d2752a5e",
+    "head": null,
+    "start": "18aa860768ba25cbecca3b2d458796f2e4b561b1"
+  },
   "human_touches": 0,
   "round": 1,
   "status": "working",
