@@ -1,15 +1,11 @@
-import {
-  ArrowRight,
-  CheckCircle2,
-  MessageSquare,
-  ShieldCheck,
-} from 'lucide-react';
+import { Check, ChevronRight } from 'lucide-react';
 
-import { Button, buttonVariants } from '../../../../ui/primitives/button';
-import { Input } from '../../../../ui/primitives/input';
+import { GantryGridMark } from '../../../../ui/compositions/gantry-logo';
+import { Button } from '../../../../ui/primitives/button';
+import { CopyButton } from '../../../../ui/primitives/copy-button';
 import type { OnboardingScreenProps } from '../registry';
 import { useVerification } from './use-verification';
-import { canOpenConsole } from './verification-state';
+import { canOpenConsole, verificationState } from './verification-state';
 import './verification.css';
 
 export function VerificationScreen(props: OnboardingScreenProps) {
@@ -26,179 +22,96 @@ function SavedVerification(props: OnboardingScreenProps) {
   const { status, navigate } = props;
   const {
     verification,
-    ready,
-    expired,
-    code,
+    slackMessage,
     busy,
-    message,
+    error,
     failedAction,
-    check,
-    checkError,
     create,
     project,
   } = useVerification(props);
   const complete = canOpenConsole(status);
-  const received = verification?.status === 'inbound_received';
-  const failed = verification?.projectionStatus === 'failed';
-  const terminal = ready || verification?.status === 'completed';
-  const checking = check.isFetching || busy;
-
+  const state = verificationState(
+    verification,
+    complete,
+    !!slackMessage,
+    failedAction,
+  );
+  const alert = complete
+    ? null
+    : error ||
+      (state.retry === 'project' &&
+        'Gantry could not finish setup. Retry runtime update.');
+  const open = (
+    <>
+      Open the console <ChevronRight size={15} aria-hidden="true" />
+    </>
+  );
   return (
     <section className="verification-step" aria-labelledby="verification-title">
       <header className="verification-heading">
-        <h1 id="verification-title">Say Hello</h1>
+        <h1 id="verification-title">
+          Ping {status.agent?.name || 'your agent'}
+        </h1>
         <p>
-          Send {status.agent?.name ?? 'your employee'} a verification code in{' '}
-          {status.conversation?.title ?? 'your Slack conversation'} and wait for
-          a real reply.
+          Open the selected Slack conversation and send this exact message from
+          the approver account. Gantry waits here until it lands.
         </p>
       </header>
-      <div className="verification-card" aria-busy={busy}>
-        {complete ? (
-          <CheckCircle2 className="verification-icon" aria-hidden="true" />
-        ) : terminal ? (
-          <ShieldCheck className="verification-icon" aria-hidden="true" />
-        ) : (
-          <MessageSquare className="verification-icon" aria-hidden="true" />
-        )}
-        <h2>
-          {complete
-            ? 'Your employee is ready'
-            : expired
-              ? 'This code is no longer active'
-              : ready
-                ? 'Slack reply verified'
-                : received
-                  ? 'Message received'
-                  : verification
-                    ? 'Waiting for your Slack message'
-                    : 'Test the connection'}
-        </h2>
-        <p role="status" aria-live="polite">
-          {complete
-            ? 'The Slack reply and runtime update are complete. You can open the Console.'
-            : expired
-              ? 'Request a new code, then send it in Slack. Your employee and earlier choices are saved.'
-              : terminal
-                ? failed
-                  ? 'The reply is saved, but the runtime update failed. Retry the update to finish setup.'
-                  : 'Your reply is saved. Apply the runtime update to finish setup.'
-                : received
-                  ? 'Your message reached Gantry. Wait for your employee to reply in the same Slack thread.'
-                  : verification
-                    ? code
-                      ? 'Mention your employee with this code. Send it from a person allowed to get replies, and keep the reply in the same thread.'
-                      : 'This code is hidden after leaving the screen. Show code again to issue a fresh one, or check for a reply you already sent.'
-                    : 'Create a code to confirm that messages reach your employee and it can reply.'}
-        </p>
-        {code && (
-          <div className="verification-code">
-            <label htmlFor="verification-code">Verification code</label>
-            <Input
-              id="verification-code"
-              value={code}
-              readOnly
-              autoComplete="off"
-              spellCheck={false}
-            />
-            <p>
-              Expires at{' '}
-              {new Intl.DateTimeFormat(undefined, {
-                hour: '2-digit',
-                minute: '2-digit',
-                timeZoneName: 'short',
-              }).format(new Date(verification!.expiresAt))}
-              .
-            </p>
+      <div className="onboarding-card onboarding-hello" aria-busy={busy}>
+        {(slackMessage || state.preparing) && (
+          <div className="onboarding-ping">
+            <code>{slackMessage || state.label}</code>
+            {slackMessage && (
+              <CopyButton
+                key={verification?.id}
+                value={slackMessage}
+                label="Copy"
+                size="sm"
+                variant="outline"
+              />
+            )}
           </div>
         )}
-        {check.isError && (
-          <div role="alert" className="verification-error">
-            <p>{checkError}</p>
-            <Button
-              variant="outline"
-              disabled={checking}
-              onClick={() => void check.refetch()}
-            >
-              Retry status check
-            </Button>
-          </div>
-        )}
-        {message && (
-          <p role="alert" className="verification-error">
-            {message}
-          </p>
-        )}
+        <GantryGridMark size="hero" />
         {!complete && (
-          <div className="verification-actions">
-            {failedAction === 'create' && (
-              <Button
-                disabled={checking}
-                onClick={() => void create(false, true)}
-              >
-                Retry creating code
-              </Button>
-            )}
-            {!verification && !failedAction && (
-              <Button disabled={checking} onClick={() => void create(false)}>
-                Create verification code
-              </Button>
-            )}
-            {terminal ? (
-              <Button
-                disabled={checking || check.isError}
-                onClick={() => void project()}
-              >
-                {busy
-                  ? 'Updating runtime…'
-                  : verification?.status === 'completed'
-                    ? 'Check saved completion'
-                    : failed
-                      ? 'Retry runtime update'
-                      : 'Apply runtime update'}
-              </Button>
-            ) : verification ? (
-              <>
-                {!expired && (
-                  <Button
-                    variant="outline"
-                    disabled={checking}
-                    onClick={() => void check.refetch()}
-                  >
-                    Check for reply
-                  </Button>
-                )}
-                <Button
-                  variant={expired ? 'default' : 'outline'}
-                  disabled={checking}
-                  onClick={() => void create(true)}
-                >
-                  Show code again
-                </Button>
-              </>
-            ) : null}
-          </div>
+          <span className="onboarding-sweep" aria-hidden="true">
+            <i />
+          </span>
         )}
-        <p className="verification-note">
-          The Console unlocks after a verified Slack reply and a successful
-          runtime update.
+        <p role="status" aria-live="polite">
+          {state.checked && <Check size={16} aria-hidden="true" />}
+          {state.label}
         </p>
+        {state.retry && (
+          <Button
+            variant="outline"
+            className="onboarding-secondary"
+            disabled={busy}
+            onClick={state.retry === 'project' ? project : create}
+          >
+            {state.retry === 'project'
+              ? 'Retry runtime update'
+              : 'Retry with a new challenge'}
+          </Button>
+        )}
+        {alert && <small role="alert">{alert}</small>}
       </div>
       <footer className="verification-footer">
         <Button
           variant="outline"
+          className="onboarding-secondary"
           disabled={busy}
           onClick={() => navigate('assignment')}
         >
           Back
         </Button>
         {complete ? (
-          <a href="/ui/" className={buttonVariants()}>
-            Open Console <ArrowRight aria-hidden="true" />
+          <a href="/ui/" className="onboarding-primary">
+            {open}
           </a>
         ) : (
-          <Button disabled>
-            Open Console <ArrowRight aria-hidden="true" />
+          <Button className="onboarding-primary" disabled>
+            {open}
           </Button>
         )}
       </footer>

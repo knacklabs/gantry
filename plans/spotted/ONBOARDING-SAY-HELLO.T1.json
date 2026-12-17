@@ -1,0 +1,37 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/core/test/e2e/onboarding-verification.postgres.e2e.test.ts\tTest: Step 4 matches the requested branch's design, illustration, animation and copy in light and dark, on phone and desktop.\tONBOARDING-SAY-HELLO/T1",
+      "kind": "bug",
+      "path": "apps/core/test/e2e/onboarding-verification.postgres.e2e.test.ts",
+      "line": 816,
+      "text": "Test: Step 4 matches the requested branch's design, illustration, animation and copy in light and dark, on phone and desktop.",
+      "from": "blocking",
+      "item": "ONBOARDING-SAY-HELLO/T1",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/web/src/features/onboarding/steps/verification/use-verification.ts\tRetrying an invalidated challenge can cancel a Slack message already received in another tab\tONBOARDING-SAY-HELLO/T1",
+      "kind": "bug",
+      "path": "apps/web/src/features/onboarding/steps/verification/use-verification.ts",
+      "line": 144,
+      "text": "Retrying an invalidated challenge can cancel a Slack message already received in another tab",
+      "from": "blocking",
+      "item": "ONBOARDING-SAY-HELLO/T1",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "edge\tapps/web/src/features/onboarding/steps/verification/verification.css\tNot done: With reduced motion on, nothing moves.",
+      "kind": "edge",
+      "path": "apps/web/src/features/onboarding/steps/verification/verification.css",
+      "line": 195,
+      "text": "Not done: With reduced motion on, nothing moves.",
+      "from": "review",
+      "item": "ONBOARDING-SAY-HELLO/T1",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

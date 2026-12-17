@@ -2679,6 +2679,11 @@
       "key": "SLACK-PEOPLE-1",
       "title": "Show clear Slack names in onboarding",
       "order": 177
+    },
+    {
+      "key": "ONBOARDING-SAY-HELLO",
+      "title": "Restore the Say Hello design",
+      "order": 178
     }
   ],
   "epics": [
