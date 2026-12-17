@@ -9,9 +9,15 @@ import {
   saveRuntimeSettings,
 } from '@core/config/settings/runtime-settings.js';
 import { startTestControlServer } from '../harness/control-http-server.js';
-import { createPostgresIntegrationRuntime } from '../harness/postgres-integration-runtime.js';
+import {
+  createPostgresIntegrationRuntime,
+  hasPostgresIntegrationDatabase,
+} from '../harness/postgres-integration-runtime.js';
 
-it('opens the console after hosted sign-in and confirms reauthentication', async () => {
+// reason: This integration test needs the Postgres database supplied by CI.
+const test = hasPostgresIntegrationDatabase ? it : it.skip;
+
+test('opens the console after hosted sign-in and confirms reauthentication', async () => {
   onTestFinished(() => {
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
