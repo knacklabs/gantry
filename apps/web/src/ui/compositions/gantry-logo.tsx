@@ -39,6 +39,7 @@ export function GantryMark({ className }: { className: string }) {
   );
 }
 
+/* forge-ui-ignore spacing-scale: The approved hero mark has a 3px gap between its 13px cells. */
 const gridSizes = { hero: 'gap-[3px] [&>i]:size-[13px]' };
 
 export function GantryGridMark({ size }: { size: keyof typeof gridSizes }) {
