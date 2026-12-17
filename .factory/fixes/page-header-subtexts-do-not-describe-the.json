@@ -1,0 +1,68 @@
+{
+  "accounting_since": "2026-12-17T21:03:48.539362+00:00",
+  "base": "d245769dd345f03ec680ca4fec896a2d0f126bd4",
+  "branch": "fix/page-header-subtexts-do-not-describe-the",
+  "done_when": "Each console page header shows the eyebrow and one-line description from the owner's list, and page titles, detail pages, empty and error states and lab pages are unchanged.",
+  "fix_kind": "ui",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "scope": [
+    "apps/web/src/features/agents/routes/agents-route.tsx",
+    "apps/web/src/features/agents/routes/role-library-route.tsx",
+    "apps/web/src/features/archives/archives-route.tsx",
+    "apps/web/src/features/channel-accounts/routes/channel-accounts-route.tsx",
+    "apps/web/src/features/chat/routes/chat-route.tsx",
+    "apps/web/src/features/chat/routes/memory-route.tsx",
+    "apps/web/src/features/operations/routes/conversations-route.tsx",
+    "apps/web/src/features/operations/routes/diagnostics-route.tsx",
+    "apps/web/src/features/operations/routes/interactions-route.tsx",
+    "apps/web/src/features/operations/routes/mcp-servers-route.tsx",
+    "apps/web/src/features/operations/routes/overview-route.tsx",
+    "apps/web/src/features/operations/routes/providers-route.tsx",
+    "apps/web/src/features/operations/routes/skills-route.tsx",
+    "apps/web/src/features/people/routes/people-route.tsx",
+    "apps/web/src/features/runtime/routes/activity-route.tsx",
+    "apps/web/src/features/runtime/routes/capacity-route.tsx",
+    "apps/web/src/features/runtime/routes/guardrails-route.tsx",
+    "apps/web/src/features/runtime/routes/jobs-route.tsx",
+    "apps/web/src/features/runtime/routes/memory-engine-route.tsx",
+    "apps/web/src/features/runtime/routes/models-route.tsx"
+  ],
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-17T21:03:48.486027+00:00",
+      "step": "start"
+    }
+  ],
+  "stop": {
+    "at": "2026-12-17T21:03:46.653509+00:00",
+    "predicted_files": [
+      "apps/web/src/features/agents/routes/agents-route.tsx",
+      "apps/web/src/features/agents/routes/role-library-route.tsx",
+      "apps/web/src/features/archives/archives-route.tsx",
+      "apps/web/src/features/channel-accounts/routes/channel-accounts-route.tsx",
+      "apps/web/src/features/chat/routes/chat-route.tsx",
+      "apps/web/src/features/chat/routes/memory-route.tsx",
+      "apps/web/src/features/operations/routes/conversations-route.tsx",
+      "apps/web/src/features/operations/routes/diagnostics-route.tsx",
+      "apps/web/src/features/operations/routes/interactions-route.tsx",
+      "apps/web/src/features/operations/routes/mcp-servers-route.tsx",
+      "apps/web/src/features/operations/routes/overview-route.tsx",
+      "apps/web/src/features/operations/routes/providers-route.tsx",
+      "apps/web/src/features/operations/routes/skills-route.tsx",
+      "apps/web/src/features/people/routes/people-route.tsx",
+      "apps/web/src/features/runtime/routes/activity-route.tsx",
+      "apps/web/src/features/runtime/routes/capacity-route.tsx",
+      "apps/web/src/features/runtime/routes/guardrails-route.tsx",
+      "apps/web/src/features/runtime/routes/jobs-route.tsx",
+      "apps/web/src/features/runtime/routes/memory-engine-route.tsx",
+      "apps/web/src/features/runtime/routes/models-route.tsx"
+    ],
+    "question": "Allow this fix to change 20 code files: apps/web/src/features/agents/routes/agents-route.tsx, apps/web/src/features/agents/routes/role-library-route.tsx, apps/web/src/features/archives/archives-route.tsx, apps/web/src/features/channel-accounts/routes/channel-accounts-route.tsx, apps/web/src/features/chat/routes/chat-route.tsx, apps/web/src/features/chat/routes/memory-route.tsx, apps/web/src/features/operations/routes/conversations-route.tsx, apps/web/src/features/operations/routes/diagnostics-route.tsx, apps/web/src/features/operations/routes/interactions-route.tsx, apps/web/src/features/operations/routes/mcp-servers-route.tsx, apps/web/src/features/operations/routes/overview-route.tsx, apps/web/src/features/operations/routes/providers-route.tsx, apps/web/src/features/operations/routes/skills-route.tsx, apps/web/src/features/people/routes/people-route.tsx, apps/web/src/features/runtime/routes/activity-route.tsx, apps/web/src/features/runtime/routes/capacity-route.tsx, apps/web/src/features/runtime/routes/guardrails-route.tsx, apps/web/src/features/runtime/routes/jobs-route.tsx, apps/web/src/features/runtime/routes/memory-engine-route.tsx, apps/web/src/features/runtime/routes/models-route.tsx?",
+    "wait_id": "4d8c6998-758f-4d98-94c3-09b5f8058a1b"
+  },
+  "touch_tracking": true,
+  "why": "Page header subtexts do not describe their pages and eyebrows use groups that do not match the sidebar, so the owner wants the exact one-line copy and sidebar-group eyebrows from the idea."
+}
