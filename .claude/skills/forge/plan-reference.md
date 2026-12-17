@@ -24,6 +24,10 @@ For a check that can only run after merge, use
 The pull request keeps that check and its owner. For a check due before merge, close reads the
 builder's proof even when it skips model review. An owner split moves the check to the follow-up
 task. Other kept notes stay accepted risks.
+Never assign `forge test --full` as a pre-close check on a worker branch (including a story's final
+part): `forge test --full` runs only on the latest commit of the default branch and refuses worker
+branches. For branch full-suite proof, name `forge.toml`'s configured `test` command directly, or
+assign `forge test --full` as an after-merge check on the default branch.
 
 Start with `forge start "<their words>"`. A spec is optional: when Forge chooses a plan, its branch adds
 its missing roadmap entry, so no separate roadmap fix, spec read or spec confirmation is needed.
