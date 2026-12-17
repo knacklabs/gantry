@@ -2,12 +2,25 @@
   "accounting_since": "2026-12-17T12:06:51.497992+00:00",
   "branch": "task/ONBOARDING-SAY-HELLO-T1",
   "human_touches": 0,
-  "status": "started",
+  "round": 1,
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-17T12:06:51.472003+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-17T12:07:04.659988+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
-  "touch_tracking": true
+  "stuck": {
+    "close": null,
+    "head": "cfd2097d07ceeb27b6838ce32b14c8102a54b691",
+    "keys": {},
+    "round": null
+  },
+  "touch_tracking": true,
+  "worker": "codex"
 }
