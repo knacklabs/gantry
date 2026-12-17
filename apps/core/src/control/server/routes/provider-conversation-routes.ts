@@ -10,6 +10,7 @@ import {
 } from '@gantry/contracts';
 
 import { createRepositoryRuntimeSecretProvider } from '../../../adapters/credentials/repository-runtime-secret-provider.js';
+import { providerJidPrefix } from '../../../channels/provider-registry.js';
 import { RuntimeSecretConversationMembershipValidator } from '../../../channels/conversation-membership-validation.js';
 import {
   BuiltInControlChannelProviderCatalog,
@@ -95,6 +96,7 @@ function services(appId: AppId = 'default' as AppId) {
       discovery: new RuntimeSecretConversationDiscovery(runtimeSecrets),
       ids,
       clock,
+      providerJidPrefix,
     }),
     conversations: new ConversationControlService({
       conversations: repositories.conversations,

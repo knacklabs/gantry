@@ -38,7 +38,11 @@ import {
 import { stableSha256Json } from '../../../../../shared/stable-hash.js';
 import { nowIso } from '../../../../../shared/time/datetime.js';
 import { onboardingSetupsPostgres } from '../../schema/onboarding.js';
-import type { CanonicalDb } from '../canonical-graph-repository.postgres.js';
+import {
+  conversationIdForJid,
+  type CanonicalDb,
+} from '../canonical-graph-repository.postgres.js';
+import { providerJidPrefix } from '../../../../../channels/provider-registry.js';
 import { PostgresCapabilitySecretRepository } from '../capability-secret-repository.postgres.js';
 import {
   PostgresConversationRepository,
@@ -404,7 +408,10 @@ async function ownedAccount(
   return account;
 }
 function conversationId(account: ProviderAccount, externalId: string) {
-  return `conversation:${account.id}:${externalId}` as ConversationId;
+  return conversationIdForJid(
+    `${providerJidPrefix(account.providerId)}${externalId}`,
+    account.id,
+  ) as ConversationId;
 }
 async function persistPage(
   db: CanonicalDb,

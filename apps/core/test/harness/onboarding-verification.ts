@@ -7,6 +7,9 @@ import { RuntimeSecretConversationMembershipValidator } from '@core/channels/con
 import { PostgresOnboardingAssignmentStore } from '@core/adapters/storage/postgres/repositories/onboarding/assignment-store.postgres.js';
 import { PostgresOnboardingSetupRepository } from '@core/adapters/storage/postgres/repositories/onboarding/setup-repository.postgres.js';
 import { PostgresOnboardingSetupStore } from '@core/adapters/storage/postgres/repositories/onboarding/setup-store.postgres.js';
+import { PostgresOnboardingWorkspaceStore } from '@core/adapters/storage/postgres/repositories/onboarding/workspace-store.postgres.js';
+import { OnboardingWorkspaceService } from '@core/application/onboarding/workspace-service.js';
+import { editOnboardingWorkspaceSettings } from '@core/config/settings/onboarding-workspace-settings.js';
 import { PostgresOnboardingVerificationStore } from '@core/adapters/storage/postgres/repositories/onboarding/verification-store.postgres.js';
 import { PostgresSettingsRevisionRepository } from '@core/adapters/storage/postgres/repositories/settings-revision-repository.postgres.js';
 import { OnboardingAssignmentService } from '@core/application/onboarding/assignment-service.js';
@@ -133,7 +136,6 @@ export function onboardingVerificationFixture() {
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     });
-    await runtime.repositories.conversations.saveConversation(conversation);
 
     const revisions = new PostgresSettingsRevisionRepository(
       runtime.service.db,
@@ -203,6 +205,28 @@ export function onboardingVerificationFixture() {
       repository: runtime.repositories.capabilitySecrets,
     });
     try {
+      // Step 3: the channel is joined through workspace search before assignment.
+      await new OnboardingWorkspaceService(
+        new PostgresOnboardingWorkspaceStore(
+          runtime.service.db,
+          (appId, repository) =>
+            new RuntimeSecretConversationDiscovery(
+              createRepositoryRuntimeSecretProvider({ appId, repository }),
+            ),
+          async () => {
+            throw new Error('Workspace identity is not used here');
+          },
+          editOnboardingWorkspaceSettings,
+          'slack' as never,
+        ),
+      ).join(context('workspace-join'), {
+        setupId: setup.id,
+        expectedVersion: setup.version,
+        providerAccountId: ACCOUNT,
+        externalConversationId: EXTERNAL_CONVERSATION,
+        confirmOnly: true,
+      } as never);
+      setup = (await setupRepository.getByAppId(APP))!;
       await new OnboardingAssignmentService(
         new PostgresOnboardingAssignmentStore(
           runtime.service.db,
@@ -225,6 +249,10 @@ export function onboardingVerificationFixture() {
       assignmentProvider.mockRestore();
     }
     setup = (await setupRepository.getByAppId(APP))!;
+    // Assignment creates the conversation row, as it does in production.
+    conversation = (await runtime.repositories.conversations.getConversation(
+      setup.conversationId as never,
+    ))!;
     primarySession = await getContext(ACCOUNT, VERIFY_THREAD);
     verification = service();
   }, 60_000);

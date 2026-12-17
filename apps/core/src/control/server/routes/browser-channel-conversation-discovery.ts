@@ -5,6 +5,7 @@ import { getRuntimeStorage } from '../../../adapters/storage/postgres/runtime-st
 import { createRepositoryRuntimeSecretProvider } from '../../../adapters/credentials/repository-runtime-secret-provider.js';
 import { DiscoverProviderConversationsService } from '../../../application/provider-conversations/provider-conversation-control-use-cases.js';
 import { RuntimeSecretConversationDiscovery } from '../../../channels/control-provider-catalog.js';
+import { providerJidPrefix } from '../../../channels/provider-registry.js';
 import type { AppId } from '../../../domain/app/app.js';
 import type { ProviderAccountId } from '../../../domain/provider/provider.js';
 import type { ConversationId } from '../../../domain/conversation/conversation.js';
@@ -30,6 +31,7 @@ function discoveryService(appId: AppId) {
     ),
     ids: { generate: randomUUID },
     clock: { now: nowIso },
+    providerJidPrefix,
   });
 }
 

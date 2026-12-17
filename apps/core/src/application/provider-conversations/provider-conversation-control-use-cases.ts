@@ -376,6 +376,7 @@ export class DiscoverProviderConversationsService {
       discovery: ProviderConversationDiscoveryPort;
       ids: IdGenerator;
       clock: Clock;
+      providerJidPrefix(providerId: string): string;
     },
   ) {}
 
@@ -437,7 +438,7 @@ export class DiscoverProviderConversationsService {
       const conversation = {
         id:
           existing?.id ??
-          (`conversation:${providerAccount.id}:${item.externalId}` as ConversationId),
+          (`conversation:${providerAccount.id}:${this.deps.providerJidPrefix(providerAccount.providerId)}${item.externalId}` as ConversationId),
         appId: input.appId,
         providerAccountId: providerAccount.id,
         externalRef:

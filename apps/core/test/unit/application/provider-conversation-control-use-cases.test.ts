@@ -42,6 +42,7 @@ describe('ProviderAccountControlService', () => {
       providers: { listProviders: vi.fn(async () => []) },
       ids: { generate: vi.fn(() => 'id-1') },
       clock: { now: () => iso },
+      providerJidPrefix: () => 'sl:',
     });
 
     await service.update({
@@ -89,6 +90,7 @@ describe('ProviderAccountControlService', () => {
       } as never,
       ids: { generate: vi.fn(() => 'id-1') },
       clock: { now: () => iso },
+      providerJidPrefix: () => 'sl:',
     });
 
     await service.update({
@@ -140,6 +142,7 @@ describe('ProviderAccountControlService', () => {
       } as never,
       ids: { generate: vi.fn(() => 'id-1') },
       clock: { now: () => iso },
+      providerJidPrefix: () => 'sl:',
     });
 
     await service.update({
@@ -191,6 +194,7 @@ describe('ProviderAccountControlService', () => {
       } as never,
       ids: { generate: vi.fn(() => 'id-1') },
       clock: { now: () => iso },
+      providerJidPrefix: () => 'sl:',
     });
 
     await expect(
@@ -240,6 +244,7 @@ describe('ProviderAccountControlService', () => {
       } as never,
       ids: { generate: vi.fn(() => 'id-1') },
       clock: { now: () => iso },
+      providerJidPrefix: () => 'sl:',
     });
 
     await expect(
@@ -283,6 +288,7 @@ describe('ProviderAccountControlService', () => {
       } as never,
       ids: { generate: vi.fn(() => 'id-1') },
       clock: { now: () => iso },
+      providerJidPrefix: () => 'sl:',
     });
 
     await expect(
@@ -337,6 +343,7 @@ describe('DiscoverProviderConversationsService', () => {
       },
       ids: { generate: vi.fn(() => 'id-1') },
       clock: { now: () => iso },
+      providerJidPrefix: () => 'sl:',
     });
 
     await expect(
@@ -405,6 +412,7 @@ describe('ConversationInstallControlService', () => {
       } as never,
       ids: { generate: vi.fn(() => 'unused') },
       clock: { now: () => iso },
+      providerJidPrefix: () => 'sl:',
     });
 
     await service.enable({
@@ -453,6 +461,7 @@ describe('ConversationInstallControlService', () => {
       } as never,
       ids: { generate: vi.fn(() => 'install-1') },
       clock: { now: () => iso },
+      providerJidPrefix: () => 'sl:',
     });
 
     await service.enable({
@@ -533,6 +542,7 @@ describe('ConversationInstallControlService', () => {
       } as never,
       ids: { generate: vi.fn(() => 'unused') },
       clock: { now: () => iso },
+      providerJidPrefix: () => 'sl:',
     });
 
     await service.enable({
@@ -588,6 +598,7 @@ describe('ConversationInstallControlService', () => {
       } as never,
       ids: { generate: vi.fn(() => 'install-thread') },
       clock: { now: () => iso },
+      providerJidPrefix: () => 'sl:',
     });
 
     await service.enable({
@@ -636,6 +647,7 @@ describe('ConversationInstallControlService', () => {
       } as never,
       ids: { generate: vi.fn(() => 'install-1') },
       clock: { now: () => iso },
+      providerJidPrefix: () => 'sl:',
     });
 
     await expect(
@@ -681,6 +693,7 @@ describe('ConversationInstallControlService', () => {
       } as never,
       ids: { generate: vi.fn(() => 'install-1') },
       clock: { now: () => iso },
+      providerJidPrefix: () => 'sl:',
     });
 
     await expect(
@@ -742,6 +755,7 @@ describe('paged conversation discovery account boundaries', () => {
       discovery,
       ids: { generate: () => 'id' },
       clock: { now: () => iso },
+      providerJidPrefix: () => 'sl:',
     });
     const input = {
       appId: 'app' as never,
