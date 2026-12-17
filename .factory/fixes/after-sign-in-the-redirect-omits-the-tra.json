@@ -15,6 +15,20 @@
   "fix_kind_explicit": true,
   "human_touches": 1,
   "kind": "fix",
+  "known": [],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "73703dec7f173397635ffbc52251e43d5ad1096fe4eb4ab27daa4b3faadeb94e",
+    "changed": "5325cc51ee14504e37baf62344867fabf17eb36dbe1266da1ec1b8edc3c8f09f",
+    "commit": "168e15fe78527e1b31373af6e9aba2fb7520127d",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "b7c9440e-9a84-4193-ab35-90108b2f5f8a",
+    "last_finding_number": 0,
+    "status": "clean"
+  },
   "round": 2,
   "scope": [
     "apps/core/src/control/server/routes/browser-auth.ts",
@@ -22,7 +36,7 @@
     "apps/web/src/features/auth/auth-pages.test.tsx",
     "apps/web/src/features/auth/auth-pages.tsx"
   ],
-  "status": "working",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-17T08:35:13.400786+00:00",
@@ -37,6 +51,10 @@
       "at": "2026-12-17T08:37:27.585851+00:00",
       "round": 2,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-17T08:45:29.803730+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
