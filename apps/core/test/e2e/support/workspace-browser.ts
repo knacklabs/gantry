@@ -1,7 +1,13 @@
 import { randomBytes } from 'node:crypto';
+import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 
-import { chromium, type Browser, type Page } from 'playwright-core';
+import {
+  chromium,
+  type Browser,
+  type Locator,
+  type Page,
+} from 'playwright-core';
 import { createServer, type ViteDevServer } from 'vite';
 import { afterEach, beforeEach, vi } from 'vitest';
 
@@ -72,6 +78,8 @@ export function workspaceBrowser() {
     firstPageGate?: Promise<void>;
     secondPageGate?: Promise<void>;
     pages: typeof channelPages;
+    members: string[];
+    usersPermission: boolean;
     discovery: 'normal' | 'empty' | 'invalid';
     joined: boolean;
     privateJoined: boolean;
@@ -100,6 +108,8 @@ export function workspaceBrowser() {
       secondPageError: false,
       failJoin: new Set(),
       rateLimitOnce: undefined,
+      members: [...memberIds],
+      usersPermission: true,
       pages: [...channelPages],
       discovery: 'normal',
       get joined() {
@@ -159,12 +169,15 @@ export function workspaceBrowser() {
               },
             },
           );
+        if (url.pathname === '/api/users.list' && !slack.usersPermission)
+          return Response.json({ ok: false, error: 'missing_scope' });
         if (url.pathname === '/api/users.list')
           return Response.json({
             ok: true,
-            members: memberIds.map((id) => ({
+            members: slack.members.map((id) => ({
               id,
               real_name: memberName(id),
+              is_bot: id === 'UOTHERBOT',
             })),
             response_metadata: { next_cursor: '' },
           });
@@ -209,7 +222,7 @@ export function workspaceBrowser() {
         if (url.pathname === '/api/conversations.members') {
           return Response.json({
             ok: true,
-            members: memberIds,
+            members: slack.members,
             response_metadata: { next_cursor: '' },
           });
         }
@@ -277,7 +290,7 @@ export function workspaceBrowser() {
     await page.goto(
       await createLocalAuthorizationUrl({ canonicalOrigin: origin }),
     );
-    await page.waitForURL(`${origin}/ui`);
+    await page.waitForURL(`${origin}/ui/onboarding`);
     // Create Step 1 through its authenticated browser API, never direct inserts.
     await page.evaluate(`(async () => {
       const { onboardingApi } = await import('/ui/src/features/onboarding/api.ts');
@@ -331,4 +344,47 @@ export async function connectWorkspace(page: Page) {
   await page.getByLabel('App-level token', { exact: true }).fill(APP_TOKEN);
   await page.getByRole('button', { name: 'Connect', exact: true }).click();
   await page.getByText('Slack connected', { exact: true }).waitFor();
+}
+
+export async function captureAssignmentState(
+  page: Page,
+  state: string,
+  focus: Locator,
+) {
+  await mkdir('.forge/screens', { recursive: true });
+  const originalViewport = page.viewportSize();
+  const originalTheme = await page.locator('html').getAttribute('data-theme');
+  const originalColorScheme = await page.evaluate(
+    () => document.documentElement.style.colorScheme,
+  );
+  try {
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate((value) => {
+        document.documentElement.dataset.theme = value;
+        document.documentElement.style.colorScheme = value;
+      }, theme);
+      for (const [width, height] of [
+        [1440, 900],
+        [375, 812],
+      ]) {
+        await page.setViewportSize({ width, height });
+        await focus.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+        await page.screenshot({
+          path: path.resolve(
+            `.forge/screens/assignment-${state}-${theme}-${width}x${height}.png`,
+          ),
+        });
+      }
+    }
+  } finally {
+    await page.evaluate(
+      ({ theme, colorScheme }) => {
+        if (theme) document.documentElement.dataset.theme = theme;
+        else delete document.documentElement.dataset.theme;
+        document.documentElement.style.colorScheme = colorScheme;
+      },
+      { theme: originalTheme, colorScheme: originalColorScheme },
+    );
+    if (originalViewport) await page.setViewportSize(originalViewport);
+  }
 }
