@@ -9,8 +9,195 @@
     "start": "28ee085cd062c8cf5ff0d9ae8eee29ffbbeac374"
   },
   "human_touches": 0,
+  "known": [
+    {
+      "area": "apps/web/src/features/onboarding/steps/assignment/use-channel-members.ts",
+      "file": "apps/web/src/features/onboarding/steps/assignment/use-channel-members.ts",
+      "gain": 4,
+      "harm": 3,
+      "line": 57,
+      "outcome": "follow-up",
+      "reason": "Not done names no owner-approved Done-when item; builder details are guidance.",
+      "round": 1,
+      "security": false,
+      "title": "Not done: Bots, including the employee\u2019s own bot, do not appear in either people list.",
+      "work": 2
+    },
+    {
+      "area": "apps/web/src/features/onboarding/steps/assignment/assignment-step.tsx",
+      "file": "apps/web/src/features/onboarding/steps/assignment/assignment-step.tsx",
+      "gain": 4,
+      "harm": 3,
+      "line": 144,
+      "outcome": "open",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Recheck current reply selections when Slack permissions change",
+      "work": 2
+    },
+    {
+      "area": "apps/web/src/features/onboarding/steps/assignment/channel-settings-list.tsx",
+      "file": "apps/web/src/features/onboarding/steps/assignment/channel-settings-list.tsx",
+      "gain": 3,
+      "harm": 3,
+      "line": 110,
+      "outcome": "open",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Not done: The approver list, selected-people list, and channel summary show consistent, recognizable names.",
+      "work": 1
+    },
+    {
+      "area": "apps/web/src/features/onboarding/steps/assignment/member-fields.tsx",
+      "file": "apps/web/src/features/onboarding/steps/assignment/member-fields.tsx",
+      "gain": 3,
+      "harm": 3,
+      "line": 156,
+      "outcome": "open",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Do not claim bots are excluded when Slack cannot provide names",
+      "work": 1
+    },
+    {
+      "area": "apps/web/src/features/onboarding/steps/assignment/use-channel-members.ts",
+      "file": "apps/web/src/features/onboarding/steps/assignment/use-channel-members.ts",
+      "gain": 3,
+      "harm": 3,
+      "line": 152,
+      "outcome": "open",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Surface saved-person lookup failures and offer a retry",
+      "work": 2
+    },
+    {
+      "area": "apps/core/test/e2e/onboarding-channels.postgres.e2e.test.ts",
+      "file": "apps/core/test/e2e/onboarding-channels.postgres.e2e.test.ts",
+      "gain": 3,
+      "harm": 3,
+      "line": 435,
+      "outcome": "open",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Test: The approver dropdown explains how to add the Users permission and reinstall the app",
+      "work": 1
+    },
+    {
+      "area": "apps/core/test/e2e/onboarding-assignment.postgres.e2e.test.ts",
+      "file": "apps/core/test/e2e/onboarding-assignment.postgres.e2e.test.ts",
+      "gain": 3,
+      "harm": 3,
+      "line": 999,
+      "outcome": "open",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Test: Resolve saved people's names across both lookup chunks",
+      "work": 1
+    }
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "e4ae759e7f9704f5d9628ccb50bf64bd0e7f78f67ba2e0b692eced3d676de911",
+    "changed": "ce72afaba6a87ac35c86c44a916d7194b62626990fc86e8f33342de0f6bd02c5",
+    "commit": "c4122edc6868a92eb79ae36168ad26274c7196bf",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {
+      "1": 1,
+      "2": 2,
+      "3": 3,
+      "4": 4,
+      "5": 5,
+      "6": 6,
+      "7": 7
+    },
+    "findings": [
+      {
+        "body": "Gain 4, Work 2, Harm 3\nRaise: Not done\nCase: normal use - Open a channel while Slack names are unavailable, then open another channel after Slack recovers. A bot returned as a plain ID on the first page remains in the account-wide map. This filter excludes it from the saved-person lookup even when the second channel's successful members response filters it out. member-fields.tsx:73\u201375 then adds it back as a saved recipient. Distinguish ID-only fallback entries from confirmed people when resolving saved IDs, so a successful directory lookup can remove the bot.",
+        "file": "apps/web/src/features/onboarding/steps/assignment/use-channel-members.ts",
+        "follow_up": "Not done names no owner-approved Done-when item; builder details are guidance.",
+        "gain": 4,
+        "harm": 3,
+        "line": 57,
+        "priority": "P1",
+        "title": "Not done: Bots, including the employee\u2019s own bot, do not appear in either people list.",
+        "work": 2
+      },
+      {
+        "body": "Gain 4, Work 2, Harm 3\nRaise: Functional\nCase: normal use - Select a bot by its member code while Users access is missing, reinstall the app, then press Check again before saving. The lookup takes IDs exclusively from status.conversations, so the new selection is never checked. Once refreshed member pages exclude the bot, its checkbox disappears but its ID remains in the form and can be saved. The same omission hides newly selected humans from later pages until those pages reload. Include current form selections in the IDs being resolved and remove confirmed omissions from the form.",
+        "file": "apps/web/src/features/onboarding/steps/assignment/assignment-step.tsx",
+        "gain": 4,
+        "harm": 3,
+        "line": 144,
+        "priority": "P1",
+        "title": "Recheck current reply selections when Slack permissions change",
+        "work": 2
+      },
+      {
+        "body": "Gain 3, Work 1, Harm 3\nRaise: Not done\nCase: normal use - Two colleagues share a real name and have different Slack display names. The picker and reply list distinguish them by handle, but the summary explicitly removes the handle before rendering the shared label. With no photo, both summaries can have identical names and initials. Preserve the available handle in the summary so the administrator can distinguish the selected approver without reopening the row.",
+        "file": "apps/web/src/features/onboarding/steps/assignment/channel-settings-list.tsx",
+        "gain": 3,
+        "harm": 3,
+        "line": 110,
+        "priority": "P1",
+        "required_done_when": true,
+        "title": "Not done: The approver list, selected-people list, and channel summary show consistent, recognizable names.",
+        "work": 1
+      },
+      {
+        "body": "Gain 3, Work 1, Harm 3\nRaise: Functional\nCase: normal use - Slack rate-limits the directory request and returns the unavailable status with ID-only members. The picker receives a special footer only for needs_permission, so unavailable falls through to \u201cbots and apps are not listed\u201d and offers search by name. Other bots can still be present in that response. Use the code-search prompt and an accurate bot warning for unavailable results too.\nAdds work: Handle the existing unavailable state in the picker footer and prompt; F 2 x H 2 = 4; 2 x C = 2",
+        "file": "apps/web/src/features/onboarding/steps/assignment/member-fields.tsx",
+        "gain": 3,
+        "harm": 3,
+        "line": 156,
+        "priority": "P1",
+        "title": "Do not claim bots are excluded when Slack cannot provide names",
+        "work": 1
+      },
+      {
+        "body": "Gain 3, Work 2, Harm 3\nRaise: Functional\nCase: normal use - The first members request succeeds but the saved-person request fails. The hook retains member codes as intended, yet its error result excludes peopleLookup.error. With retry disabled and the open channel reporting shown, there is no explanation or Check again action for the unresolved people. The existing retry also refetches only members. Keep the saved IDs and expose a recoverable lookup error with a retry that reruns the failed lookup.\nAdds work: Expose the lookup failure and retry it; F 2 x H 2 = 4; 2 x C = 2",
+        "file": "apps/web/src/features/onboarding/steps/assignment/use-channel-members.ts",
+        "gain": 3,
+        "harm": 3,
+        "line": 152,
+        "priority": "P1",
+        "title": "Surface saved-person lookup failures and offer a retry",
+        "work": 2
+      },
+      {
+        "body": "Gain 3, Work 1, Harm 3\nRaise: Test\nCase: normal use - An administrator connects an existing Slack app without Users access. The browser test checks the scope text and settings link, then grants permission through the fake. It would still pass if the instructions to add the Bot Token Scope and reinstall the app were removed. Assert those instructions in the visible note before changing the fake's permission.",
+        "file": "apps/core/test/e2e/onboarding-channels.postgres.e2e.test.ts",
+        "gain": 3,
+        "harm": 3,
+        "line": 435,
+        "priority": "P1",
+        "title": "Test: The approver dropdown explains how to add the Users permission and reinstall the app",
+        "work": 1
+      },
+      {
+        "body": "Gain 3, Work 1, Harm 3\nRaise: Test\nCase: normal use - Reload an assignment with 105 saved reply recipients. The test verifies request IDs, HTTP statuses, approver names and the saved count, but never checks a generated recipient's displayed name. It would pass if the UI retained the IDs and displayed codes for the entire first chunk while resolving the second chunk's approver. After checking the unopened summaries, open the second row and verify recognizable saved recipient names from both chunks before loading another members page.",
+        "file": "apps/core/test/e2e/onboarding-assignment.postgres.e2e.test.ts",
+        "gain": 3,
+        "harm": 3,
+        "line": 999,
+        "priority": "P1",
+        "title": "Test: Resolve saved people's names across both lookup chunks",
+        "work": 1
+      }
+    ],
+    "id": "41605e57-346d-4c40-a776-666c435e23a4",
+    "last_finding_number": 7,
+    "status": "blocked"
+  },
   "round": 1,
-  "status": "working",
+  "status": "fixing",
   "steps": [
     {
       "at": "2026-12-17T10:11:08.614288+00:00",
@@ -28,6 +215,10 @@
       "at": "2026-12-17T11:01:42.004777+00:00",
       "round": 1,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-17T11:26:56.921214+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
