@@ -1,0 +1,15 @@
+{
+  "accounting_since": "2026-12-17T21:08:08.354161+00:00",
+  "doc": "plans/SLACK-LIVE-1.md",
+  "human_touches": 0,
+  "status": "planning",
+  "steps": [
+    {
+      "at": "2026-12-17T21:08:08.330853+00:00",
+      "step": "start"
+    }
+  ],
+  "title": "Slack: show right away that the employee got the message and is working on it",
+  "touch_tracking": true,
+  "touches": 0
+}

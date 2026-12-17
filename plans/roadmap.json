@@ -2684,6 +2684,11 @@
       "key": "ONBOARDING-SAY-HELLO",
       "title": "Restore the Say Hello design",
       "order": 178
+    },
+    {
+      "key": "SLACK-LIVE-1",
+      "title": "Slack: show right away that the employee got the message and is working on it",
+      "order": 179
     }
   ],
   "epics": [
