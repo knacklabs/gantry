@@ -15,7 +15,7 @@
   - If the last setup update fails after the reply, the status reads "The verification run failed" and a "Retry runtime update" button appears. The requested branch has no button for this case.
 - The step list on the left and its small progress picture stay as they are today. They are shared by all four steps, and they already light up the same squares for step 4.
 
-Design: docs/design/ONBOARDING-SAY-HELLO/ (2fc35f3012fe6dde0f3dcd8ffddc0cb5fe7f2e90)
+Design: docs/design/ONBOARDING-SAY-HELLO/ (e27ed65bcd8e6c5ade5233d734f97a9b56c8688e)
 
 ## Why
 
