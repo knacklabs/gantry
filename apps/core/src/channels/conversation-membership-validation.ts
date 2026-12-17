@@ -1,5 +1,8 @@
 import type { ProviderAccount } from '../domain/provider/provider.js';
-import { logger } from '../infrastructure/logging/logger.js';
+import {
+  describeSlackMembers,
+  type SlackPeopleCache,
+} from './slack/people-directory.js';
 import type {
   ConversationMemberPage,
   ConversationMemberPageInput,
@@ -13,6 +16,8 @@ import {
   normalizeRuntimeSecretRefString,
 } from '../domain/ports/runtime-secret-provider.js';
 import { normalizeProviderId } from './provider-registry.js';
+
+export { createSlackPeopleCache as createMemberDirectoryCache } from './slack/people-directory.js';
 
 const TOKEN_BOUND_HTTP_GUIDANCE = 'Verify provider credentials and retry.';
 class TeamsChannelMembershipAccessError extends Error {
@@ -100,7 +105,10 @@ export function discordMemberHasChannelPermissions(input: {
 }
 
 export class RuntimeSecretConversationMembershipValidator implements ConversationMembershipValidator {
-  constructor(private readonly secrets: RuntimeSecretProvider) {}
+  constructor(
+    private readonly secrets: RuntimeSecretProvider,
+    private readonly peopleCache?: SlackPeopleCache,
+  ) {}
 
   async validateControlApprovers(
     input: ConversationMembershipValidationInput,
@@ -161,10 +169,11 @@ export class RuntimeSecretConversationMembershipValidator implements Conversatio
     );
   }
 
-  async resolveMemberDisplayName(input: {
+  async describeMembers(input: {
     providerAccount: ProviderAccount;
-    externalUserId: string;
-  }): Promise<string | null> {
+    externalUserIds: string[];
+    refresh?: boolean;
+  }) {
     if (
       normalizeProviderId(String(input.providerAccount.providerId)) !== 'slack'
     )
@@ -174,40 +183,13 @@ export class RuntimeSecretConversationMembershipValidator implements Conversatio
       ['bot_token'],
     );
     if (!botToken) return null;
-    const url = new URL('https://slack.com/api/users.info');
-    url.searchParams.set('user', input.externalUserId);
-    try {
-      const response = await fetchWithTimeout(url.toString(), {
-        headers: { authorization: `Bearer ${botToken}` },
-      });
-      if (!response.ok) throw new Error('Member name lookup failed.');
-      const payload = (await response.json()) as {
-        ok?: boolean;
-        user?: {
-          real_name?: string;
-          name?: string;
-          profile?: { display_name?: string; real_name?: string };
-        };
-      };
-      if (!payload.ok) throw new Error('Member name lookup failed.');
-      return (
-        [
-          payload.user?.profile?.display_name,
-          payload.user?.real_name,
-          payload.user?.profile?.real_name,
-          payload.user?.name,
-        ]
-          .find((name) => typeof name === 'string' && name.trim())
-          ?.trim() || null
-      );
-    } catch {
-      // Names are optional; keep this page usable when the provider cannot supply one.
-      logger.warn(
-        { code: 'MEMBER_NAME_UNAVAILABLE' },
-        'Conversation member name unavailable',
-      );
-      return null;
-    }
+    return describeSlackMembers(
+      input.providerAccount,
+      botToken,
+      input.externalUserIds,
+      input.refresh,
+      this.peopleCache,
+    );
   }
 
   private async validateTelegram(

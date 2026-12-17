@@ -7,6 +7,7 @@ import { runSlackStep } from '@core/cli/setup-flow-slack-step.js';
 import { restoreDraft } from '@core/cli/setup-flow-state.js';
 import {
   SLACK_FEATURE_BOT_SCOPES,
+  SLACK_PEOPLE_BOT_SCOPES,
   SLACK_REQUIRED_BOT_SCOPES,
   slackInstallScopes,
 } from '@core/cli/slack-install-scopes.js';
@@ -18,7 +19,7 @@ vi.mock('@clack/prompts', () => ({
 }));
 
 // Fix: slack-installs-do-not-request-permission
-describe('Slack reaction installation', () => {
+describe('Slack optional permissions', () => {
   it('shows optional reaction access in first-run setup before token entry', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gantry-slack-setup-'));
     try {
@@ -26,7 +27,9 @@ describe('Slack reaction installation', () => {
       draft.primaryProvider = 'slack';
       await expect(runSlackStep(draft)).resolves.toEqual({ type: 'resume' });
       expect(prompts.note).toHaveBeenCalledWith(
-        expect.stringMatching(/Optional bot scopes: [^\n]*reactions:write/),
+        expect.stringMatching(
+          /Optional bot scopes: [^\n]*reactions:write[^\n]*users:read/,
+        ),
         'Slack app setup',
       );
     } finally {
@@ -36,31 +39,35 @@ describe('Slack reaction installation', () => {
 
   it('requests reaction access and explains that it is optional', () => {
     expect(slackInstallScopes.text()).toContain('reactions:write');
+    expect(slackInstallScopes.text()).toContain('users:read');
     expect(slackInstallScopes.setupNote()).toMatch(
-      /Optional bot scopes: [^\n]*reactions:write/,
+      /Optional bot scopes: [^\n]*reactions:write[^\n]*users:read/,
     );
     expect(slackInstallScopes.setupNote()).toMatch(/reinstall the app/);
   });
 
-  it('accepts messaging access without reactions and gives reauthorization advice', () => {
-    const scopes = [
+  it('keeps existing installs working when optional permissions are missing', () => {
+    const scopesWithPeople = [
       ...SLACK_REQUIRED_BOT_SCOPES,
       ...SLACK_FEATURE_BOT_SCOPES.filter(
         (scope) => scope !== 'reactions:write',
       ),
+      ...SLACK_PEOPLE_BOT_SCOPES,
     ].join(',');
     expect(
       slackInstallScopes.validateHeader(
-        new Headers({ 'x-oauth-scopes': scopes }),
+        new Headers({ 'x-oauth-scopes': scopesWithPeople }),
         { team_id: 'T1' },
       ),
     ).toBeUndefined();
-    expect(slackInstallScopes.featureWarning(scopes)).toContain(
+    expect(slackInstallScopes.featureWarning(scopesWithPeople)).toContain(
       'reactions:write',
     );
-    expect(slackInstallScopes.featureWarning(scopes)).toContain('reinstall');
+    expect(slackInstallScopes.featureWarning(scopesWithPeople)).toContain(
+      'reinstall',
+    );
     expect(
-      slackInstallScopes.featureWarning(`${scopes},reactions:write`),
+      slackInstallScopes.featureWarning(`${scopesWithPeople},reactions:write`),
     ).toBeUndefined();
   });
 });

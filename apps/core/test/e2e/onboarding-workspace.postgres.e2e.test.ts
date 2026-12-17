@@ -223,10 +223,16 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
             .isDisabled(),
         ).toBe(true);
       const manifest = new URL(status.slackCreateManifestUrl);
+      const manifestJson = JSON.parse(
+        manifest.searchParams.get('manifest_json')!,
+      );
+      expect(manifestJson.display_information.name).toBe('Alex');
+      expect(manifestJson.oauth_config.scopes.bot).toContain('users:read');
       expect(
-        JSON.parse(manifest.searchParams.get('manifest_json')!)
-          .display_information.name,
-      ).toBe('Alex');
+        status.slackPermissionGroups.find(
+          (group) => group.title === "People's names and photos",
+        )?.scopes,
+      ).toEqual(['users:read']);
       expect(status.slackPermissionGroups.length).toBeGreaterThan(0);
       expect(
         status.slackPermissionGroups.flatMap((group) => group.scopes),
@@ -237,6 +243,12 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       const manifestDrawer = page.getByRole('dialog', {
         name: 'What the button sets up in Slack',
       });
+      await manifestDrawer
+        .getByRole('heading', {
+          name: "People's names and photos",
+          exact: true,
+        })
+        .waitFor();
       expect(
         await manifestDrawer.getByText(/"display_information"/).textContent(),
       ).toBe(

@@ -48,6 +48,15 @@ const channelPages = [
   })),
 ];
 const names = new Map(channelPages.flat().map(({ id, name }) => [id, name]));
+const memberIds = [
+  'UAPPROVER',
+  'UREPLIER',
+  'UOTHER01',
+  'UOTHER02',
+  'UOTHER03',
+  'UOTHER04',
+];
+const memberName = (id: string) => (id === 'UAPPROVER' ? 'Alex Morgan' : id);
 
 export function workspaceBrowser() {
   let runtime: PostgresIntegrationRuntime;
@@ -150,6 +159,15 @@ export function workspaceBrowser() {
               },
             },
           );
+        if (url.pathname === '/api/users.list')
+          return Response.json({
+            ok: true,
+            members: memberIds.map((id) => ({
+              id,
+              real_name: memberName(id),
+            })),
+            response_metadata: { next_cursor: '' },
+          });
         if (url.pathname === '/api/apps.connections.open')
           return Response.json({
             ok: true,
@@ -191,14 +209,7 @@ export function workspaceBrowser() {
         if (url.pathname === '/api/conversations.members') {
           return Response.json({
             ok: true,
-            members: [
-              'UAPPROVER',
-              'UREPLIER',
-              'UOTHER01',
-              'UOTHER02',
-              'UOTHER03',
-              'UOTHER04',
-            ],
+            members: memberIds,
             response_metadata: { next_cursor: '' },
           });
         }
@@ -209,7 +220,7 @@ export function workspaceBrowser() {
             user: {
               id,
               profile: {
-                display_name: id === 'UAPPROVER' ? 'Alex Morgan' : id,
+                display_name: memberName(id),
               },
             },
           });

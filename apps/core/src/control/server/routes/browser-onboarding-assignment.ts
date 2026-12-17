@@ -12,7 +12,7 @@ import {
   readOnboardingBody,
 } from './browser-onboarding-model.js';
 
-async function resolveWorkspace(
+export async function resolveWorkspace(
   input: OnboardingRouteInput,
   providerAccountId: unknown,
 ) {

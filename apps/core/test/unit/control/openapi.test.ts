@@ -70,6 +70,7 @@ const expectedOnboardingRoutes = [
   'GET /ui/api/onboarding/slack/channels',
   'POST /ui/api/onboarding/slack/channels/join',
   'GET /ui/api/onboarding/members',
+  'GET /ui/api/onboarding/people',
   'POST /ui/api/onboarding/assignment',
   'POST /ui/api/onboarding/challenge',
   'GET /ui/api/onboarding/verification',

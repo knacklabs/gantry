@@ -54,14 +54,18 @@ const storage = vi.hoisted(() => ({
 const assignmentStore = vi.hoisted(() => ({ save: vi.fn() }));
 const membership = vi.hoisted(() => ({
   listConversationMemberIds: vi.fn(),
-  resolveMemberDisplayName: vi.fn(),
+  describeMembers: vi.fn(),
 }));
-vi.mock('@core/channels/conversation-membership-validation.js', () => ({
-  RuntimeSecretConversationMembershipValidator: class {
-    listConversationMemberIds = membership.listConversationMemberIds;
-    resolveMemberDisplayName = membership.resolveMemberDisplayName;
-  },
-}));
+vi.mock(
+  '@core/channels/conversation-membership-validation.js',
+  async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    RuntimeSecretConversationMembershipValidator: class {
+      listConversationMemberIds = membership.listConversationMemberIds;
+      describeMembers = membership.describeMembers;
+    },
+  }),
+);
 
 const checkMembership = vi.hoisted(() => vi.fn());
 vi.mock(
@@ -138,6 +142,7 @@ const routes = [
   ['POST', 'slack/channels/join'],
   ['POST', 'assignment'],
   ['GET', 'members'],
+  ['GET', 'people'],
   ['POST', 'challenge'],
   ['GET', 'verification'],
   ['POST', 'verification/project'],
@@ -1082,15 +1087,20 @@ it('requires an assignment request key', async () => {
   ).toBe(400);
   expect(assignmentStore.save).not.toHaveBeenCalled();
 });
-it.each(['assignment', 'members'])(
+const peoplePath =
+  'people?providerAccountId=account%3Aone&externalUserIds=U123,W456';
+it.each(['assignment', 'members', 'people'])(
   'rejects a workspace outside the saved setup on %s',
   async (route) => {
     assignmentFixture();
     const result =
-      route === 'members'
+      route !== 'assignment'
         ? await invoke(
             'GET',
-            memberPath.replace('account%3Aone', 'account%3Aother'),
+            (route === 'members' ? memberPath : peoplePath).replace(
+              'account%3Aone',
+              'account%3Aother',
+            ),
           )
         : await invoke('POST', route, {
             body: { ...assignmentChoices, providerAccountId: 'account:other' },
@@ -1098,41 +1108,80 @@ it.each(['assignment', 'members'])(
     expect(result.status).toBe(400);
     expect(assignmentStore.save).not.toHaveBeenCalled();
     expect(membership.listConversationMemberIds).not.toHaveBeenCalled();
+    expect(membership.describeMembers).not.toHaveBeenCalled();
   },
 );
+const alex = {
+  externalUserId: 'U123',
+  displayName: 'Alex Morgan',
+  handle: 'alex',
+  avatarUrl: 'https://avatars.slack-edge.com/alex.png',
+};
+
+it('looks up saved people in the connected workspace without loading a channel', async () => {
+  assignmentFixture();
+  membership.describeMembers.mockResolvedValue({
+    people: [alex],
+    namesStatus: 'shown',
+  });
+  const result = await invoke('GET', peoplePath + '&refresh=1');
+  expect(result.status).toBe(200);
+  expect(result.body).toEqual({ people: [alex], namesStatus: 'shown' });
+  expect(membership.describeMembers).toHaveBeenCalledWith({
+    providerAccount: expect.objectContaining({
+      id: 'account:one',
+      appId: 'app:one',
+    }),
+    externalUserIds: ['U123', 'W456'],
+    refresh: true,
+  });
+  expect(checkMembership).not.toHaveBeenCalled();
+});
+
+it.each([
+  '',
+  'U12,bad',
+  Array.from({ length: 101 }, (_, i) => 'U1' + i).join(','),
+  'U123&extra=1',
+  'U123&externalUserIds=W456',
+  'U123&refresh=0',
+])('rejects invalid Slack people queries (%s)', async (value) => {
+  assignmentFixture();
+  const result = await invoke('GET', peoplePath.replace('U123,W456', value));
+  expect(result.status).toBe(400);
+  expect(result.body.error.code).toBe('INVALID_REQUEST');
+  expect(membership.describeMembers).not.toHaveBeenCalled();
+});
+
 it('returns human names for only the requested member page and preserves its cursor', async () => {
   assignmentFixture();
   membership.listConversationMemberIds.mockResolvedValue({
     members: ['U123', 'U456'],
     nextCursor: 'next-page',
   });
-  membership.resolveMemberDisplayName.mockImplementation(
-    async ({ externalUserId }) =>
-      externalUserId === 'U123' ? 'Alex Morgan' : null,
+  membership.describeMembers.mockResolvedValue({
+    people: [alex],
+    namesStatus: 'shown',
+  });
+  const result = await invoke(
+    'GET',
+    `${memberPath}&cursor=page-two&limit=2&refresh=1`,
   );
-  const result = await invoke('GET', `${memberPath}&cursor=page-two&limit=2`);
   expect(result.status).toBe(200);
   expect(result.body).toEqual({
-    members: [
-      { externalUserId: 'U123', displayName: 'Alex Morgan' },
-      { externalUserId: 'U456', displayName: 'U456' },
-    ],
+    members: [alex],
+    namesStatus: 'shown',
     nextCursor: 'next-page',
   });
-  expect(
-    membership.resolveMemberDisplayName.mock.calls.map(
-      ([input]) => input.externalUserId,
-    ),
-  ).toEqual(['U123', 'U456']);
-  expect(membership.resolveMemberDisplayName).toHaveBeenCalledWith(
-    expect.objectContaining({
-      providerAccount: expect.objectContaining({
-        id: 'account:one',
-        appId: 'app:one',
-      }),
-      externalUserId: 'U123',
+  expect(membership.describeMembers).toHaveBeenCalledTimes(1);
+  expect(membership.describeMembers).toHaveBeenCalledWith({
+    providerAccount: expect.objectContaining({
+      id: 'account:one',
+      appId: 'app:one',
     }),
-  );
+    externalUserIds: ['U123', 'U456'],
+    refresh: true,
+  });
   expect(membership.listConversationMemberIds).toHaveBeenCalledTimes(1);
   expect(membership.listConversationMemberIds).toHaveBeenCalledWith(
     expect.objectContaining({ cursor: 'page-two', limit: 2 }),

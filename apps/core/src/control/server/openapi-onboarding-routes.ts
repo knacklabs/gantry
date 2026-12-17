@@ -209,6 +209,27 @@ const conversationParameter = {
   required: true,
   schema: string,
 };
+const refreshParameter = {
+  name: 'refresh',
+  in: 'query',
+  schema: { type: 'integer', enum: [1] },
+};
+const people = {
+  type: 'array',
+  items: object(
+    {
+      externalUserId: string,
+      displayName: string,
+      handle: string,
+      avatarUrl: string,
+    },
+    ['externalUserId', 'displayName'],
+  ),
+};
+const namesStatus = {
+  type: 'string',
+  enum: ['shown', 'needs_permission', 'unavailable'],
+};
 const modelRequired = ['providerId', 'modelAlias', 'agentHarness'];
 
 export const onboardingOpenApiPaths: Record<
@@ -436,21 +457,42 @@ export const onboardingOpenApiPaths: Record<
       },
     ),
   },
+  '/ui/api/onboarding/people': {
+    get: operation(
+      'listOnboardingPeople',
+      'Look up people for saved assignments.',
+      {
+        parameters: [
+          accountParameter,
+          {
+            name: 'externalUserIds',
+            in: 'query',
+            required: true,
+            schema: {
+              type: 'string',
+              pattern: '^[UW][A-Z0-9]{2,20}(,[UW][A-Z0-9]{2,20}){0,99}$',
+            },
+          },
+          refreshParameter,
+        ],
+        response: object({ people, namesStatus }),
+      },
+    ),
+  },
   '/ui/api/onboarding/members': {
     get: operation(
       'listOnboardingMembers',
-      'List one page of Slack conversation member IDs for assignment.',
+      'List one page of Slack conversation members for assignment.',
       {
         parameters: [
           accountParameter,
           conversationParameter,
           ...pageParameters,
+          refreshParameter,
         ],
         response: object({
-          members: {
-            type: 'array',
-            items: object({ externalUserId: string, displayName: string }),
-          },
+          members: people,
+          namesStatus,
           nextCursor: nullableString,
         }),
       },
