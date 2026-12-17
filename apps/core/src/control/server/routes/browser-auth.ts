@@ -741,7 +741,7 @@ export async function handleBrowserAuthRoutes(
       redirect(
         res,
         new URL(
-          transaction.reauthenticateUserId ? '/ui?reauthenticated=1' : '/ui',
+          transaction.reauthenticateUserId ? '/ui/?reauthenticated=1' : '/ui/',
           authentication.canonicalOrigin,
         ).toString(),
       );

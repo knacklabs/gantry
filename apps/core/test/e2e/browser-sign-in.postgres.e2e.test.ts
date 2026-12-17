@@ -185,8 +185,15 @@ describe('Browser sign-in (Postgres)', () => {
       expect(await page.getByRole('main').innerText()).toContain(
         'Authorizing this browser…',
       );
+      // Check the first navigation because the dev server requires the slash.
+      const navigation = page.waitForResponse((response) =>
+        response.request().isNavigationRequest(),
+      );
       release();
-      await page.waitForURL(origin + '/ui');
+      const consolePage = await navigation;
+      expect(consolePage.url()).toBe(origin + '/ui/');
+      expect(consolePage.ok()).toBe(true);
+      await page.waitForURL(origin + '/ui/');
       expect(requests).toBe(1);
     } finally {
       release();
