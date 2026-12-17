@@ -1,8 +1,20 @@
 {
   "accounting_since": "2026-12-17T11:47:30.633837+00:00",
+  "approval": {
+    "at": "2026-12-17T12:06:28.757431+00:00",
+    "by": "human-via-Claude",
+    "event": "toolu_011S9TZiMwH678d2o2MsXzYz",
+    "hash": "d201ea6f202019ac17b5930a29e3c75a9514865583acd59ad48174fd9f8edaa0",
+    "login": "kl-ashirwad",
+    "plan_hash": "a57878a924bdeb592303bf98a2e87477a24db825",
+    "read_at": "2026-12-17T12:05:49.188179+00:00",
+    "round": 2,
+    "runtime": "claude",
+    "session": "60b48be2-704c-4672-9604-007ea5418c59"
+  },
   "doc": "plans/ONBOARDING-SAY-HELLO.md",
-  "human_touches": 0,
-  "status": "read",
+  "human_touches": 1,
+  "status": "approved",
   "steps": [
     {
       "at": "2026-12-17T11:47:30.610142+00:00",
@@ -15,9 +27,16 @@
     {
       "at": "2026-12-17T12:05:49.311209+00:00",
       "step": "read"
+    },
+    {
+      "at": "2026-12-17T12:06:29.399320+00:00",
+      "step": "approved"
     }
   ],
   "title": "Restore the Say Hello design",
+  "touch_ids": [
+    "a23358590f58ceba7f783faa"
+  ],
   "touch_tracking": true,
-  "touches": 0
+  "touches": 1
 }
