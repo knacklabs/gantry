@@ -5,6 +5,7 @@ import { checkScreen } from '../../../../.forge/design/render-check.mjs';
 import { PostgresOnboardingSetupRepository } from '@core/adapters/storage/postgres/repositories/onboarding/setup-repository.postgres.js';
 import { hasPostgresIntegrationDatabase } from '../harness/postgres-integration-runtime.js';
 import {
+  captureAssignmentState,
   APP,
   connectWorkspace,
   workspaceBrowser,
@@ -407,5 +408,84 @@ describe.skipIf(!hasPostgresIntegrationDatabase)('Assign Work channels', () => {
       )
       .toBe(true);
     expect(privateInfo()).toHaveLength(infoCountAfterJoin);
+  }, 60_000);
+
+  it('connects without the Users permission and the approver list explains how to add it', async () => {
+    const { page, slack, calls } = fixture.current;
+    slack.usersPermission = false;
+    slack.members.push('UBOT12345', 'UOTHERBOT');
+    const { box, pills } = await openChannels(false);
+    await box.press('End');
+    await expect.poll(() => pills.count()).toBe(30);
+    const settings = page.getByRole('region', { name: 'Channel settings' });
+    const hint = page
+      .getByRole('note')
+      .filter({ hasText: 'Slack is not sharing names with Gantry yet' });
+    const approver = page.getByRole('combobox', {
+      name: 'Approver',
+      exact: true,
+    });
+    for (const name of [/team-support/, /project-1\b/]) {
+      await box.getByRole('button', { name }).click();
+      await page
+        .getByRole('button', { name: 'Join selected channels (1)' })
+        .click();
+      await settings.getByRole('button', { name }).click();
+      await hint.waitFor();
+      expect(await hint.getByRole('listitem').allInnerTexts()).toEqual([
+        "Open your Slack app's settings and go to OAuth & Permissions.",
+        'Under Bot Token Scopes, add users:read (the Users permission).',
+        'Click Reinstall to Workspace, then come back and press Check again.',
+      ]);
+      const link = hint.getByRole('link', { name: 'Open Slack app settings' });
+      expect(await link.getAttribute('href')).toBe(
+        'https://api.slack.com/apps',
+      );
+      expect(await link.getAttribute('target')).toBe('_blank');
+      expect(await link.getAttribute('rel')).toBe('noreferrer');
+      await approver.click();
+      const options = page.getByRole('option', {
+        name: 'Slack member',
+        exact: true,
+      });
+      await options.first().waitFor();
+      expect(await options.count()).toBe(slack.members.length - 1);
+      expect(await page.getByRole('option').count()).toBe(
+        await options.count(),
+      );
+      for (const id of slack.members) {
+        expect(await options.getByText(id, { exact: true }).count()).toBe(
+          id === 'UBOT12345' ? 0 : 1,
+        );
+      }
+      await options.filter({ hasText: 'UAPPROVER' }).click();
+    }
+    await captureAssignmentState(page, 'users-permission-note', hint);
+    await page.getByRole('radio', { name: 'Selected people' }).check();
+    const bot = page.getByRole('checkbox', { name: 'UOTHERBOT' });
+    await bot.check();
+    const project = settings.getByRole('button', { name: /project-1\b/ });
+    expect(await project.textContent()).toContain('2 people');
+    slack.usersPermission = true;
+    await page
+      .getByRole('button', { name: 'Check again', exact: true })
+      .click();
+    await hint.waitFor({ state: 'hidden' });
+    await expect
+      .poll(() => project.textContent())
+      .toContain('Alex Morgan · 1 person');
+    expect(await bot.count()).toBe(0);
+    for (const name of [/project-1\b/, /team-support/]) {
+      await settings.getByRole('button', { name }).click();
+      await approver.click();
+      await page
+        .getByRole('option', { name: 'Alex Morgan', exact: true })
+        .waitFor();
+      expect(await hint.count()).toBe(0);
+      await page.keyboard.press('Escape');
+    }
+    expect(
+      calls.filter((url) => url.pathname === '/api/users.list'),
+    ).toHaveLength(2);
   }, 60_000);
 });

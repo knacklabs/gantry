@@ -5,22 +5,21 @@ import { Button } from '../../../../ui/primitives/button';
 import { Checkbox } from '../../../../ui/primitives/checkbox';
 import { Field, FieldLabel } from '../../../../ui/primitives/field';
 import { Input } from '../../../../ui/primitives/input';
+import { PersonPicker } from '../../../../ui/compositions/person-picker';
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '../../../../ui/primitives/select';
+  matchesPerson,
+  memberCode,
+  PersonAvatar,
+  PersonLabel,
+} from '../../../../ui/compositions/person-label';
+import { PeopleNamesHint } from './people-names-hint';
 import { Skeleton } from '../../../../ui/primitives/skeleton';
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from '../../../../ui/primitives/tooltip';
-import type { OnboardingMembersResponse } from '../../api';
-
-type Member = OnboardingMembersResponse['members'][number];
+import type { OnboardingNamesStatus, OnboardingPerson } from '../../api';
 
 export function MemberFields({
   employee,
@@ -30,11 +29,16 @@ export function MemberFields({
   error,
   manual,
   retry,
+  retryPeople,
   more,
   loadingMore,
   loadMore,
   approver,
-  approverName,
+  people,
+  namesStatus,
+  checkAgain,
+  checking,
+  pageCount,
   setApprover,
   restricted,
   setRestricted,
@@ -43,16 +47,21 @@ export function MemberFields({
 }: {
   employee: string;
   direct: boolean;
-  members: Member[];
+  members: OnboardingPerson[];
   loading: boolean;
   error: string | null;
   manual: boolean;
   retry: () => void;
+  retryPeople?: () => void;
   more: boolean;
   loadingMore: boolean;
   loadMore: () => void;
   approver: string;
-  approverName?: string;
+  people: Map<string, OnboardingPerson>;
+  namesStatus?: OnboardingNamesStatus;
+  checkAgain: () => void;
+  checking: boolean;
+  pageCount: number;
   setApprover: (id: string) => void;
   restricted: boolean;
   setRestricted: (value: boolean) => void;
@@ -60,14 +69,16 @@ export function MemberFields({
   setReplyIds: (ids: string[]) => void;
 }) {
   const [search, setSearch] = useState('');
-  // Keep saved recipients removable even before their member page loads.
   const recipients = new Map(
     members.map((member) => [member.externalUserId, member]),
   );
-  for (const id of replyIds) {
-    if (!recipients.has(id))
-      recipients.set(id, { externalUserId: id, displayName: id });
+  for (const id of [...replyIds, approver]) {
+    const person = people.get(id);
+    if (person) recipients.set(id, person);
   }
+  const matches = [...recipients.values()].filter((person) =>
+    matchesPerson(person, search),
+  );
   const modes = [
     {
       label: 'Everyone in the channel',
@@ -96,6 +107,13 @@ export function MemberFields({
           </p>
         ) : (
           <>
+            {!loading && namesStatus && (
+              <PeopleNamesHint
+                namesStatus={namesStatus}
+                checking={checking}
+                checkAgain={checkAgain}
+              />
+            )}
             {loading && (
               <div role="status" aria-label="Loading members">
                 <Skeleton className="h-11 w-full" />
@@ -122,32 +140,26 @@ export function MemberFields({
                   </p>
                 </Field>
               ) : members.length > 0 ? (
-                <Field>
-                  <FieldLabel className="sr-only" htmlFor="assignment-approver">
-                    Approver
-                  </FieldLabel>
-                  <Select value={approver} onValueChange={setApprover}>
-                    <SelectTrigger
-                      id="assignment-approver"
-                      aria-describedby="assignment-approver-help"
-                      className="w-full"
-                    >
-                      <SelectValue placeholder="Choose an approver">
-                        {approverName || approver}
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent className="assignment-select">
-                      {members.map((member) => (
-                        <SelectItem
-                          key={member.externalUserId}
-                          value={member.externalUserId}
-                        >
-                          {member.displayName}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </Field>
+                <PersonPicker
+                  members={members}
+                  value={
+                    approver
+                      ? (people.get(approver) ?? memberCode(approver))
+                      : undefined
+                  }
+                  onChange={setApprover}
+                  describedBy="assignment-approver-help"
+                  more={more}
+                  loadingMore={loadingMore}
+                  loadMore={loadMore}
+                  pageCount={pageCount}
+                  error={error}
+                  footer={
+                    namesStatus !== 'shown'
+                      ? `${employee} itself is not listed. Other bots are hidden once Slack shares names.`
+                      : undefined
+                  }
+                />
               ) : (
                 !error && (
                   <p className="assignment-help">
@@ -165,6 +177,14 @@ export function MemberFields({
               <Button type="button" variant="outline" onClick={retry}>
                 Retry members
               </Button>
+            )}
+            {retryPeople && (
+              <div className="assignment-join assignment-help" role="alert">
+                Could not load saved names. Your selections are still here.
+                <Button type="button" variant="outline" onClick={retryPeople}>
+                  Retry saved names
+                </Button>
+              </div>
             )}
             {more && (
               <Button
@@ -248,40 +268,40 @@ export function MemberFields({
                 </Field>
               )}
               <div className="assignment-members">
-                {[...recipients.values()]
-                  .filter((member) =>
-                    member.displayName
-                      .toLocaleLowerCase()
-                      .includes(search.toLocaleLowerCase()),
-                  )
-                  .map((member) => (
-                    <label
-                      key={member.externalUserId}
-                      className="assignment-member"
-                    >
-                      <Checkbox
-                        aria-label={member.displayName}
-                        checked={
-                          member.externalUserId === approver ||
-                          replyIds.includes(member.externalUserId)
-                        }
-                        disabled={member.externalUserId === approver}
-                        onCheckedChange={(checked) =>
-                          setReplyIds(
-                            checked
-                              ? [...replyIds, member.externalUserId]
-                              : replyIds.filter(
-                                  (id) => id !== member.externalUserId,
-                                ),
-                          )
-                        }
-                      />
-                      <span>{member.displayName}</span>
-                      {member.externalUserId === approver && (
-                        <span className="assignment-help">Approver</span>
-                      )}
-                    </label>
-                  ))}
+                {!matches.length && search && (
+                  <p className="assignment-help" role="status">
+                    No matches. Try another search.
+                  </p>
+                )}
+                {matches.map((member) => (
+                  <label
+                    key={member.externalUserId}
+                    className="assignment-member"
+                  >
+                    <Checkbox
+                      aria-label={member.displayName}
+                      checked={
+                        member.externalUserId === approver ||
+                        replyIds.includes(member.externalUserId)
+                      }
+                      disabled={member.externalUserId === approver}
+                      onCheckedChange={(checked) =>
+                        setReplyIds(
+                          checked
+                            ? [...replyIds, member.externalUserId]
+                            : replyIds.filter(
+                                (id) => id !== member.externalUserId,
+                              ),
+                        )
+                      }
+                    />
+                    <PersonAvatar person={member} size="small" />
+                    <PersonLabel person={member} variant="inline" />
+                    {member.externalUserId === approver && (
+                      <span className="assignment-help">Approver</span>
+                    )}
+                  </label>
+                ))}
               </div>
             </>
           )}

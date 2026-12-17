@@ -47,6 +47,7 @@ import {
   ONBOARDING_VISUAL_THEMES,
   ONBOARDING_VISUAL_VIEWPORTS,
 } from './support/onboarding-visual.js';
+import { captureAssignmentState } from './support/workspace-browser.js';
 
 async function expectReadableText(locator: Locator) {
   const contrast = await locator.evaluate((element) => {
@@ -116,6 +117,10 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
     }> = [];
     const slackCalls: URL[] = [];
     let paginatedChannelFixture = false;
+    let profiles: Record<string, { display_name: string; image_72?: string }> =
+      {};
+    let extraMembers: string[] = [];
+    let rateLimited = false;
     let customerJoined = true;
     const originalFetch = globalThis.fetch;
     const latest = async () => {
@@ -133,6 +138,9 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       memberPages.length = 0;
       slackCalls.length = 0;
       paginatedChannelFixture = false;
+      profiles = {};
+      extraMembers = [];
+      rateLimited = false;
       customerJoined = true;
       vi.stubEnv('SECRET_ENCRYPTION_KEY', randomBytes(32).toString('base64'));
       vi.stubEnv('SECRET_ENCRYPTION_KEYRING_JSON', '');
@@ -214,6 +222,8 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
               ok: true,
               user_id: 'UBOTSELF1',
             });
+          if (url.pathname === '/api/users.list' && rateLimited)
+            return new Response(null, { status: 429 });
           if (url.pathname === '/api/users.list')
             return Response.json({
               ok: true,
@@ -221,6 +231,11 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
                 ...Object.entries(names).map(([id, real_name]) => ({
                   id,
                   real_name,
+                  profile: profiles[id],
+                })),
+                ...extraMembers.map((id, index) => ({
+                  id,
+                  real_name: 'Person ' + index,
                 })),
                 { id: 'UBOTSELF1' },
                 { id: 'UOTHERBOT', is_bot: true },
@@ -250,7 +265,10 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           const second = Boolean(request.cursor);
           const pages =
             channel === 'CNEXT0001'
-              ? [['USECOND', 'UREPLIER'], ['UOUTSIDER']]
+              ? [
+                  ['USECOND', 'UREPLIER'],
+                  ['UOUTSIDER', ...extraMembers],
+                ]
               : [
                   [
                     'UAPPROVER',
@@ -363,7 +381,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       await target.goto(
         await createLocalAuthorizationUrl({ canonicalOrigin: origin }),
       );
-      await target.waitForURL(`${origin}/ui`);
+      await target.waitForURL(`${origin}/ui/onboarding`, { timeout: 15_000 });
     }
     async function openAssignment(target: Page = page) {
       const failures: Array<{ pathname: string; status: number }> = [];
@@ -774,6 +792,314 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       await expectPeople('checkbox', people);
     }, 60_000);
 
+    it('shows people by name, @name and photo, searches the approver list and names saved approvers in every channel row', async () => {
+      profiles = {
+        UAPPROVER: {
+          display_name: 'alex',
+          image_72: 'https://avatars.slack-edge.com/fake/alex.png',
+        },
+        USECOND: { display_name: 'priya' },
+        UREPLIER: { display_name: 'Sam Rivera' },
+      };
+      await page.route('https://avatars.slack-edge.com/**', (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: 'image/png',
+          body: Buffer.from(
+            'iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAADFBMVEXC3tJKaXvcnnU4KiIilHdnAAAAb0lEQVR4nM3SQQ6AIAxE0Q5z/zsbAkjRDo3GhV24+S81gmY/G/bJuhLkXpB7QbLUkWKAYTa9m+eglFW8A+7x/Svs+hXBQY0zEmBZIW7LgajPHfkfo7pZ26AqgAYAxNmBG0EwWfci7lOofooM6F7FAeMhA3IxnYG7AAAAAElFTkSuQmCC',
+            'base64',
+          ),
+        }),
+      );
+      await openAssignment();
+      const box = page.getByRole('region', { name: 'Slack channel list' });
+      await box.getByRole('button', { name: /team-support/ }).click();
+      await box.getByRole('button', { name: /customer-success/ }).click();
+
+      const settings = page.getByRole('region', { name: 'Channel settings' });
+      const first = settings.getByRole('button', { name: /team-support/ });
+      const second = settings.getByRole('button', {
+        name: /customer-success/,
+      });
+      const approver = page.getByRole('combobox', {
+        name: 'Approver',
+        exact: true,
+      });
+      await approver.click();
+      const alex = page.getByRole('option', {
+        name: 'Alex Morgan',
+        exact: true,
+      });
+      await alex.waitFor();
+      const alexDetail = await alex.getAttribute('aria-describedby');
+      expect(alexDetail).toBeTruthy();
+      expect(await page.locator(`[id="${alexDetail}"]`).textContent()).toBe(
+        '@alex',
+      );
+      const alexImage = alex.locator('img');
+      expect(await alexImage.getAttribute('src')).toBe(
+        'https://avatars.slack-edge.com/fake/alex.png',
+      );
+      expect(await alexImage.getAttribute('referrerpolicy')).toBe(
+        'no-referrer',
+      );
+      await expect
+        .poll(() =>
+          alexImage.evaluate((image: HTMLImageElement) => image.naturalWidth),
+        )
+        .toBeGreaterThan(0);
+      await page
+        .getByRole('button', { name: 'Show more', exact: true })
+        .click();
+      const sam = page.getByRole('option', {
+        name: 'Sam Rivera',
+        exact: true,
+      });
+      await sam.waitFor();
+      expect(await sam.getAttribute('aria-describedby')).toBeNull();
+      expect(
+        await page.getByText('3 people · bots and apps are not listed').count(),
+      ).toBe(1);
+      await captureAssignmentState(page, 'approver-picker', approver);
+      await alex.click();
+      expect(await approver.innerText()).toContain('Alex Morgan');
+      expect(await approver.innerText()).toContain('@alex');
+      await page.getByRole('radio', { name: 'Selected people' }).check();
+      await page
+        .getByRole('checkbox', { name: 'Sam Rivera', exact: true })
+        .check();
+
+      await second.click();
+      await approver.click();
+      const priya = page.getByRole('option', {
+        name: 'Priya Raman',
+        exact: true,
+      });
+      await priya.waitFor();
+      const priyaDetail = await priya.getAttribute('aria-describedby');
+      expect(priyaDetail).toBeTruthy();
+      expect(await page.locator(`[id="${priyaDetail}"]`).textContent()).toBe(
+        '@priya',
+      );
+      expect(await priya.locator('.person-avatar').innerText()).toContain('PR');
+      const search = page.getByRole('combobox', {
+        name: 'Search by name or @name',
+        exact: true,
+      });
+      await search.fill('@PRI');
+      await expect.poll(() => page.getByRole('option').count()).toBe(1);
+      await priya.waitFor();
+      await search.fill('pri');
+      await expect.poll(() => page.getByRole('option').count()).toBe(1);
+      await priya.waitFor();
+      await captureAssignmentState(page, 'approver-search', approver);
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('Enter');
+      expect(await approver.innerText()).toContain('Priya Raman');
+      expect(await approver.innerText()).toContain('@priya');
+      await expect
+        .poll(() =>
+          approver.evaluate((trigger) => trigger === document.activeElement),
+        )
+        .toBe(true);
+      await page.getByRole('radio', { name: 'Selected people' }).check();
+      await page
+        .getByRole('checkbox', { name: 'Sam Rivera', exact: true })
+        .check();
+      expect(
+        await page
+          .getByRole('checkbox', { name: 'Priya Raman', exact: true })
+          .isChecked(),
+      ).toBe(true);
+      await captureAssignmentState(
+        page,
+        'reply-list',
+        page.locator('.assignment-members'),
+      );
+
+      await save();
+      await openAssignment();
+      await expect
+        .poll(() => first.textContent())
+        .toContain('Alex Morgan@alex · 2 people');
+      await expect
+        .poll(() => second.textContent())
+        .toContain('Priya Raman@priya · 2 people');
+      await captureAssignmentState(page, 'channel-row-summaries', settings);
+      expect(await second.getAttribute('aria-expanded')).toBe('false');
+      expect(
+        slackCalls.filter((url) => url.pathname === '/api/users.list'),
+      ).toHaveLength(1);
+      expect(
+        slackCalls.filter((url) => url.pathname === '/api/users.info'),
+      ).toHaveLength(0);
+    }, 60_000);
+
+    async function saveAssignment(
+      channels: Array<{
+        externalConversationId: string;
+        approverExternalUserId: string;
+        replyAllowedExternalUserIds: string[];
+      }>,
+    ) {
+      await openAssignment();
+      await page.evaluate(`(async () => {
+        const { onboardingApi } = await import('/ui/src/features/onboarding/api.ts');
+        const { setup } = await onboardingApi.status();
+        await onboardingApi.assign({
+          expectedVersion: setup.version,
+          providerAccountId: setup.providerAccountId,
+          channels: ${JSON.stringify(channels)}
+        }, { idempotencyKey: 'saved-assignment' });
+      })()`);
+    }
+
+    it('names more than 100 saved people across channels after a reload', async () => {
+      extraMembers = Array.from(
+        { length: 105 },
+        (_, index) => `UFILL${String(index).padStart(4, '0')}`,
+      );
+      await saveAssignment([
+        {
+          externalConversationId: 'COLD00001',
+          approverExternalUserId: 'UAPPROVER',
+          replyAllowedExternalUserIds: ['UREPLIER'],
+        },
+        {
+          externalConversationId: 'CNEXT0001',
+          approverExternalUserId: 'USECOND',
+          replyAllowedExternalUserIds: extraMembers,
+        },
+      ]);
+      const peopleRequests: Array<{ ids: string[]; status: number }> = [];
+      page.on('response', (response) => {
+        const url = new URL(response.url());
+        if (url.pathname !== '/ui/api/onboarding/people') return;
+        const requestIds =
+          url.searchParams.get('externalUserIds')?.split(',') ?? [];
+        peopleRequests.push({ ids: requestIds, status: response.status() });
+      });
+      await openAssignment();
+      const settings = page.getByRole('region', { name: 'Channel settings' });
+      const first = settings.getByRole('button', { name: /team-support/ });
+      const second = settings.getByRole('button', {
+        name: /customer-success/,
+      });
+      await expect.poll(() => peopleRequests.length).toBe(2);
+      expect(peopleRequests.every((request) => request.ids.length <= 100)).toBe(
+        true,
+      );
+      expect(peopleRequests.map((request) => request.status)).toEqual([
+        200, 200,
+      ]);
+      expect(peopleRequests.flatMap((request) => request.ids)).toEqual(
+        ['UREPLIER', 'USECOND', ...extraMembers].sort(),
+      );
+      await expect
+        .poll(() => first.textContent())
+        .toContain('Alex Morgan · 2 people');
+      await expect
+        .poll(() => second.textContent())
+        .toContain('Priya Raman · 106 people');
+      await second.click();
+      for (const name of ['Person 0', 'Person 104']) {
+        expect(
+          await page.getByRole('checkbox', { name, exact: true }).isChecked(),
+        ).toBe(true);
+      }
+    }, 60_000);
+
+    it('retries saved names without losing selected replies when the lookup fails', async () => {
+      await saveAssignment([
+        {
+          externalConversationId: 'COLD00001',
+          approverExternalUserId: 'UAPPROVER',
+          replyAllowedExternalUserIds: ['UREPLIER'],
+        },
+      ]);
+      await page.route(
+        '**/ui/api/onboarding/people?*',
+        (route) => route.abort(),
+        { times: 1 },
+      );
+      await openAssignment();
+      await page
+        .getByText(
+          'Could not load saved names. Your selections are still here.',
+        )
+        .waitFor();
+      expect(
+        await page.getByRole('checkbox', { name: 'UREPLIER' }).isChecked(),
+      ).toBe(true);
+      await page.getByRole('button', { name: 'Retry saved names' }).click();
+      expect(
+        await page.getByRole('checkbox', { name: 'Sam Rivera' }).isChecked(),
+      ).toBe(true);
+    }, 60_000);
+
+    it('warns about bots and offers code search when Slack rate limits names', async () => {
+      rateLimited = true;
+      await openAssignment();
+      await page
+        .getByRole('region', { name: 'Slack channel list' })
+        .getByRole('button', { name: /team-support/ })
+        .click();
+      await page.getByText('Slack did not send names just now.').waitFor();
+      await page
+        .getByRole('combobox', { name: 'Approver', exact: true })
+        .click();
+      await page.getByRole('option').filter({ hasText: 'UOTHERBOT' }).waitFor();
+      expect(
+        await page
+          .getByRole('combobox', { name: 'Search by member code' })
+          .isVisible(),
+      ).toBe(true);
+      expect(
+        await page
+          .getByText(/Other bots are hidden once Slack shares names/)
+          .isVisible(),
+      ).toBe(true);
+    }, 60_000);
+
+    it('keeps bots out of saved selected people after a reload', async () => {
+      await saveAssignment([
+        {
+          externalConversationId: 'COLD00001',
+          approverExternalUserId: 'UAPPROVER',
+          replyAllowedExternalUserIds: [
+            'UAPPROVER',
+            'UREPLIER',
+            'UBOTSELF1',
+            'UOTHERBOT',
+          ],
+        },
+      ]);
+      await openAssignment();
+      const settings = page.getByRole('region', { name: 'Channel settings' });
+      const row = settings.getByRole('button', { name: /team-support/ });
+      await expect
+        .poll(() => row.textContent())
+        .toContain('Alex Morgan · 2 people');
+      await row.click();
+      const replyList = page.locator('.assignment-members');
+      expect(
+        await replyList
+          .getByRole('checkbox')
+          .evaluateAll((elements) =>
+            elements.map((el) => el.getAttribute('aria-label')),
+          ),
+      ).toEqual(['Alex Morgan', 'Sam Rivera']);
+      await save();
+      const saved = Object.values((await readSettings()).conversations).find(
+        (entry) => entry.externalId === 'COLD00001',
+      );
+      expect(saved?.controlApprovers).toEqual(['UAPPROVER']);
+      expect(saved?.senderPolicy).toEqual({
+        allow: ['UAPPROVER', 'UREPLIER'],
+        mode: 'trigger',
+      });
+    }, 60_000);
+
     it('sets the approver and replies for each channel, with explainers and Same for all', async () => {
       await openAssignment();
       const box = page.getByRole('region', { name: 'Slack channel list' });
@@ -797,10 +1123,11 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       await page.getByRole('combobox', { name: 'Approver' }).click();
       const options = page.getByRole('option');
       await options.first().waitFor();
-      expect(await options.allTextContents()).toEqual([
-        'Priya Raman',
-        'Sam Rivera',
-      ]);
+      expect(
+        await options.evaluateAll((elements) =>
+          elements.map((el) => el.getAttribute('aria-label')),
+        ),
+      ).toEqual(['Priya Raman', 'Sam Rivera']);
       await page.getByRole('option', { name: 'Priya Raman' }).click();
       await page.getByRole('radio', { name: 'Selected people' }).check();
       await page.getByRole('checkbox', { name: 'Sam Rivera' }).click();
@@ -923,7 +1250,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       expect(await sameForAll.getAttribute('aria-checked')).toBe('true');
       await sameForAll.click();
       await chooseApprover('Alex Morgan');
-      expect(await second.innerText()).toContain('Sam Rivera · Everyone');
+      expect(await second.textContent()).toContain('Sam Rivera · Everyone');
 
       await second.click();
       await page.getByRole('radio', { name: 'Selected people' }).check();
@@ -935,9 +1262,13 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       const trigger = page.getByRole('combobox', { name: 'Approver' });
       expect(await trigger.innerText()).toContain('Sam Rivera');
       await trigger.click();
-      expect(await page.getByRole('option').allTextContents()).toEqual([
-        'Alex Morgan',
-      ]);
+      expect(
+        await page
+          .getByRole('option')
+          .evaluateAll((elements) =>
+            elements.map((el) => el.getAttribute('aria-label')),
+          ),
+      ).toEqual(['Alex Morgan']);
       await page.keyboard.press('Escape');
       await save();
       const restricted = Object.values((await readSettings()).conversations);
@@ -951,7 +1282,8 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       }
       await openAssignment();
       await trigger.waitFor();
-      expect(await trigger.innerText()).toContain('UREPLIER');
+      // Saved people now resolve before their member page is opened.
+      await expect.poll(() => trigger.innerText()).toContain('Sam Rivera');
       await page.getByRole('button', { name: 'Load more members' }).click();
       await expect.poll(() => trigger.innerText()).toContain('Sam Rivera');
     }, 60000);
@@ -1002,9 +1334,9 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       await page.getByText(/verification code in private-project/).waitFor();
       await page.getByRole('button', { name: 'Back', exact: true }).click();
       await expect
-        .poll(() => first.innerText())
+        .poll(() => first.textContent())
         .toContain('Alex Morgan · Everyone');
-      expect(await second.innerText()).toContain('Priya Raman · 2 people');
+      expect(await second.textContent()).toContain('Priya Raman · 2 people');
       await second.click();
       expect(
         await page.getByRole('radio', { name: 'Selected people' }).isChecked(),

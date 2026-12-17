@@ -140,12 +140,36 @@ function AssignmentForm({ status, navigate, refresh }: OnboardingScreenProps) {
       setRefused(undefined);
     setError(null);
   }
-  const members = useChannelMembers(accountId, conversation);
+  const selectedPeopleIds = Object.values(settings).flatMap(
+    ({ approver, replyIds }) =>
+      /^[UW][A-Z0-9]{2,20}$/.test(approver)
+        ? [approver, ...replyIds]
+        : replyIds,
+  );
+  const members = useChannelMembers(accountId, conversation, selectedPeopleIds);
+  useEffect(() => {
+    if (!members.filteredIds?.length) return;
+    const filtered = new Set(members.filteredIds);
+    setSettings((rows) =>
+      Object.fromEntries(
+        Object.entries(rows).map(([id, row]) => [
+          id,
+          {
+            ...row,
+            replyIds: row.replyIds.filter(
+              (personId) => !filtered.has(personId),
+            ),
+          },
+        ]),
+      ),
+    );
+  }, [members.filteredIds]);
   const channelError = channels.isError ? recovery(channels.error) : null;
   const memberError = members.error ? recovery(members.error) : null;
   useOnboardingError('assignment', error ?? memberError ?? channelError);
   const canSave = Boolean(
     accountId &&
+    !members.resolving &&
     conversation &&
     joins.ready.every(
       (item) =>
@@ -232,7 +256,7 @@ function AssignmentForm({ status, navigate, refresh }: OnboardingScreenProps) {
             opened={conversation?.id}
             open={setOpened}
             settings={settings}
-            names={members.names}
+            people={members.people}
             refused={refused}
             shared={shared}
             onShare={(checked) => {
@@ -244,8 +268,8 @@ function AssignmentForm({ status, navigate, refresh }: OnboardingScreenProps) {
               <MemberFields
                 key={conversation.id}
                 employee={employee}
+                people={members.people}
                 {...members.fields}
-                approverName={members.names.get(current.approver)}
                 error={memberError}
                 {...current}
                 setApprover={(approver) => edit({ approver })}

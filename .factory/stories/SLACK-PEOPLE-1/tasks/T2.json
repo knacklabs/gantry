@@ -1,0 +1,160 @@
+{
+  "accounting_since": "2026-12-17T11:01:28.310856+00:00",
+  "branch": "task/SLACK-PEOPLE-1-T2",
+  "chat": {
+    "approval": "2bce1d037ca1f3adc4269f11b3e4ae798553b8d000788d11baf040a91aaf0542",
+    "claude": null,
+    "conversation": "01a283aa-4384-7f32-a8c7-97ea36e9f931",
+    "head": null,
+    "start": "28ee085cd062c8cf5ff0d9ae8eee29ffbbeac374"
+  },
+  "human_touches": 0,
+  "known": [
+    {
+      "area": "apps/web/src/features/onboarding/steps/assignment/use-channel-members.ts",
+      "file": "apps/web/src/features/onboarding/steps/assignment/use-channel-members.ts",
+      "gain": 4,
+      "harm": 3,
+      "line": 57,
+      "outcome": "follow-up",
+      "reason": "Not done names no owner-approved Done-when item; builder details are guidance.",
+      "round": 1,
+      "security": false,
+      "title": "Not done: Bots, including the employee\u2019s own bot, do not appear in either people list.",
+      "work": 2
+    },
+    {
+      "area": "apps/web/src/features/onboarding/steps/assignment/assignment-step.tsx",
+      "file": "apps/web/src/features/onboarding/steps/assignment/assignment-step.tsx",
+      "gain": 4,
+      "harm": 3,
+      "line": 144,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Recheck current reply selections when Slack permissions change",
+      "work": 2
+    },
+    {
+      "area": "apps/web/src/features/onboarding/steps/assignment/channel-settings-list.tsx",
+      "file": "apps/web/src/features/onboarding/steps/assignment/channel-settings-list.tsx",
+      "gain": 3,
+      "harm": 3,
+      "line": 110,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Not done: The approver list, selected-people list, and channel summary show consistent, recognizable names.",
+      "work": 1
+    },
+    {
+      "area": "apps/web/src/features/onboarding/steps/assignment/member-fields.tsx",
+      "file": "apps/web/src/features/onboarding/steps/assignment/member-fields.tsx",
+      "gain": 3,
+      "harm": 3,
+      "line": 156,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Do not claim bots are excluded when Slack cannot provide names",
+      "work": 1
+    },
+    {
+      "area": "apps/web/src/features/onboarding/steps/assignment/use-channel-members.ts",
+      "file": "apps/web/src/features/onboarding/steps/assignment/use-channel-members.ts",
+      "gain": 3,
+      "harm": 3,
+      "line": 152,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Surface saved-person lookup failures and offer a retry",
+      "work": 2
+    },
+    {
+      "area": "apps/core/test/e2e/onboarding-channels.postgres.e2e.test.ts",
+      "file": "apps/core/test/e2e/onboarding-channels.postgres.e2e.test.ts",
+      "gain": 3,
+      "harm": 3,
+      "line": 435,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Test: The approver dropdown explains how to add the Users permission and reinstall the app",
+      "work": 1
+    },
+    {
+      "area": "apps/core/test/e2e/onboarding-assignment.postgres.e2e.test.ts",
+      "file": "apps/core/test/e2e/onboarding-assignment.postgres.e2e.test.ts",
+      "gain": 3,
+      "harm": 3,
+      "line": 999,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Test: Resolve saved people's names across both lookup chunks",
+      "work": 1
+    }
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "dfafb1af8288a2f557733a9c83aa2cb6f020154db0523e612e025b5c92806fc8",
+    "changed": "1aedc10b916060b589ae691eddf680148272e106df70ef1b101df0a3a7173638",
+    "commit": "97bcc1653366bb262be29495fcf307cac32a093d",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "59d783aa-0c8a-4c2c-a3b5-1240188c05e7",
+    "last_finding_number": 7,
+    "status": "clean"
+  },
+  "round": 2,
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-17T10:11:08.614288+00:00",
+      "dependency": "SLACK-PEOPLE-1/T1",
+      "ended_at": "2026-12-17T10:28:08.634223+00:00",
+      "phase": "pre_start",
+      "step": "dependency wait",
+      "wait_id": "72806388-928e-4523-ac97-cc1c31525984"
+    },
+    {
+      "at": "2026-12-17T11:01:28.281020+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-17T11:01:42.004777+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-17T11:26:56.921214+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-17T11:27:17.080475+00:00",
+      "round": 2,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-17T11:41:55.063351+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": "9931d37d-c7b2-4f8b-a860-3e29a10aee45",
+    "head": "70826641d8ea5031685f03b651086e9219cd6793",
+    "keys": {},
+    "round": 1
+  },
+  "touch_tracking": true,
+  "worker": "codex"
+}

@@ -3,7 +3,12 @@ import { useEffect, useRef, type ReactNode } from 'react';
 
 import { Button } from '../../../../ui/primitives/button';
 import { Switch } from '../../../../ui/primitives/switch';
-import type { OnboardingApiError } from '../../api';
+import {
+  memberCode,
+  PersonAvatar,
+  PersonLabel,
+} from '../../../../ui/compositions/person-label';
+import type { OnboardingPerson, OnboardingApiError } from '../../api';
 import type { Selection } from '../../channels/use-join-channels';
 
 import { validApprover, type ChannelSettings } from './channel-settings';
@@ -14,7 +19,7 @@ export function ChannelSettingsList({
   opened,
   open,
   settings,
-  names,
+  people,
   refused,
   shared,
   onShare,
@@ -25,7 +30,7 @@ export function ChannelSettingsList({
   opened?: string;
   open: (id: string) => void;
   settings: Record<string, ChannelSettings>;
-  names: Map<string, string>;
+  people: Map<string, OnboardingPerson>;
   refused?: OnboardingApiError;
   shared: boolean;
   onShare: (checked: boolean) => void;
@@ -76,9 +81,9 @@ export function ChannelSettingsList({
           const needsApprover =
             kind !== 'direct' && (!validApprover(row) || error);
           const approver =
-            kind === 'direct'
-              ? name
-              : names.get(row.approver) || row.approver || 'Choose an approver';
+            kind !== 'direct' && row.approver
+              ? (people.get(row.approver) ?? memberCode(row.approver))
+              : undefined;
           return (
             <li key={id} className="assignment-row">
               <Button
@@ -97,12 +102,27 @@ export function ChannelSettingsList({
                 <span className="assignment-help">
                   {joined ? (
                     <>
-                      {approver} ·{' '}
-                      {row.restricted
-                        ? count === 1
-                          ? '1 person'
-                          : count + ' people'
-                        : 'Everyone'}
+                      <span className="assignment-person">
+                        {approver ? (
+                          <>
+                            <PersonAvatar person={approver} size="tiny" />
+                            <PersonLabel person={approver} variant="inline" />
+                          </>
+                        ) : kind === 'direct' ? (
+                          name
+                        ) : (
+                          'Choose an approver'
+                        )}
+                        <span>
+                          {' '}
+                          ·{' '}
+                          {row.restricted
+                            ? count === 1
+                              ? '1 person'
+                              : count + ' people'
+                            : 'Everyone'}
+                        </span>
+                      </span>
                       {needsApprover && (
                         <span className="block">Needs an approver</span>
                       )}
