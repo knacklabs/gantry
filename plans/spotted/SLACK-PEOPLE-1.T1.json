@@ -1,0 +1,37 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/core/test/e2e/onboarding-assignment.postgres.e2e.test.ts\tGate: functional check\tSLACK-PEOPLE-1/T1",
+      "kind": "bug",
+      "path": "apps/core/test/e2e/onboarding-assignment.postgres.e2e.test.ts",
+      "line": 740,
+      "text": "Gate: functional check",
+      "from": "blocking",
+      "item": "SLACK-PEOPLE-1/T1",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "edge\tapps/core/src/channels/slack/people-directory.ts\tNot done: Bots, including the employee\u2019s own bot, do not appear in either people list.",
+      "kind": "edge",
+      "path": "apps/core/src/channels/slack/people-directory.ts",
+      "line": 19,
+      "text": "Not done: Bots, including the employee\u2019s own bot, do not appear in either people list.",
+      "from": "review",
+      "item": "SLACK-PEOPLE-1/T1",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "edge\tapps/core/src/channels/slack/people-directory.ts\tNot done: On a Slack app without the Users permission, only the employee\u2019s own bot is hidden until the permission is added.",
+      "kind": "edge",
+      "path": "apps/core/src/channels/slack/people-directory.ts",
+      "line": 163,
+      "text": "Not done: On a Slack app without the Users permission, only the employee\u2019s own bot is hidden until the permission is added.",
+      "from": "review",
+      "item": "SLACK-PEOPLE-1/T1",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}
