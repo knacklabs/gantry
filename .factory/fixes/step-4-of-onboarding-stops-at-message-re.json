@@ -7,17 +7,34 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
+  "land": {
+    "rounds": 0,
+    "stop": null
+  },
+  "round": 1,
   "scope": [
     "apps/core/src/adapters/storage/postgres/repositories/onboarding/verification-store.postgres.ts",
     "apps/core/test/integration/onboarding-verification.postgres.integration.test.ts"
   ],
-  "status": "started",
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-17T20:36:50.093913+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-17T20:37:11.265534+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
+  "stuck": {
+    "close": null,
+    "head": "1bfb6e33cf96180753fd515ff27b145f15ebaf86",
+    "keys": {},
+    "round": null
+  },
   "touch_tracking": true,
-  "why": "Step 4 of onboarding stops at Message received because the employee's delivered reply is not counted while its agent run is still running, so verification never reaches Ready."
+  "why": "Step 4 of onboarding stops at Message received because the employee's delivered reply is not counted while its agent run is still running, so verification never reaches Ready.",
+  "worker": "claude"
 }
