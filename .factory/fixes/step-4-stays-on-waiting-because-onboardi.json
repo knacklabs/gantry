@@ -1,5 +1,6 @@
 {
   "accounting_since": "2026-12-17T19:33:53.910355+00:00",
+  "allow_large": "Owner allowed it: the routes change only passes the provider jid-prefix lookup into the channel discovery service; request and response shapes are unchanged.",
   "base": "6ea71e8ff87a4dd9b06e29e57bc68139885be99f",
   "branch": "fix/step-4-stays-on-waiting-because-onboardi",
   "done_when": "After the approver sends the code and the employee replies in Slack, the onboarding verification becomes satisfied and step 4 moves on, proven by a Postgres integration test in which the conversation row is not pre-created by the harness.",
