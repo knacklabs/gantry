@@ -2,6 +2,13 @@
   "accounting_since": "2026-12-17T08:35:13.425065+00:00",
   "base": "0814b4de8f7a3e7d5a5c556c06b07587ad066daa",
   "branch": "fix/after-sign-in-the-redirect-omits-the-tra",
+  "chat": {
+    "approval": null,
+    "claude": null,
+    "conversation": "01a28324-6586-7052-92ae-33fa1d8743ac",
+    "head": null,
+    "start": "5bd89e2c9067c35c3dc4abe3fbebd54c9ef4eb73"
+  },
   "done_when": "Successful sign-in opens the console at /ui/, and reauthentication keeps its confirmation parameter.",
   "fix_kind": "backend",
   "fix_kind_explicit": true,
