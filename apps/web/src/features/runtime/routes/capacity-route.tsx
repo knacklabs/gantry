@@ -15,7 +15,7 @@ export function CapacityRoute() {
       <PageHeader
         eyebrow="Runtime"
         title="Capacity"
-        description="See how much work is running and how long messages have waited across this installation."
+        description="Running work and message wait times."
       />
       <CapacityFigures />
     </PageContainer>

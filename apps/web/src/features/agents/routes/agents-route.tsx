@@ -61,7 +61,7 @@ export function AgentsRoute() {
         }
         eyebrow="Employees"
         title="Roster"
-        description="Review your AI employees, the channels they work in, and their current status."
+        description="Your AI employees and their status."
       />
       {hasError ? (
         <PageState

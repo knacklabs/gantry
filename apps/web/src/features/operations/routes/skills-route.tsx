@@ -104,9 +104,9 @@ export function SkillsRoute() {
             </Button>
           ) : null
         }
-        eyebrow="Configure"
+        eyebrow="Employees"
         title="Skills"
-        description="Inspect installed skill packages, their declared actions, and where they are attached."
+        description="Skill packs your employees can use."
       />
 
       {selectedSkill ? null : (

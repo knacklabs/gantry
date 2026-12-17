@@ -1,0 +1,84 @@
+{
+  "accounting_since": "2026-12-17T21:03:48.539362+00:00",
+  "allow_large": "Owner asked on 2026-12-18 to fix the subtexts on all console pages; copy-only change, one header per page file. Ruling: allow-large - the owner's request names every page.",
+  "base": "d245769dd345f03ec680ca4fec896a2d0f126bd4",
+  "branch": "fix/page-header-subtexts-do-not-describe-the",
+  "done_when": "Each console page header shows the eyebrow and one-line description from the owner's list, and page titles, detail pages, empty and error states and lab pages are unchanged.",
+  "fix_kind": "ui",
+  "fix_kind_explicit": true,
+  "human_touches": 1,
+  "kind": "fix",
+  "known": [],
+  "land": {
+    "rounds": 0,
+    "stop": null
+  },
+  "review": {
+    "branch_diff": "da153e8a73df97f99bc222931dd4092a96b92853e3e64c353e986061257be762",
+    "changed": "c29a5c57bb8e773fda853a5e9f3583967103a1f577e82b519f3999c37b3daf90",
+    "commit": "7b54f232bddee3f24622bc18e39b2a47142fc24d",
+    "dismissals": [],
+    "finding_numbers": {},
+    "findings": [],
+    "id": "906fe2df-e1fd-47fc-a9d3-586c9b4886f5",
+    "last_finding_number": 0,
+    "mechanical": true,
+    "skipped": {
+      "by": "Ashirwad Shetye",
+      "reason": "Owner asked to review with subagents because Codex is over its limit and the Claude CLI is signed out. An independent subagent that did not build checked every page against the owner's copy: no findin"
+    },
+    "status": "clean"
+  },
+  "round": 1,
+  "scope": [
+    "apps/web/src/features/agents/routes/agents-route.tsx",
+    "apps/web/src/features/agents/routes/role-library-route.tsx",
+    "apps/web/src/features/archives/archives-route.tsx",
+    "apps/web/src/features/channel-accounts/routes/channel-accounts-route.tsx",
+    "apps/web/src/features/chat/routes/chat-route.tsx",
+    "apps/web/src/features/chat/routes/memory-route.tsx",
+    "apps/web/src/features/operations/routes/conversations-route.tsx",
+    "apps/web/src/features/operations/routes/diagnostics-route.tsx",
+    "apps/web/src/features/operations/routes/interactions-route.tsx",
+    "apps/web/src/features/operations/routes/mcp-servers-route.tsx",
+    "apps/web/src/features/operations/routes/overview-route.tsx",
+    "apps/web/src/features/operations/routes/providers-route.tsx",
+    "apps/web/src/features/operations/routes/skills-route.tsx",
+    "apps/web/src/features/people/routes/people-route.tsx",
+    "apps/web/src/features/runtime/routes/activity-route.tsx",
+    "apps/web/src/features/runtime/routes/capacity-route.tsx",
+    "apps/web/src/features/runtime/routes/guardrails-route.tsx",
+    "apps/web/src/features/runtime/routes/jobs-route.tsx",
+    "apps/web/src/features/runtime/routes/memory-engine-route.tsx",
+    "apps/web/src/features/runtime/routes/models-route.tsx"
+  ],
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-17T21:03:48.486027+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-17T21:04:07.919589+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-17T21:13:29.262575+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": null,
+    "head": "dbb739c12e0acb19c96eebd22428163d9a6e1f93",
+    "keys": {},
+    "round": null
+  },
+  "touch_ids": [
+    "0b56edf2da1df73b5f3be387"
+  ],
+  "touch_tracking": true,
+  "touches": 1,
+  "why": "Page header subtexts do not describe their pages and eyebrows use groups that do not match the sidebar, so the owner wants the exact one-line copy and sidebar-group eyebrows from the idea.",
+  "worker": "claude"
+}

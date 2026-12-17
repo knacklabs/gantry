@@ -101,7 +101,7 @@ export function ArchivesRoute() {
         id="archives-title"
         eyebrow="Settings"
         title="Archives"
-        description="Review or permanently delete data kept from deleted AI employees. You cannot restore it."
+        description="Data kept from deleted employees."
       />
       {query.isPaused || query.isError ? <ArchiveState query={query} /> : null}
       {query.data?.length || (!query.isError && !query.isPaused) ? (

@@ -22,7 +22,7 @@ export function MemoryEngineRoute() {
       <PageHeader
         eyebrow="Runtime"
         title="Memory engine"
-        description="Check when memory maintenance last ran for each employee."
+        description="When memory cleanup last ran."
       />
       <MaintenanceRuns />
     </PageContainer>

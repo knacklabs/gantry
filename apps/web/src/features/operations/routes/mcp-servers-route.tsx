@@ -60,9 +60,9 @@ export function McpServersRoute() {
             </Button>
           ) : null
         }
-        eyebrow="Configure"
+        eyebrow="Workspace"
         title="MCP servers"
-        description="Connect reviewed source inventory. Source access never grants tool execution authority."
+        description="Outside tools your employees can connect to."
       />
       {receipt ? (
         <McpConnectionReceipt

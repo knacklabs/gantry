@@ -21,7 +21,7 @@ export function MemoryRoute() {
       <PageHeader
         eyebrow="Workspace"
         title="What I remember"
-        description="Only memories shared across this workspace appear here, excluding private memories about one person."
+        description="Memories shared across this workspace."
       />
       <SharedMemories />
     </PageContainer>
