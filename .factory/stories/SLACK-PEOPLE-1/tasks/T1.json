@@ -2,12 +2,25 @@
   "accounting_since": "2026-12-17T10:11:37.140883+00:00",
   "branch": "task/SLACK-PEOPLE-1-T1",
   "human_touches": 0,
-  "status": "started",
+  "round": 1,
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-17T10:11:37.117959+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-17T10:11:46.877337+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
-  "touch_tracking": true
+  "stuck": {
+    "close": null,
+    "head": "8406eb00b5a3d192c8f5733083d8ef6c94f0068b",
+    "keys": {},
+    "round": null
+  },
+  "touch_tracking": true,
+  "worker": "codex"
 }
