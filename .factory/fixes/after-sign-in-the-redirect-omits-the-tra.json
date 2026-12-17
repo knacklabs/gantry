@@ -7,19 +7,32 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
+  "round": 1,
   "scope": [
     "apps/core/src/control/server/routes/browser-auth.ts",
     "apps/core/test/unit/auth/browser-auth-routes.test.ts",
     "apps/web/src/features/auth/auth-pages.test.tsx",
     "apps/web/src/features/auth/auth-pages.tsx"
   ],
-  "status": "started",
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-17T08:35:13.400786+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-17T08:35:28.828761+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
+  "stuck": {
+    "close": null,
+    "head": "064e525d116792bbb9d6d589aac6a79ec1c5c4d7",
+    "keys": {},
+    "round": null
+  },
   "touch_tracking": true,
-  "why": "After sign-in, the redirect omits the trailing slash required by the local development server, so people see an error page instead of the console."
+  "why": "After sign-in, the redirect omits the trailing slash required by the local development server, so people see an error page instead of the console.",
+  "worker": "codex"
 }
