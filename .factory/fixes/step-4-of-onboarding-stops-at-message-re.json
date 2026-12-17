@@ -1,0 +1,23 @@
+{
+  "accounting_since": "2026-12-17T20:36:50.116970+00:00",
+  "base": "1f7af2628a8d7584bdbb2d2188d09aaffe16257e",
+  "branch": "fix/step-4-of-onboarding-stops-at-message-re",
+  "done_when": "After an employee's reply is delivered while its agent run is still running, the onboarding verification becomes satisfied and Step 4 moves on to Ready.",
+  "fix_kind": "backend",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "scope": [
+    "apps/core/src/adapters/storage/postgres/repositories/onboarding/verification-store.postgres.ts",
+    "apps/core/test/integration/onboarding-verification.postgres.integration.test.ts"
+  ],
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-17T20:36:50.093913+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true,
+  "why": "Step 4 of onboarding stops at Message received because the employee's delivered reply is not counted while its agent run is still running, so verification never reaches Ready."
+}
