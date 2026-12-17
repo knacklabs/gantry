@@ -28,7 +28,11 @@ import type {
 } from '../../../../../domain/provider/provider.js';
 import { nowIso } from '../../../../../shared/time/datetime.js';
 import { onboardingSetupsPostgres } from '../../schema/onboarding.js';
-import type { CanonicalDb } from '../canonical-graph-repository.postgres.js';
+import {
+  conversationIdForJid,
+  type CanonicalDb,
+} from '../canonical-graph-repository.postgres.js';
+import { jidForProviderExternalId } from '../../../../../config/settings/desired-state-provider-conversations.js';
 import { PostgresAgentRepository } from '../agent-repository.postgres.js';
 import {
   PostgresConversationRepository,
@@ -177,7 +181,10 @@ export class PostgresOnboardingAssignmentStore implements OnboardingAssignmentSt
         const conversation: Conversation = {
           id:
             canonical?.id ??
-            (`conversation:${account.id}:${selected.externalId}` as ConversationId),
+            (conversationIdForJid(
+              jidForProviderExternalId(account.providerId, selected.externalId),
+              account.id,
+            ) as ConversationId),
           appId,
           providerAccountId: account.id,
           externalRef: selected.externalRef ?? {

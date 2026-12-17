@@ -133,7 +133,6 @@ export function onboardingVerificationFixture() {
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     });
-    await runtime.repositories.conversations.saveConversation(conversation);
 
     const revisions = new PostgresSettingsRevisionRepository(
       runtime.service.db,
@@ -225,6 +224,10 @@ export function onboardingVerificationFixture() {
       assignmentProvider.mockRestore();
     }
     setup = (await setupRepository.getByAppId(APP))!;
+    // Assignment creates the conversation row, as it does in production.
+    conversation = (await runtime.repositories.conversations.getConversation(
+      setup.conversationId as never,
+    ))!;
     primarySession = await getContext(ACCOUNT, VERIFY_THREAD);
     verification = service();
   }, 60_000);
