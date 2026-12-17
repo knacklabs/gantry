@@ -42,7 +42,7 @@
       "gain": 3,
       "harm": 3,
       "line": 740,
-      "outcome": "open",
+      "outcome": "fixed in round 2",
       "reason": "",
       "round": 1,
       "security": false,
@@ -52,56 +52,19 @@
   ],
   "review": {
     "blocking_level": "P1",
-    "branch_diff": "4e3397ef93e4f6ca01580c1540671ab43d1e2f5c2c83996e59416a971f99f4c9",
-    "changed": "4be2b4fe2f1d24de3e193dd993670a9aeff7c2b6a62ca22510070b917fdbd9c2",
-    "commit": "e27e38e3406d79492868b413664f017d52c9a47b",
+    "branch_diff": "915addbf19c5d36c809b9461b156fb6db98d64e9972c6a08ece838ad0355d36c",
+    "changed": "726ad4a2731bbae6ad1d16d9f9102c034a4320e85e7d1573f599afaadac923fa",
+    "commit": "ea9525e31a9bfa55e059726a3e4e756a2f8d6404",
     "dismissals": [],
     "family": "codex",
-    "finding_numbers": {
-      "1": 1,
-      "2": 2,
-      "3": 3
-    },
-    "findings": [
-      {
-        "body": "Gain 4, Work 2, Harm 3\nRaise: Not done\nCase: normal use - a workspace contains a member with an unset profile field.\n[Slack's users.list contract](https://docs.slack.dev/reference/methods/users.list/#profile) permits null profile values, and its [pagination contract](https://docs.slack.dev/apis/web-api/pagination/) permits a null final cursor. The schemas at lines 15\u201328 accept omitted strings but reject null. One such value makes page.parse discard the entire directory. Lines 165\u2013182 then return raw IDs for other bots and deleted users, even with users:read granted. Accept nullable optional profile fields and cursors, and cover both cases with a mixed directory containing people and bots.",
-        "file": "apps/core/src/channels/slack/people-directory.ts",
-        "follow_up": "Not done names no owner-approved Done-when item; builder details are guidance.",
-        "gain": 4,
-        "harm": 3,
-        "line": 19,
-        "priority": "P1",
-        "title": "Not done: Bots, including the employee\u2019s own bot, do not appear in either people list.",
-        "work": 2
-      },
-      {
-        "body": "Gain 3, Work 2, Harm 3\nRaise: Not done\nCase: normal use - an existing installation lacks users:read and auth.test temporarily fails.\nThe catch returns undefined for the employee's identity. When users.list returns missing_scope, the comparison at line 180 cannot match the employee's bot, and line 182 returns its ID as a selectable person. Both onboarding endpoints report a successful needs_permission response despite failing the one filter promised for this installation. Preserve a known bot identity when available or return a retryable lookup error when it cannot be established. Cover this combination in the directory tests.",
-        "file": "apps/core/src/channels/slack/people-directory.ts",
-        "follow_up": "Not done names no owner-approved Done-when item; builder details are guidance.",
-        "gain": 3,
-        "harm": 3,
-        "line": 163,
-        "priority": "P1",
-        "title": "Not done: On a Slack app without the Users permission, only the employee\u2019s own bot is hidden until the permission is added.",
-        "work": 2
-      },
-      {
-        "body": "Gain 3, Work 2, Harm 3\nRaise: Gate\nCase: normal use - choosing an approver and selected recipients in a channel containing bots.\nThe recorded functional check exercises the permission drawer and selects sample people, but explicitly leaves server filtering to the nightly browser case added here. It records no bot-containing input or observation that either list excluded bots. This skips the behaviour of covered item 2. Exercise the assignment flow with the Slack fake containing the employee bot and another bot, and record what appeared in both lists. A live Slack workspace is unnecessary.",
-        "file": "apps/core/test/e2e/onboarding-assignment.postgres.e2e.test.ts",
-        "gain": 3,
-        "harm": 3,
-        "line": 740,
-        "priority": "P1",
-        "title": "Gate: functional check",
-        "work": 2
-      }
-    ],
-    "id": "7b8b0c4b-6f3e-4d1a-9b2f-5900fccf8266",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "4544c033-e7f8-40da-bdce-bdb3166bf8bb",
     "last_finding_number": 3,
-    "status": "blocked"
+    "status": "clean"
   },
   "round": 2,
-  "status": "fixing",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-17T10:11:37.117959+00:00",
@@ -120,6 +83,10 @@
       "at": "2026-12-17T10:23:58.069257+00:00",
       "round": 2,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-17T10:27:51.227788+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
