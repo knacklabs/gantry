@@ -19,6 +19,8 @@
 - Slack is changing this feature. Its documents say the method behind the "is thinking…" line will be replaced by a newer one. If Slack stops showing the line in some places, the skip described above applies, and a later change can move to the newer method.
 - A new decision replaces the earlier rule that Slack shows no working signal.
 
+Design: docs/design/SLACK-LIVE-1/ (52553c36d1d08ba4480cd1c5b9416a5c918baadd)
+
 ## Why
 
 People cannot tell whether the employee saw their message. Today, 👀 appears only after Gantry has looked up the sender's name, downloaded any files, waited a short quiet moment for more messages and started the employee's turn. While the employee works, Slack shows nothing, because Gantry decided earlier that Slack has no typing signal. Slack now offers a status line for AI apps.
