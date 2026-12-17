@@ -1,21 +1,21 @@
 ---
 reader: claude (opus), a subagent of this Claude Code session because forge.toml's tools is claude
-read_at: 2026-12-17T21:37:31.703540+00:00
+read_at: 2026-12-17T21:40:54.719864+00:00
 seconds:
-read_hash: ff37218bd1e07e08911f38ce3e04a3a451e2b1ed
-round: 1
-passed: no
-doc_seen: ff37218bd1e07e08911f38ce3e04a3a451e2b1ed
+read_hash: 1ed204450d1ef21ab66bed5d2a593c3cb4a9ebda
+round: 2
+passed: yes
+doc_seen: 1ed204450d1ef21ab66bed5d2a593c3cb4a9ebda
 spec_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
-notes_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+notes_seen: 0656f47b4ab2735fdc1c4acaecd282e0226f7154
 answers_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
 conversation:
 session:
 loop_choice:
 loop_reason:
 read_bar: narrow
-run_started_at: 2026-12-17T21:30:04.171557+00:00
-run_ended_at: 2026-12-17T21:37:31.638897+00:00
+run_started_at: 2026-12-17T21:39:24.307853+00:00
+run_ended_at: 2026-12-17T21:40:54.643888+00:00
 ---
 # Cold read notes
 
@@ -51,3 +51,9 @@ Disposition: keep the owner part and Done-when 2 now promise the line only in DM
 Advisory: arrival-receipt.test.ts mention rows exercise slackRoutingView/slackArrival, not createArrivalReceipt; drive them through slackArrival and mock sender-allowlist as group-trigger-policy.test.ts does.
 Advisory: replyPosted should only flag existing entries to avoid unbounded map growth; replied ends is thinking for the rest of a turn after any mid-turn message.
 Advisory: WebClient default retryConfig retries ratelimited internally, so it rarely reaches the transient branch.
+
+## Round 2
+
+2. Blocking: The item 4 end-to-end test still cannot fail on today's code. The harness drain builds createLiveReactionLifecycle({ addReaction, options }) with no removalMode, and today's lifecycle starts the swap timer only when removalMode is passed (live-reaction-lifecycle.ts:82), so the 6-second hold proves nothing and the claim at plan line 181 is false; the unit case at line 175 has the same gap. Repair: move the lifecycle construction in live-execution.ts:212-217 into one small exported helper used by both live-execution.ts and the harness drain, so the e2e runs the production setup; or drop the hold and the claim and prove item 4 by removing removalMode/removeReaction from the lifecycle input type plus the unit case.
+Advisory: The other four round-1 findings are resolved against the code.
+Advisory: In policy mode the harness sets requiresTrigger for every route; the new D1 route must override it to false or the item 2 DM thread message will not start a turn.
