@@ -1,21 +1,21 @@
 ---
 reader: codex (gpt-6.1-sol)
-read_at: 2026-12-17T10:04:07.069356+00:00
-seconds: 48.632
-read_hash: 8a096c90133330d8fbb1cf34ef6dcda6fe7fab50
-round: 2
+read_at: 2026-12-17T10:09:21.351935+00:00
+seconds: 28.442
+read_hash: b5bc08cbf3b602a0095aad078f17952fc1e10eeb
+round: 3
 passed: yes
-doc_seen: 8a096c90133330d8fbb1cf34ef6dcda6fe7fab50
+doc_seen: b5bc08cbf3b602a0095aad078f17952fc1e10eeb
 spec_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
-notes_seen: e3b9f5b3ddfc41e3b4cd9b8d3935274aa46fcf4c
+notes_seen: 85fb70d06b00784bde43486babdcc3cda1734598
 answers_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
 conversation: 01a28370-31c8-7940-a80a-d05b1480f38b
 session:
 loop_choice:
 loop_reason:
 read_bar: narrow
-run_started_at: 2026-12-17T10:03:18.342535+00:00
-run_ended_at: 2026-12-17T10:04:06.965518+00:00
+run_started_at: 2026-12-17T10:08:52.817488+00:00
+run_ended_at: 2026-12-17T10:09:21.247004+00:00
 ---
 # Cold read notes
 
@@ -60,5 +60,9 @@ Only a genuine trade-off goes to the human, as a question with options.
    Disposition: keep fixed in the plan: "Check again" now sends one refresh=1 request that replaces the server's cached entry for the account. It then resets every members and people query for the account, and the note reads only the open channel's status (item 4 Hint, Ruling). The item 4 e2e case now switches back to a channel opened earlier and sees names with no note.
 
 ## Round 2
+
+No findings.
+
+## Round 3
 
 No findings.
