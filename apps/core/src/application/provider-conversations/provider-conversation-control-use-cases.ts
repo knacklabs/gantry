@@ -25,7 +25,6 @@ import type { PermissionPolicyId } from '../../domain/permissions/permissions.js
 import type { WorkspaceSnapshotId } from '../../domain/sandbox/sandbox.js';
 import type { BrandedId, ExternalRef } from '../../shared/ids/branded-id.js';
 import type { Clock } from '../common/clock.js';
-import { jidForProviderExternalId } from '../../config/settings/desired-state-provider-conversations.js';
 import { ApplicationError } from '../common/application-error.js';
 import type { IdGenerator } from '../common/id-generator.js';
 import type { ProviderCatalogPort } from './provider-catalog-ports.js';
@@ -377,6 +376,7 @@ export class DiscoverProviderConversationsService {
       discovery: ProviderConversationDiscoveryPort;
       ids: IdGenerator;
       clock: Clock;
+      providerJidPrefix(providerId: string): string;
     },
   ) {}
 
@@ -438,7 +438,7 @@ export class DiscoverProviderConversationsService {
       const conversation = {
         id:
           existing?.id ??
-          (`conversation:${providerAccount.id}:${jidForProviderExternalId(providerAccount.providerId, item.externalId)}` as ConversationId),
+          (`conversation:${providerAccount.id}:${this.deps.providerJidPrefix(providerAccount.providerId)}${item.externalId}` as ConversationId),
         appId: input.appId,
         providerAccountId: providerAccount.id,
         externalRef:

@@ -31,6 +31,7 @@ it('saves a newly discovered Slack channel under the id the runtime uses for its
     },
     ids: { generate: () => 'id' },
     clock: { now: () => '2026-01-01T00:00:00.000Z' },
+    providerJidPrefix: () => 'sl:',
   });
   await service.execute({
     appId: 'app' as never,

@@ -32,7 +32,7 @@ import {
   conversationIdForJid,
   type CanonicalDb,
 } from '../canonical-graph-repository.postgres.js';
-import { jidForProviderExternalId } from '../../../../../config/settings/desired-state-provider-conversations.js';
+import { providerJidPrefix } from '../../../../../channels/provider-registry.js';
 import { PostgresAgentRepository } from '../agent-repository.postgres.js';
 import {
   PostgresConversationRepository,
@@ -182,7 +182,7 @@ export class PostgresOnboardingAssignmentStore implements OnboardingAssignmentSt
           id:
             canonical?.id ??
             (conversationIdForJid(
-              jidForProviderExternalId(account.providerId, selected.externalId),
+              `${providerJidPrefix(account.providerId)}${selected.externalId}`,
               account.id,
             ) as ConversationId),
           appId,

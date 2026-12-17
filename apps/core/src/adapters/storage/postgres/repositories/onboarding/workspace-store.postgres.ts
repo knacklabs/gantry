@@ -42,7 +42,7 @@ import {
   conversationIdForJid,
   type CanonicalDb,
 } from '../canonical-graph-repository.postgres.js';
-import { jidForProviderExternalId } from '../../../../../config/settings/desired-state-provider-conversations.js';
+import { providerJidPrefix } from '../../../../../channels/provider-registry.js';
 import { PostgresCapabilitySecretRepository } from '../capability-secret-repository.postgres.js';
 import {
   PostgresConversationRepository,
@@ -409,7 +409,7 @@ async function ownedAccount(
 }
 function conversationId(account: ProviderAccount, externalId: string) {
   return conversationIdForJid(
-    jidForProviderExternalId(account.providerId, externalId),
+    `${providerJidPrefix(account.providerId)}${externalId}`,
     account.id,
   ) as ConversationId;
 }
