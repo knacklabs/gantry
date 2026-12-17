@@ -62,9 +62,11 @@ Risks: none
      - The keyboard works: arrow keys, Home, End, Enter and Escape. Focus returns to the trigger on close.
      - The footer reads "N people · bots and apps are not listed", where N counts the people loaded so far (Slack gives no total). "Show more" loads the next page while more pages exist.
      - Selected people rows use `PersonAvatar` and the inline `PersonLabel`. Their search also matches the handle. The approver keeps the "Approver" tag.
+     - Saved reply IDs are shown only through the merged `people` map. Today's `recipients` fallback in `member-fields.tsx:63-68` adds every saved ID missing from the loaded members. It is replaced: a saved ID shows only after a members page or the people lookup returned it. While its lookup is still loading, it shows as "Slack member" with its code. If the lookup failed, it also stays shown with its code, so nothing disappears on a network error (item 2 covers bots).
    - **Channel row summary (T2).** `ChannelSettingsList` takes `people: Map<string, OnboardingPerson>` instead of `names`. It shows the approver's small avatar and name.
      - The map merges every loaded members page for the account with one `onboardingApi.people` lookup. That lookup covers the saved approvers and reply IDs of all selected rows that are not on a loaded page.
      - The lookup is one React Query keyed by account and the sorted missing IDs, with `staleTime: Infinity`. It is skipped when nothing is missing.
+     - Its query function splits the sorted missing IDs into chunks of at most 100 (the route's limit). It sends them one after another and merges the people and the most severe `namesStatus` (`needs_permission`, then `unavailable`, then `shown`). Ten channels with many saved reply people never exceed the route limit. With a warm directory, the extra chunks cost no Slack calls.
    - **Edge cases.**
      - A page where every member is a bot comes back empty but has a `nextCursor`. The web loads the next page on its own while the loaded list is empty and more pages exist, so the person never sees "No members were found" next to "Load more".
      - A photo that fails to load falls back to initials. Use `referrerPolicy="no-referrer"` on the image.
@@ -89,6 +91,11 @@ Risks: none
        - Choose "Selected people". Each checkbox's label is the plain name.
        - Save, then reload the page (`openAssignment()`). Before any row is opened, the second row's summary already reads "Priya Raman · 2 people".
        - Count `slackCalls`: the whole visit makes exactly one `users.list` walk.
+     - T2: end-to-end case in the same file, "names more than 100 saved people across channels after a reload":
+       - The fake's `users.list` and the second channel's members gain 105 generated people (`UFILL0000`-`UFILL0104`, real names "Person 0" to "Person 104").
+       - Save through `onboardingApi.assign`: the first channel with approver `UAPPROVER` and reply list `UREPLIER`, and the second with approver `USECOND` and the 105 generated people.
+       - Reload step 3. Record `/ui/api/onboarding/people` requests with `page.on('request')`. There are exactly two, each with at most 100 IDs, and both answer 200.
+       - Before either row is opened, the summaries read "Alex Morgan · 2 people" and "Priya Raman · 106 people".
 
 2. No bots in either list.
    - **Server (T1).** The people directory removes these from every members page and every people lookup, keeping the order of the rest:
@@ -97,7 +104,11 @@ Risks: none
      - `USLACKBOT`;
      - the employee's own bot user, the `user_id` from `auth.test`.
    - `auth.test` needs no extra permission. Call it once per cached directory entry. That way the employee's own bot is hidden even when the Users permission is missing.
-   - The web needs no bot rule: both lists draw from the same filtered pages.
+   - **Saved people (T2).** The web has no bot rule of its own, but saved settings can still hold a bot: `restoredSettings` (`channel-settings.ts:14-27`) restores reply IDs unchanged, and the old fallback in `member-fields.tsx:63-68` shows them. So:
+     - A saved reply ID that a successful people lookup (HTTP 200, any `namesStatus`) asked for but did not return is a filtered member: a bot, a removed person, Slackbot or the employee's own bot.
+     - When the lookup settles, `AssignmentForm` removes those IDs from each row's `replyIds`. They show in no list, the row summary does not count them, and the next Continue saves without them. This needs no migration, because it only edits the form state that Continue already sends.
+     - If the lookup fails, the IDs are kept, as above.
+     - A saved approver who is filtered is not removed. It keeps the Ruling below: the row shows its code until a person is chosen.
    - **Limit.** Without the Users permission, Slack gives no way to tell other bots from people. `conversations.members` returns plain member IDs, and `bots.info` needs a different bot ID. So on a connection without the permission, only the employee's own bot is hidden, and the hint from item 4 tells the person how to fix it. Item 2 holds fully once the permission is granted, which every new install requests (item 3).
    - **Tests.**
      - T1: unit cases in `slack-people-directory.test.ts`: a bot, a deleted user, `USLACKBOT` and the `auth.test` user are removed, and the order of the rest is kept.
@@ -107,6 +118,11 @@ Risks: none
        - The approver options are exactly the people.
        - After choosing "Selected people", the checkboxes are exactly the people.
        - This case runs against today's `Select`. T2 keeps the same roles, so it stays green after T2.
+     - T2: end-to-end case in `apps/core/test/e2e/onboarding-assignment.postgres.e2e.test.ts`, "keeps bots out of saved selected people after a reload":
+       - Save an assignment through `onboardingApi.assign` in `page.evaluate`, as `onboarding-verification.postgres.e2e.test.ts:266` does. Its reply list is `UAPPROVER`, `UREPLIER`, `UBOTSELF1` and `UOTHERBOT`, which the fake lists as members.
+       - Reload step 3 (`openAssignment()`). Before the row is opened, its summary reads "Alex Morgan · 2 people".
+       - Open the row. The "Selected people" checkboxes are exactly Alex Morgan and Sam Rivera.
+       - Press Continue. The saved settings' sender list for that channel is exactly `UAPPROVER` and `UREPLIER`.
 
 3. New installs ask for the Users permission.
    - **T1.** In `apps/core/src/cli/slack-install-scopes.ts`:
@@ -133,7 +149,7 @@ Risks: none
      - each has `displayName` equal to the ID;
      - the employee's own bot is still removed through `auth.test`.
      - Any other failure (HTTP error, `ratelimited`, timeout, bad payload) gives `'unavailable'` with the same ID fallback, and logs `MEMBER_NAMES_UNAVAILABLE` without the token. `'unavailable'` is never cached.
-     - `'needs_permission'` is cached for 60 seconds, so paging and searching do not send a burst of failing `users.list` calls. The members and people routes accept an optional `refresh=1` query key that skips the cached directory and the cached `'needs_permission'`. "Check again" sends it, so names appear right after the person reinstalls the app, with no restart. A reinstall usually keeps the same bot token.
+     - `'needs_permission'` is cached for 60 seconds, so paging and searching do not send a burst of failing `users.list` calls. The members and people routes accept an optional `refresh=1` query key. It ignores the cached directory and the cached `'needs_permission'`, asks Slack again, and stores the new result in their place for later requests. "Check again" sends it, so names appear right after the person reinstalls the app, with no restart. A reinstall usually keeps the same bot token.
      - The `auth.test` user ID is cached on its own for 10 minutes. It does not depend on the Users permission.
    - **Hint (T2).** A reusable `PeopleNamesHint` in `steps/assignment/` sits above the approver picker when `namesStatus` is `'needs_permission'`. Its copy is plain English, from the design:
      - The title is "Slack is not sharing names with Gantry yet".
@@ -141,7 +157,10 @@ Risks: none
      - The steps are: (1) "Open your Slack app's settings and go to OAuth & Permissions." (2) "Under Bot Token Scopes, add users:read (the Users permission)." (3) "Click Reinstall to Workspace, then come back and press Check again."
      - There are two actions:
        - "Open Slack app settings" opens `https://api.slack.com/apps` in a new tab with `rel="noreferrer"`;
-       - "Check again" refetches the members query and the people lookup with `refresh=1`.
+       - "Check again" refreshes the whole account, not only the open channel:
+         - It first sends the open channel's members request with `refresh=1`. On the server, `refresh` replaces the cached entry for the account: a new directory, or a new 60-second `needs_permission`. It does not just skip the cache for one request.
+         - It then calls `queryClient.resetQueries` for every query under `['onboarding', 'members', accountId]` and `['onboarding', 'people', accountId]`. Channels opened earlier drop their old pages and load again from the refreshed cache when they are shown. Their old codes and `namesStatus` also leave the shared `people` map.
+         - `namesStatus` for the hint comes from the open channel's own members query, so a stale status from another channel cannot show the note.
      - Use `role="note"`, not `role="alert"`, so it does not interrupt a screen reader on every page load.
      - When `namesStatus` is `'unavailable'`, show one help line instead: "Slack did not send names just now." It has the same "Check again" button.
      - The picker footer for `'needs_permission'` reads "Alex itself is not listed. Other bots are hidden once Slack shares names.", using the employee's name.
@@ -157,7 +176,9 @@ Risks: none
        - Select and join a channel, then open its row.
        - The note "Slack is not sharing names with Gantry yet" shows the text `users:read` and a link to `https://api.slack.com/apps`.
        - The picker options are "Slack member" entries with codes, and none is `UBOT12345`.
-       - Set `slack.usersPermission = true` and press "Check again". The options now show names, and the note is gone.
+       - Join a second channel and open its row. It also shows the note and codes.
+       - Set `slack.usersPermission = true` and press "Check again" in the second channel. The options now show names, and the note is gone.
+       - Open the first channel's row again. Its options show names and no note, without another "Check again".
 
 ## Tasks
 
@@ -169,13 +190,14 @@ Risks: none
 
 **T2 is done when**
 
-- The approver picker is searchable and shows each person's photo or initials, name and @name. The selected-people list and every channel row show the same names, also after a reload.
-- Without the Users permission, the picker explains in plain words how to add it and reinstall, and "Check again" shows names once it is fixed.
+- The approver picker is searchable and shows each person's photo or initials, name and @name. The selected-people list and every channel row show the same names, also after a reload and with more than 100 saved people.
+- Saved selected people that are bots are hidden after a reload and dropped on the next save.
+- Without the Users permission, the picker explains in plain words how to add it and reinstall. "Check again" shows names once it is fixed, in every channel already opened.
 
 | ID | Name | What it delivers | Covers | Scope | Tests | After | User-facing | Developer |
 |---|---|---|---|---|---|---|---|---|
 | T1 | People names from Slack, without bots | `SLACK_PEOPLE_BOT_SCOPES` with `users:read` goes into the manifest, the scope text and a third permission group, and is never required. A new `people-directory.ts` in `channels/slack/` holds the name rules; the bot, deleted, Slackbot and own-bot filter (through `auth.test`); a per-account `users.list` directory with single flight, a 10-minute cache on success, a 60-second cache of `needs_permission`, a separate `auth.test` cache and a `refresh` bypass; `users.info` only for IDs the directory lacks; and `missing_scope` read as `needs_permission`. The cache object is held per runtime storage in `browser-conversation-members.ts` and passed into the validator. The validator's `resolveMemberDisplayName` becomes `describeMembers`, one call per page. The members response gains `handle`, `avatarUrl` and `namesStatus`. A new `GET /ui/api/onboarding/people` lookup. Contract, OpenAPI, web `api-types.ts`, `onboardingApi.people`, the regenerated SDK and the install doc. The e2e Slack fakes answer `users.list`. About 270 production lines and 300 test lines. | 2, 3 | `apps/core/src/cli/slack-install-scopes.ts`, `apps/core/src/channels/slack/people-directory.ts`, `apps/core/src/channels/conversation-membership-validation.ts`, `apps/core/src/application/provider-conversations/conversation-administration-service.ts`, `apps/core/src/control/server/routes/browser-conversation-members.ts`, `apps/core/src/control/server/routes/browser-onboarding-members.ts`, `apps/core/src/control/server/routes/browser-onboarding-assignment.ts`, `apps/core/src/control/server/routes/browser-onboarding.ts`, `apps/core/src/control/server/routes/browser-onboarding-contract.ts`, `apps/core/src/control/server/openapi-onboarding-routes.ts`, `packages/sdk/src/generated/openapi.ts`, `apps/web/src/features/onboarding/api-types.ts`, `apps/web/src/features/onboarding/api.ts`, `docs/operations/slack-app-install.md` | New `apps/core/test/unit/channels/slack-people-directory.test.ts` (name rules, one directory walk, miss lookup, single flight, bot filtering, `missing_scope`, 429, no caching of failures); the members and people route cases in `apps/core/test/unit/control/server/browser-onboarding.test.ts`; the name cases removed from `apps/core/test/unit/channels/conversation-membership-validation.test.ts`; manifest, permission group, still-connects and warning cases in `apps/core/test/unit/cli/slack.test.ts`; the full-scope header in `apps/core/test/unit/cli/slack-reaction-install.test.ts`; `apps/core/test/unit/control/openapi.test.ts` if it lists routes; end-to-end "hides bots, removed people and the employee's own bot from the approver and reply lists" in `apps/core/test/e2e/onboarding-assignment.postgres.e2e.test.ts` (item 2); "connects Slack with guidance, resumes and reconnects" extended in `apps/core/test/e2e/onboarding-workspace.postgres.e2e.test.ts` (item 3); `auth.test` and `users.list` added to the fake in `apps/core/test/e2e/onboarding-assignment.postgres.e2e.test.ts` and `users.list` to `apps/core/test/e2e/support/workspace-browser.ts`; `npm run check:generated --workspace @gantry/sdk` | | yes | |
-| T2 | Searchable approver picker with names and photos | Reusable `Avatar` and `Popover` primitives on the `radix-ui` package the app already uses. `PersonAvatar` and `PersonLabel` (`stacked` and `inline` variants) and a searchable `PersonPicker` (combobox and listbox roles, keyboard, auto-load while searching, count footer) in `ui/compositions/`. `member-fields.tsx` uses the picker and shows avatars in "Selected people". `PeopleNamesHint` covers a missing permission and unavailable names, with "Check again". `use-channel-members.ts` returns a `people` map that merges member pages with one people lookup for saved IDs, passes on `namesStatus`, and loads past pages that are empty. `ChannelSettingsList` shows the avatar and name in each row summary. The assignment baselines are re-recorded. About 380 production lines and 200 test lines, excluding snapshots. | 1, 4 | `apps/web/src/ui/primitives/avatar.tsx`, `apps/web/src/ui/primitives/popover.tsx`, `apps/web/src/ui/compositions/person-label.tsx`, `apps/web/src/ui/compositions/person-picker.tsx`, `apps/web/src/features/onboarding/steps/assignment/*`, `apps/web/visual-baselines/assignment/*` | End-to-end "shows people by name, @name and photo, searches the approver list and names saved approvers in every channel row" in `apps/core/test/e2e/onboarding-assignment.postgres.e2e.test.ts` (item 1); end-to-end "connects without the Users permission and the approver list explains how to add it" in `apps/core/test/e2e/onboarding-channels.postgres.e2e.test.ts` (item 4), with `usersPermission` and the `UBOT12345` member added to `apps/core/test/e2e/support/workspace-browser.ts`; existing assignment cases pass unchanged or with selector updates only | T1 | yes | |
+| T2 | Searchable approver picker with names and photos | Reusable `Avatar` and `Popover` primitives on the `radix-ui` package the app already uses. `PersonAvatar` and `PersonLabel` (`stacked` and `inline` variants) and a searchable `PersonPicker` (combobox and listbox roles, keyboard, auto-load while searching, count footer) in `ui/compositions/`. `member-fields.tsx` uses the picker and shows avatars in "Selected people". `PeopleNamesHint` covers a missing permission and unavailable names, with "Check again". `use-channel-members.ts` returns a `people` map that merges member pages with one people lookup for saved IDs. The lookup is sent in chunks of at most 100. The hook passes on the open channel's `namesStatus`, loads past pages that are empty, and gives an account-wide "Check again" reset. Saved reply IDs show only once returned, and filtered ones are dropped from the form. `ChannelSettingsList` shows the avatar and name in each row summary. The assignment baselines are re-recorded. About 380 production lines and 200 test lines, excluding snapshots. | 1, 2, 4 | `apps/web/src/ui/primitives/avatar.tsx`, `apps/web/src/ui/primitives/popover.tsx`, `apps/web/src/ui/compositions/person-label.tsx`, `apps/web/src/ui/compositions/person-picker.tsx`, `apps/web/src/features/onboarding/steps/assignment/*`, `apps/web/visual-baselines/assignment/*` | End-to-end "shows people by name, @name and photo, searches the approver list and names saved approvers in every channel row" and "names more than 100 saved people across channels after a reload" in `apps/core/test/e2e/onboarding-assignment.postgres.e2e.test.ts` (item 1); "keeps bots out of saved selected people after a reload" in the same file (item 2); end-to-end "connects without the Users permission and the approver list explains how to add it" in `apps/core/test/e2e/onboarding-channels.postgres.e2e.test.ts` (item 4), with `usersPermission` and the `UBOT12345` member added to `apps/core/test/e2e/support/workspace-browser.ts`; existing assignment cases pass unchanged or with selector updates only | T1 | yes | |
 
 New moving parts: none
 
@@ -214,6 +236,9 @@ New moving parts: none
 - Ruling: `users:read` does not include email addresses (that is `users:read.email`), so this story adds only names, handles and photos to what Gantry can read.
 - Ruling: saved approvers and reply people that are not on a loaded page get their names from a new lookup route, not from the status response - status is read on every focus and refresh, and adding Slack calls there would slow the whole of onboarding.
 - Ruling: the picker is a Radix Popover with a search box and a listbox, not the Radix `Select` - `Select` cannot hold a search box. The combobox and option roles and names stay the same, so the existing e2e selectors keep working. Do not add `cmdk`; it is not installed.
+- Ruling: the saved-people lookup is chunked in the browser into requests of at most 100 IDs - this keeps the route's limit and a short query string. The server stays one request per chunk, and a warm directory makes the extra chunks free.
+- Ruling: saved reply IDs that the server filters out are dropped from the form state when the lookup settles - this is the only path where a saved bot could reach "Selected people". Dropping it from the next save needs no migration and no new field.
+- Ruling: "Check again" resets every members and people query for the account after one `refresh=1` request that replaces the server's cached entry - member queries are per channel and never go stale on their own (`staleTime: Infinity`), so refreshing only the open channel would leave old codes and an old note in channels opened earlier.
 - Ruling: a page where every member is a bot is skipped on the web by loading the next page automatically - it is rare, and the server keeps its one-page-per-request contract.
 - Ruling: a previously saved approver who turns out to be a bot is not cleared or migrated - the product keeps no legacy support. The row shows its Slack member code until a person is chosen.
 - Ruling: only the onboarding members route gets names. The console's conversation members route (`browser-conversation-members.ts`, ID list only) is out of scope. The runtime's sender-name lookup (`channel-state.ts:437`) also starts working on installs that grant `users:read`, with no code change.
