@@ -2674,6 +2674,11 @@
       "key": "CONSOLE-TABLES-1",
       "title": "Consistent Console tables and page headers",
       "order": 176
+    },
+    {
+      "key": "SLACK-PEOPLE-1",
+      "title": "Show clear Slack names in onboarding",
+      "order": 177
     }
   ],
   "epics": [

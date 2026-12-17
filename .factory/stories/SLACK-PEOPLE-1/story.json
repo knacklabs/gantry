@@ -1,0 +1,15 @@
+{
+  "accounting_since": "2026-12-17T09:30:50.079734+00:00",
+  "doc": "plans/SLACK-PEOPLE-1.md",
+  "human_touches": 0,
+  "status": "planning",
+  "steps": [
+    {
+      "at": "2026-12-17T09:30:50.056948+00:00",
+      "step": "start"
+    }
+  ],
+  "title": "Show clear Slack names in onboarding",
+  "touch_tracking": true,
+  "touches": 0
+}
