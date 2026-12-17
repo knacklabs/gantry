@@ -485,7 +485,7 @@ export class PostgresOnboardingVerificationStore implements OnboardingVerificati
             sql`COALESCE(${messages.externalRefJson}->>'hostNotice', 'false') <> 'true'`,
             eq(runs.appId, setup.appId),
             eq(runs.agentId, setup.agentId),
-            eq(runs.status, 'completed'),
+            inArray(runs.status, ['running', 'completed']),
             eq(runs.conversationId, verification.conversationId),
             message.threadId
               ? eq(runs.threadId, message.threadId)

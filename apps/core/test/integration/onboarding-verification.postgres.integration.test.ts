@@ -343,6 +343,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         content: 'The employee could not reply. Please retry.',
         runId,
         finishRun: false,
+        hostNotice: true,
       });
       expect(
         (await verification.get({ appId: APP, setupId: setup.id }))?.status,
@@ -423,6 +424,29 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       ).toMatchObject({
         status: 'satisfied',
         inboundMessageId: received.id,
+        runId,
+      });
+    });
+
+    it('counts the employee reply delivered while its run is still running', async () => {
+      const issued = await challenge();
+      const received = await inbound({
+        id: 'running-run-input',
+        content: issued.challenge,
+      });
+      const runId = await runForMessage(received.id);
+      await outbound({
+        id: 'running-run-reply',
+        content: 'Ready to help.',
+        runId,
+        finishRun: false,
+      });
+      expect(
+        await verification.get({ appId: APP, setupId: setup.id }),
+      ).toMatchObject({
+        status: 'satisfied',
+        inboundMessageId: received.id,
+        outboundMessageId: expect.any(String),
         runId,
       });
     });

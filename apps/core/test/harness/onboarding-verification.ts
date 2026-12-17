@@ -378,6 +378,7 @@ export function onboardingVerificationFixture() {
     account?: string;
     thread?: string;
     finishRun?: boolean;
+    hostNotice?: boolean;
   }) {
     await runtime.ops.storeMessage({
       id: input.id,
@@ -393,6 +394,7 @@ export function onboardingVerificationFixture() {
       timestamp: input.timestamp ?? new Date().toISOString(),
       is_bot_message: true,
       runId: input.runId,
+      ...(input.hostNotice ? { hostNotice: true } : {}),
       delivery_status: input.deliveryStatus ?? 'sent',
       delivered_at:
         input.deliveredAt === null
