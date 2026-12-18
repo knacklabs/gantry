@@ -1,0 +1,27 @@
+{
+  "accounting_since": "2026-12-18T11:37:32.863595+00:00",
+  "base": "cc4ee61b1db5e2aeb001cbcf1857d4a9277d4e5b",
+  "branch": "fix/native-slack-reply-streaming-always-fail",
+  "done_when": "A Slack thread reply starts chat.startStream with the workspace team id and the asking user id, and a unit test records those parameters.",
+  "fix_kind": "backend",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "scope": [
+    "apps/core/src/channels/slack/channel-connect.ts",
+    "apps/core/src/channels/slack/channel-delivery.ts",
+    "apps/core/src/channels/slack/channel-message-ingest.ts",
+    "apps/core/src/channels/slack/channel-state.ts",
+    "apps/core/src/channels/slack/native-stream.ts",
+    "apps/core/test/unit/channels/slack.test.ts"
+  ],
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-18T11:37:32.839113+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true,
+  "why": "Native Slack reply streaming always fails with missing_recipient_team_id because chat.startStream gets no recipient team or user, so replies fall back to post-and-edit."
+}
