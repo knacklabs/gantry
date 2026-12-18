@@ -1,0 +1,26 @@
+{
+  "accounting_since": "2026-12-18T08:44:22.914865+00:00",
+  "base": "f965c9929cebb9c3e905c4395da33bc34ad9520d",
+  "branch": "fix/gantry-sets-the-slack-thread-status-with",
+  "done_when": "In an agent_view Slack thread, the status line shows processing when a turn starts and is set to active after every turn, and the unit test records those status calls.",
+  "fix_kind": "backend",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "scope": [
+    "apps/core/src/channels/slack/channel-adapter.ts",
+    "apps/core/src/channels/slack/native-stream.ts",
+    "apps/core/src/channels/slack/thread-progress-status.ts",
+    "apps/core/test/e2e/slack-live-receipt.postgres.e2e.test.ts",
+    "apps/core/test/unit/channels/slack.test.ts"
+  ],
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-18T08:44:22.861496+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true,
+  "why": "Gantry sets the Slack thread status with the old assistant.threads.setStatus method, so in agent_view apps the \"Donna is working\" spinner never clears; the status should move to the agent session method with processing at turn start and active at turn end."
+}
