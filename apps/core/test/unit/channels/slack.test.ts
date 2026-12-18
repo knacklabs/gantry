@@ -944,13 +944,15 @@ describe('Slack channel', () => {
     await channel.sendMessage(jid, 'Here is the plan.', { threadId: thread });
     await vi.advanceTimersByTimeAsync(30_000);
     await channel.setTyping(jid, true, { threadId: thread });
-    await channel.setTyping(jid, false, { threadId: thread });
     expect(apiCall).toHaveBeenCalledTimes(3);
+    await channel.setTyping(jid, false, { threadId: thread });
+    expect(apiCall).toHaveBeenCalledTimes(4);
+    expect(apiCall).toHaveBeenLastCalledWith(...status(''));
 
     const second = '1710000000.000222';
     await channel.setTyping(jid, true, { threadId: second });
     await channel.setTyping(jid, false, { threadId: second });
-    expect(apiCall.mock.calls.slice(3)).toEqual([
+    expect(apiCall.mock.calls.slice(4)).toEqual([
       status('is thinking…', second),
       status('', second),
     ]);
@@ -1112,10 +1114,37 @@ describe('Slack channel', () => {
     await channel.setTyping(jid, true, { threadId });
     await channel.sendMessage(jid, 'Here is the plan.', { threadId });
     await channel.sendProgressUpdate(jid, 'Done.', { done: true, threadId });
-    apiCall.mockClear();
     await channel.setTyping(jid, true, { threadId });
+    await channel.setTyping(jid, false, { threadId });
 
-    expect(apiCall).not.toHaveBeenCalled();
+    const statuses = apiCall.mock.calls
+      .filter(([method]) => method === 'assistant.threads.setStatus')
+      .map(([, input]) => (input as { status: string }).status);
+    expect(statuses).toEqual(['is thinking…', '']);
+  });
+
+  it('clears the thinking line at the end of a turn that replied', async () => {
+    const channel = new SlackChannel(
+      'xoxb-token',
+      'xapp-token',
+      createOptsWithApproverHook(['U_APPROVER']) as any,
+    );
+    await channel.connect();
+    const apiCall = vi.mocked(appRef.current.client.apiCall);
+    apiCall.mockResolvedValue({ ok: true });
+    const jid = 'sl:C1234567890';
+    const threadId = '1710000000.000111';
+
+    await channel.setTyping(jid, true, { threadId });
+    await channel.sendMessage(jid, 'Here is the plan.', { threadId });
+    apiCall.mockClear();
+    await channel.setTyping(jid, false, { threadId });
+
+    expect(apiCall).toHaveBeenCalledTimes(1);
+    expect(apiCall).toHaveBeenCalledWith(
+      'assistant.threads.setStatus',
+      expect.objectContaining({ status: '' }),
+    );
   });
 
   it('distrusts Slack history on socket close and successful reconnect without delivery middleware', async () => {
