@@ -17,7 +17,7 @@ export function GuardrailsRoute() {
       <PageHeader
         eyebrow="Runtime"
         title="Guardrails"
-        description="View the configured permissions and sandbox limits for this installation."
+        description="Permission and sandbox limits."
       />
       <GuardrailSettings />
     </PageContainer>

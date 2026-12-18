@@ -80,8 +80,9 @@ function JobsContent() {
   return (
     <>
       <PageHeader
+        eyebrow="Runtime"
         title="Jobs"
-        description="Open a job to see its schedule and recent runs."
+        description="Scheduled work and its recent runs."
       />
       <ConsoleSearch
         id="job-search"

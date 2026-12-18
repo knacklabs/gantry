@@ -56,9 +56,9 @@ export function ChannelAccountsRoute() {
   return (
     <PageContainer>
       <PageHeader
-        eyebrow="Configure"
+        eyebrow="Workspace"
         title="Channel accounts"
-        description="Bot identities owned by AI employees. An account can connect its owner to several conversations."
+        description="Bot accounts that link employees to chat apps."
       />
       {failed ? (
         <PageState

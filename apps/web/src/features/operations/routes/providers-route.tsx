@@ -59,9 +59,9 @@ export function ProvidersRoute() {
             />
           </div>
         }
-        eyebrow="Configure"
+        eyebrow="Workspace"
         title="Model providers"
-        description="Credentials and readiness for the models Gantry can use."
+        description="Model keys and which ones are ready."
       />
 
       <ConsoleSearchSlot>

@@ -47,7 +47,7 @@ export function ChatRoute() {
       <PageHeader
         eyebrow="Conversations"
         title="Chat"
-        description="Recent sessions and owner-visible interaction state."
+        description="Your recent chat sessions."
         action={
           <Button onClick={() => requestConnection('Create chat session')}>
             <MessageSquarePlus size={16} aria-hidden="true" />

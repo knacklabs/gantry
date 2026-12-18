@@ -73,9 +73,9 @@ export function ConversationsRoute() {
   return (
     <PageContainer>
       <PageHeader
-        eyebrow="Operations"
+        eyebrow="Today"
         title="Conversations"
-        description="Discovered channels, groups, and direct conversations available to Gantry."
+        description="Channels and chats Gantry can see."
         action={
           <Button
             variant="secondary"
