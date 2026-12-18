@@ -24,14 +24,6 @@ const TRANSIENT_BACKOFF_MS = 30_000;
 const SESSION_METHOD = 'agents.sessions.setStatus';
 const LEGACY_METHOD = 'assistant.threads.setStatus';
 const STATUS_CALL_MESSAGE = 'Slack thread status call';
-/** Codes that mean the session method cannot be used for this app. */
-const SESSION_UNAVAILABLE_CODES = new Set([
-  'unknown_method',
-  'not_allowed',
-  'feature_disabled',
-  'method_deprecated',
-  'deprecated_endpoint',
-]);
 const REFUSED_MESSAGE =
   'Slack thread status refused; skipping it for 10 minutes';
 const PROGRESS_FAILED_MESSAGE = 'Progress lifecycle slack thread status failed';
@@ -94,7 +86,7 @@ export interface SlackThreadStatus {
   }): Promise<boolean>;
   /** The app replied: stop re-asserting processing until the turn ends. */
   replyPosted(channelId: string, threadTs: string | undefined): void;
-  /** A new inbound message starts a turn: forget that the last turn ended. */
+  /** A new inbound message starts a turn: forget the last turn's state. */
   beginTurn(channelId: string, threadTs: string): void;
 }
 
@@ -115,7 +107,15 @@ export function createSlackThreadStatus(deps: {
   const channelLatches = new Map<string, number>();
   const transientBackoffUntil = new Map<string, number>();
   let accountLatchUntil = 0;
-  let legacyUntil = 0;
+  /** Channels where the session method was refused and the old method worked. */
+  const legacyChannels = new Map<string, number>();
+  const isLegacyChannel = (channelId: string): boolean => {
+    const until = legacyChannels.get(channelId);
+    if (until === undefined) return false;
+    if (until > nowMs()) return true;
+    legacyChannels.delete(channelId);
+    return false;
+  };
   const entryKey = (channelId: string, threadTs: string) =>
     `${channelId}:${threadTs}`;
 
@@ -201,22 +201,26 @@ export function createSlackThreadStatus(deps: {
     status: SessionStatus,
     legacyText: string,
   ): Promise<{ code?: string }> => {
-    if (legacyUntil <= nowMs()) {
-      const result = await call(SESSION_METHOD, channelId, threadTs, status);
-      if (!result.code || !SESSION_UNAVAILABLE_CODES.has(result.code))
-        return result;
-      legacyUntil = nowMs() + REFUSAL_LATCH_MS;
-      deps.logger.warn(
-        { channelId, threadTs, slackError: result.code },
-        'Slack agent session status unavailable; using the thread status method for 10 minutes',
+    const legacyCall = () =>
+      call(
+        LEGACY_METHOD,
+        channelId,
+        threadTs,
+        status === 'active' ? '' : legacyText,
       );
-    }
-    return call(
-      LEGACY_METHOD,
-      channelId,
-      threadTs,
-      status === 'active' ? '' : legacyText,
+    if (isLegacyChannel(channelId)) return legacyCall();
+    const result = await call(SESSION_METHOD, channelId, threadTs, status);
+    if (!result.code || ACCOUNT_WIDE_CODES.has(result.code)) return result;
+    // Slack refused the session method for another reason: ask the old
+    // method once before treating the refusal as final.
+    const legacy = await legacyCall();
+    if (legacy.code) return legacy;
+    legacyChannels.set(channelId, nowMs() + REFUSAL_LATCH_MS);
+    deps.logger.warn(
+      { channelId, threadTs, slackError: result.code },
+      'Slack agent session status refused; using the thread status method for this channel for 10 minutes',
     );
+    return legacy;
   };
 
   const endedEntry = (): ThreadStatusEntry => ({
@@ -246,7 +250,7 @@ export function createSlackThreadStatus(deps: {
       if (entry?.status === 'processing') {
         // The session stays processing until set active; only the old text
         // method needs the line refreshed.
-        const legacy = legacyUntil > nowMs();
+        const legacy = isLegacyChannel(channelId);
         if (
           !legacy ||
           (entry.text === text && nowMs() - entry.sentAt < LEGACY_REFRESH_MS)
@@ -286,32 +290,34 @@ export function createSlackThreadStatus(deps: {
       const key = entryKey(channelId, threadTs);
       transientBackoffUntil.delete(key);
       const entry = entries.get(key);
-      if (!entry || isEnded(entry) || isLatched(channelId)) {
-        if (!isEnded(entry)) entries.delete(key);
-        return;
-      }
+      if (!entry || isEnded(entry)) return;
+      // A refusal latch only blocks new processing writes: a processing
+      // session must always be set active. A thrown write keeps the entry, so
+      // the next clear retries; it is retried once here.
+      let code: string | undefined;
       try {
-        const { code } = await write(channelId, threadTs, 'active', '');
-        if (code) latch({ channelId, threadTs, code }, REFUSED_MESSAGE);
-      } catch (err) {
-        entries.delete(key);
-        throw err;
+        ({ code } = await write(channelId, threadTs, 'active', ''));
+      } catch {
+        ({ code } = await write(channelId, threadTs, 'active', ''));
       }
+      if (code) latch({ channelId, threadTs, code }, REFUSED_MESSAGE);
       if (entry.replied) entries.set(key, endedEntry());
       else entries.delete(key);
     },
 
     async progress({ channelId, threadTs, text, done, logFields }) {
-      if (isLatched(channelId)) return false;
+      if (!done && isLatched(channelId)) return false;
       const key = entryKey(channelId, threadTs);
       const fields = { channelId, threadTs, statusText: text, ...logFields };
       const status: SessionStatus = done ? 'active' : 'processing';
       const prior = entries.get(key);
+      // Progress after the turn ended must not mark the session processing.
+      if (!done && isEnded(prior)) return false;
       if (
         !done &&
         prior?.status === 'processing' &&
         !prior.endedUntil &&
-        legacyUntil <= nowMs()
+        !isLegacyChannel(channelId)
       ) {
         // Already processing: the session method carries no text to update.
         prior.progressText = text;
@@ -363,10 +369,12 @@ export function createSlackThreadStatus(deps: {
     beginTurn(channelId, threadTs) {
       const key = entryKey(channelId, threadTs);
       transientBackoffUntil.delete(key);
-      if (entries.get(key)?.endedUntil !== undefined) entries.delete(key);
+      entries.delete(key);
     },
   };
 }
+
+const WAITING_FOR_USER_TEXT = 'Waiting for your input.';
 
 export function isSlackTerminalSuccessText(text: string): boolean {
   return text === 'Done.';
@@ -395,6 +403,8 @@ export async function handleSlackThreadProgressStatus(input: {
       ? 'Looking into it...'
       : trimmedText;
   if (!statusText && !clearingTerminalStatus) return false;
+  // Waiting for the user is not processing: the pause already set it active.
+  if (!input.options.done && trimmedText === WAITING_FOR_USER_TEXT) return true;
   const sent = await input.status.progress({
     channelId: input.channelId,
     threadTs,
@@ -408,9 +418,6 @@ export async function handleSlackThreadProgressStatus(input: {
     },
   });
   if (!sent) return false;
-  // The session method carries no text: a terminal failure text still goes to
-  // the thread as a message, after the session is set active.
-  if (input.options.done && statusText) return false;
   if (input.options.done) input.onDone();
   return true;
 }

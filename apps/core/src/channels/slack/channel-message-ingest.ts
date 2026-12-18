@@ -409,7 +409,8 @@ export function slackTurnThread(
   if (event.kind !== 'message') return;
   const message = event.payload as SlackMessageLike;
   if (!message.channel || !message.ts) return;
-  if (message.bot_id || message.edited || message.subtype) return;
+  if (message.bot_id || message.edited) return;
+  if (message.subtype && message.subtype !== 'file_share') return;
   if (!message.user || message.user === botUserId) return;
   return {
     channelId: message.channel,
