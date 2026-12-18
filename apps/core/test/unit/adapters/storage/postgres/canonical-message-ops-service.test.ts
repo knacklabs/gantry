@@ -296,6 +296,7 @@ describe('CanonicalMessageOpsService', () => {
     const listContextMessages = vi.fn().mockResolvedValue(rows);
     const service = new CanonicalMessageOpsService({
       listContextMessages,
+      listRepliedThreadRoots: vi.fn().mockResolvedValue(new Set()),
     } as unknown as PostgresCanonicalMessageRepository);
 
     const result = await service.getRecentTopLevelMessagesBefore(
@@ -321,6 +322,45 @@ describe('CanonicalMessageOpsService', () => {
       order: 'desc',
     });
     expect(result.map((message) => message.id)).toEqual(['m-2', 'm-3']);
+  });
+
+  it('flags top-level messages whose thread already has a reply', async () => {
+    const rows = ['asked', 'plain'].map((key, index) =>
+      messageRow({
+        id: `message:tg:one:${key}`,
+        created_at: `2026-05-06T00:0${index}:00.000Z`,
+        external_ref_json: JSON.stringify({
+          id: key,
+          chat_jid: 'tg:one',
+          external_message_id: key,
+        }),
+        payload_json: JSON.stringify({ kind: 'text', text: key }),
+      }),
+    );
+    const listRepliedThreadRoots = vi
+      .fn()
+      .mockResolvedValue(new Set(['asked']));
+    const service = new CanonicalMessageOpsService({
+      listContextMessages: vi.fn().mockResolvedValue([...rows].reverse()),
+      listRepliedThreadRoots,
+    } as unknown as PostgresCanonicalMessageRepository);
+
+    const result = await service.getRecentTopLevelMessagesBefore(
+      'tg:one',
+      { id: 'current', timestamp: '2026-05-06T00:05:00.000Z' },
+      10,
+    );
+
+    expect(listRepliedThreadRoots).toHaveBeenCalledTimes(1);
+    expect(listRepliedThreadRoots).toHaveBeenCalledWith(
+      'tg:one',
+      ['asked', 'plain'],
+      { providerAccountId: undefined },
+    );
+    expect(result.map((m) => [m.id, m.hasThreadReply])).toEqual([
+      ['asked', true],
+      ['plain', undefined],
+    ]);
   });
 
   it('includes outbound Gantry messages in top-level context windows while replay stays inbound-only', async () => {
@@ -355,6 +395,7 @@ describe('CanonicalMessageOpsService', () => {
     const service = new CanonicalMessageOpsService({
       listInboundMessages,
       listContextMessages,
+      listRepliedThreadRoots: vi.fn().mockResolvedValue(new Set()),
     } as unknown as PostgresCanonicalMessageRepository);
 
     const replay = await service.getMessagesSince('tg:one', '', 10);
@@ -624,6 +665,7 @@ describe('CanonicalMessageOpsService', () => {
     );
     const service = new CanonicalMessageOpsService({
       listContextMessages,
+      listRepliedThreadRoots: vi.fn().mockResolvedValue(new Set()),
     } as unknown as PostgresCanonicalMessageRepository);
 
     const result = await service.getRecentTopLevelMessagesBefore(

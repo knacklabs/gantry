@@ -230,6 +230,34 @@ describe('formatConversationContextMessages', () => {
     expect(result.trim().endsWith('</current_message>')).toBe(true);
   });
 
+  it('marks only earlier channel messages that already have a thread reply as answered', () => {
+    const result = formatConversationContextMessages(
+      {
+        recentChannelContext: [
+          makeMsg({
+            id: 'asked',
+            content: 'quick test: what is 2 + 2?',
+            hasThreadReply: true,
+          }),
+          makeMsg({ id: 'plain', content: 'lunch at noon' }),
+        ],
+        activeThreadContext: [],
+        currentMessages: [makeMsg({ id: 'current', content: '@Gantry hi' })],
+      },
+      TZ,
+    );
+
+    const answeredLine = result
+      .split('\n')
+      .find((line) => line.includes('what is 2 + 2?'));
+    const plainLine = result
+      .split('\n')
+      .find((line) => line.includes('lunch at noon'));
+    expect(answeredLine).toContain(' answered="true"');
+    expect(plainLine).not.toContain('answered=');
+    expect(result.match(/answered="true"/g)).toHaveLength(1);
+  });
+
   it('escapes XML in all conversation context sections', () => {
     const result = formatConversationContextMessages(
       {

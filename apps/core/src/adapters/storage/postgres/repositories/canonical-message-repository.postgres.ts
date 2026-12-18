@@ -549,6 +549,48 @@ export class PostgresCanonicalMessageRepository {
       .limit(input.limit ?? 200);
   }
 
+  /**
+   * Which of these top-level messages already have a reply in their own thread.
+   * One query for the whole window. A message "has a reply" when its thread
+   * holds a delivered row other than the message itself.
+   */
+  async listRepliedThreadRoots(
+    chatJid: string,
+    rootExternalIds: readonly string[],
+    options: { providerAccountId?: string | null } = {},
+  ): Promise<Set<string>> {
+    const uniqueIds = [...new Set(rootExternalIds.filter(Boolean))];
+    if (uniqueIds.length === 0) return new Set();
+    const m = pgSchema.messagesPostgres;
+    const threadPrefix = options.providerAccountId
+      ? `thread:${options.providerAccountId}:${chatJid}:`
+      : `thread:${chatJid}:`;
+    const rows = await this.db
+      .selectDistinct({ thread_id: m.threadId })
+      .from(m)
+      .where(
+        and(
+          messageConversationFilter(m, [chatJid], options.providerAccountId),
+          inArray(
+            m.threadId,
+            uniqueIds.map((id) => `${threadPrefix}${id}`),
+          ),
+          or(
+            eq(m.direction, 'inbound'),
+            and(eq(m.direction, 'outbound'), eq(m.deliveryStatus, 'sent')),
+          ),
+          sql`${m.externalMessageId} IS DISTINCT FROM substr(${m.threadId}, ${threadPrefix.length + 1})`,
+        ),
+      );
+    return new Set(
+      rows.flatMap((row) =>
+        row.thread_id?.startsWith(threadPrefix)
+          ? [row.thread_id.slice(threadPrefix.length)]
+          : [],
+      ),
+    );
+  }
+
   async hasSentBotMessage(
     chatJid: string,
     input: {
