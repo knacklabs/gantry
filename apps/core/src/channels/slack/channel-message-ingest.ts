@@ -275,6 +275,8 @@ interface SlackMessageInput {
   event: SlackMessageLike;
   opts: SlackIngestOpts;
   botUserId: string | null;
+  /** Notes the person whose message a reply in this thread answers. */
+  recordAsker?: (channelId: string, threadTs: string, userId: string) => void;
   resolveChannelName: (channelId: string) => Promise<string>;
   resolveUserName: (userId?: string) => Promise<string>;
   isLikelyGroupConversation: (channelId: string) => boolean;
@@ -317,6 +319,8 @@ export async function decodeSlackMessage(
   if (event.subtype && event.subtype !== 'file_share') return;
   if (event.subtype === 'message_changed') return;
   if (event.edited) return;
+  if (event.user && event.user !== input.botUserId)
+    input.recordAsker?.(event.channel, event.thread_ts ?? event.ts, event.user);
   const jid = `sl:${event.channel}`;
   const chatName = await input.resolveChannelName(event.channel);
   const isGroupConversation = input.isLikelyGroupConversation(event.channel);

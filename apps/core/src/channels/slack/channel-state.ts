@@ -1,4 +1,6 @@
-import type { StreamingChunkResult } from '../../domain/messages/streaming-chunk-result.js';
+import type { InboundSaveableEvent } from '../../domain/ports/inbound-events.js';
+import type { ActiveStreamState } from './stream-state.js';
+import { acknowledgeSlackArrival } from './channel-message-ingest.js';
 import { App } from '@slack/bolt';
 
 import { logger } from '../../infrastructure/logging/logger.js';
@@ -33,6 +35,7 @@ import {
   tryNativeStreamStop,
 } from './native-stream.js';
 import { fetchSlackHistoricalAttachment } from './historical-attachment-fetcher.js';
+import { SlackThreadAskers } from './thread-askers.js';
 import type {
   HistoricalAttachmentFetchIdentity,
   HistoricalAttachmentFetchResult,
@@ -55,40 +58,6 @@ type PendingPermissionPromptMap = Map<string, PendingPermissionPrompt>;
 import type { SlackMessageLike } from './message-shapes.js';
 import { createSlackThreadStatus } from './thread-progress-status.js';
 export type { SlackMessageLike } from './message-shapes.js';
-
-export interface ActiveStreamState {
-  replyTs?: string;
-  channelId: string;
-  threadId?: string;
-  rawBuffer: string;
-  lastSentText: string;
-  lastNativeText: string;
-  messageTs?: string;
-  fallbackMessageTs: string[];
-  nativeStreamTs?: string;
-  nativeEnabled: boolean;
-  lastFlushAt: number;
-}
-
-/** Every visible flush reports its references before a reset can discard them. */
-export function slackStreamChunkResult(
-  state: ActiveStreamState,
-  delivered: boolean,
-): StreamingChunkResult {
-  const ok = delivered || Boolean(state.messageTs || state.nativeStreamTs);
-  const ids = slackStreamMessageIds(state);
-  return ok && ids.length > 0 ? { externalMessageIds: ids } : ok;
-}
-
-export function slackStreamMessageIds(state: ActiveStreamState) {
-  return [
-    ...new Set([
-      state.nativeStreamTs,
-      state.messageTs,
-      ...state.fallbackMessageTs,
-    ]),
-  ].filter((ts): ts is string => Boolean(ts));
-}
 
 export interface ActiveProgressState {
   channelId: string;
@@ -139,6 +108,9 @@ export abstract class SlackChannelState {
   protected readonly appToken: string;
   protected readonly opts: ChannelOpts;
   protected botUserId: string | null = null;
+  protected teamId: string | null = null;
+  /** Thread (channel + thread ts) -> the person who sent its latest message. */
+  protected readonly threadAskers = new SlackThreadAskers();
   protected userNameCache = new Map<string, string>();
   protected channelNameCache = new Map<string, string>();
   protected activeStreams = new Map<string, ActiveStreamState>();
@@ -421,11 +393,21 @@ export abstract class SlackChannelState {
     return !(channelId.startsWith('D') || channelId.startsWith('U'));
   }
 
+  protected acknowledgeArrival(event: InboundSaveableEvent) {
+    return acknowledgeSlackArrival(
+      event,
+      this.slackReaders(),
+      this.threadStatus,
+    );
+  }
+
   protected slackReaders(signal?: AbortSignal) {
     return {
       opts: this.opts,
       signal,
       botUserId: this.botUserId,
+      recordAsker: (channelId: string, threadTs: string, userId: string) =>
+        this.threadAskers.record(channelId, threadTs, userId),
       resolveChannelName: (channelId: string) =>
         this.resolveChannelName(channelId, signal),
       resolveUserName: (userId?: string) =>
@@ -673,7 +655,14 @@ export abstract class SlackChannelState {
     threadId: string | undefined,
     text: string,
   ): Promise<string | undefined> {
-    return tryNativeStreamStart({ app: this.app, channelId, threadId, text });
+    return tryNativeStreamStart({
+      app: this.app,
+      channelId,
+      threadId,
+      teamId: this.teamId,
+      userId: this.threadAskers.latest(channelId, threadId),
+      text,
+    });
   }
 
   protected async tryNativeStreamAppend(

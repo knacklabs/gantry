@@ -1,6 +1,6 @@
 import type { StreamingChunkResult } from '../../domain/messages/streaming-chunk-result.js';
 import { slackThreadTsFromThreadId } from './thread-ts.js';
-import { slackStreamChunkResult } from './channel-state.js';
+import { slackStreamChunkResult } from './stream-state.js';
 import { PERMISSION_APPROVAL_TIMEOUT_MS } from '../../config/index.js';
 import type { LiveUxOperationOptions } from '../../domain/channel-live-ux.js';
 import { logger } from '../../infrastructure/logging/logger.js';
@@ -43,7 +43,6 @@ import type { AgentTodoRender } from '../../domain/ports/task-lifecycle.js';
 import { nowMs as currentTimeMs } from '../../shared/time/datetime.js';
 import { renderSlackAgentTodo } from './agent-todo-delivery.js';
 import { connectSlackApp } from './channel-connect.js';
-import { acknowledgeSlackArrival } from './channel-message-ingest.js';
 import {
   requestSlackPermissionApproval,
   slackPermissionApproverIds,
@@ -83,11 +82,11 @@ export abstract class SlackChannelDelivery extends SlackChannelInteractions {
         this.app = app;
         this.registerBoltHandlers({ inbound: inboundEnabled });
       },
-      onSaved: (event) =>
-        acknowledgeSlackArrival(event, this.slackReaders(), this.threadStatus),
+      onSaved: (event) => this.acknowledgeArrival(event),
     });
     this.app = connected.app;
     this.botUserId = connected.botUserId;
+    this.teamId = connected.teamId;
     this.deactivateHistoryCoverageInbound = connected.deactivateInbound;
   }
   supportsInteractionCallbacks(): boolean {

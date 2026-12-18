@@ -20,15 +20,24 @@ export async function tryNativeStreamStart(input: {
   app: App | null;
   channelId: string;
   threadId: string | undefined;
+  /** The workspace Slack requires when streaming to a channel. */
+  teamId: string | null;
+  /** The person whose message is being answered. */
+  userId: string | undefined;
   text: string;
 }): Promise<string | undefined> {
   // Slack's native streaming endpoint only accepts replies in an existing thread.
   // Root-channel turns use the normal postMessage fallback instead.
   if (!input.app || !input.threadId) return undefined;
+  // Slack refuses a channel stream without both recipients. With either
+  // unknown, use the normal postMessage fallback instead of guessing.
+  if (!input.teamId || !input.userId) return undefined;
   try {
     const result = (await input.app.client.apiCall('chat.startStream', {
       channel: input.channelId,
       thread_ts: input.threadId,
+      recipient_team_id: input.teamId,
+      recipient_user_id: input.userId,
       markdown_text: input.text,
     })) as { ok?: boolean; error?: string; ts?: string; stream_ts?: string };
     if (!result.ok) {
