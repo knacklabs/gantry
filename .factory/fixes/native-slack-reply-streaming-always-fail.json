@@ -8,9 +8,26 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
+  "known": [],
   "land": {
     "rounds": 0,
     "stop": null
+  },
+  "review": {
+    "branch_diff": "2db5abddea22a7cfc2f319bb8aa47c54e1c9b524cc23704522c1229f6b4289e4",
+    "changed": "c91029e8a5699ba38d027f8e94ad085a355be37c2dbae47f2f4bb01f9a3a7f7a",
+    "commit": "86ee7dd17f5b53e33dcc63055dd67597764f7481",
+    "dismissals": [],
+    "finding_numbers": {},
+    "findings": [],
+    "id": "75de6e88-8767-4389-9172-62609ea73cdc",
+    "last_finding_number": 0,
+    "mechanical": true,
+    "skipped": {
+      "by": "Ashirwad Shetye",
+      "reason": "Owner asked to review with subagents because Codex is over its limit and the Claude CLI is signed out. An independent subagent reviewed: blocking findings (duplicate text from unstable mrkdwn deltas, "
+    },
+    "status": "clean"
   },
   "round": 1,
   "scope": [
@@ -21,7 +38,7 @@
     "apps/core/src/channels/slack/native-stream.ts",
     "apps/core/test/unit/channels/slack.test.ts"
   ],
-  "status": "working",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-18T11:37:32.839113+00:00",
@@ -31,6 +48,10 @@
       "at": "2026-12-18T11:37:45.152689+00:00",
       "round": 1,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-18T11:53:35.754995+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
