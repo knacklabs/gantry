@@ -94,6 +94,8 @@ export function createSlackThreadStatus(deps: {
   logger: SlackThreadStatusLogger;
 }): SlackThreadStatus {
   const entries = new Map<string, ThreadStatusEntry>();
+  /** Keys whose first "is thinking…" write is in flight; `replied` notes a reply that landed meanwhile. */
+  const inFlight = new Map<string, { replied: boolean }>();
   const channelLatches = new Map<string, number>();
   const transientBackoffUntil = new Map<string, number>();
   let accountLatchUntil = 0;
@@ -163,9 +165,11 @@ export function createSlackThreadStatus(deps: {
     channelId: string,
     threadTs: string,
   ): Promise<{ code?: string }> => {
-    const outcome = await write(channelId, threadTs, '');
-    entries.delete(entryKey(channelId, threadTs));
-    return outcome;
+    try {
+      return await write(channelId, threadTs, '');
+    } finally {
+      entries.delete(entryKey(channelId, threadTs));
+    }
   };
 
   return {
@@ -183,6 +187,8 @@ export function createSlackThreadStatus(deps: {
       )
         return;
       let code: string | undefined;
+      const flight = { replied: false };
+      inFlight.set(key, flight);
       try {
         ({ code } = await write(channelId, threadTs, text));
       } catch (err) {
@@ -190,6 +196,8 @@ export function createSlackThreadStatus(deps: {
         // until the backoff ends.
         transientBackoffUntil.set(key, nowMs() + TRANSIENT_BACKOFF_MS);
         throw err;
+      } finally {
+        inFlight.delete(key);
       }
       transientBackoffUntil.delete(key);
       if (code) {
@@ -202,7 +210,7 @@ export function createSlackThreadStatus(deps: {
         text,
         sentAt: nowMs(),
         progressText: entry?.progressText,
-        replied: entries.get(key)?.replied ?? false,
+        replied: flight.replied || (entries.get(key)?.replied ?? false),
       });
     },
 
@@ -254,9 +262,12 @@ export function createSlackThreadStatus(deps: {
       const key = entryKey(channelId, threadTs);
       const entry = entries.get(key);
       if (entry) entry.replied = true;
-      // No entry yet: the first write may be in flight, so note the reply and
-      // let the end-of-turn clear remove whatever that write shows.
-      else entries.set(key, { text: '', sentAt: 0, replied: true });
+      // No entry yet: if the first write is in flight, note the reply so the
+      // end-of-turn clear still removes what that write shows.
+      else {
+        const flight = inFlight.get(key);
+        if (flight) flight.replied = true;
+      }
     },
   };
 }

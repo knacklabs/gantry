@@ -1147,6 +1147,53 @@ describe('Slack channel', () => {
     );
   });
 
+  it('shows the thinking line for a new turn after a reply that had no typing', async () => {
+    const channel = new SlackChannel(
+      'xoxb-token',
+      'xapp-token',
+      createOptsWithApproverHook(['U_APPROVER']) as any,
+    );
+    await channel.connect();
+    const apiCall = vi.mocked(appRef.current.client.apiCall);
+    apiCall.mockResolvedValue({ ok: true });
+    const jid = 'sl:C1234567890';
+    const threadId = '1710000000.000111';
+
+    await channel.sendMessage(jid, 'A late note.', { threadId });
+    apiCall.mockClear();
+    await channel.setTyping(jid, true, { threadId });
+
+    expect(apiCall).toHaveBeenCalledWith(
+      'assistant.threads.setStatus',
+      expect.objectContaining({ status: 'is thinking…' }),
+    );
+  });
+
+  it('shows the thinking line for the next turn after the clear write fails', async () => {
+    const channel = new SlackChannel(
+      'xoxb-token',
+      'xapp-token',
+      createOptsWithApproverHook(['U_APPROVER']) as any,
+    );
+    await channel.connect();
+    const apiCall = vi.mocked(appRef.current.client.apiCall);
+    apiCall.mockResolvedValue({ ok: true });
+    const jid = 'sl:C1234567890';
+    const threadId = '1710000000.000111';
+
+    await channel.setTyping(jid, true, { threadId });
+    await channel.sendMessage(jid, 'Here is the plan.', { threadId });
+    apiCall.mockRejectedValueOnce(new Error('network down'));
+    await channel.setTyping(jid, false, { threadId }).catch(() => undefined);
+    apiCall.mockClear();
+    await channel.setTyping(jid, true, { threadId });
+
+    expect(apiCall).toHaveBeenCalledWith(
+      'assistant.threads.setStatus',
+      expect.objectContaining({ status: 'is thinking…' }),
+    );
+  });
+
   it('distrusts Slack history on socket close and successful reconnect without delivery middleware', async () => {
     const order: string[] = [];
     const distrustHistoryCoverage = vi.fn(() => {
