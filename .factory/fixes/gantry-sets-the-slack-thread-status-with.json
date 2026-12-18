@@ -7,6 +7,11 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
+  "land": {
+    "rounds": 0,
+    "stop": null
+  },
+  "round": 1,
   "scope": [
     "apps/core/src/channels/slack/channel-adapter.ts",
     "apps/core/src/channels/slack/native-stream.ts",
@@ -14,13 +19,25 @@
     "apps/core/test/e2e/slack-live-receipt.postgres.e2e.test.ts",
     "apps/core/test/unit/channels/slack.test.ts"
   ],
-  "status": "started",
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-18T08:44:22.861496+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-18T08:45:03.615988+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
+  "stuck": {
+    "close": null,
+    "head": "67bc902e42c7a4fab4fd8a610238007e92f4539a",
+    "keys": {},
+    "round": null
+  },
   "touch_tracking": true,
-  "why": "Gantry sets the Slack thread status with the old assistant.threads.setStatus method, so in agent_view apps the \"Donna is working\" spinner never clears; the status should move to the agent session method with processing at turn start and active at turn end."
+  "why": "Gantry sets the Slack thread status with the old assistant.threads.setStatus method, so in agent_view apps the \"Donna is working\" spinner never clears; the status should move to the agent session method with processing at turn start and active at turn end.",
+  "worker": "claude"
 }
