@@ -1,0 +1,30 @@
+{
+  "accounting_since": "2026-12-18T08:41:00.892765+00:00",
+  "base": "f965c9929cebb9c3e905c4395da33bc34ad9520d",
+  "branch": "fix/recent-channel-context-lists-earlier-top",
+  "done_when": "Recent channel context marks each earlier top-level message that already has a thread reply, and the employee's system prompt tells it to answer only the current message.",
+  "fix_kind": "backend",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "scope": [
+    "apps/core/src/adapters/storage/postgres/repositories/canonical-message-repository.postgres.ts",
+    "apps/core/src/adapters/storage/postgres/services/canonical-message-ops-service.ts",
+    "apps/core/src/domain/types.ts",
+    "apps/core/src/messaging/router.ts",
+    "apps/core/src/runner/gantry-agent-system-prompt.ts",
+    "apps/core/test/integration/inbound-envelope-statements.postgres.integration.test.ts",
+    "apps/core/test/unit/adapters/storage/postgres/canonical-message-ops-service.test.ts",
+    "apps/core/test/unit/messaging/formatting.test.ts",
+    "apps/core/test/unit/runner/gantry-agent-system-prompt.test.ts"
+  ],
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-18T08:41:00.850288+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true,
+  "why": "Recent channel context lists earlier top-level messages without their thread replies, so a fresh session sees an old question such as \"2 + 2?\" as unanswered and answers it again inside an unrelated reply."
+}
