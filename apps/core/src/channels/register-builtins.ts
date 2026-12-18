@@ -184,7 +184,8 @@ const slackProvider: Provider = {
   maxInboundTextLength: 40_000,
   promptPresentation: {
     label: 'Slack',
-    formattingDescription: 'Slack renders mrkdwn',
+    formattingDescription:
+      'Write standard Markdown on Slack (**bold**, _italic_, [text](url), - bullets), not Slack mrkdwn like *bold* or <url|text>',
     maxMessageGuidance: `keep single messages under ${SLACK_FALLBACK_CHUNK_MAX_LENGTH} characters`,
     attachmentGuidance: attachmentPresentationGuidance,
     toolGuidance: [
