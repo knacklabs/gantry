@@ -349,3 +349,10 @@ export const AgentAdminResponseSchema = z.object({
   boundConversations: z.array(AgentAdminBoundConversationSchema),
 });
 export type AgentAdminResponse = z.infer<typeof AgentAdminResponseSchema>;
+
+/** Unticked data kinds to keep when permanently deleting an employee. */
+export const DeleteEmployeeRequestSchema = z
+  .object({
+    keep: z.array(z.enum(['conversations', 'memory'])).max(2),
+  })
+  .strict();

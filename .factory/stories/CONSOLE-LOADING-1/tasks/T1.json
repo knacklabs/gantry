@@ -1,0 +1,65 @@
+{
+  "accounting_since": "2026-12-15T18:25:03.480083+00:00",
+  "branch": "task/CONSOLE-LOADING-1-T1",
+  "chat": {
+    "approval": "5cd54907d2be146688a2f375b8daeec22898001acf6fc604a15adc03c4651471",
+    "claude": null,
+    "conversation": "01a27af4-2690-75b2-ae73-29eea51e6e4a",
+    "head": null,
+    "start": "8b5dab2226ac517181b83269484e41eac2e7f654"
+  },
+  "human_touches": 0,
+  "known": [],
+  "land": {
+    "conflict": "a937245f6fdea663bc3b434f4b49f0192726c438",
+    "rounds": 0,
+    "stop": null
+  },
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "36350124d5f58791121ce28331518a78031777faec1a3a5ff6122ac3501b414c",
+    "changed": "4ee3d7dfdf19d0bc1d194962e70700b07d5cb9a8d7561c0f2a352d3885d964c2",
+    "commit": "297e01ecaaac46e878dd31635c52151204bac1e5",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "c2e7299e-6d3f-431c-b39f-dbe7e1168c5e",
+    "last_finding_number": 0,
+    "status": "clean"
+  },
+  "round": 2,
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-15T18:25:03.453610+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-15T18:25:49.478822+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-15T18:40:45.841344+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-15T18:58:44.732922+00:00",
+      "round": 2,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-15T19:03:55.221651+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": "1407943a-bc46-4465-89d2-d0bdbbe4a41e",
+    "head": "b46a0422b701859251f41774710244400c975a33",
+    "keys": {},
+    "round": 1
+  },
+  "touch_tracking": true,
+  "worker": "codex"
+}

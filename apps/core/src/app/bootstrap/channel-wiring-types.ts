@@ -1,3 +1,8 @@
+import type {
+  SendNotificationInput,
+  SendNotificationResult,
+} from '../../application/core-tools/send-notification.js';
+import type { AgentId } from '../../domain/agent/agent.js';
 import type { StreamingChunkResult } from '../../domain/messages/streaming-chunk-result.js';
 import type {
   MessageDeliveryResult,
@@ -143,6 +148,10 @@ export type RecoveryDispatchPermit = RecoveryDispatchPermitInput & {
 };
 
 export interface ChannelWiringDeps {
+  inboundUnpack?: Omit<
+    import('./inbound-unpack-wiring.js').InboundUnpackWiringDeps,
+    'destinations'
+  >;
   appId: AppId;
   providerIds: readonly Provider[];
   /** The route-trigger pattern turn start parses session commands with. */
@@ -170,6 +179,7 @@ export interface ChannelWiringDeps {
 }
 
 export interface ChannelWiring {
+  recoverInboundMessages?: () => Promise<void>;
   getRuntimeAppId: () => AppId;
   normalizeProviderId: (providerId: string) => string;
   getHistoryCoverageDistrustEpoch: (
@@ -209,6 +219,16 @@ export interface ChannelWiring {
       messageOptions?: MessageSendOptions;
     },
   ) => Promise<void>;
+  sendNotification(
+    notification: SendNotificationInput,
+    origin: {
+      appId: AppId;
+      agentId: AgentId;
+      runId: string;
+      chatJid: string;
+      providerAccountId?: string;
+    },
+  ): Promise<SendNotificationResult>;
   sendProviderMessage: (
     jid: string,
     rawText: string,
@@ -275,6 +295,7 @@ export interface ChannelWiring {
     text: string,
     options?: ProgressUpdateOptions,
   ) => Promise<void | boolean>;
+  messageReceived?: import('../../domain/channel-live-ux.js').ChannelLiveUxCapability['messageReceived'];
   addReaction: (
     jid: string,
     messageRef: string,
@@ -350,6 +371,7 @@ export interface ChannelWiring {
     decisionPolicy?: 'control_allowlist' | 'same_channel';
   }) => Promise<PrincipalRef | null>;
   disconnectChannels: () => Promise<void>;
+  disconnectProviderAccounts: (ids: readonly string[]) => Promise<void>;
 }
 
 export type {

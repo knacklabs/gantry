@@ -387,9 +387,9 @@ describe('IPC permission classifier decision', () => {
         } as never,
       });
       expect(seededGetClassifierVerdict).not.toHaveBeenCalled();
-      expect(capabilityRun.classifierConsult).not.toHaveBeenCalled();
-      expect(capabilityRun.requestPermissionApproval).toHaveBeenCalledOnce();
-      expect(capabilityRun.decision).toMatchObject({ approved: false });
+      expect(capabilityRun.classifierConsult).toHaveBeenCalledOnce();
+      expect(capabilityRun.requestPermissionApproval).not.toHaveBeenCalled();
+      expect(capabilityRun.decision).toMatchObject({ approved: true });
     } finally {
       consult.mockRestore();
     }
@@ -414,10 +414,8 @@ describe('IPC permission classifier decision', () => {
     },
   );
 
-  // Contract change (PERMFLOW-1): the rail veto is gone. An out-of-root or
-  // unparsed-shape ask goes to the judge, and its allow is final; the
-  // verdict cache is never read for a rail ask.
-  it('lets a live classifier allow stand over an out-of-root or unparsed-shape ask and never reads the cache for it', async () => {
+  // A folder warning still skips the cache. Syntax alone no longer raises a warning.
+  it('uses a live judge for a folder warning and a cached verdict for an ordinary find', async () => {
     const workspaceRoot = resolveWorkspaceFolderPath('main_agent');
     for (const railCase of [
       {
@@ -445,6 +443,14 @@ describe('IPC permission classifier decision', () => {
         } as never,
         ...railCase,
       });
+      if (railCase.toolInput.command.startsWith('find')) {
+        expect(getClassifierVerdict).toHaveBeenCalledOnce();
+        expect(result.decision).toMatchObject({
+          approved: true,
+          decidedBy: 'cached_classifier_verdict',
+        });
+        continue;
+      }
       expect(getClassifierVerdict).not.toHaveBeenCalled();
       expect(result.classifierConsult).toHaveBeenCalledOnce();
       expect(result.requestPermissionApproval).not.toHaveBeenCalled();
@@ -854,7 +860,7 @@ describe('IPC permission classifier decision', () => {
     });
   });
 
-  it('resolves the job owner through getJobById ignores a worker-supplied personId falls through to the classifier with one warn for a missing job blank owner or throwing repository allows a projected match with zero classifier calls honours a classifier allow on a job with auto_classifier provenance routes a classifier ask to the existing card path lets a live classifier Allow stand over an out-of-root or read-only find ask without reading the cache applies the interactive cache and cache-write rules to jobs and denies an absent route with sanitised risk and zero repository calls', async () => {
+  it('resolves the job owner through getJobById ignores a worker-supplied personId falls through to the classifier with one warn for a missing job blank owner or throwing repository allows a projected match with zero classifier calls honours a classifier allow on a job with auto_classifier provenance routes a classifier ask to the existing card path uses a live judge for a folder warning and the cached verdict for an ordinary find applies the interactive cache and cache-write rules to jobs and denies an absent route with sanitised risk and zero repository calls', async () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
     let sequence = 0;
     const runJob = async (options: {
@@ -1119,6 +1125,14 @@ describe('IPC permission classifier decision', () => {
           ...railCase,
         });
         // A soft rail ask never reads the cache; the judge's allow is final.
+        if (railCase.toolInput.command.startsWith('find')) {
+          expect(live.getClassifierVerdict).toHaveBeenCalledOnce();
+          expect(live.decision).toMatchObject({
+            approved: true,
+            decidedBy: 'cached_classifier_verdict',
+          });
+          continue;
+        }
         expect(live.getClassifierVerdict).not.toHaveBeenCalled();
         expect(live.classifierConsult).toHaveBeenCalledOnce();
         expect(live.requestPermissionApproval).not.toHaveBeenCalled();
@@ -1684,7 +1698,7 @@ describe('IPC permission classifier decision', () => {
         risk_level: level,
         risk_category: category,
       });
-      expect(formatPermissionPromptText(promptRequest, 60_000)).toContain(
+      expect(formatPermissionPromptText(promptRequest)).toContain(
         `Risk: ${level} — ${category}`,
       );
       expect(decision).toMatchObject({

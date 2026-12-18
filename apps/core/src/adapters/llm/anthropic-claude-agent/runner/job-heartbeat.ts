@@ -3,7 +3,7 @@ import { nowMs } from '../../../../shared/time/datetime.js';
 import type { AgentRunnerInput } from './types.js';
 import type { writeOutput } from './output.js';
 import { permissionRequestToolName } from './permission-suggestions.js';
-import { inFlightPermissionRequests } from './permission-callback.js';
+import { inFlightPermissionRequests } from '../../../../runner/permission-ipc-client.js';
 
 const JOB_HEARTBEAT_INTERVAL_MS = 15_000;
 

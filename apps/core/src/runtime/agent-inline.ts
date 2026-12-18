@@ -49,6 +49,7 @@ import {
 } from './group-queue-types.js';
 import { activeRunStopWasRequested } from './group-queue-stop.js';
 import type { RunnerControlContinuationInput } from './runner-control-port.js';
+import type { SteeringCloseReason } from './runner-control-port.js';
 import { retirePermissionInvocationBindings } from './permission-invocation-id.js';
 
 export const INLINE_AGENT_LOOP_NOT_AVAILABLE =
@@ -57,20 +58,20 @@ export const INLINE_JOB_HEARTBEAT_INTERVAL_MS = 15_000;
 
 interface InlineControlSubscriber {
   onContinuation(input: RunnerControlContinuationInput): void;
-  onClose(): void;
+  onClose(signal: { reason: SteeringCloseReason }): void;
 }
 
 export class InMemoryInlineRunnerControlPort implements ContinuationRunnerControlPort {
   private readonly subscribers = new Set<InlineControlSubscriber>();
   private pendingContinuations: RunnerControlContinuationInput[] = [];
-  private closeRequested = false;
+  private closeRequested?: { reason: SteeringCloseReason };
 
   subscribe(subscriber: InlineControlSubscriber): () => void {
     this.subscribers.add(subscriber);
     for (const continuation of this.pendingContinuations.splice(0)) {
       subscriber.onContinuation(continuation);
     }
-    if (this.closeRequested) subscriber.onClose();
+    if (this.closeRequested) subscriber.onClose(this.closeRequested);
     return () => this.subscribers.delete(subscriber);
   }
 
@@ -84,9 +85,12 @@ export class InMemoryInlineRunnerControlPort implements ContinuationRunnerContro
     }
   }
 
-  writeCloseSignal(): void {
-    this.closeRequested = true;
-    for (const subscriber of this.subscribers) subscriber.onClose();
+  writeCloseSignal(
+    input?: Parameters<ContinuationRunnerControlPort['writeCloseSignal']>[0],
+  ): void {
+    this.closeRequested = { reason: input?.reason ?? 'end' };
+    for (const subscriber of this.subscribers)
+      subscriber.onClose(this.closeRequested);
   }
 }
 

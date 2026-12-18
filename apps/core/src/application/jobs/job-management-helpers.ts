@@ -184,6 +184,7 @@ export function assertExecutionContextMatchesAuthenticatedContext(input: {
 
 export function normalizeNotificationRoutes(
   routes: readonly JobNotificationRouteInput[],
+  authenticatedContext?: AuthenticatedJobRouteContext | null,
 ): JobNotificationRouteInput[] {
   const normalized: JobNotificationRouteInput[] = [];
   const seen = new Set<string>();
@@ -194,7 +195,14 @@ export function normalizeNotificationRoutes(
         : '';
     const label = typeof route.label === 'string' ? route.label.trim() : '';
     const threadId = normalizeNullableString(route.threadId);
-    const providerAccountId = normalizeNullableString(route.providerAccountId);
+    let providerAccountId = normalizeNullableString(route.providerAccountId);
+    if (
+      providerAccountId == null &&
+      authenticatedContext?.conversationJid === conversationJid &&
+      authenticatedContext.providerAccountId
+    ) {
+      providerAccountId = authenticatedContext.providerAccountId;
+    }
     if (!conversationJid || !label || threadId === undefined) {
       throw new ApplicationError(
         'INVALID_REQUEST',

@@ -16,14 +16,13 @@ import {
   decisionForMode,
   formatPermissionReceiptText,
 } from '../permission-interaction.js';
-import { telegramThreadOptionsFromString } from './channel-shared.js';
 import { escapeTelegramHtml } from './html-render.js';
 
-type PendingTelegramPermission = {
+export type PendingTelegramPermission = {
   callback: {
     providerAlias: string;
     scope: PermissionCallbackScope;
-    matchKind: 'individual' | 'batch';
+    matchKind: 'individual';
   };
   sourceAgentFolder: string;
   decisionPolicy?: PermissionApprovalRequest['decisionPolicy'];
@@ -31,6 +30,7 @@ type PendingTelegramPermission = {
   request: PermissionApprovalRequest;
   chatId: string;
   messageId: number;
+  isDocument?: boolean;
   timer?: ReturnType<typeof setTimeout>;
   resolve: (decision: PermissionApprovalDecision) => void;
 };
@@ -73,11 +73,13 @@ export async function claimAndSettleTelegramPermissionPrompt(input: {
   return 'retryable';
 }
 
-async function settleTelegramPermissionPrompt(
-  input: Pick<
-    Parameters<typeof claimAndSettleTelegramPermissionPrompt>[0],
-    'providerAlias' | 'pendingPrompts' | 'api' | 'sanitizeErrorMessage'
-  >,
+export async function settleTelegramPermissionPrompt(
+  input: {
+    providerAlias: string;
+    pendingPrompts: Map<string, PendingTelegramPermission>;
+    api: Pick<Api, 'editMessageText' | 'editMessageCaption'> | null;
+    sanitizeErrorMessage: (err: unknown) => string;
+  },
   decision: PermissionApprovalDecision,
 ): Promise<boolean> {
   const pending = input.pendingPrompts.get(input.providerAlias);
@@ -88,43 +90,23 @@ async function settleTelegramPermissionPrompt(
     pending.request,
     decision,
   );
-  let deleted = false;
-  if (decision.approved && decision.mode !== 'cancel') {
-    try {
-      await input.api.deleteMessage(pending.chatId, pending.messageId);
-      deleted = true;
-    } catch (err) {
-      logger.debug(
-        { requestId, err: input.sanitizeErrorMessage(err) },
-        'Failed to delete approved Telegram permission prompt; editing fallback receipt',
-      );
-    }
-  }
   const text = escapeTelegramHtml(receipt);
-  if (!deleted) {
-    try {
+  try {
+    if (pending.isDocument)
+      await input.api.editMessageCaption(pending.chatId, pending.messageId, {
+        caption: receipt.slice(0, 1024),
+        reply_markup: { inline_keyboard: [] },
+      });
+    else
       await input.api.editMessageText(pending.chatId, pending.messageId, text, {
         parse_mode: 'HTML',
         reply_markup: { inline_keyboard: [] },
       });
-    } catch (err) {
-      logger.debug(
-        { requestId, err: input.sanitizeErrorMessage(err) },
-        'Failed to update Telegram permission prompt message',
-      );
-      try {
-        await input.api.sendMessage(pending.chatId, text, {
-          parse_mode: 'HTML',
-          ...telegramThreadOptionsFromString(pending.request.threadId),
-        });
-      } catch (sendErr) {
-        logger.debug(
-          { requestId, err: input.sanitizeErrorMessage(sendErr) },
-          'Failed to send Telegram permission receipt fallback',
-        );
-        return false;
-      }
-    }
+  } catch (err) {
+    logger.debug(
+      { requestId, err: input.sanitizeErrorMessage(err) },
+      'Failed to update Telegram permission prompt message',
+    );
   }
   clearTimeout(pending.timer);
   input.pendingPrompts.delete(input.providerAlias);

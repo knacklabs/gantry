@@ -37,7 +37,7 @@ function DialogOverlay({
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
       className={cn(
-        'fixed inset-0 isolate z-50 bg-overlay duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0',
+        'fixed inset-0 isolate z-50 bg-overlay/90 duration-150 supports-backdrop-filter:backdrop-blur-sm data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0',
         className,
       )}
       {...props}
@@ -45,14 +45,25 @@ function DialogOverlay({
   );
 }
 
+export type DialogSize =
+  | 'sm'
+  | 'default'
+  | 'form'
+  | 'picker'
+  | 'detail'
+  | 'wide'
+  | 'editor';
+
 function DialogContent({
   className,
   children,
   drawer = false,
+  size = 'default',
   showCloseButton = true,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   drawer?: boolean;
+  size?: DialogSize;
   showCloseButton?: boolean;
 }) {
   return (
@@ -60,11 +71,10 @@ function DialogContent({
       <DialogOverlay />
       <DialogPrimitive.Content
         data-slot="dialog-content"
+        data-size={drawer ? undefined : size}
         className={cn(
-          'fixed top-1/2 left-1/2 z-50 grid -translate-x-1/2 -translate-y-1/2 gap-4 rounded-[9px] bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95',
-          drawer
-            ? 'w-auto max-w-none'
-            : 'w-full max-w-[calc(100%-2rem)] sm:max-w-sm',
+          'fixed top-1/2 left-1/2 z-50 grid -translate-x-1/2 -translate-y-1/2 gap-4 rounded-[var(--radius-panel)] border border-border bg-popover p-5 text-sm text-popover-foreground shadow-popover duration-150 outline-none data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95',
+          drawer ? 'w-auto max-w-none' : 'dialog-panel',
           className,
         )}
         {...props}
@@ -99,19 +109,19 @@ function DialogHeader({ className, ...props }: React.ComponentProps<'div'>) {
 
 function DialogFooter({
   className,
+  layout = 'inset',
   showCloseButton = false,
   children,
   ...props
 }: React.ComponentProps<'div'> & {
+  layout?: 'inset' | 'full';
   showCloseButton?: boolean;
 }) {
   return (
     <div
       data-slot="dialog-footer"
-      className={cn(
-        '-mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 sm:flex-row sm:justify-end',
-        className,
-      )}
+      data-layout={layout}
+      className={cn('dialog-footer', className)}
       {...props}
     >
       {children}

@@ -1,0 +1,100 @@
+{
+  "accounting_since": "2026-12-16T11:42:39.487509+00:00",
+  "branch": "task/CONSOLE-TABLES-1-T2",
+  "chat": {
+    "approval": "634d7dfc439dc176ce447256af5c756109ec89b04793f5330dc5f5b4a4c9fa1c",
+    "claude": null,
+    "conversation": "01a27ea9-9000-7310-b05e-95885492a7d7",
+    "head": null,
+    "start": "b8ef8317fca281350e8d3d3938b3207a8dcd10ec"
+  },
+  "human_touches": 0,
+  "known": [
+    {
+      "area": "apps/web/src/ui/compositions/table-frame.tsx",
+      "file": "apps/web/src/ui/compositions/table-frame.tsx",
+      "gain": 3,
+      "harm": 3,
+      "line": 59,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Reset internal scrolling when the page size, sort or filters change on page one",
+      "work": 2
+    },
+    {
+      "area": "apps/core/test/e2e/console-tables.postgres.e2e.test.ts",
+      "file": "apps/core/test/e2e/console-tables.postgres.e2e.test.ts",
+      "gain": 3,
+      "harm": 3,
+      "line": 133,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Test: Every table shows a skeleton while loading and a clear empty state when it has no results.",
+      "work": 2
+    },
+    {
+      "area": "apps/core/test/e2e/console-tables.postgres.e2e.test.ts",
+      "file": "apps/core/test/e2e/console-tables.postgres.e2e.test.ts",
+      "gain": 3,
+      "harm": 3,
+      "line": 147,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Test: Every table offers page size, previous and next controls, and page numbers using shadcn base Pagination.",
+      "work": 2
+    }
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "a0a6db35a30c38072c5fc9a14033f25b9ce0f930e76266ef59d13df56598b9b0",
+    "changed": "5a47c39ab4f042feee0f855bd5805b7bea18318ac6c9a8c8a557393f500ad23e",
+    "commit": "bb2cb306da544576037044f88cf05b01902113ca",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "99aa16c8-5445-4854-9e6a-4a4afe954900",
+    "last_finding_number": 3,
+    "status": "clean"
+  },
+  "round": 2,
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-16T11:42:39.465083+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-16T11:42:50.487843+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-16T12:00:13.485984+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-16T12:00:34.659703+00:00",
+      "round": 2,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-16T12:09:12.721664+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": "94ed86c4-96bb-4ab1-b929-8754fa288228",
+    "head": "d925768cebbdb5c1e9aeb4f1f0ba5e370520e3f7",
+    "keys": {},
+    "round": 1
+  },
+  "touch_tracking": true,
+  "worker": "codex"
+}

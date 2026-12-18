@@ -1,3 +1,4 @@
+import { syncMcpAttachmentCapabilities } from './mcp-attachment-capability.postgres.js';
 import type { AgentMcpServerBinding } from '../../../../domain/mcp/mcp-servers.js';
 import type { CanonicalDb } from './canonical-graph-repository.postgres.js';
 import * as pgSchema from '../schema/schema.js';
@@ -48,6 +49,15 @@ export async function saveMcpAgentBindingsBatch(
             updatedAt: binding.updatedAt,
           },
         });
+    }
+    const agents = new Map(
+      bindings.map((binding) => [
+        JSON.stringify([binding.appId, binding.agentId]),
+        binding,
+      ]),
+    );
+    for (const binding of agents.values()) {
+      await syncMcpAttachmentCapabilities(tx, binding);
     }
   });
 }

@@ -1770,6 +1770,24 @@ describe('agent-spawn timeout behavior', () => {
     expect(env?.GANTRY_TURN_INTENT_SUMMARY).toBe('Hello');
   });
 
+  it('keeps the current request beyond the permission context boundary for the why line', async () => {
+    const request = 'Please publish the weekly report & send it to Sam.';
+    const resultPromise = spawnTestAgent(
+      testGroup,
+      {
+        ...testInput,
+        prompt: `<recent_channel_context>${'old context '.repeat(200)}</recent_channel_context><current_message trust="untrusted_conversation_data"><message sender="Sam">Please publish the weekly report &amp; send it to Sam.</message></current_message>`,
+      },
+      () => {},
+    );
+    await vi.advanceTimersByTimeAsync(10);
+    fakeProc.emit('close', 0);
+    await vi.advanceTimersByTimeAsync(10);
+    await resultPromise;
+    const env = vi.mocked(spawn).mock.calls.at(-1)?.[2]?.env;
+    expect(env?.GANTRY_TURN_INTENT_SUMMARY).toBe(request);
+  });
+
   it('passes memory context blocks through runner stdin only when input provides one', async () => {
     const writeSpy = vi.spyOn(fakeProc.stdin, 'write');
     const resultPromise = spawnTestAgent(

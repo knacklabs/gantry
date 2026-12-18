@@ -43,6 +43,8 @@ export function createGroupProcessingSessionCommandHandlers(input: {
   queueJid: string;
   missedMessages: NewMessage[];
   cancelWaitingInput: SessionCommandDeps['cancelWaitingInput'];
+  beforeCommand: SessionCommandDeps['beforeCommand'];
+  sendCommandNotice: SessionCommandDeps['sendCommandNotice'];
   runAgent: Parameters<typeof createSessionCommandAgentRunners>[0]['runAgent'];
   processOptions: GroupProcessOptions;
   commandOverrideRouteKey: string;
@@ -96,8 +98,12 @@ export function createGroupProcessingSessionCommandHandlers(input: {
     publishRuntimeEvent: deps.publishRuntimeEvent,
   };
   return {
-    sendMessage: (text: string, options?: { threadId?: string }) =>
-      input.sendMessage(text, input.buildMessageOptions(options?.threadId)),
+    sendMessage: (text: string, options?: MessageSendOptions) =>
+      input.sendMessage(text, {
+        ...options,
+        ...input.buildMessageOptions(options?.threadId),
+        hostNotice: options?.hostNotice ?? true,
+      }),
     setTyping: input.setTyping,
     ...createSessionCommandAgentRunners({
       runAgent: input.runAgent,
@@ -170,6 +176,8 @@ export function createGroupProcessingSessionCommandHandlers(input: {
       }),
     stopCurrentRun: () => deps.queue.stopGroup?.(input.queueJid) ?? false,
     cancelWaitingInput: input.cancelWaitingInput,
+    beforeCommand: input.beforeCommand,
+    sendCommandNotice: input.sendCommandNotice,
     runMemoryDreaming: async () =>
       runDreamingForGroup({
         folder: group.folder,

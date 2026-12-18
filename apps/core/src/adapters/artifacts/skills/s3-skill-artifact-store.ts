@@ -4,8 +4,10 @@ import os from 'node:os';
 import path from 'node:path';
 
 import {
+  DeleteObjectsCommand,
   GetObjectCommand,
   ListObjectsV2Command,
+  ListObjectVersionsCommand,
   PutObjectCommand,
   type S3Client,
 } from '@aws-sdk/client-s3';
@@ -50,6 +52,43 @@ export class S3SkillArtifactStore
     private readonly client: S3Client,
     private readonly bucket: string,
   ) {}
+
+  async deleteSkillArtifacts(appId: string, skillId: string): Promise<void> {
+    const prefix = `apps/${encodeStorageSegment(appId)}/skills/${encodeStorageSegment(skillId)}/`;
+    let keyMarker: string | undefined;
+    let versionIdMarker: string | undefined;
+    do {
+      const page = await this.client.send(
+        new ListObjectVersionsCommand({
+          Bucket: this.bucket,
+          Prefix: prefix,
+          KeyMarker: keyMarker,
+          VersionIdMarker: versionIdMarker,
+        }),
+      );
+      const objects = [
+        ...(page.Versions ?? []),
+        ...(page.DeleteMarkers ?? []),
+      ].flatMap((object) =>
+        object.Key ? [{ Key: object.Key, VersionId: object.VersionId }] : [],
+      );
+      for (let offset = 0; offset < objects.length; offset += 1000) {
+        const removed = await this.client.send(
+          new DeleteObjectsCommand({
+            Bucket: this.bucket,
+            Delete: {
+              Objects: objects.slice(offset, offset + 1000),
+              Quiet: true,
+            },
+          }),
+        );
+        if (removed.Errors?.length)
+          throw new Error(`Could not remove ${prefix}`);
+      }
+      keyMarker = page.IsTruncated ? page.NextKeyMarker : undefined;
+      versionIdMarker = page.IsTruncated ? page.NextVersionIdMarker : undefined;
+    } while (keyMarker);
+  }
 
   async putSkillArtifact(input: {
     appId: string;

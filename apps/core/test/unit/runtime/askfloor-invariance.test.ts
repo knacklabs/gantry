@@ -63,12 +63,6 @@ const OFFLINE_CARD = {
   decisionReason: JUDGE_OFFLINE_REASON,
 } as const;
 
-const FIND_RAIL_CARD = {
-  ...CARD,
-  decisionReason:
-    'Shell input is unsupported: Bash meta-executor find is not supported for persistent approval.',
-} as const;
-
 // A hard rule or an admin action asks a person without the judge, so the
 // prompt reads the same whether the judge answers or is offline.
 const DESTRUCTIVE_CARD = {
@@ -387,8 +381,8 @@ describe('ASKFLOOR judge invariance', () => {
           permissionMode: 'ask' as const,
           command: "find . -name '*.ts'",
         },
-        answered: FIND_RAIL_CARD,
-        unavailable: FIND_RAIL_CARD,
+        answered: CARD,
+        unavailable: CARD,
       },
       {
         label: 'auto_strict',

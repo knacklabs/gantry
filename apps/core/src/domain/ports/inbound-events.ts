@@ -115,10 +115,14 @@ export type InboundQuestionReplyResult =
   | { outcome: 'stale_claim' };
 // Only a genuinely missing binding permits ordinary-message fallback.
 export type InboundQuestionReplyHandler = (
-  reply: InboundQuestionReply,
+  reply: InboundEvent | InboundQuestionReply,
   context: InboundAttemptContext,
 ) => Promise<InboundQuestionReplyResult>;
 export type InboundUnpackResult =
+  | {
+      outcome: 'stop';
+      destinations: (InboundDestination & { allowed: boolean })[];
+    }
   | { outcome: 'message'; value: InboundUnpackedMessage }
   | {
       outcome: 'question_reply';
@@ -127,6 +131,9 @@ export type InboundUnpackResult =
     }
   | { outcome: 'dropped' };
 export interface InboundEventCodec {
+  handleInboundQuestionReply?: InboundQuestionReplyHandler;
+  /** Set by the host after grouping accounts on the same connection. */
+  readonly boundAccountIds?: readonly string[];
   classify(
     payload: unknown,
     scope: InboundConnectionScope,
@@ -156,7 +163,22 @@ export interface InboundEvent extends Omit<InboundEventInput, 'kind'> {
 }
 export type InboundSaveResult =
   | { outcome: 'saved' | 'duplicate'; event: InboundEvent }
-  | { outcome: 'unsupported' | 'invalid' };
+  | { outcome: 'unsupported' | 'invalid' | 'covered' | 'inactive' };
+
+export type SlackTimeline = Pick<
+  InboundRawThreadScope,
+  'rawChannelId' | 'rawThreadId'
+>;
+export interface SlackReplay {
+  reconcile(timelines: readonly SlackTimeline[], seed: string): Promise<void>;
+  read(timeline: SlackTimeline): Promise<string | null>;
+  advance(
+    timeline: SlackTimeline,
+    expected: string,
+    next: string,
+  ): Promise<boolean>;
+  save(timeline: SlackTimeline, message: unknown): Promise<InboundSaveResult>;
+}
 
 export interface InboundClaimedEvent extends InboundEvent {
   state: 'claimed';
@@ -190,8 +212,33 @@ export interface InboundSweepInput {
   limit: number;
 }
 
+// Cancellation is definite until storage hands the transaction to COMMIT.
+export interface InboundInteractionSave {
+  signal: AbortSignal;
+  onCommit(): void;
+}
+
 export interface InboundEventRepository {
-  save(input: unknown): Promise<InboundSaveResult>;
+  save(
+    input: unknown,
+    interaction?: InboundInteractionSave,
+    history?: SlackTimeline,
+  ): Promise<InboundSaveResult>;
+  reconcileSlackReplay(
+    scope: InboundConnectionScope,
+    timelines: readonly SlackTimeline[],
+    seed: string,
+  ): Promise<void>;
+  readSlackReplay(
+    scope: InboundConnectionScope,
+    timeline: SlackTimeline,
+  ): Promise<string | null>;
+  advanceSlackReplay(
+    scope: InboundConnectionScope,
+    timeline: SlackTimeline,
+    expected: string,
+    next: string,
+  ): Promise<boolean>;
   get(id: string, appId: string): Promise<InboundEvent | null>;
   // Ordinary claims select at most four distinct raw thread heads; controls use a separate lane.
   claimHeads(input: InboundClaimInput): Promise<InboundClaimedEvent[]>;
@@ -233,6 +280,20 @@ export type StagedInboundEventRepository = Pick<
   Partial<Omit<InboundEventRepository, 'save' | 'get'>>;
 export type InboundEventSaver = (
   input: InboundSaveableEvent,
+  policy?: 'propagate' | 'retry' | InboundInteractionSave,
 ) => Promise<InboundSaveResult>;
 export type InboundHeldDeleteGuard = InboundEventRepository['markHeldDeleted'];
 export type InboundStopRecorder = InboundEventRepository['recordStop'];
+
+/** A saved message that may get an early "seen" reaction, before it is decoded. */
+export interface InboundArrival {
+  provider: string;
+  chatJid: string;
+  messageRef: string;
+  threadId?: string;
+  sender: string;
+  /** The text the trigger rule reads, with a leading bot mention normalized. */
+  content: string;
+  hasAttachments: boolean;
+  providerAccountIds: string[];
+}

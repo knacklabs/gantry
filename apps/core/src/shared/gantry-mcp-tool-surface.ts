@@ -11,6 +11,7 @@ import {
   OPTIONAL_GANTRY_MCP_TOOL_NAMES,
   REVIEWED_GANTRY_MCP_TOOL_NAMES,
   SCHEDULER_MUTATION_MCP_TOOL_NAMES,
+  SEND_NOTIFICATION_TOOL,
   adminMcpToolNameFromFullName,
 } from './admin-mcp-tools.js';
 import {
@@ -186,6 +187,7 @@ export function selectedGantryMcpToolNames(
     for (const toolName of SCHEDULER_MUTATION_MCP_TOOL_NAMES) {
       names.delete(toolName);
     }
+    names.delete(SEND_NOTIFICATION_TOOL);
   }
   return [...applyProviderAffinity(names, options.chatJid)].sort();
 }
@@ -251,6 +253,11 @@ export function renderGantryMcpToolAvailability(
       (SCHEDULER_MUTATION_MCP_TOOL_NAMES as readonly string[]).includes(name)
     ) {
       reason = 'scheduler mutations are unavailable in autonomous runs';
+    } else if (
+      options.permissionLane === 'autonomous' &&
+      name === SEND_NOTIFICATION_TOOL
+    ) {
+      reason = 'notifications require a live chat turn';
     } else if (!applyProviderAffinity([name], options.chatJid).has(name)) {
       reason = 'unavailable on this conversation provider';
     }
@@ -366,6 +373,7 @@ export function parseEnabledGantryMcpToolNames(
       for (const toolName of SCHEDULER_MUTATION_MCP_TOOL_NAMES) {
         names.delete(toolName);
       }
+      names.delete(SEND_NOTIFICATION_TOOL);
     }
     return names;
   };

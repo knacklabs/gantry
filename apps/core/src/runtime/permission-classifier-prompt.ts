@@ -2,11 +2,12 @@ import { ContractMetadataSchema } from '@gantry/contracts';
 
 import type { PermissionRiskCategory } from '../domain/types.js';
 import {
+  PERMISSION_CLASSIFIER_MAX_STRING_LENGTH,
   redactSensitiveToolInputString,
   SENSITIVE_TOOL_INPUT_KEY_PATTERN,
 } from './ipc-tool-input-sanitization.js';
 
-export const PERMISSION_CLASSIFIER_MAX_STRING_LENGTH = 16_000;
+export { PERMISSION_CLASSIFIER_MAX_STRING_LENGTH };
 export const PERMISSION_CLASSIFIER_MAX_TOOL_INPUT_CHARS = 16_384;
 
 const CLASSIFIER_SYSTEM_PROMPT = [
@@ -46,6 +47,7 @@ export function classifierUserPayload(input: {
   turnIntentSummary: string;
   canonicalToolName: string;
   toolInput: unknown;
+  commandSummary?: string[];
   policyDecisionReason: string;
   recentlyApprovedExactToolShape?: boolean;
   recentlyDeniedExactToolShape?: boolean;
@@ -68,6 +70,13 @@ export function classifierUserPayload(input: {
     ),
     canonicalToolName: redactSensitiveToolInputString(input.canonicalToolName),
     toolInput: serializePermissionClassifierToolInput(input.toolInput).value,
+    ...(input.commandSummary
+      ? {
+          commandSummary: input.commandSummary.map(
+            redactSensitiveToolInputString,
+          ),
+        }
+      : {}),
     policyDecisionReason: truncate(
       redactSensitiveToolInputString(input.policyDecisionReason),
       1_000,

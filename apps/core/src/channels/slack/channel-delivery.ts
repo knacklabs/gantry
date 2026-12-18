@@ -1,4 +1,5 @@
 import type { StreamingChunkResult } from '../../domain/messages/streaming-chunk-result.js';
+import { slackThreadTsFromThreadId } from './thread-ts.js';
 import { slackStreamChunkResult } from './channel-state.js';
 import { PERMISSION_APPROVAL_TIMEOUT_MS } from '../../config/index.js';
 import type { LiveUxOperationOptions } from '../../domain/channel-live-ux.js';
@@ -42,6 +43,7 @@ import type { AgentTodoRender } from '../../domain/ports/task-lifecycle.js';
 import { nowMs as currentTimeMs } from '../../shared/time/datetime.js';
 import { renderSlackAgentTodo } from './agent-todo-delivery.js';
 import { connectSlackApp } from './channel-connect.js';
+import { acknowledgeSlackArrival } from './channel-message-ingest.js';
 import {
   requestSlackPermissionApproval,
   slackPermissionApproverIds,
@@ -49,21 +51,19 @@ import {
 import { renderSlackRichInteraction } from './rich-interaction.js';
 import { addSlackReaction, removeSlackReaction } from './reactions.js';
 import { requestSlackUserAnswer } from './user-question-delivery.js';
-import { historyCoverageInboundCallbacks } from '../conversation-history-coverage-lifecycle.js';
 import { singleMessageDeliveryResult } from '../job-permission-card-settlement.js';
 import { slackMessageActionBlocks } from './message-action-affordances.js';
-import { sendSlackSnippetFallback } from './extracted-helpers.js';
+import * as delivery from './extracted-helpers.js';
 import type { SlackSnippetFallbackInput } from './file-delivery.js';
 import { retireSlackCard } from './job-permission-card-delivery.js';
 const SLACK_STREAM_SNIPPET_FALLBACK_MIN_PARTS = 4;
-
 export abstract class SlackChannelDelivery extends SlackChannelInteractions {
   readonly reportsHistoryCoverageInboundLiveness = true;
   protected interactionCallbacksEnabled = true;
-  private deactivateHistoryCoverageInbound: (() => void) | null = null;
+  private deactivateHistoryCoverageInbound: (() => Promise<void>) | null = null;
   private readonly reactionKeys = new Set<string>();
   protected sendSnippetFallback(input: SlackSnippetFallbackInput) {
-    return sendSlackSnippetFallback({ app: this.app, ...input });
+    return delivery.sendSlackSnippetFallback({ app: this.app, ...input });
   }
   async connect(
     options: { inbound?: boolean; interactionCallbacks?: boolean } = {},
@@ -73,20 +73,18 @@ export abstract class SlackChannelDelivery extends SlackChannelInteractions {
       options.interactionCallbacks ?? inboundEnabled;
     this.interactionCallbacksEnabled = interactionCallbacksEnabled;
     const connected = await connectSlackApp({
+      opts: this.opts,
+      codec: this.inboundCodec,
       botToken: this.botToken,
       appToken: this.appToken,
       inboundEnabled,
       interactionCallbacksEnabled,
-      onReconnect: () =>
-        this.opts.distrustHistoryCoverage?.(
-          this.opts.inboundProviderAccountIds ??
-            (this.opts.providerAccountId ? [this.opts.providerAccountId] : []),
-        ),
-      ...historyCoverageInboundCallbacks(this.opts),
       registerBoltHandlers: (app) => {
         this.app = app;
         this.registerBoltHandlers({ inbound: inboundEnabled });
       },
+      onSaved: (event) =>
+        acknowledgeSlackArrival(event, this.slackReaders(), this.threadStatus),
     });
     this.app = connected.app;
     this.botUserId = connected.botUserId;
@@ -100,10 +98,10 @@ export abstract class SlackChannelDelivery extends SlackChannelInteractions {
     text: string,
     options: MessageSendOptions = {},
   ): Promise<MessageDeliveryResult | void> {
-    if (!this.app) return;
-    const parsed = this.parseJid(jid);
-    if (!parsed) return;
-    const { channelId } = parsed;
+    const channelId = this.parseJid(jid)?.channelId;
+    if (!this.app || !channelId) return;
+    if (options.requireProviderReceipt)
+      return delivery.postSlackNotification(this.botToken, channelId, text);
     const formattedText = formatOutboundForChannel(text, 'slack');
     if (options.jobPermissionCardRevision?.operation === 'retire')
       return retireSlackCard(this.app, channelId, formattedText, options);
@@ -243,6 +241,7 @@ export abstract class SlackChannelDelivery extends SlackChannelInteractions {
       state = {
         channelId: parsed.channelId,
         threadId: options.threadId,
+        replyTs: slackThreadTsFromThreadId(options.replyTo?.providerRef),
         rawBuffer: '',
         lastSentText: '',
         lastNativeText: '',
@@ -288,7 +287,7 @@ export abstract class SlackChannelDelivery extends SlackChannelInteractions {
       if (state.nativeEnabled && !state.nativeStreamTs && nextText) {
         const nativeStreamTs = await this.tryNativeStreamStart(
           state.channelId,
-          state.threadId,
+          state.replyTs ?? state.threadId,
           nextText,
         );
         if (!this.streamResetEpochs.isCurrent(key, streamEpoch)) {
@@ -299,6 +298,7 @@ export abstract class SlackChannelDelivery extends SlackChannelInteractions {
         }
         state.nativeStreamTs = nativeStreamTs;
         if (state.nativeStreamTs) {
+          state.replyTs = undefined;
           state.lastNativeText = nextText;
           state.lastSentText = nextText;
           startedNativeThisFlush = true;
@@ -362,7 +362,7 @@ export abstract class SlackChannelDelivery extends SlackChannelInteractions {
           const fallback = await this.sendSnippetFallback({
             channelId: state.channelId,
             text: fallbackTextRaw,
-            threadId: state.threadId,
+            threadId: state.replyTs ?? state.threadId,
             reason: 'stream_output_too_large',
           });
           if (fallback) {
@@ -410,7 +410,7 @@ export abstract class SlackChannelDelivery extends SlackChannelInteractions {
               const fallback = await this.sendSnippetFallback({
                 channelId: state.channelId,
                 text: fallbackTextRaw,
-                threadId: state.threadId,
+                threadId: state.replyTs ?? state.threadId,
                 reason: 'stream_output_too_large',
               });
               if (fallback) {
@@ -555,6 +555,7 @@ export abstract class SlackChannelDelivery extends SlackChannelInteractions {
     }
     return sendSlackProgressUpdate({
       app: this.app,
+      threadStatus: this.threadStatus,
       channelId: parsed.channelId,
       key,
       text,
@@ -695,7 +696,7 @@ export abstract class SlackChannelDelivery extends SlackChannelInteractions {
     return jid.startsWith('sl:');
   }
   async disconnect(): Promise<void> {
-    this.deactivateHistoryCoverageInbound?.();
+    await this.deactivateHistoryCoverageInbound?.();
     this.deactivateHistoryCoverageInbound = null;
     this.streamResetEpochs.clear();
     this.streamGenerations.clear();

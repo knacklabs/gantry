@@ -47,7 +47,7 @@ function shippedMigrationCount(): number {
 }
 
 /** Runs a parameterless query against the runtime pool; throws when down. */
-async function runtimeQuery<T>(sql: string): Promise<T[]> {
+export async function runtimeQuery<T>(sql: string): Promise<T[]> {
   const result = await getRuntimeStorage().service.pool.query(sql);
   return result.rows as T[];
 }
@@ -64,6 +64,23 @@ function settingsLoaded(): boolean {
   }
 }
 
+export function readRuntimeReadiness(ctx: ControlRouteContext) {
+  const deps: ReadinessDeps = {
+    role: ctx.processRole,
+    requirements: ctx.roleReadinessRequirements,
+    query: runtimeQuery,
+    shippedMigrationCount,
+    settingsLoaded,
+    isDraining,
+    apiKeyCount: () => ctx.keys.length,
+    workerRegistered: () => (ctx.currentWorkerInstanceId?.() ?? null) !== null,
+    schedulerReady: () => ctx.isSchedulerReady?.() ?? false,
+    liveCapacityLimit: () => ctx.liveCapacityLimit?.() ?? 0,
+    currentWorkerInstanceId: () => ctx.currentWorkerInstanceId?.() ?? null,
+  };
+  return evaluateReadiness(deps);
+}
+
 export async function handleSystemRoutes(
   req: IncomingMessage,
   res: ServerResponse,
@@ -78,21 +95,7 @@ export async function handleSystemRoutes(
   }
 
   if (pathname === '/readyz' && req.method === 'GET') {
-    const deps: ReadinessDeps = {
-      role: ctx.processRole,
-      requirements: ctx.roleReadinessRequirements,
-      query: runtimeQuery,
-      shippedMigrationCount,
-      settingsLoaded,
-      isDraining,
-      apiKeyCount: () => ctx.keys.length,
-      workerRegistered: () =>
-        (ctx.currentWorkerInstanceId?.() ?? null) !== null,
-      schedulerReady: () => ctx.isSchedulerReady?.() ?? false,
-      liveCapacityLimit: () => ctx.liveCapacityLimit?.() ?? 0,
-      currentWorkerInstanceId: () => ctx.currentWorkerInstanceId?.() ?? null,
-    };
-    const result = await evaluateReadiness(deps);
+    const result = await readRuntimeReadiness(ctx);
     sendJson(res, result.ready ? 200 : 503, {
       status: result.ready ? 'ready' : 'not_ready',
       role: result.role,

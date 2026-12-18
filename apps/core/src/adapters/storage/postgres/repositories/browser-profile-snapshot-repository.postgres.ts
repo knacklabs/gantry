@@ -16,6 +16,7 @@ function toSnapshot(row: BrowserProfileRow): BrowserProfileSnapshot {
   return {
     profileName: row.profileName,
     appId: row.appId ?? null,
+    agentFolder: row.agentFolder ?? null,
     contentHash: row.contentHash,
     storageRef: row.storageRef,
     sizeBytes: row.sizeBytes ?? 0,
@@ -144,6 +145,7 @@ export class PostgresBrowserProfileSnapshotRepository implements BrowserProfileS
       .values({
         profileName: input.profileName,
         appId: input.appId ?? null,
+        agentFolder: input.agentFolder ?? null,
         contentHash: input.contentHash,
         storageRef: input.storageRef,
         sizeBytes: input.sizeBytes,
@@ -160,6 +162,7 @@ export class PostgresBrowserProfileSnapshotRepository implements BrowserProfileS
         target: table.profileName,
         set: {
           appId: input.appId ?? null,
+          agentFolder: input.agentFolder ?? null,
           contentHash: input.contentHash,
           storageRef: input.storageRef,
           sizeBytes: input.sizeBytes,

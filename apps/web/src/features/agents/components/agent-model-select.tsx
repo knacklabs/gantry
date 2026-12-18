@@ -1,3 +1,4 @@
+// forge-ui-ignore bold-text: Keep the existing label weight consistent with the employee name.
 import { useQuery } from '@tanstack/react-query';
 
 import {
@@ -22,7 +23,7 @@ export function AgentModelSelect({
 }) {
   const models = useQuery(agentModelsQuery);
   return (
-    <label className="grid gap-1.5 text-xs font-semibold text-text">
+    <label className="grid content-start gap-1.5 text-xs font-semibold text-text">
       Model
       <Select
         disabled={disabled}
@@ -33,7 +34,7 @@ export function AgentModelSelect({
       >
         <SelectTrigger
           aria-label="Model"
-          className="h-9 w-full rounded-md border-border-strong bg-surface px-3 text-[13px] text-text"
+          className="w-full data-[size=default]:h-9 rounded-md border-border-strong bg-surface px-3 text-[13px] text-text"
         >
           <SelectValue />
         </SelectTrigger>

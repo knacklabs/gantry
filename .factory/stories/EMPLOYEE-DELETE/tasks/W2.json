@@ -1,0 +1,118 @@
+{
+  "accounting_since": "2026-12-15T19:00:56.694775+00:00",
+  "branch": "task/EMPLOYEE-DELETE-W2",
+  "chat": {
+    "approval": "2cc96facfd88dd8bf18ec1177b93d1d5e5a70976c4227798ebb6dac620abf3ad",
+    "claude": null,
+    "conversation": "01a27b14-79a2-74e2-a5c5-b1ca1d04c7f4",
+    "head": null,
+    "start": "09c02b62c4046c9a44dfb86b9ab8300f660a3875"
+  },
+  "human_touches": 0,
+  "known": [
+    {
+      "area": "apps/core/test/e2e/console-employee-delete.postgres.e2e.test.ts",
+      "file": "apps/core/test/e2e/console-employee-delete.postgres.e2e.test.ts",
+      "gain": 4,
+      "harm": 3,
+      "line": 377,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Test: 4. In Archives a person can view what was kept for each deleted employee and permanently delete any part of it or all of it.",
+      "work": 2
+    },
+    {
+      "area": "apps/web/src/features/archives/archives-route.tsx",
+      "file": "apps/web/src/features/archives/archives-route.tsx",
+      "gain": 4,
+      "harm": 3,
+      "line": 134,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Restore keyboard focus to a surviving control after permanent deletion",
+      "work": 2
+    },
+    {
+      "area": "apps/web/src/features/archives/archive-details.tsx",
+      "file": "apps/web/src/features/archives/archive-details.tsx",
+      "gain": 4,
+      "harm": 3,
+      "line": 196,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Bound the number of archived messages rendered when opening a conversation",
+      "work": 2
+    },
+    {
+      "area": "apps/core/test/e2e/console-employee-delete.postgres.e2e.test.ts",
+      "file": "apps/core/test/e2e/console-employee-delete.postgres.e2e.test.ts",
+      "gain": 3,
+      "harm": 3,
+      "line": 323,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Test: 2. Unticked data is kept and listed in Settings \u2192 Archives under that employee.",
+      "work": 1
+    }
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "1a94821a75b7c246ae635753275dd3cca661c00ff26c7d7f12a99fcf98c1dbb2",
+    "changed": "0266476beee58300521a71c4eec8da49f06cc053127057249d481f28cf3e1836",
+    "commit": "4c7276d63a23713e45aaa0ffcfe434e7de3b7a4f",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "4069784f-7fa8-44c3-89d4-05dcacb75865",
+    "last_finding_number": 4,
+    "status": "clean"
+  },
+  "round": 3,
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-15T19:00:56.673617+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-15T19:01:07.901893+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-15T19:16:26.797245+00:00",
+      "round": 2,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-15T19:26:07.564320+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-15T19:26:44.338378+00:00",
+      "round": 3,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-15T19:36:02.688224+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": "b0559c69-f7ab-468a-a183-ddbdeca5416c",
+    "head": "20ac573b288937e69f9f386427206dc3232f0399",
+    "keys": {},
+    "round": 2
+  },
+  "touch_tracking": true,
+  "worker": "codex"
+}

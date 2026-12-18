@@ -32,6 +32,7 @@ export interface FileArtifactListInput extends FileArtifactOwner {
 }
 
 export interface FileArtifactStore {
+  removeBytes(storageRef: string): Promise<void>;
   writeFileArtifact(input: FileArtifactWriteInput): Promise<FileArtifact>;
   readFileArtifact(input: {
     id?: FileArtifactId;

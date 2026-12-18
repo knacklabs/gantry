@@ -1,10 +1,14 @@
+import {
+  notificationLiveTurnRequired,
+  sendNotification,
+} from '../../application/core-tools/send-notification.js';
+import type { ProviderAccountId } from '../../domain/provider/provider.js';
 import type { StreamingChunkResult } from '../../domain/messages/streaming-chunk-result.js';
 import { RuntimeSettings } from '../../config/settings/runtime-settings.js';
 import { logger } from '../../infrastructure/logging/logger.js';
 import {
   MessageDeliveryResult,
   MessageSendOptions,
-  ProgressUpdateOptions,
   StreamingChunkOptions,
 } from '../../domain/types.js';
 import { stripInternalTagsPreserveWhitespace } from '../../messaging/router.js';
@@ -29,7 +33,7 @@ import { RuntimeApp } from './runtime-app.js';
 import { RuntimeSecretConversationMembershipValidator } from '../../channels/conversation-membership-validation.js';
 import type { AppId } from '../../domain/app/app.js';
 // prettier-ignore
-import { asAgentTodoSurface, asPermissionApprovalSurface, asProgressSink, asRichInteractionSurface, asContentCanvasSurface, asStreamingSink, asStreamingStateSink, asUserQuestionSurface } from './channel-capability-ports.js';
+import { asAgentTodoSurface, asPermissionApprovalSurface, asRichInteractionSurface, asContentCanvasSurface, asStreamingSink, asStreamingStateSink, asUserQuestionSurface } from './channel-capability-ports.js';
 import { prepareProviderPermissionCardSend } from './channel-wiring-permission-card.js';
 import {
   listChannelProviders,
@@ -44,7 +48,6 @@ import type {
   RecoveryDispatchPermit,
   RetryTailRecoveryEnqueue,
 } from './channel-wiring-types.js';
-import { AsyncTaskQueue } from './async-task-queue.js';
 import { createChannelPersistenceHandlers } from './channel-persistence-handlers.js';
 import {
   createAgentTodoRenderer,
@@ -71,7 +74,9 @@ import { hydrateChannelConversationContext } from './channel-wiring-conversation
 import { createChannelWiringStreamReset } from './channel-wiring-stream-reset.js';
 import { createChannelWiringLiveUx } from './channel-wiring-live-ux.js';
 import {
-  connectProviderAccountChannels,
+  connectEnabledProviderAccountChannels,
+  disconnectProviderAccountChannels,
+  disconnectAllChannels,
   type BoundProviderAccountChannel,
 } from '../../channels/provider-account-channel-connect.js';
 import { createPermissionApprovalRequester } from '../../channels/permission-approval-requester.js';
@@ -79,6 +84,7 @@ import * as routeProviderAccount from './channel-wiring-route-provider-account.j
 import { syncChannelGroups } from './channel-wiring-group-sync.js';
 import { fetchHistoricalAttachmentFromChannel } from './channel-wiring-historical-attachments.js';
 import { createChannelAttachmentDeletionHandler } from './channel-wiring-attachment-deletion.js';
+import { createChannelInboundWiring } from './inbound-unpack-wiring.js';
 const PROVIDER_INBOUND_LEASE_PREFIX = 'runtime:provider-inbound';
 type BoundChannel = BoundProviderAccountChannel['channel'];
 export function createChannelWiring(
@@ -100,11 +106,10 @@ export function createChannelWiring(
     ...deps,
   };
   const connectedChannels: BoundProviderAccountChannel[] = [];
-  const connectedChannelLeases: RuntimeLease[] = [];
+  const connectedChannelLeases = new Map<string, RuntimeLease>();
   let enqueueRetryTailRecovery: RetryTailRecoveryEnqueue | undefined;
   let durableOutboundAttemptFactory: DurableOutboundAttemptFactory | undefined;
   const messageActionRouter = createChannelMessageActionRouter();
-  const persistenceQueue = new AsyncTaskQueue(4, 5_000);
   const ops = () => resolved.opsRepository ?? getRuntimeRepositories();
   // prettier-ignore
   const historyDistrust = new ConversationHistoryCoverageDistrust(() => resolved.historyCoverage ?? getRuntimeStorage().repositories.conversationHistoryCoverage, resolved.logger);
@@ -134,14 +139,6 @@ export function createChannelWiring(
     // prettier-ignore
     return routeProviderAccount.findBoundChannelForProviderAccount(connectedChannels, jid, providerAccountId);
   }
-  function findLiveUxBinding(jid: string, providerAccountId?: string) {
-    const bound = routeProviderAccount.findProviderAccountBinding(
-      connectedChannels,
-      jid,
-      providerAccountId,
-    );
-    return bound ? { channel: bound.channel, identity: bound } : undefined;
-  }
   const findBoundChannelForRequest = (
     jid: string,
     providerAccountId?: string,
@@ -155,11 +152,20 @@ export function createChannelWiring(
     asPermissionApprovalSurface,
     asUserQuestionSurface,
   });
-  const { setTyping, addReaction, removeReaction, reactionRemovalMode } =
-    createChannelWiringLiveUx({
-      findBinding: findLiveUxBinding,
-      logger: resolved.logger,
-    });
+  const liveUx = createChannelWiringLiveUx({
+    findBoundChannel,
+    findBinding: (jid, accountId) => {
+      const bound = routeProviderAccount.findProviderAccountBinding(
+        connectedChannels,
+        jid,
+        accountId,
+      );
+      return bound ? { channel: bound.channel, identity: bound } : undefined;
+    },
+    canStreamToJid: (jid) =>
+      providerForJid(jid)?.canStreamToJid?.(jid) !== false,
+    logger: resolved.logger,
+  });
   const approverRepositories = () => {
     const repos = getRuntimeStorage().repositories;
     return {
@@ -223,14 +229,22 @@ export function createChannelWiring(
     messageActionRouter,
     logger: resolved.logger,
   });
+  // prettier-ignore
+  const persistenceHandlers = createChannelPersistenceHandlers({ app, resolved, ops, runtimeSettings: () => currentRuntimeSettings, addReaction: liveUx.addReaction });
+  const durableInbound = createChannelInboundWiring({
+    appId: resolved.appId,
+    accounts: () => currentRuntimeSettings.providerAccounts,
+    providerForJid,
+    repository: () => getRuntimeStorage().repositories.inboundEvents,
+    processMessage: persistenceHandlers.inboundPersistence.onMessage,
+    warn: (context, message) => resolved.logger.warn(context, message),
+    unpack: resolved.inboundUnpack,
+    persistence: persistenceHandlers.inboundPersistence,
+  });
   const channelOpts = {
-    ...createChannelPersistenceHandlers({
-      app,
-      resolved,
-      ops,
-      persistenceQueue,
-      runtimeSettings: () => currentRuntimeSettings,
-    }),
+    ...persistenceHandlers,
+    onMessage: (...args: Parameters<typeof durableInbound.onMessage>) =>
+      durableInbound.onMessage(...args).then(() => undefined),
     conversationRoutes: () => app.getConversationRoutes(),
     runtimeSettings: () => currentRuntimeSettings,
     runtimeLease: { tryAcquire: tryAcquireRuntimeAdvisoryLease },
@@ -253,31 +267,21 @@ export function createChannelWiring(
     options?: { providerInbound?: boolean },
   ): Promise<void> {
     currentRuntimeSettings = runtimeSettings;
-    const inboundEnabled =
-      runtimeSettings.runtime.liveTurns.enabled &&
-      (options?.providerInbound ?? true);
-    for (const provider of resolved.providerIds) {
-      if (!provider.isEnabled(runtimeSettings)) {
-        resolved.logger.info(
-          { channel: provider.id },
-          'Channel disabled in settings.yaml — skipping connect',
-        );
-        continue;
-      }
-      await connectProviderAccountChannels({
-        provider,
-        appId: resolved.appId,
-        runtimeSettings,
-        channelOpts,
-        inboundEnabled,
-        connectedChannels,
-        connectedChannelLeases,
-        inboundLeasePrefix: PROVIDER_INBOUND_LEASE_PREFIX,
-        logger: resolved.logger,
-      });
-    }
+    providerInbound = options?.providerInbound;
+    await connectEnabledProviderAccountChannels({
+      providers: resolved.providerIds,
+      appId: resolved.appId,
+      runtimeSettings,
+      channelOpts,
+      providerInbound: options?.providerInbound,
+      connectedChannels,
+      connectedChannelLeases,
+      inboundLeasePrefix: PROVIDER_INBOUND_LEASE_PREFIX,
+      logger: resolved.logger,
+      onDurableInboundConnected: durableInbound.track,
+      bindInboundConnection: durableInbound.bind,
+    });
   }
-  const hasConnectedChannels = (): boolean => connectedChannels.length > 0;
   const describeDestinationJid = (jid: string) =>
     routeProviderAccount.describeProviderDestination(
       providerForJid(jid),
@@ -285,31 +289,6 @@ export function createChannelWiring(
     );
   const hasChannel = (jid: string, options?: { providerAccountId?: string }) =>
     findBoundChannel(jid, options?.providerAccountId) !== undefined;
-  function supportsStreaming(
-    jid: string,
-    options?: { providerAccountId?: string },
-  ): boolean {
-    const channel = findBoundChannel(jid, options?.providerAccountId);
-    const provider = providerForJid(jid);
-    if (!channel || provider?.canStreamToJid?.(jid) === false) return false;
-    return asStreamingSink(channel) !== undefined;
-  }
-  function supportsProgress(
-    jid: string,
-    options?: { providerAccountId?: string },
-  ): boolean {
-    const channel = findBoundChannel(jid, options?.providerAccountId);
-    return channel ? asProgressSink(channel) !== undefined : false;
-  }
-  function progressCardIdentity(
-    jid: string,
-    options?: ProgressUpdateOptions,
-  ): string | undefined {
-    const channel = findBoundChannel(jid, options?.providerAccountId);
-    return channel
-      ? asProgressSink(channel)?.progressCardIdentity?.(jid, options)
-      : undefined;
-  }
   async function sendMessage(
     jid: string,
     rawText: string,
@@ -354,15 +333,15 @@ export function createChannelWiring(
       projectPendingMessage: boolean;
     },
   ): Promise<MessageDeliveryResult | undefined> {
-    const channel = findBoundChannelForRequest(
-      jid,
-      options.messageOptions?.providerAccountId,
-      {
-        threadId: options.messageOptions?.threadId,
-        agentId: options.messageOptions?.agentId,
-      },
-    );
-    if (!channel) {
+    const { providerAccountId, requireProviderReceipt, threadId, agentId } =
+      options.messageOptions ?? {};
+    const channel = requireProviderReceipt
+      ? findBoundChannel(jid, providerAccountId)
+      : findBoundChannelForRequest(jid, providerAccountId, {
+          threadId,
+          agentId,
+        });
+    if (!channel || (requireProviderReceipt && !channel.isConnected())) {
       if (options.throwOnMissing) {
         throw new Error(`No channel for JID: ${jid}`);
       }
@@ -372,9 +351,10 @@ export function createChannelWiring(
     const projection = createConversationOutboundProjection({
       rawText,
       channelName: channel.name,
+      preserveText: requireProviderReceipt,
       providerId: providerForJid(jid)?.id ?? channel.name,
       conversationJid: jid,
-      threadId: options.messageOptions?.threadId,
+      ...options.messageOptions,
       providerAccountId:
         options.messageOptions?.providerAccountId ??
         connectedChannels.find(
@@ -388,7 +368,6 @@ export function createChannelWiring(
     const {
       formatted,
       provider,
-      messageId,
       baseMessage,
       publishEvent: publishConversationOutboundEvent,
     } = projection;
@@ -408,7 +387,7 @@ export function createChannelWiring(
           chatJid: jid,
           threadId: options.messageOptions?.threadId,
           providerAccountId: baseMessage.providerAccountId,
-          sourceMessageId: messageId,
+          sourceMessageId: baseMessage.id,
           provider,
           canonicalText: formatted,
         });
@@ -440,11 +419,15 @@ export function createChannelWiring(
         ? await channel.sendMessage(jid, formatted, options.messageOptions)
         : await channel.sendMessage(jid, formatted);
       result = delivery as MessageDeliveryResult | undefined;
+      if (requireProviderReceipt && !result?.externalMessageId?.trim())
+        throw new Error('Provider did not confirm the notification.');
     } catch (err) {
-      const partial = isPartialMessageDeliveryError(err);
-      const partialMetadata = partial
-        ? getPartialMessageDeliveryMetadata(err)
-        : undefined;
+      const providerPartial = isPartialMessageDeliveryError(err);
+      const partial = requireProviderReceipt || providerPartial;
+      const partialMetadata =
+        !requireProviderReceipt && providerPartial
+          ? getPartialMessageDeliveryMetadata(err)
+          : undefined;
       const retryTail = partialMetadata?.retryTail;
       const sanitizedRetryTail = partial
         ? sanitizeRetryTailForCanonicalDestination(retryTail, jid)
@@ -502,7 +485,7 @@ export function createChannelWiring(
             chatJid: jid,
             threadId: options.messageOptions?.threadId,
             providerAccountId: baseMessage.providerAccountId,
-            sourceMessageId: messageId,
+            sourceMessageId: baseMessage.id,
             provider,
             retryTail: sanitizedRetryTail,
           });
@@ -512,7 +495,7 @@ export function createChannelWiring(
               err: enqueueErr,
               jid,
               provider,
-              sourceMessageId: messageId,
+              sourceMessageId: baseMessage.id,
             },
             'Failed to enqueue durable retry-tail recovery item',
           );
@@ -594,7 +577,7 @@ export function createChannelWiring(
               err: ambiguousPersistErr,
               jid,
               provider,
-              sourceMessageId: messageId,
+              sourceMessageId: baseMessage.id,
             },
             'Failed to persist ambiguous durable outbound status after sent-status write failure',
           );
@@ -624,7 +607,7 @@ export function createChannelWiring(
               settleSentError: err,
               jid,
               provider,
-              sourceMessageId: messageId,
+              sourceMessageId: baseMessage.id,
             },
             'Failed to persist ambiguous durable outbound state after sent settlement failure',
           );
@@ -657,16 +640,6 @@ export function createChannelWiring(
     });
     return result;
   }
-  function setRetryTailRecoveryEnqueue(
-    enqueue: RetryTailRecoveryEnqueue | undefined,
-  ): void {
-    enqueueRetryTailRecovery = enqueue;
-  }
-  function setDurableOutboundAttemptFactory(
-    factory: DurableOutboundAttemptFactory | undefined,
-  ): void {
-    durableOutboundAttemptFactory = factory;
-  }
   async function sendStreamingChunk(
     jid: string,
     rawText: string,
@@ -688,23 +661,7 @@ export function createChannelWiring(
     if (!sink) return false;
     return sink.sendStreamingChunk(jid, text, options);
   }
-  async function disconnectChannels(): Promise<void> {
-    const drained = await persistenceQueue.waitForIdle(5_000);
-    if (!drained) {
-      resolved.logger.warn(
-        'Timed out waiting for channel persistence queue to drain',
-      );
-    }
-    for (const bound of connectedChannels) {
-      await bound.channel.disconnect();
-    }
-    for (const lease of connectedChannelLeases) {
-      await lease.release();
-    }
-    connectedChannels.length = 0;
-    connectedChannelLeases.length = 0;
-    userQuestionResponder.clear();
-  }
+  let providerInbound: boolean | undefined;
   return {
     getRuntimeAppId: () => resolved.appId,
     normalizeProviderId,
@@ -713,15 +670,42 @@ export function createChannelWiring(
     setRuntimeSecrets: (provider) => { resolved.runtimeSecrets = provider; },
     describeDestinationJid,
     connectEnabledChannels,
-    hasConnectedChannels,
+    recoverInboundMessages: durableInbound.recover,
+    hasConnectedChannels: () => connectedChannels.length > 0,
     hasChannel,
-    supportsStreaming,
-    supportsProgress,
+    ...liveUx,
     fetchHistoricalAttachment: (input) =>
       fetchHistoricalAttachmentFromChannel(input, findBoundChannel),
     getMessageAttachmentRepository: () =>
       getRuntimeStorage().repositories.messageAttachments,
     sendMessage,
+    async sendNotification(notification, origin) {
+      const provider = providerForJid('sl:');
+      const sameProvider = providerIdForJid(origin.chatJid) === provider?.id;
+      if (
+        !provider ||
+        origin.appId !== resolved.appId ||
+        (sameProvider && !origin.providerAccountId)
+      )
+        return notificationLiveTurnRequired;
+      return sendNotification({
+        provider,
+        notification,
+        origin: {
+          ...origin,
+          originProviderAccountId: sameProvider
+            ? (origin.providerAccountId as ProviderAccountId)
+            : undefined,
+        },
+        repositories: getRuntimeStorage().repositories,
+        sendConfirmedMessage: (jid, text, options) =>
+          sendProviderMessageInternal(jid, text, {
+            durability: 'required',
+            projectPendingMessage: true,
+            messageOptions: { ...options, requireProviderReceipt: true },
+          }),
+      });
+    },
     sendProviderMessage,
     prepareProviderPermissionCardSend: (jid, rawText, options) =>
       prepareProviderPermissionCardSend({
@@ -731,8 +715,12 @@ export function createChannelWiring(
         findChannel: findBoundChannelForRequest,
       }),
     createRecoveryDispatchPermit,
-    setRetryTailRecoveryEnqueue,
-    setDurableOutboundAttemptFactory,
+    setRetryTailRecoveryEnqueue(enqueue) {
+      enqueueRetryTailRecovery = enqueue;
+    },
+    setDurableOutboundAttemptFactory(factory) {
+      durableOutboundAttemptFactory = factory;
+    },
     setMessageActionHandler: messageActionRouter.set,
     setMemoryReviewMessageActionHandler:
       messageActionRouter.setMemoryReviewHandler,
@@ -744,12 +732,7 @@ export function createChannelWiring(
       messageActionRouter.setBrainDreamReviewHandler,
     sendStreamingChunk,
     resetStreaming: streamReset.resetStreaming,
-    setTyping,
-    progressCardIdentity,
     sendProgressUpdate,
-    addReaction,
-    removeReaction,
-    reactionRemovalMode,
     syncGroups: (force) => syncChannelGroups(connectedChannels, force),
     requestPermissionApproval,
     cancelPermissionApproval: requestPermissionApproval.cancel,
@@ -771,7 +754,22 @@ export function createChannelWiring(
         providerIdForJid,
       ),
     finalizeAgentTodo: agentTodoRenderer.finalize,
-    disconnectChannels,
+    disconnectChannels: async () => {
+      await durableInbound.drain();
+      await disconnectAllChannels(connectedChannels, connectedChannelLeases);
+      durableInbound.clear();
+      userQuestionResponder.clear();
+    },
+    disconnectProviderAccounts: (ids) =>
+      disconnectProviderAccountChannels({
+        ids,
+        connectedChannels,
+        connectedChannelLeases,
+        untrack: durableInbound.untrack,
+        runtimeSettings: currentRuntimeSettings,
+        reconnect: (settings) =>
+          connectEnabledChannels(settings, { providerInbound }),
+      }),
     isControlApproverAllowed: (input) => {
       const providerId = providerIdForJid(input.conversationJid, '');
       if (!providerId) return Promise.resolve(false);

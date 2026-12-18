@@ -56,7 +56,11 @@ export async function handleDiscordPermissionCallback(input: {
     await input.feedback('This permission request is no longer active.');
     return;
   }
-  if (!pending) {
+  if (
+    !pending ||
+    (input.interaction.message?.id &&
+      pending.externalMessageId !== input.interaction.message.id)
+  ) {
     await recoverDurablePermission({ ...input, parsed, userId });
     return;
   }
@@ -110,6 +114,7 @@ async function recoverDurablePermission(input: {
   interaction: DiscordInteraction;
   parsed: ReturnType<typeof parsePermissionCustomId> & {};
   userId: string;
+  pendingPermissions: Map<string, PendingDiscordPermission>;
   botToken: string;
   feedback: (content: string) => Promise<void>;
   resolveConversationContext: (
@@ -135,7 +140,7 @@ async function recoverDurablePermission(input: {
       kind: 'message',
       appId: input.appId,
       provider: 'discord',
-      conversationId: context.conversationJid.replace(/^dc:/, ''),
+      conversationId: channelId,
       externalMessageId: messageId,
       ...(context.threadId ? { threadId: context.threadId } : {}),
       providerAlias: input.parsed.providerAlias,
@@ -153,7 +158,7 @@ async function recoverDurablePermission(input: {
       ),
     terminalize: async (receipt) => {
       if (receipt.status === 'resolved') {
-        return consume(
+        const updated = await consume(
           {
             channelId,
             externalMessageId: messageId,
@@ -162,6 +167,24 @@ async function recoverDurablePermission(input: {
           input,
           receipt.decision,
         );
+        const live = [...input.pendingPermissions.entries()].find(
+          ([alias, candidate]) =>
+            alias !== input.parsed.providerAlias &&
+            candidate.request.requestId === receipt.request.requestId &&
+            candidate.request.sourceAgentFolder ===
+              receipt.request.sourceAgentFolder &&
+            (candidate.request.appId || 'default') ===
+              (receipt.request.appId || 'default'),
+        );
+        if (live && live[1].externalMessageId !== messageId) {
+          await settle(
+            input.pendingPermissions,
+            live[0],
+            { ...receipt.decision, permissionCallbackClaim: undefined },
+            input,
+          );
+        }
+        return updated;
       }
       const response = await fetch(
         `${DISCORD_API_ROOT}/channels/${encodeURIComponent(channelId)}/messages/${encodeURIComponent(messageId)}`,

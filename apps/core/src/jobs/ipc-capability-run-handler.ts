@@ -1,3 +1,8 @@
+import { randomUUID } from 'node:crypto';
+import { permissionInputViews } from '../runtime/ipc-tool-input-sanitization.js';
+import { resolvePermissionIpcDecision } from '../runtime/ipc-permission-classifier-decision.js';
+import { formatBashArgv } from '../shared/bash-command-parser.js';
+import type { IpcDeps } from '../runtime/ipc-domain-types.js';
 import {
   closeEgressGateway,
   ensureEgressGateway,
@@ -5,12 +10,7 @@ import {
 import { summarizeCapabilityRunAudit } from '../application/mcp/mcp-tool-audit.js';
 import type { RuntimeEventPublishInput } from '../domain/events/events.js';
 import { RUNTIME_EVENT_TYPES } from '../domain/events/runtime-event-types.js';
-import { jobSetupActionEventPayload } from '../domain/events/job-setup-action.js';
-import type { JobToolDenial } from '../domain/events/job-tool-denial.js';
-import {
-  jobToolDenialIdempotencyKey,
-  toolDenialEventPayload,
-} from './execution-diagnostics.js';
+
 import type { CapabilityTemplateAmendmentRepository } from '../domain/ports/capability-template-amendments.js';
 import type { ToolCatalogRepository } from '../domain/ports/repositories.js';
 import { permissionRunRestriction } from '../runtime/permission-decision-coordinator.js';
@@ -19,10 +19,7 @@ import { instructionSetupAction } from '../shared/job-setup-action.js';
 import { semanticCapabilityFromToolCatalogItem } from '../shared/semantic-capabilities.js';
 import { buildAsyncCommandEnv } from './async-command-sandbox-runner.js';
 import { compileCapabilityTemplateMismatch } from './capability-template-compiler.js';
-import {
-  recordCapabilityTemplateAmendment,
-  startCapabilityTemplateAmendmentReview,
-} from './ipc-capability-template-amendment.js';
+import { recordCapabilityTemplateAmendment } from './ipc-capability-template-amendment.js';
 import {
   runStructuredLocalCliCapability,
   StructuredLocalCliInvocationError,
@@ -31,19 +28,42 @@ import { createTaskResponder, toTrimmedString } from './ipc-shared.js';
 import type { TaskHandler } from './ipc-types.js';
 import { terminalToolActivityPayload } from '../domain/events/tool-activity.js';
 
-// S4-COMPILER deliberately lands dormant. S4-INTENT flips this only after the
-// approve-amend-resume intent is durable, so a production mismatch cannot
-// expose an approvable proposal across the D-0057 crash gap.
-export const HOST_CAPABILITY_TEMPLATE_PROPOSALS_ACTIVE = true;
-
-let getCapabilityTemplateAmendmentRepository:
-  | (() => CapabilityTemplateAmendmentRepository)
-  | undefined;
-
-export function configureCapabilityTemplateMismatchHost(input: {
-  getProposalRepository: () => CapabilityTemplateAmendmentRepository;
-}): void {
-  getCapabilityTemplateAmendmentRepository = input.getProposalRepository;
+export async function authorizeCapabilityMismatch(input: {
+  deps: IpcDeps;
+  appId: string;
+  agentId: string;
+  sourceAgentFolder: string;
+  targetJid: string;
+  capabilityId: string;
+  argv: string[];
+  personId?: string;
+  threadId?: string;
+  providerAccountId?: string;
+  responseKeyId?: string;
+  runId?: string;
+  jobId?: string;
+}): Promise<boolean> {
+  const { deps, capabilityId, argv, ...identity } = input;
+  await deps.publishRuntimeEvent?.({
+    appId: identity.appId as never,
+    eventType: RUNTIME_EVENT_TYPES.CAPABILITY_TEMPLATE_MISMATCH,
+    actor: { kind: 'system', source: 'host' },
+    responseMode: 'none',
+    idempotencyKey: 'capability-template-mismatch:' + capabilityId,
+    payload: { capabilityId },
+  });
+  const decision = await resolvePermissionIpcDecision({
+    sourceAgentFolder: identity.sourceAgentFolder,
+    deps,
+    request: {
+      ...identity,
+      requestId: randomUUID(),
+      permissionLane: identity.jobId ? 'autonomous' : 'interactive',
+      toolName: 'RunCommand',
+      ...permissionInputViews('RunCommand', { command: formatBashArgv(argv) }),
+    },
+  });
+  return decision.approved;
 }
 
 export async function compileAndRecordHostCapabilityTemplateMismatch(input: {
@@ -326,15 +346,28 @@ const capabilityRunHandler: TaskHandler = async (context) => {
     () => deadline.abort(),
     Math.max(0, deadlineAt - Date.now()),
   );
-  // A template mismatch is refused BEFORE the sandbox spawns, so re-attempting
-  // a now-covered call has no double-execution risk. Capture the narrowed
-  // request identity into locals — a closure re-widens property narrowings.
   const invocationAppId = data.appId;
   const invocationAgentId = data.agentId;
   const invocationConversationId = data.chatJid;
   const runInvocation = () =>
     runStructuredLocalCliCapability({
       repository,
+      authorizeMismatch: (argv) =>
+        authorizeCapabilityMismatch({
+          deps: context.deps,
+          appId: invocationAppId,
+          agentId: invocationAgentId,
+          sourceAgentFolder: context.sourceAgentFolder,
+          targetJid: invocationConversationId,
+          capabilityId,
+          argv,
+          threadId: data.authThreadId,
+          providerAccountId: data.providerAccountId,
+          responseKeyId: data.responseKeyId,
+          runId: restriction.runId,
+          jobId: restriction.jobId,
+          personId: restriction.memoryUserId,
+        }),
       appId: invocationAppId,
       agentId: invocationAgentId,
       personId: restriction.memoryUserId,
@@ -374,114 +407,6 @@ const capabilityRunHandler: TaskHandler = async (context) => {
     await acceptSuccessfulRun(await runInvocation());
   } catch (error) {
     if (error instanceof StructuredLocalCliInvocationError) {
-      if (error.code === 'capability_template_mismatch') {
-        // Proposal recording is DORMANT until S4-INTENT, but denial
-        // OBSERVABILITY is not: the typed host-lane JOB_TOOL_DENIED event
-        // always appends so finalization/readiness readers see the
-        // mismatch (review R1). While dormant the action is instruction.
-        let action = instructionSetupAction(
-          `Ask an administrator to review the command template for capability "${capabilityId}".`,
-        ) as Parameters<typeof jobSetupActionEventPayload>[0];
-        if (HOST_CAPABILITY_TEMPLATE_PROPOSALS_ACTIVE) {
-          const proposalRepository =
-            getCapabilityTemplateAmendmentRepository?.();
-          if (!proposalRepository) {
-            reject(
-              'Capability template amendment storage is unavailable on this host.',
-              'preflight_failed',
-            );
-            return;
-          }
-          const outcome = await compileAndRecordHostCapabilityTemplateMismatch({
-            appId: data.appId,
-            agentId: data.agentId,
-            requestedBy: context.sourceAgentFolder,
-            capabilityId,
-            observedArgs: args,
-            jobId: restriction.jobId,
-            conversationJid: data.chatJid,
-            threadId: data.authThreadId,
-            providerAccountId: data.providerAccountId,
-            toolRepository: repository,
-            proposalRepository,
-            now: new Date().toISOString(),
-          });
-          if ('covered' in outcome && outcome.covered) {
-            // Race resolved: the catalog now authorizes this argv. Re-attempt
-            // once under current authority instead of blocking the job on a
-            // setup instruction.
-            try {
-              await acceptSuccessfulRun(await runInvocation());
-              return;
-            } catch (retryError) {
-              if (
-                !(retryError instanceof StructuredLocalCliInvocationError) ||
-                retryError.code !== 'capability_template_mismatch'
-              ) {
-                throw retryError;
-              }
-              // Still unauthorized after the race window: fall back to the
-              // instruction below.
-            }
-          }
-          action = outcome.action;
-          if ('review' in outcome && outcome.review) {
-            startCapabilityTemplateAmendmentReview({
-              deps: context.deps,
-              repository: proposalRepository,
-              review: outcome.review,
-              providerAccountId: data.providerAccountId,
-            });
-          }
-        }
-        if (
-          restriction.runKind === 'scheduled' &&
-          !restriction.parentTaskId &&
-          restriction.jobId &&
-          restriction.runId &&
-          invocationId &&
-          context.deps.publishRuntimeEvent
-        ) {
-          const denial: JobToolDenial = {
-            invocationId,
-            toolName: 'capability_run',
-            reason: error.message,
-            denialKind: 'capability_template_mismatch',
-            provenanceLane: 'host',
-            provenanceSeam: 'capability_run',
-            action,
-          };
-          try {
-            await context.deps.publishRuntimeEvent({
-              appId: data.appId as never,
-              agentId: data.agentId as never,
-              runId: restriction.runId as never,
-              jobId: restriction.jobId as never,
-              conversationId: data.chatJid as never,
-              threadId: data.authThreadId as never,
-              eventType: RUNTIME_EVENT_TYPES.JOB_TOOL_DENIED,
-              actor: { kind: 'system', source: 'host' },
-              correlationId: invocationId,
-              responseMode: 'none',
-              payload: toolDenialEventPayload(denial, error.message),
-              idempotencyKey: jobToolDenialIdempotencyKey(
-                restriction.runId,
-                denial,
-              ),
-            });
-          } catch {
-            // Observability only - a failed append must never replace the
-            // deterministic mismatch response (review R3).
-          }
-        }
-        // The RESPONSE is the transport for the action (the event is an
-        // observational copy): interactive callers get the instruction or
-        // proposal reference here (review R3).
-        reject(error.message, error.code, [
-          JSON.stringify({ action: jobSetupActionEventPayload(action) }),
-        ]);
-        return;
-      }
       reject(error.message, error.code);
       return;
     }

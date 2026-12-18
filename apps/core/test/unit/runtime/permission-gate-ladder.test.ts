@@ -266,6 +266,34 @@ describe('the pinned invocation id', () => {
       ...overrides,
     }) as PermissionApprovalRequest;
 
+  it('asks once for two names of a call and separately for real calls, other runs and unusable ids', async () => {
+    const tail = vi.fn(async () => ({
+      approved: false,
+      mode: 'cancel' as const,
+    }));
+    const decide = (
+      invocationId?: string,
+      runId = 'alias-run',
+      toolName = 'send_notification',
+    ) =>
+      coordinatePermissionDecision({
+        request: call({ invocationId, runId, toolName }),
+        tail,
+      });
+    const decisions = await Promise.all([
+      decide('call-a'),
+      decide('call-a', 'alias-run', 'mcp__gantry__send_notification'),
+    ]);
+    expect(decisions.map((d) => d.approved)).toEqual([false, false]);
+    expect(tail).toHaveBeenCalledOnce();
+    await decide('call-b');
+    expect(tail).toHaveBeenCalledTimes(2);
+    await decide('call-a', 'separate-run');
+    expect(tail).toHaveBeenCalledTimes(3);
+    await Promise.all([decide(), decide(), decide('bad id'), decide('bad id')]);
+    expect(tail).toHaveBeenCalledTimes(7);
+  });
+
   it('binds an engine id to its run and action: the same call under two names matches, changed arguments are refused, another run never matches', () => {
     const first = call({ invocationId: 'toolu_01' });
     expect(pin(first)).toBeUndefined();

@@ -1,3 +1,5 @@
+// forge-ui-ignore bold-text: Retain the existing role labels and badge weights.
+// forge-ui-ignore all-caps: Keep the existing Console group headings.
 import { useQuery } from '@tanstack/react-query';
 import { Plus, RefreshCw } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -55,7 +57,7 @@ export function AgentRoleSelector({
         <section className="grid min-h-0 overflow-hidden rounded-lg border border-border bg-surface">
           <div className="border-b border-border p-3">
             <label
-              className="grid gap-1.5 text-xs font-semibold text-text"
+              className="grid content-start gap-1.5 text-xs font-semibold text-text"
               htmlFor="agent-role"
             >
               <span>

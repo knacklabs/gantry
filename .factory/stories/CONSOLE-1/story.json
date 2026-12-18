@@ -1,0 +1,48 @@
+{
+  "approval": {
+    "at": "2026-12-10T10:50:23.909522+00:00",
+    "by": "human-via-Claude",
+    "event": "toolu_01WEbMUif4vY9kTTRAW9jnqA",
+    "hash": "08bae52612305288c5104c36364a901759bd463300af14353cbb4f4a64f0bd61",
+    "round": 5,
+    "runtime": "claude",
+    "session": "44f2b3fa-b990-4a14-b8cc-025debfb20b0"
+  },
+  "doc": "plans/CONSOLE-1.md",
+  "status": "approved",
+  "steps": [
+    {
+      "at": "2026-12-10T10:06:58+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-10T10:17:15+00:00",
+      "step": "read"
+    },
+    {
+      "at": "2026-12-10T10:21:09+00:00",
+      "step": "read"
+    },
+    {
+      "at": "2026-12-10T10:23:06+00:00",
+      "step": "read"
+    },
+    {
+      "at": "2026-12-10T10:24:09+00:00",
+      "step": "read"
+    },
+    {
+      "at": "2026-12-10T10:43:37.640108+00:00",
+      "step": "read"
+    },
+    {
+      "at": "2026-12-10T10:50:23.970510+00:00",
+      "step": "approved"
+    }
+  ],
+  "title": "V2 Console redesign",
+  "touch_ids": [
+    "19e1059f9b3d696178ddd4bc"
+  ],
+  "touches": 1
+}

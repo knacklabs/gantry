@@ -78,7 +78,7 @@ export function RoleEditorDialog({
 
   return (
     <Dialog open={Boolean(target)} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[calc(100vh-2rem)] overflow-y-auto sm:max-w-xl">
+      <DialogContent size="form">
         <DialogHeader>
           <DialogTitle>
             {target?.mode === 'create'
@@ -97,7 +97,7 @@ export function RoleEditorDialog({
             onChange={(event) => setName(event.target.value)}
           />
           <label
-            className="grid gap-1.5 text-xs font-semibold text-text"
+            className="grid gap-2 text-xs font-medium text-text"
             htmlFor="role-prompt"
           >
             Prompt

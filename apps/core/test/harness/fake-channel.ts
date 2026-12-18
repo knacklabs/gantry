@@ -143,3 +143,23 @@ export function createFakeChannelRuntime(
     },
   };
 }
+
+/** Adapter form for transport-boundary tests; output uses the shared recorder. */
+export function createFakeChannelAdapter(
+  name: string,
+): import('@core/channels/channel-provider.js').ChannelAdapter {
+  const fake = createFakeChannelRuntime(() => true);
+  let connected = false;
+  return {
+    name,
+    connect: async () => {
+      connected = true;
+    },
+    disconnect: async () => {
+      connected = false;
+    },
+    isConnected: () => connected,
+    ownsJid: () => true,
+    sendMessage: fake.runtime.sendMessage,
+  };
+}

@@ -136,6 +136,8 @@ export interface NewMessage {
   provider?: string;
   providerAccountId?: string;
   agentId?: string;
+  runId?: string;
+  hostNotice?: boolean;
   sender: string;
   sender_name: string;
   content: string;
@@ -149,6 +151,8 @@ export interface NewMessage {
   external_message_id?: string;
   external_message_ids?: string[];
   mentionsBot?: boolean;
+  /** Set on recent channel context: this message already has a reply in its own thread. */
+  hasThreadReply?: boolean;
   delivery_status?: MessageDeliveryStatus;
   delivered_at?: string;
   delivery_error?: string;
@@ -185,7 +189,7 @@ export type PermissionRiskCategory = 'destructive' | 'privileged' | 'secret' | '
 // prettier-ignore
 export type PermissionApprovalDecisionMode = 'allow_once' | 'allow_persistent_rule' | 'cancel';
 // prettier-ignore
-export type PermissionRememberCode = 'remember_allow_exact' | 'remember_allow_kind' | 'remember_allow_place' | 'remember_deny_exact';
+export type PermissionRememberCode = 'remember_allow_exact';
 // prettier-ignore
 export type PermissionDecisionSource = 'durable_rule' | 'birthright' | 'deterministic_policy' | 'auto_classifier' | 'cached_classifier' | 'trusted_root' | 'human_once' | 'human_persistent' | 'human_decision';
 
@@ -221,7 +225,7 @@ export interface PermissionCallbackClaimReference {
 export interface PermissionCallbackClaim extends PermissionCallbackClaimReference {
   intent: PermissionCallbackClaimIntent;
   match: {
-    kind: 'individual' | 'batch';
+    kind: 'individual';
     canonicalId: string;
     providerAliases: string[];
   };
@@ -240,7 +244,6 @@ export interface PermissionApprovalDecision {
   risk_category?: PermissionRiskCategory;
   updatedPermissions?: PermissionApprovalUpdate[];
   decisionClassification?: 'user_temporary' | 'user_permanent' | 'user_reject';
-  batchDecision?: 'review_each';
   permissionCallbackClaim?: PermissionCallbackClaimReference;
   humanDecisionRecordId?: string;
 }
@@ -283,6 +286,7 @@ export interface QuestionRecoveryEnvelope {
   request: UserQuestionRequest;
   selections: Array<{ questionIndex: number; optionIndexes: number[] }>;
   completedQuestionIndexes: number[];
+  answers?: Record<string, string | string[]>;
 }
 
 export interface UserQuestionResponse {
@@ -427,10 +431,13 @@ export interface InteractionDescriptor {
 }
 
 export interface StreamingChunkOptions {
+  replyTo?: MessageSendOptions['replyTo'];
   threadId?: string;
   providerAccountId?: string;
   done?: boolean;
   generation?: number;
+  /** Drop text streamed so far; this chunk starts the final answer segment. */
+  replace?: boolean;
 }
 
 export interface ProgressUpdateOptions {
@@ -485,7 +492,11 @@ export interface JobPermissionCardRetiredRow {
 }
 
 export interface MessageSendOptions {
+  /** Native provider message reference to reply to on the first message. */
+  replyTo?: import('../shared/steering-protocol.js').SteeringMessage;
+  requireProviderReceipt?: boolean;
   runId?: string;
+  hostNotice?: boolean;
   threadId?: string;
   providerAccountId?: string;
   agentId?: string;

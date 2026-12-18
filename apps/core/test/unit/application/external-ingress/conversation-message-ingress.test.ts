@@ -488,7 +488,7 @@ describe('ConversationMessageIngressModule', () => {
     expect(accepted.enqueue.durableAdmissionCreated).toBe(true);
   });
 
-  it('does not notify or report durable work for overloaded admission', async () => {
+  it('returns busy instead of requesting local dispatch on overload', async () => {
     const notifyLiveAdmissionWorkItem = vi.fn();
     const { module } = makeModule({
       liveAdmissionAppId: 'default',
@@ -501,15 +501,19 @@ describe('ConversationMessageIngressModule', () => {
       },
     });
 
-    const accepted = await module.acceptMessage({
-      appId: 'app-one',
-      invocationId: 'invocation-overloaded',
-      conversationId: 'conversation:tg:-100',
-      message: 'Run this',
+    await expect(
+      module.acceptMessage({
+        appId: 'app-one',
+        invocationId: 'invocation-overloaded',
+        conversationId: 'conversation:tg:-100',
+        message: 'Run this',
+      }),
+    ).rejects.toMatchObject({
+      code: 'RATE_LIMITED',
+      message: 'The agent is busy. Please resend in a moment.',
     });
 
     expect(notifyLiveAdmissionWorkItem).not.toHaveBeenCalled();
-    expect(accepted.enqueue.durableAdmissionCreated).toBe(false);
   });
 
   it('uses the resolved agent route for live admission and enqueue', async () => {

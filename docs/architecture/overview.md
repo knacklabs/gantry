@@ -445,7 +445,7 @@ Cited at:
 - IPC handlers — `apps/core/src/runtime/ipc.ts` and
   `apps/core/src/runtime/ipc-interaction-handler.ts`.
 - Runner-side `canUseTool` —
-  `apps/core/src/adapters/llm/anthropic-claude-agent/runner/permission-callback.ts`.
+  `apps/core/src/runner/permission-ipc-client.ts`.
 - conversation approver vs Conversation approver routing —
   [channel-interactions.md §Conversation Administration Model](./channel-interactions.md#conversation-administration-model).
 

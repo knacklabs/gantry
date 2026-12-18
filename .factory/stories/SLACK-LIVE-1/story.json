@@ -1,0 +1,42 @@
+{
+  "accounting_since": "2026-12-17T21:08:08.354161+00:00",
+  "approval": {
+    "at": "2026-12-18T03:49:58.922959+00:00",
+    "by": "human-via-Claude",
+    "event": "toolu_01GrYUsBkdLCaWDdYQ1LZ9eo",
+    "hash": "40a440fca7af92ad9e30275babd0ae41975c048e545cb31f8d407ea00051212d",
+    "login": "kl-ashirwad",
+    "plan_hash": "1ed204450d1ef21ab66bed5d2a593c3cb4a9ebda",
+    "read_at": "2026-12-17T21:40:54.719864+00:00",
+    "round": 2,
+    "runtime": "claude",
+    "session": "60b48be2-704c-4672-9604-007ea5418c59"
+  },
+  "doc": "plans/SLACK-LIVE-1.md",
+  "human_touches": 1,
+  "status": "approved",
+  "steps": [
+    {
+      "at": "2026-12-17T21:08:08.330853+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-17T21:37:31.911274+00:00",
+      "step": "read"
+    },
+    {
+      "at": "2026-12-17T21:40:54.877531+00:00",
+      "step": "read"
+    },
+    {
+      "at": "2026-12-18T03:49:59.560057+00:00",
+      "step": "approved"
+    }
+  ],
+  "title": "Slack: show right away that the employee got the message and is working on it",
+  "touch_ids": [
+    "5f411224ad25de625281e6a0"
+  ],
+  "touch_tracking": true,
+  "touches": 1
+}

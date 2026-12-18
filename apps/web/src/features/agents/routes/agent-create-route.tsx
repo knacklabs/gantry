@@ -1,4 +1,12 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+// forge-ui-ignore bold-text: existing headings predate this fix; restyling the create page is outside this cleanup.
+// forge-ui-ignore spacing-scale: the five padding values predate this fix and preserve the current layout.
+
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { ArrowRight, X } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
@@ -7,6 +15,7 @@ import {
   browserCsrfHeader,
   browserFetch,
 } from '../../../lib/auth/browser-auth';
+import { ConsoleTitle } from '../../../ui/compositions/page-header';
 import { TextField } from '../../../ui/compositions/text-field';
 import { Button } from '../../../ui/primitives/button';
 import {
@@ -14,6 +23,7 @@ import {
   DialogClose,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogTitle,
 } from '../../../ui/primitives/dialog';
 import {
@@ -35,12 +45,13 @@ import {
   channelProvidersQuery,
   conversationApproversQuery,
   createChannelAccount,
-  discoverChannelConversations,
+  joinChannelConversation,
   installAgentConversation,
   loadSlackConversationMembers,
   replaceConversationApprovers,
   verifyConversationApprovers,
 } from '../../channel-accounts/channel-account-queries';
+import { AgentConversationPicker } from '../components/agent-conversation-picker';
 import { AgentRoleSelector } from '../components/agent-role-selector';
 import { AgentModelSelect } from '../components/agent-model-select';
 import { AgentSetupManager } from '../components/agent-setup-manager';
@@ -52,25 +63,12 @@ import {
 export function AgentCreateRoute() {
   const navigate = useNavigate({ from: '/agents/new' });
   return (
-    <AgentCreateDialog
-      onClose={() =>
-        void navigate({
-          to: '/agents',
-          search: {
-            tab: 'agents',
-            kind: 'all',
-            q: '',
-            status: 'all',
-            page: 1,
-            pageSize: 25,
-            role: 'all',
-            sort: 'name',
-            desc: false,
-          },
-          replace: true,
-        })
-      }
-    />
+    <>
+      <ConsoleTitle>Onboard an AI employee</ConsoleTitle>
+      <AgentCreateDialog
+        onClose={() => void navigate({ to: '/agents', replace: true })}
+      />
+    </>
   );
 }
 
@@ -154,12 +152,19 @@ export function AgentCreateDialog({
           body: JSON.stringify({ name, roleId: selectedRole?.id, modelAlias }),
         },
       );
-      if (!response.ok)
+      if (!response.ok) {
+        const payload = (await response.json().catch(() => null)) as {
+          error?: { message?: unknown };
+        } | null;
+        const reason = payload?.error?.message;
         throw new Error(
-          agentId
-            ? 'AI employee changes could not be saved.'
-            : 'The AI employee could not be created.',
+          typeof reason === 'string' && reason.trim()
+            ? reason
+            : agentId
+              ? 'AI employee changes could not be saved.'
+              : 'The AI employee could not be created.',
         );
+      }
       return response.json() as Promise<{ agent: { id: string } }>;
     },
     onSuccess: ({ agent }) => {
@@ -187,13 +192,6 @@ export function AgentCreateDialog({
       setStep('conversation');
     },
   });
-  const discoverConversations = useMutation({
-    mutationFn: () => discoverChannelConversations(providerAccountId),
-    onSuccess: () =>
-      void queryClient.invalidateQueries({
-        queryKey: channelAccountQueryKeys.all,
-      }),
-  });
   function currentApproverIds() {
     return parseMemberIds(
       approverIds || approvers.data?.approvers.join(',') || '',
@@ -203,8 +201,19 @@ export function AgentCreateDialog({
     mutationFn: () =>
       verifyConversationApprovers(conversationId, currentApproverIds()),
   });
-  const loadSlackMembers = useMutation({
-    mutationFn: () => loadSlackConversationMembers(conversationId),
+  const loadSlackMembers = useInfiniteQuery({
+    queryKey: [
+      ...channelAccountQueryKeys.all,
+      'conversation-members',
+      conversationId,
+    ],
+    queryFn: ({ pageParam }) =>
+      loadSlackConversationMembers(conversationId, pageParam),
+    initialPageParam: null as string | null,
+    getNextPageParam: (page) => page.nextCursor,
+    enabled: false,
+    retry: false,
+    gcTime: 0,
   });
   const finishSetup = useMutation({
     mutationFn: async () => {
@@ -213,6 +222,8 @@ export function AgentCreateDialog({
       }
       const userIds = currentApproverIds();
       if (!userIds.length) throw new Error('Enter at least one approver ID.');
+      if (selectedAccount?.providerId === 'slack')
+        await joinChannelConversation(providerAccountId, conversationId);
       await replaceConversationApprovers(conversationId, userIds);
       return await installAgentConversation({
         agentId,
@@ -269,11 +280,13 @@ export function AgentCreateDialog({
   );
   const isSlackConversation =
     selectedAccount?.providerId === 'slack' && Boolean(conversationId);
-  const visibleSlackMemberIds = (loadSlackMembers.data?.memberIds ?? [])
-    .filter((memberId) =>
-      memberId.toLowerCase().includes(slackMemberSearch.trim().toLowerCase()),
-    )
-    .slice(0, 100);
+  const visibleSlackMemberIds = [
+    ...new Set(
+      loadSlackMembers.data?.pages.flatMap((page) => page.members) ?? [],
+    ),
+  ].filter((memberId) =>
+    memberId.toLowerCase().includes(slackMemberSearch.trim().toLowerCase()),
+  );
   const approvalsVerified =
     verifyApprovers.data?.verification.invalidUserIds.length === 0 &&
     sameMemberIds(
@@ -316,12 +329,9 @@ export function AgentCreateDialog({
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent
+        size="editor"
         showCloseButton={false}
-        className={`w-[min(940px,calc(100vw-32px))] max-w-none grid-rows-[auto_auto_minmax(0,1fr)_auto] gap-0 overflow-hidden border border-border bg-surface p-0 shadow-popover sm:max-w-none ${
-          step === 'base'
-            ? 'max-h-[calc(100dvh-46px)]'
-            : 'h-[calc(100dvh-46px)] max-h-[900px]'
-        }`}
+        className={`grid-rows-[auto_auto_minmax(5rem,1fr)_auto] gap-0 p-0 ${step === 'base' ? '' : 'h-[900px]'}`}
       >
         <header className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
           <div className="grid gap-1">
@@ -345,7 +355,7 @@ export function AgentCreateDialog({
           </DialogClose>
         </header>
         <ol
-          className="grid grid-cols-7 overflow-x-auto border-b border-border bg-surface-muted text-[11px] font-semibold text-text-secondary"
+          className="grid grid-cols-[repeat(7,minmax(7rem,1fr))] overflow-x-auto border-b border-border bg-surface-muted text-[11px] font-semibold text-text-secondary"
           aria-label="Onboarding steps"
         >
           {(
@@ -363,15 +373,15 @@ export function AgentCreateDialog({
               aria-current={item === step ? 'step' : undefined}
               className={
                 item === step
-                  ? 'min-w-28 border-r border-border bg-surface px-3 py-[11px] text-text last:border-r-0'
+                  ? 'border-r border-border bg-surface px-3 py-[11px] text-text last:border-r-0'
                   : stepOrder.indexOf(item) < stepNumber - 1 &&
                       !skippedSteps.has(item as 'sources' | 'capabilities') &&
                       !(
                         channelDeferred &&
                         ['account', 'conversation', 'approvals'].includes(item)
                       )
-                    ? 'min-w-28 border-r border-border px-3 py-[11px] text-status-success last:border-r-0'
-                    : 'min-w-28 border-r border-border px-3 py-[11px] last:border-r-0'
+                    ? 'border-r border-border px-3 py-[11px] text-status-success last:border-r-0'
+                    : 'border-r border-border px-3 py-[11px] last:border-r-0'
               }
               key={item}
             >
@@ -527,7 +537,7 @@ export function AgentCreateDialog({
                       The account is owned by {name || 'this AI employee'}.
                     </p>
                   </div>
-                  <label className="grid gap-1.5 text-xs font-semibold text-text">
+                  <label className="grid content-start gap-1.5 text-xs font-semibold text-text">
                     Provider
                     <select
                       className="h-9 rounded-md border border-border bg-surface px-3 text-[13px] text-text"
@@ -638,60 +648,19 @@ export function AgentCreateDialog({
                 </p>
               ) : (
                 <>
-                  <Button
-                    disabled={discoverConversations.isPending}
-                    type="button"
-                    variant="secondary"
-                    onClick={() => discoverConversations.mutate()}
-                  >
-                    {discoverConversations.isPending
-                      ? 'Discovering conversations…'
-                      : 'Discover conversations'}
-                  </Button>
-                  {discoverConversations.isError ? (
-                    <p className="m-0 text-xs text-danger" role="alert">
-                      {discoverConversations.error.message}
-                    </p>
-                  ) : null}
-                  <div className="grid gap-2">
-                    {accountConversations.length ? (
-                      accountConversations.map((conversation) => (
-                        <button
-                          className={`grid w-full grid-cols-[1fr_auto] items-center gap-3 rounded-lg border p-3 text-left transition-colors ${
-                            conversationId === conversation.id
-                              ? 'border-text bg-surface-muted shadow-[inset_0_0_0_1px_var(--text)]'
-                              : 'border-border bg-surface hover:bg-surface-muted'
-                          }`}
-                          key={conversation.id}
-                          type="button"
-                          onClick={() => {
-                            setConversationId(conversation.id);
-                            setApproverIds('');
-                            verifyApprovers.reset();
-                            loadSlackMembers.reset();
-                          }}
-                        >
-                          <span>
-                            <strong className="block text-sm">
-                              {conversation.title ?? conversation.id}
-                            </strong>
-                            <span className="block text-xs text-text-secondary">
-                              {conversation.kind}
-                            </span>
-                          </span>
-                          <span className="font-mono text-[10px] text-text-muted">
-                            {conversation.status}
-                          </span>
-                        </button>
-                      ))
-                    ) : (
-                      <p className="m-0 rounded-md border border-border bg-surface p-3 text-sm text-text-secondary">
-                        No conversations are stored for this account. Invite the
-                        bot to a channel, then discover again.
-                      </p>
-                    )}
-                  </div>
-                  <label className="grid gap-1.5 text-xs font-semibold text-text">
+                  <AgentConversationPicker
+                    key={providerAccountId}
+                    providerAccountId={providerAccountId}
+                    conversations={accountConversations}
+                    selectedId={conversationId}
+                    onSelect={(id) => {
+                      setConversationId(id);
+                      setApproverIds('');
+                      verifyApprovers.reset();
+                      setSlackMemberSearch('');
+                    }}
+                  />
+                  <label className="grid content-start gap-1.5 text-xs font-semibold text-text">
                     Memory scope
                     <select
                       className="h-9 rounded-md border border-border bg-surface px-3 text-[13px] text-text"
@@ -788,19 +757,23 @@ export function AgentCreateDialog({
                         manually.
                       </p>
                     </div>
-                    <Button
-                      disabled={loadSlackMembers.isPending}
-                      size="sm"
-                      type="button"
-                      variant="secondary"
-                      onClick={() => loadSlackMembers.mutate()}
-                    >
-                      {loadSlackMembers.isPending
-                        ? 'Loading members…'
-                        : 'Load members'}
-                    </Button>
+                    {!loadSlackMembers.data || loadSlackMembers.hasNextPage ? (
+                      <Button
+                        disabled={loadSlackMembers.isFetching}
+                        size="sm"
+                        type="button"
+                        variant="secondary"
+                        onClick={() => void loadSlackMembers.fetchNextPage()}
+                      >
+                        {loadSlackMembers.isFetching
+                          ? 'Loading members…'
+                          : loadSlackMembers.data
+                            ? 'Load more'
+                            : 'Load members'}
+                      </Button>
+                    ) : null}
                   </div>
-                  {loadSlackMembers.isSuccess ? (
+                  {loadSlackMembers.data ? (
                     <>
                       <TextField
                         id="slack-member-search"
@@ -938,7 +911,7 @@ export function AgentCreateDialog({
             onSaved={setSelectedRole}
           />
         </div>
-        <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-surface-muted px-5 py-3">
+        <DialogFooter layout="full">
           <span className="text-xs leading-5 text-text-secondary">
             Step {stepNumber} of 7
             <br />
@@ -947,7 +920,7 @@ export function AgentCreateDialog({
               : 'No employee saved yet'}
           </span>
           {step === 'base' ? (
-            <div className="flex items-center gap-2">
+            <div>
               <Button type="button" variant="secondary" onClick={onClose}>
                 Cancel
               </Button>
@@ -961,7 +934,7 @@ export function AgentCreateDialog({
             </div>
           ) : null}
           {step === 'sources' ? (
-            <div className="flex items-center gap-2">
+            <div>
               <Button
                 type="button"
                 variant="secondary"
@@ -986,7 +959,7 @@ export function AgentCreateDialog({
             </div>
           ) : null}
           {step === 'capabilities' ? (
-            <div className="flex items-center gap-2">
+            <div>
               <Button
                 type="button"
                 variant="secondary"
@@ -1011,7 +984,7 @@ export function AgentCreateDialog({
             </div>
           ) : null}
           {step === 'account' ? (
-            <div className="flex items-center gap-2">
+            <div>
               <Button
                 type="button"
                 variant="secondary"
@@ -1039,7 +1012,7 @@ export function AgentCreateDialog({
             </div>
           ) : null}
           {step === 'conversation' ? (
-            <div className="flex items-center gap-2">
+            <div>
               <Button
                 type="button"
                 variant="secondary"
@@ -1060,7 +1033,7 @@ export function AgentCreateDialog({
             </div>
           ) : null}
           {step === 'approvals' ? (
-            <div className="flex items-center gap-2">
+            <div>
               <Button
                 type="button"
                 variant="secondary"
@@ -1081,7 +1054,7 @@ export function AgentCreateDialog({
             </div>
           ) : null}
           {step === 'review' && agentId ? (
-            <div className="flex items-center gap-2">
+            <div>
               <Button
                 type="button"
                 variant="secondary"
@@ -1119,7 +1092,7 @@ export function AgentCreateDialog({
               ) : null}
             </div>
           ) : null}
-        </footer>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

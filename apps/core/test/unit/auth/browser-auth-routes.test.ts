@@ -1,6 +1,16 @@
 import fs from 'node:fs';
+import { ServerResponse, type IncomingMessage } from 'node:http';
 import path from 'node:path';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+
+vi.mock('@core/config/index.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@core/config/index.js')>()),
+  getRuntimeSettingsForConfig: () => ({
+    authentication: { mode: 'local', canonicalOrigin: 'http://localhost:3000' },
+  }),
+}));
+
+import { handleBrowserAuthRoutes } from '@core/control/server/routes/browser-auth.js';
 
 import {
   oidcStateCookie,
@@ -12,7 +22,7 @@ const repoRoot = path.resolve(
   new URL('../../../../..', import.meta.url).pathname,
 );
 
-it('browser authentication routes > keeps browser protocol routes separate and replay-safe', () => {
+it('browser authentication routes > keeps browser protocol routes separate and replay-safe', async () => {
   const source = fs.readFileSync(
     path.join(repoRoot, 'apps/core/src/control/server/routes/browser-auth.ts'),
     'utf8',
@@ -94,7 +104,18 @@ it('browser authentication routes > keeps browser protocol routes separate and r
   );
   expect(source).toContain('This invitation has already been used.');
   expect(source).toContain("pathname === '/ui/api/auth/invitations'");
-  expect(source).toContain("method !== 'DELETE'");
+  const request = { method: 'POST', headers: {} } as IncomingMessage;
+  const response = new ServerResponse(request);
+  expect(
+    await handleBrowserAuthRoutes(
+      request,
+      response,
+      {} as never,
+      '/ui/api/auth/invitations/one-use-invitation',
+    ),
+  ).toBe(true);
+  expect(response.statusCode).toBe(405);
+  expect(response.getHeader('Allow')).toBe('DELETE');
   const invitationRoute = source
     .split("if (pathname === '/ui/api/auth/invitations')")[1]
     .split('const invitationMatch')[0];

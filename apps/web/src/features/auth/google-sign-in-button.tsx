@@ -4,11 +4,11 @@ import { Button } from '../../ui/primitives/button';
 export function GoogleSignInButton() {
   return (
     <Button
-      aria-label="Sign in with Google"
-      className="auth-google-sign-in-button"
+      className="auth-page-action w-full gap-2"
       onClick={() => window.location.assign('/auth/oidc/start')}
     >
-      <img alt="" src={googleSignInIcon} />
+      <img alt="" width="18" height="18" src={googleSignInIcon} />
+      Sign in with Google
     </Button>
   );
 }

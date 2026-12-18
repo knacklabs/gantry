@@ -58,6 +58,7 @@ export async function deliverOversizedSlackPart(input: {
   app: App;
   channelId: string;
   threadTs: string | undefined;
+  replyTs?: string;
   part: string;
   jid: string;
   partIndex: number;
@@ -74,13 +75,15 @@ export async function deliverOversizedSlackPart(input: {
   let subPosted = 0;
   while (queue.length > 0) {
     const subPart = queue.shift()!;
+    const threadTs =
+      subPosted === 0 ? (input.replyTs ?? input.threadTs) : input.threadTs;
     try {
       const posted = await postSlackMessageWithRetry(
         input.app,
         {
           channel: input.channelId,
           text: subPart,
-          ...(input.threadTs ? { thread_ts: input.threadTs } : {}),
+          ...(threadTs ? { thread_ts: threadTs } : {}),
         },
         {
           jid: input.jid,

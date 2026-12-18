@@ -50,7 +50,8 @@ it('paginates app-scoped directory results and rejects cross-app access', () => 
   expect(agentRouteSource).toContain('roleSnapshotFor(');
   expect(agentRouteSource).toContain('requestedModelAlias(');
   expect(agentRouteSource).toContain('validateModelAlias(');
-  expect(agentRouteSource).toContain('writeAgentModelSetting({');
+  // Employee model persistence and rollback are proved through HTTP and
+  // Postgres in employee-save-rollback; a separate settings write is unsafe.
   expect(agentRouteSource).toContain('modelAliasSnapshot');
   expect(agentRouteSource).toContain('assertAvailableAgentName(');
   expect(agentRouteSource).toContain(
@@ -80,7 +81,7 @@ it('paginates app-scoped directory results and rejects cross-app access', () => 
   expect(agentRouteSource).toContain(
     'Offboarded AI employees cannot be changed.',
   );
-  expect(agentRouteSource).toMatch(/agentId,\s+limit: 100,/);
+  // Audit paging is proved through HTTP and Postgres in console-agent-reads.
   expect(agentRouteSource).toContain("groupBy: 'day'");
   expect(agentRouteSource).not.toContain('payload: event.payload');
   expect(agentRouteSource).toContain('replaceSources({');

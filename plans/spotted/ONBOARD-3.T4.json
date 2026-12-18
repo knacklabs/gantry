@@ -1,0 +1,26 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/core/test/e2e/onboarding-workspace.postgres.e2e.test.ts\tGate: rendered check\tONBOARD-3/T4",
+      "kind": "bug",
+      "path": "apps/core/test/e2e/onboarding-workspace.postgres.e2e.test.ts",
+      "line": 1,
+      "text": "Gate: rendered check",
+      "from": "blocking",
+      "item": "ONBOARD-3/T4",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/web/src/features/onboarding/shell/onboarding-shell.tsx\tForward navigation bypasses unsaved Slack credential protection\tONBOARD-3/T4",
+      "kind": "bug",
+      "path": "apps/web/src/features/onboarding/shell/onboarding-shell.tsx",
+      "line": 102,
+      "text": "Forward navigation bypasses unsaved Slack credential protection",
+      "from": "blocking",
+      "item": "ONBOARD-3/T4",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

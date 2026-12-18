@@ -642,13 +642,8 @@ describe('skill registry integration flow', () => {
           }),
         );
       });
-      await vi.waitFor(() => {
-        expect(sendMessage).toHaveBeenCalledWith(
-          'chat-origin',
-          expect.stringContaining('Approved'),
-          { threadId: 'thread-origin' },
-        );
-      });
+      // The answer stays on the review card.
+      expect(sendMessage).not.toHaveBeenCalled();
       expect([...state.skills.values()]).toEqual([]);
       expect([...state.bindings.values()]).toEqual([]);
     },
@@ -1051,15 +1046,8 @@ describe('skill registry integration flow', () => {
     await vi.waitFor(() => {
       expect(requestPermissionApproval).toHaveBeenCalledTimes(1);
     });
-    await vi.waitFor(() => {
-      expect(sendMessage).toHaveBeenCalledWith(
-        'chat-origin',
-        expect.stringContaining(
-          'Not approved: Permission: Bash. Reason: too broad.',
-        ),
-        { threadId: 'thread-origin' },
-      );
-    });
+    // The answer stays on the review card.
+    expect(sendMessage).not.toHaveBeenCalled();
     expect([...state.skills.values()]).toEqual([]);
     expect([...state.bindings.values()]).toEqual([]);
   });
@@ -1224,15 +1212,8 @@ describe('skill registry integration flow', () => {
       ['capability:acme.records.append'],
       { appId: 'app-one' },
     );
-    await vi.waitFor(() => {
-      expect(sendMessage).toHaveBeenCalledWith(
-        'chat-origin',
-        expect.stringContaining(
-          'Allowed Permission: Acme records append. Future matching requests are allowed.',
-        ),
-        { threadId: 'thread-origin' },
-      );
-    });
+    // The answer stays on the review card.
+    expect(sendMessage).not.toHaveBeenCalled();
   });
 
   it('persists Browser request_permission approval as the selected Browser catalog tool', async () => {
@@ -1304,15 +1285,8 @@ describe('skill registry integration flow', () => {
       ['Browser'],
       { appId: 'app-one' },
     );
-    await vi.waitFor(() => {
-      expect(sendMessage).toHaveBeenCalledWith(
-        'chat-origin',
-        expect.stringContaining(
-          'Allowed Permission: Browser. Future matching requests are allowed.',
-        ),
-        { threadId: 'thread-origin' },
-      );
-    });
+    // The answer stays on the review card.
+    expect(sendMessage).not.toHaveBeenCalled();
   });
 
   it('does not persist request_permission updatedPermissions without a permanent decision', async () => {
@@ -1746,13 +1720,8 @@ describe('skill registry integration flow', () => {
         }),
       );
     });
-    await vi.waitFor(() => {
-      expect(sendMessage).toHaveBeenCalledWith(
-        'chat-origin',
-        expect.stringContaining('Did not install skill Denied Capability'),
-        expect.objectContaining({ threadId: 'thread-origin' }),
-      );
-    });
+    // A denial updates the prompt and does not create another message.
+    expect(sendMessage).not.toHaveBeenCalled();
 
     const denied = [...state.skills.values()].filter(
       (skill) => skill.name === 'Denied Capability',

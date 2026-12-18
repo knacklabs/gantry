@@ -1,3 +1,4 @@
+import { grantConsoleMcpAttachments } from '../../../adapters/storage/postgres/repositories/mcp-attachment-capability.postgres.js';
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
@@ -26,7 +27,11 @@ import {
   requireBrowserMutationSession,
 } from './browser-auth.js';
 import {
+  deleteBrowserAgent,
+  sendBrowserAgentError,
+  isBrowserAgentsPath,
   agentView,
+  saveBrowserAgent,
   assertAvailableAgentName,
   builtInRoles,
   capabilityService,
@@ -54,13 +59,7 @@ const AGENT_VERSIONS_PATH = /^\/ui\/api\/agents\/([^/]+)\/versions$/;
 const ROLE_PATH = /^\/ui\/api\/roles\/([^/]+)$/;
 const AGENT_MODELS_PATH = '/ui/api/agent-models';
 
-export function isBrowserAgentsPath(pathname: string): boolean {
-  return (
-    pathname.startsWith('/ui/api/agents') ||
-    pathname.startsWith('/ui/api/roles') ||
-    pathname === AGENT_MODELS_PATH
-  );
-}
+export { isBrowserAgentsPath } from './browser-agents-helpers.js';
 
 export async function handleBrowserAgentRoutes(
   req: IncomingMessage,
@@ -210,6 +209,8 @@ export async function handleBrowserAgentRoutes(
     }
     if (
       await handleBrowserAgentObservabilityRoutes({
+        req,
+        canonicalOrigin: settings.authentication.canonicalOrigin,
         res,
         pathname,
         url,
@@ -429,22 +430,21 @@ export async function handleBrowserAgentRoutes(
         permissionPolicyIds: [],
         createdAt: now,
       };
-      await storage.repositories.agents.saveAgent(agent);
-      await storage.repositories.agentConfigs.saveConfigVersion(config);
-      if (modelAlias !== undefined) {
-        await ctx.agentSettings.writeAgentModelSetting({
-          runtimeHome: ctx.runtimeHome,
-          appId,
-          folder: agent.id.replace(/^agent:/, ''),
-          name: agent.name,
-          modelAlias,
-        });
-      }
-      await ctx.syncSettingsFromProjection(appId);
+      await saveBrowserAgent(storage, ctx, agent, config, modelAlias);
       sendJson(res, 201, { agent: await agentView(storage, agent) });
       return true;
     }
     const agentMatch = pathname.match(AGENT_PATH);
+    if (agentMatch && req.method === 'DELETE') {
+      return await deleteBrowserAgent(
+        req,
+        res,
+        ctx,
+        appId,
+        decodeURIComponent(agentMatch[1]) as AgentId,
+        session.userId,
+      );
+    }
     if (agentMatch && req.method === 'PATCH') {
       const body = await readJson(req);
       if (!object(body) || !validName(body.name))
@@ -488,6 +488,7 @@ export async function handleBrowserAgentRoutes(
         (currentConfig?.modelAliasSnapshot ?? null) !== modelAlias;
       if (modelChanged)
         await validateModelAlias(ctx, appId, agent.id, modelAlias ?? null);
+      let nextConfig: AgentConfigVersion | undefined;
       if (nameChanged || roleChanged || modelChanged) {
         if (!currentConfig && !roleId)
           return (
@@ -506,7 +507,7 @@ export async function handleBrowserAgentRoutes(
           });
         const nextConfigVersion =
           Math.max(...configVersions.map((version) => version.version), 0) + 1;
-        const nextConfig: AgentConfigVersion = currentConfig
+        nextConfig = currentConfig
           ? {
               ...currentConfig,
               id: `agent-config:${randomUUID()}` as AgentConfigVersionId,
@@ -535,20 +536,15 @@ export async function handleBrowserAgentRoutes(
               permissionPolicyIds: [],
               createdAt: now,
             };
-        await storage.repositories.agentConfigs.saveConfigVersion(nextConfig);
         updated = { ...updated, currentConfigVersionId: nextConfig.id };
       }
-      await storage.repositories.agents.saveAgent(updated);
-      if (modelChanged) {
-        await ctx.agentSettings.writeAgentModelSetting({
-          runtimeHome: ctx.runtimeHome,
-          appId,
-          folder: agent.id.replace(/^agent:/, ''),
-          name: updated.name,
-          modelAlias: modelAlias ?? null,
-        });
-      }
-      await ctx.syncSettingsFromProjection(appId);
+      await saveBrowserAgent(
+        storage,
+        ctx,
+        updated,
+        nextConfig,
+        modelChanged ? modelAlias : undefined,
+      );
       sendJson(res, 200, { agent: await agentView(storage, updated) });
       return true;
     }
@@ -598,6 +594,11 @@ export async function handleBrowserAgentRoutes(
         sources: body.sources as Parameters<
           AgentCapabilityAdministrationService['replaceSources']
         >[0]['sources'],
+      });
+      await grantConsoleMcpAttachments(storage.service.db, {
+        appId,
+        agentId,
+        serverIds: sources.sources.mcpServers.map((server) => server.id),
       });
       await ctx.syncSettingsFromProjection(appId);
       sendJson(res, 200, { sources });
@@ -684,12 +685,7 @@ export async function handleBrowserAgentRoutes(
     sendError(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed.');
     return true;
   } catch (error) {
-    sendError(
-      res,
-      400,
-      'INVALID_REQUEST',
-      error instanceof Error ? error.message : 'Invalid request.',
-    );
+    sendBrowserAgentError(res, error);
     return true;
   }
 }

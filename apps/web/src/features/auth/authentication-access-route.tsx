@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 
+import { PageContainer } from '../../ui/compositions/page-container';
 import { PageHeader } from '../../ui/compositions/page-header';
+import { PageState } from '../../ui/compositions/page-state';
+import { TableFrame } from '../../ui/compositions/table-frame';
+import { TablePager } from '../../ui/compositions/table-pager';
+import { useLocalTablePage } from '../../ui/compositions/use-local-table-page';
 import { Button } from '../../ui/primitives/button';
 import {
   Card,
@@ -56,32 +61,27 @@ export function AuthenticationAccessRoute() {
   });
   const receiptRef = useRef<HTMLParagraphElement>(null);
 
-  const reloadAccessData = async () => {
-    const [grantsResponse, invitationsResponse, sessionsResponse] =
-      await Promise.all([
-        fetch('/ui/api/auth/access', { credentials: 'same-origin' }).catch(
-          () => undefined,
-        ),
-        fetch('/ui/api/auth/invitations', {
-          credentials: 'same-origin',
-        }).catch(() => undefined),
-        fetch('/ui/api/auth/sessions', { credentials: 'same-origin' }).catch(
-          () => undefined,
-        ),
-      ]);
-    if (grantsResponse?.ok) {
-      const body = await grantsResponse.json();
-      if (Array.isArray(body.grants)) setGrants(body.grants);
-    }
-    if (invitationsResponse?.ok) {
-      const body = await invitationsResponse.json();
-      if (Array.isArray(body.invitations)) setInvitations(body.invitations);
-    }
-    if (sessionsResponse?.ok) {
-      const body = await sessionsResponse.json();
-      if (Array.isArray(body.sessions)) setSessions(body.sessions);
-      if (typeof body.currentSessionId === 'string')
-        setCurrentSessionId(body.currentSessionId);
+  const reloadAccessData = async (viewer = false) => {
+    const read = (path: string) =>
+      fetch(path, { credentials: 'same-origin' })
+        .then((response) => (response.ok ? response.json() : undefined))
+        .catch(() => undefined);
+    const [access, pending, sessionData] = await Promise.all([
+      viewer ? undefined : read('/ui/api/auth/access'),
+      viewer ? undefined : read('/ui/api/auth/invitations'),
+      read('/ui/api/auth/sessions'),
+    ]);
+    if (Array.isArray(sessionData?.sessions)) setSessions(sessionData.sessions);
+    if (typeof sessionData?.currentSessionId === 'string')
+      setCurrentSessionId(sessionData.currentSessionId);
+    if (viewer) return;
+
+    const hasGrants = Array.isArray(access?.grants);
+    const hasInvitations = Array.isArray(pending?.invitations);
+    if (hasGrants) setGrants(access.grants);
+    if (hasInvitations) setInvitations(pending.invitations);
+    if (!hasGrants || !hasInvitations) {
+      throw new Error('Console access could not be loaded.');
     }
   };
 
@@ -89,8 +89,8 @@ export function AuthenticationAccessRoute() {
     void fetch('/ui/api/auth/config', { credentials: 'same-origin' })
       .then(async (response) => {
         if (response.status === 403) {
+          await reloadAccessData(true);
           setAccessState('viewer');
-          await reloadAccessData();
           return;
         }
         if (!response.ok) {
@@ -99,8 +99,8 @@ export function AuthenticationAccessRoute() {
         }
         const body = await response.json();
         if (body.mode === 'local' || body.mode === 'hosted') setMode(body.mode);
-        setAccessState('administrator');
         await reloadAccessData();
+        setAccessState('administrator');
       })
       .catch(() => setAccessState('unavailable'));
   }, []);
@@ -127,7 +127,12 @@ export function AuthenticationAccessRoute() {
     candidate,
     inviteEmail,
     inviteRole,
-    reloadAccessData,
+    reloadAccessData: () =>
+      reloadAccessData(accessState === 'viewer').catch(() => {
+        setError(
+          'Console access could not be refreshed. Reload the page to see the latest changes.',
+        );
+      }),
     setAuthorizationUrl,
     setConfigurationMessage,
     setError,
@@ -140,7 +145,6 @@ export function AuthenticationAccessRoute() {
   const content =
     accessState === 'administrator' ? (
       <Tabs
-        className="mt-7"
         value={mode}
         onValueChange={(value) => setMode(value as typeof mode)}
       >
@@ -191,36 +195,35 @@ export function AuthenticationAccessRoute() {
     );
 
   return (
-    <section
-      aria-labelledby="authentication-access-title"
-      className="mx-auto max-w-[960px]"
-    >
+    <PageContainer role="region" aria-labelledby="authentication-access-title">
       <PageHeader
         eyebrow="Settings"
         id="authentication-access-title"
         title="Authentication & Access"
       />
-      {content}
-      {error ? (
-        <p className="mt-4 text-sm text-danger" role="alert">
-          {error}
-        </p>
-      ) : null}
-      {receipt ? (
-        <p className="mt-4 text-sm text-text" ref={receiptRef} tabIndex={-1}>
-          {receipt}
-        </p>
-      ) : null}
-      {reauthenticationRequired ? (
-        <Button
-          className="mt-4"
-          onClick={() => window.location.assign('/ui/auth/reauthenticate')}
-          variant="outline"
-        >
-          Sign in again
-        </Button>
-      ) : null}
-    </section>
+      <div className="min-w-0 max-w-[960px]">
+        {content}
+        {error ? (
+          <p className="mt-4 text-sm text-danger" role="alert">
+            {error}
+          </p>
+        ) : null}
+        {receipt ? (
+          <p className="mt-4 text-sm text-text" ref={receiptRef} tabIndex={-1}>
+            {receipt}
+          </p>
+        ) : null}
+        {reauthenticationRequired ? (
+          <Button
+            className="mt-4"
+            onClick={() => window.location.assign('/ui/auth/reauthenticate')}
+            variant="outline"
+          >
+            Sign in again
+          </Button>
+        ) : null}
+      </div>
+    </PageContainer>
   );
 }
 
@@ -235,18 +238,27 @@ function UnavailableAccessPanel({
   onRevoke: (id: string) => void;
   sessions: BrowserSession[];
 }) {
+  const { frame, pager } = useLocalTablePage('Console access', undefined);
+  if (accessState === 'loading') {
+    return (
+      <TableFrame {...frame} pager={<TablePager {...pager} />}>
+        <PageState kind="loading" title="Loading Console access" />
+      </TableFrame>
+    );
+  }
   const message =
     accessState === 'viewer'
       ? 'Viewer access is read-only. Ask an Administrator to change Authentication & Access settings.'
-      : accessState === 'unavailable'
-        ? 'Authentication & Access is unavailable right now. Try again shortly.'
-        : 'Loading Authentication & Access…';
+      : 'Authentication & Access is unavailable right now. Try again shortly.';
   return (
     <>
-      <Card className="mt-7">
+      <Card>
         <CardHeader>
           <CardTitle>Console access</CardTitle>
           <CardDescription>{message}</CardDescription>
+          {accessState === 'unavailable' && (
+            <Button onClick={() => window.location.reload()}>Retry</Button>
+          )}
         </CardHeader>
       </Card>
       {accessState === 'viewer' ? (

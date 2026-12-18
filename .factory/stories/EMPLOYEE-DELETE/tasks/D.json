@@ -1,0 +1,83 @@
+{
+  "accounting_since": "2026-12-15T09:20:54.401316+00:00",
+  "branch": "task/EMPLOYEE-DELETE-D",
+  "chat": {
+    "approval": "2cc96facfd88dd8bf18ec1177b93d1d5e5a70976c4227798ebb6dac620abf3ad",
+    "claude": null,
+    "conversation": "01a27903-08cc-7682-809d-77f14e98f9bf",
+    "head": null,
+    "start": "bb147f95416cf669688765049d79f56096e28f2a"
+  },
+  "human_touches": 0,
+  "known": [
+    {
+      "area": "apps/core/src/app/index.ts",
+      "file": "apps/core/src/app/index.ts",
+      "gain": 5,
+      "harm": 4,
+      "line": 250,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": true,
+      "title": "Sweep deletion events when settings retain the same agent folders",
+      "work": 2
+    }
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "cfbd63bd678a9fa5abdffb33500f42ef4bc0ff8739b74b58b05e05a9ef29a79e",
+    "changed": "d6091f41ca9f2f438acae084c5ec67b8c9e888c6fc7feb77e5c843d50b2cae63",
+    "commit": "26a026f97f2d71197d51872bc4a270e119bf5d22",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "cf870ef2-a2e2-4227-838a-0f5921bae5ff",
+    "last_finding_number": 1,
+    "status": "clean"
+  },
+  "round": 3,
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-15T09:20:54.378403+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-15T09:22:50.694524+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-15T09:48:27.492631+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-15T09:48:31.233774+00:00",
+      "round": 2,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-15T09:55:32.855242+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-15T10:08:14.501587+00:00",
+      "round": 3,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-15T10:15:53.394110+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": "481bba7f-b1b3-41b1-8790-ceed03a43cc2",
+    "head": "3968f97edf3daf901fe0a1ac8db87a8fd4a0b14a",
+    "keys": {},
+    "round": 2
+  },
+  "touch_tracking": true,
+  "worker": "codex"
+}

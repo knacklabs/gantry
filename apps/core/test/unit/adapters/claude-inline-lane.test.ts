@@ -1,3 +1,5 @@
+import { registerClaudeSteeringTests } from './claude-steering.js';
+import { engineCases, inlineEngineHost } from './engine-permission-cases.js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
@@ -53,6 +55,11 @@ function laneInput(overrides: Record<string, unknown> = {}) {
         inputSchema: z.object({ text: z.string() }),
       },
     ],
+    prepare: vi.fn(async () => ({
+      execute: async () => ({
+        content: [{ type: 'text' as const, text: 'sent' }],
+      }),
+    })),
     execute: vi.fn(async () => ({
       content: [{ type: 'text' as const, text: 'sent' }],
     })),
@@ -124,7 +131,39 @@ beforeEach(() => {
   });
 });
 
+registerClaudeSteeringTests(sdk.query, laneInput);
+
 describe('Claude inline lane', () => {
+  it.each(engineCases)(
+    'permission decision $mode job=$job $action',
+    async (scenario) => {
+      const { input, verify } = inlineEngineHost(scenario, laneInput());
+      let allowed: boolean | undefined;
+      sdk.query.mockImplementation(({ options }) => ({
+        async *[Symbol.asyncIterator]() {
+          const decision = await options.canUseTool(
+            scenario.name,
+            scenario.args,
+            {
+              signal: options.abortController.signal,
+              toolUseID: scenario.invocationId,
+            },
+          );
+          allowed = decision.behavior === 'allow';
+          if (allowed)
+            await options.mcpServers.gantry.instance.tools
+              .find((tool) => tool.name === 'send_message')
+              .handler(decision.updatedInput, {});
+          yield resultMessage('matrix-result', 'done');
+        },
+      }));
+      await expect(runClaudeInlineAgentLoopLane(input)).resolves.toMatchObject({
+        status: 'success',
+      });
+      expect(allowed).toBe(scenario.allowed);
+      verify();
+    },
+  );
   it('consumes the compiled capability catalog in the static system prompt', async () => {
     sdk.query.mockImplementation(() => ({
       async *[Symbol.asyncIterator]() {
@@ -399,6 +438,13 @@ describe('Claude inline lane', () => {
         });
         yield resultMessage('result-1', 'first');
         prompts.push((await iterator.next()).value);
+        // Reading the prompt is no longer delivery. Wait for Claude to answer.
+        expect(commitInput).not.toHaveBeenCalled();
+        yield {
+          type: 'assistant',
+          parent_tool_use_id: null,
+          message: { content: [] },
+        };
         yield resultMessage('result-2', 'second');
       },
     }));
@@ -413,12 +459,21 @@ describe('Claude inline lane', () => {
       expect(releaseFirstResult).toEqual(expect.any(Function)),
     );
 
+    const commit = Promise.withResolvers<void>();
+    const commitInput = vi.fn(() => commit.promise);
     input.controlPort.writeContinuationInput({
       workspaceFolder: 'main_agent',
       text: 'follow up',
+      renderedText: 'follow up',
+      messages: [{ messageId: 'second', providerRef: null }],
+      commandId: 'command-2',
+      commitInput,
       sequence: 2,
     });
     releaseFirstResult?.();
+    await vi.waitFor(() => expect(commitInput).toHaveBeenCalledOnce());
+    expect(prompts).toHaveLength(2);
+    commit.resolve();
     await expect(result).resolves.toMatchObject({
       status: 'success',
       usageEventId: 'result-2',
@@ -440,7 +495,8 @@ describe('Claude inline lane', () => {
         tools: [{ name: 'read', permission_policy: 'always_ask' }],
       },
     });
-    expect(queryOptions.allowedTools).toEqual(['mcp__gantry__send_message']);
+    // Core calls need the SDK permission callback, even for a mounted tool.
+    expect(queryOptions.allowedTools).toEqual([]);
     expect(queryOptions.env).toMatchObject(input.modelCredentialEnv);
     expect(queryOptions.env[['CLAUDE', 'CONFIG_DIR'].join('_')]).toContain(
       '/tmp/gantry-inline-test',
@@ -459,7 +515,7 @@ describe('Claude inline lane', () => {
     expect(input.coreTools.authorizeThirdPartyMcpTool).toHaveBeenCalledWith(
       'mcp__crm__read',
       { id: 'crm-1' },
-      { signal: input.signal },
+      { signal: input.signal, invocationId: 'tool-1' },
     );
     await expect(
       queryOptions.canUseTool(
@@ -641,6 +697,9 @@ describe('Claude inline lane', () => {
     input.controlPort.writeContinuationInput({
       workspaceFolder: 'main_agent',
       text: 'continue ticket-42',
+      renderedText: 'continue ticket-42',
+      messages: [{ messageId: 'second', providerRef: null }],
+      commandId: 'command-2',
       sequence: 2,
     });
     releasePostCompactTurn?.();
@@ -706,7 +765,7 @@ describe('Claude inline lane', () => {
 
       const queryOptions = sdk.query.mock.calls.at(-1)?.[0].options;
       expect(queryOptions.mcpServers.crm.tools).toBeUndefined();
-      expect(queryOptions.permissionMode).toBe('dontAsk');
+      expect(queryOptions.permissionMode).toBe('default');
       expect(queryOptions.allowedTools).not.toContain(testCase.allowedTool);
       const invokePreToolUse = (toolName: string) =>
         queryOptions.hooks.PreToolUse[0].hooks[0](
@@ -736,7 +795,7 @@ describe('Claude inline lane', () => {
       expect(input.coreTools.authorizeThirdPartyMcpTool).toHaveBeenCalledWith(
         testCase.allowedTool,
         {},
-        { signal: input.signal },
+        { signal: input.signal, invocationId: 'allowed-tool' },
       );
       if (testCase.deniedTool) {
         await expect(
@@ -854,6 +913,12 @@ describe('Claude inline lane', () => {
       status: 'success',
     });
     const queryOptions = sdk.query.mock.calls[0]?.[0].options;
+    expect(input.coreTools.prepare).toHaveBeenCalledWith(
+      'send_message',
+      { text: 'scheduled hello' },
+      expect.objectContaining({ invocationId: 'scheduled-core-1' }),
+    );
+    expect(input.coreTools.execute).not.toHaveBeenCalled();
     expect(queryOptions.persistSession).toBe(false);
     expect(queryOptions.resume).toBeUndefined();
     for (const tool of ['send_message', 'mcp__crm__read']) {

@@ -98,6 +98,71 @@ maybeDescribe(
       },
     });
 
+    it('lets a piped and chained command through the real ladder on judge approval', async () => {
+      const chat = gate({ routes: () => route() });
+      const command = 'printf x | xargs echo && date';
+      await expect(
+        chat.decide('RunCommand', { command }),
+      ).resolves.toMatchObject({
+        approved: true,
+        decidedBy: 'auto_classifier',
+      });
+      expect(chat.judge).toHaveBeenCalledWith(
+        expect.objectContaining({ toolInput: { command } }),
+      );
+      expect(chat.requestPermissionApproval).not.toHaveBeenCalled();
+    });
+
+    it('logs one mismatch across host restarts without making the first approval permanent', async () => {
+      const capabilityId = 'accounts.read';
+      const run = async (approved: boolean) => {
+        vi.resetModules();
+        const { authorizeCapabilityMismatch } =
+          await import('@core/jobs/ipc-capability-run-handler.js');
+        const prompt = vi.fn(async () => ({
+          kind: 'decision',
+          decision: {
+            approved,
+            mode: approved ? 'allow_once' : 'cancel',
+            decidedBy: 'owner',
+          },
+        }));
+        const result = await authorizeCapabilityMismatch({
+          appId: APP_ID,
+          agentId: 'agent:main_agent',
+          sourceAgentFolder: FOLDER,
+          targetJid: TARGET_JID,
+          capabilityId,
+          argv: ['/opt/acme', 'read', 'two words'],
+          deps: {
+            conversationRoutes: () => route('ask'),
+            requestPermissionApproval: prompt,
+            publishRuntimeEvent: async (
+              event: Parameters<
+                typeof runtime.storageRuntime.runtimeEvents.publish
+              >[0],
+            ) => {
+              await runtime.storageRuntime.runtimeEvents.publish(event);
+            },
+          } as never,
+        });
+        expect(prompt).toHaveBeenCalledOnce();
+        return result;
+      };
+      expect(await run(true)).toBe(true);
+      expect(await run(false)).toBe(false);
+      const events = await runtime.repositories.runtimeEvents.listRuntimeEvents(
+        { appId: APP_ID as never, limit: 100 },
+      );
+      expect(
+        events.filter(
+          (event) =>
+            event.idempotencyKey ===
+            'capability-template-mismatch:' + capabilityId,
+        ),
+      ).toHaveLength(1);
+    });
+
     it('lets the judge decide when no mode is set, reuses its stored verdict only in the same lane, and refuses once the route is gone even with that stored allow', async () => {
       let routes: Record<string, unknown> = route();
       const chat = gate({ routes: () => routes });

@@ -6,6 +6,20 @@ export function removeAgentFromRuntimeSettings(
   folder: string,
 ): number {
   delete settings.agents[folder];
+  for (const agent of Object.values(settings.agents)) {
+    agent.delegates = agent.delegates.filter((delegate) => delegate !== folder);
+  }
+  for (const [key, binding] of Object.entries(settings.bindings)) {
+    if (binding.agent === folder) delete settings.bindings[key];
+  }
+  for (const [key, install] of Object.entries(settings.conversationInstalls)) {
+    if (install.agentId === folder) delete settings.conversationInstalls[key];
+  }
+  for (const conversation of Object.values(settings.conversations)) {
+    for (const [key, install] of Object.entries(conversation.installedAgents)) {
+      if (install.agentId === folder) delete conversation.installedAgents[key];
+    }
+  }
   let providerAccountsPruned = 0;
   for (const [accountId, account] of Object.entries(
     settings.providerAccounts,

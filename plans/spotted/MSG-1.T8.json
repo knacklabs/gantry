@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "key": "edge\tapps/core/src/app/bootstrap/channel-wiring-attachment-deletion.ts\tT21 must invoke the bound guardHeldMessages callback inside its retained raw retry operation before raw provider adapters activate it.",
+      "kind": "edge",
+      "path": "apps/core/src/app/bootstrap/channel-wiring-attachment-deletion.ts",
+      "line": 41,
+      "text": "T21 must invoke the bound guardHeldMessages callback inside its retained raw retry operation before raw provider adapters activate it.",
+      "from": "worker",
+      "item": "MSG-1/T8",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

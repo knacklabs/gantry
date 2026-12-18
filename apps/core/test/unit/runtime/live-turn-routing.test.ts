@@ -40,6 +40,7 @@ describe('routeLiveContinuation', () => {
       scope: SCOPE,
       text: 'follow-up text',
       commandId: 'cmd-1',
+      admissionItemId: 'admission-1',
       idempotencyKey: 'continuation:msg-1',
       createdByWorkerId: 'w2',
     });
@@ -48,7 +49,11 @@ describe('routeLiveContinuation', () => {
     expect(result.command).toMatchObject({
       commandType: 'continuation',
       seq: 1,
-      payload: { text: 'follow-up text', threadId: 't-1' },
+      payload: {
+        text: 'follow-up text',
+        threadId: 't-1',
+        admissionItemId: 'admission-1',
+      },
       createdByWorkerId: 'w2',
     });
   });

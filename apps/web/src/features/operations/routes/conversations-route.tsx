@@ -2,82 +2,85 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import type { ColumnDef } from '@tanstack/react-table';
 import { MessagesSquare, RefreshCw } from 'lucide-react';
-import { type FormEvent, useMemo } from 'react';
+import { useMemo } from 'react';
 
-import { useConnectionGate } from '../../../ui/compositions/connection-gate';
+import { PageState } from '../../../ui/compositions/page-state';
 import { DataTable } from '../../../ui/compositions/data-table';
+import { PageContainer } from '../../../ui/compositions/page-container';
 import { PageHeader } from '../../../ui/compositions/page-header';
 import { Panel } from '../../../ui/compositions/panel';
 import { SelectField } from '../../../ui/compositions/select-field';
 import { StatusBadge } from '../../../ui/compositions/status-badge';
-import { TextField } from '../../../ui/compositions/text-field';
+import {
+  ConsoleSearch,
+  useSearchDraft,
+} from '../../../ui/compositions/console-search';
 import { Button } from '../../../ui/primitives/button';
-import type { ConversationPreview } from '../operations-preview';
-import { conversationPreviewQuery } from '../operations-queries';
+import type { ChannelConversation } from '../../channel-accounts/channel-account-queries';
+import { conversationsQuery } from '../operations-queries';
 
 export function ConversationsRoute() {
   const search = useSearch({ from: '/conversations' });
   const navigate = useNavigate({ from: '/conversations' });
-  const { data } = useQuery(conversationPreviewQuery);
-  const { requestConnection } = useConnectionGate();
+  const conversations = useQuery(conversationsQuery);
+  const { data = [] } = conversations;
   const query = search.q.toLowerCase();
   const visible = data.filter(
     (conversation) =>
       (search.status === 'all' || conversation.status === search.status) &&
-      (!query ||
-        `${conversation.name} ${conversation.provider} ${conversation.agent}`
-          .toLowerCase()
-          .includes(query)),
+      (!query || conversation.title?.toLowerCase().includes(query)),
   );
 
-  function submitSearch(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    void navigate({
-      search: { ...search, q: String(form.get('q') ?? ''), page: 1 },
-    });
-  }
+  const draft = useSearchDraft(search.q);
 
-  const columns = useMemo<ColumnDef<ConversationPreview>[]>(
+  const columns = useMemo<ColumnDef<ChannelConversation>[]>(
     () => [
       {
-        accessorKey: 'name',
+        id: 'title',
+        accessorFn: (item) => item.title || 'Untitled conversation',
         header: 'Conversation',
-        cell: ({ row }) => (
+        cell: ({ row, getValue }) => (
           <Link
             className="grid min-h-9 content-center text-text no-underline hover:underline"
             params={{ conversationId: row.original.id }}
             to="/conversations/$conversationId"
           >
-            <span className="font-semibold">{row.original.name}</span>
-            <span className="text-xs font-normal text-text-muted">
-              {row.original.kind}
+            <span className="font-medium wrap-anywhere">
+              {String(getValue())}
             </span>
           </Link>
         ),
       },
-      { accessorKey: 'provider', header: 'Provider' },
-      { accessorKey: 'agent', header: 'Installed AI employee' },
       {
         accessorKey: 'status',
         header: 'Status',
         cell: ({ getValue }) => <StatusBadge status={String(getValue())} />,
       },
-      { accessorKey: 'activity', header: 'Last activity' },
+      {
+        id: 'updated',
+        accessorFn: (item) => Date.parse(item.updatedAt),
+        header: 'Updated',
+        cell: ({ row }) => (
+          <time dateTime={row.original.updatedAt}>
+            {new Date(row.original.updatedAt).toLocaleString()}
+          </time>
+        ),
+      },
     ],
     [],
   );
 
   return (
-    <div className="mx-auto grid w-full max-w-[1240px] gap-6">
+    <PageContainer>
       <PageHeader
-        eyebrow="Operations"
+        eyebrow="Today"
         title="Conversations"
-        description="Discovered channels, groups, and direct conversations available to Gantry."
+        description="Channels and chats Gantry can see."
         action={
           <Button
             variant="secondary"
-            onClick={() => requestConnection('Refresh conversations')}
+            disabled={conversations.isFetching}
+            onClick={() => void conversations.refetch()}
           >
             <RefreshCw size={16} aria-hidden="true" />
             Refresh
@@ -85,67 +88,84 @@ export function ConversationsRoute() {
         }
       />
 
-      <form
-        className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_190px_auto]"
-        onSubmit={submitSearch}
-      >
-        <TextField
-          defaultValue={search.q}
-          id="conversation-search"
-          label="Search conversations"
-          name="q"
-          placeholder="Name, provider, or AI employee"
-        />
+      <ConsoleSearch
+        id="conversation-search"
+        label="Search conversations"
+        placeholder="Conversation title"
+        {...draft}
+        onSubmit={(q) => void navigate({ search: { ...search, q, page: 1 } })}
+      />
+      <div className="grid items-end gap-3 sm:max-w-52">
         <SelectField
           label="Status"
           value={search.status}
           options={[
             { label: 'All statuses', value: 'all' },
             { label: 'Active', value: 'active' },
-            { label: 'Quiet', value: 'quiet' },
-            { label: 'Blocked', value: 'blocked' },
+            { label: 'Archived', value: 'archived' },
+            { label: 'Disabled', value: 'disabled' },
           ]}
           onValueChange={(status) =>
             void navigate({ search: { ...search, status, page: 1 } })
           }
         />
-        <Button variant="secondary" type="submit">
-          Search
-        </Button>
-      </form>
+      </div>
 
-      <Panel
-        title="Conversation directory"
-        description={`${visible.length} of ${data.length} conversations shown`}
-        action={
-          <span className="inline-flex items-center gap-1.5 text-xs text-text-muted">
-            <MessagesSquare size={15} aria-hidden="true" />
-            Preview snapshot
-          </span>
-        }
-      >
-        <DataTable
-          columns={columns}
-          data={visible}
-          emptyMessage="No conversations match these filters."
-          page={search.page}
-          sort={search.sort}
-          descending={search.desc}
-          onPageChange={(page) =>
-            void navigate({ search: { ...search, page } })
+      {conversations.isPaused || conversations.isError ? (
+        <PageState
+          kind={conversations.isPaused ? 'offline' : 'error'}
+          icon={<MessagesSquare aria-hidden="true" />}
+          title={
+            conversations.isPaused
+              ? 'You’re offline'
+              : 'Conversations could not be loaded'
           }
-          onSortChange={(sort, desc) =>
-            void navigate({
-              search: {
-                ...search,
-                sort: sort as typeof search.sort,
-                desc,
-                page: 1,
-              },
-            })
-          }
+          description="Check your connection and select Refresh."
         />
-      </Panel>
-    </div>
+      ) : null}
+      {visible.length > 0 ||
+      (!conversations.isError && !conversations.isPaused) ? (
+        <Panel
+          className="min-w-0"
+          title="Conversation directory"
+          description={
+            conversations.data &&
+            `${visible.length} of ${data.length} conversations shown`
+          }
+        >
+          <DataTable
+            label="Conversations"
+            loadingLabel={
+              conversations.isPending ? 'Loading conversations' : undefined
+            }
+            isBusy={conversations.isFetching}
+            columns={columns}
+            data={visible}
+            emptyMessage={
+              data.length
+                ? 'No conversations match these filters. Try a different title or status.'
+                : 'No conversations yet. Connect a channel to see conversations here.'
+            }
+            page={search.page}
+            filters={[search.q, search.status]}
+            sort={search.sort}
+            descending={search.desc}
+            onPageChange={(page) =>
+              void navigate({ search: { ...search, page } })
+            }
+            onSortChange={(sort, desc) =>
+              void navigate({
+                search: {
+                  ...search,
+                  sort: sort as typeof search.sort,
+                  desc,
+                  page: 1,
+                },
+              })
+            }
+          />
+        </Panel>
+      ) : null}
+    </PageContainer>
   );
 }

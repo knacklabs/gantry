@@ -1,7 +1,9 @@
+import { handleBrowserArchiveRoutes } from '@core/control/server/routes/browser-archives.js';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createHash } from 'node:crypto';
 
 import Ajv from 'ajv';
+import Ajv2020 from 'ajv/dist/2020.js';
 import { describe, expect, it } from 'vitest';
 import {
   AddPersonAliasRequestSchema,
@@ -37,6 +39,17 @@ import { handleObserverRoutes } from '@core/control/server/routes/observer.js';
 import { handleMcpServerRoutes } from '@core/control/server/routes/mcp-servers.js';
 import { handleModelRoutes } from '@core/control/server/routes/models.js';
 import { handleOpenApiRoutes } from '@core/control/server/routes/openapi.js';
+import { handleBrowserChannelAccountRoutes } from '@core/control/server/routes/browser-channel-accounts.js';
+import { handleBrowserAgentRoutes } from '@core/control/server/routes/browser-agents.js';
+import { handleBrowserActivity } from '@core/control/server/routes/browser-activity.js';
+import { handleBrowserMemory } from '@core/control/server/routes/browser-memory.js';
+import { handleBrowserCapacity } from '@core/control/server/routes/browser-capacity.js';
+import { handleBrowserGuardrails } from '@core/control/server/routes/browser-guardrails.js';
+import { handleBrowserModels } from '@core/control/server/routes/browser-models.js';
+import { handleBrowserDiagnostics } from '@core/control/server/routes/browser-diagnostics.js';
+import { handleBrowserJobRoutes } from '@core/control/server/routes/browser-jobs.js';
+import { handleBrowserQuestionRoutes } from '@core/control/server/routes/browser-questions.js';
+import { handleBrowserOnboardingRoutes } from '@core/control/server/routes/browser-onboarding.js';
 import { handlePeopleRoutes } from '@core/control/server/routes/people.js';
 import { handleProviderConversationRoutes } from '@core/control/server/routes/provider-conversation-routes.js';
 import { handleRunRoutes } from '@core/control/server/routes/runs.js';
@@ -44,10 +57,50 @@ import { handleSessionRoutes } from '@core/control/server/routes/sessions.js';
 import { handleSettingsRoutes } from '@core/control/server/routes/settings.js';
 import { handleSkillRoutes } from '@core/control/server/routes/skills.js';
 import { handleSystemRoutes } from '@core/control/server/routes/system.js';
+import { handleTeamsActivityRoutes } from '@core/control/server/routes/teams-activities.js';
 import { handleUsageRoutes } from '@core/control/server/routes/usage.js';
 import { handleWebhookRoutes } from '@core/control/server/routes/webhooks.js';
 
+const expectedOnboardingRoutes = [
+  'GET /ui/api/onboarding/status',
+  'POST /ui/api/onboarding/setup',
+  'GET /ui/api/onboarding/models',
+  'POST /ui/api/onboarding/model/check',
+  'POST /ui/api/onboarding/slack/connect',
+  'GET /ui/api/onboarding/slack/channels',
+  'POST /ui/api/onboarding/slack/channels/join',
+  'GET /ui/api/onboarding/members',
+  'GET /ui/api/onboarding/people',
+  'POST /ui/api/onboarding/assignment',
+  'POST /ui/api/onboarding/challenge',
+  'GET /ui/api/onboarding/verification',
+  'POST /ui/api/onboarding/verification/project',
+];
+
 const expectedControlRoutes = [
+  ...expectedOnboardingRoutes,
+  'GET /ui/api/conversations',
+  'GET /ui/api/conversations/{conversationId}/messages',
+  'GET /ui/api/diagnostics',
+  'GET /ui/api/models',
+  'GET /ui/api/activity',
+  'GET /ui/api/capacity',
+  'GET /ui/api/memory-engine',
+  'GET /ui/api/memories',
+  'GET /ui/api/guardrails',
+  'GET /ui/api/jobs',
+  'GET /ui/api/jobs/{jobId}',
+  'GET /ui/api/questions',
+  'POST /ui/api/questions/{requestId}/answer',
+  'GET /ui/api/archives',
+  'GET /ui/api/archives/{archiveId}',
+  'GET /ui/api/archives/{archiveId}/conversations/{conversationId}',
+  'DELETE /ui/api/archives/{archiveId}/kinds/{kind}',
+  'DELETE /ui/api/archives/{archiveId}',
+  'DELETE /ui/api/agents/{agentId}',
+  'GET /ui/api/agents/{agentId}/audit',
+  'GET /ui/api/agents/{agentId}/workflow-map',
+  'POST /ui/api/channel-accounts/{providerAccountId}/conversations/{conversationId}/join',
   'POST /llm/v1/chat/completions',
   'POST /llm/v1/messages',
   'POST /llm/v1/messages/count_tokens',
@@ -149,6 +202,7 @@ const expectedControlRoutes = [
   'POST /v1/people/{personId}/merge:preview',
   'POST /v1/people/{personId}/unmerge',
   'GET /v1/providers',
+  'POST /v1/providers/teams/{providerAccountId}/activities',
   'GET /v1/runs',
   'GET /v1/runs/{runId}',
   'GET /v1/runs/{runId}/events',
@@ -364,6 +418,10 @@ function mockContext(): ControlRouteContext {
     countPendingAccessRequests: async () => 0,
     listControlPlaneJobs: async () => [],
     syncSettingsFromProjection: async () => undefined,
+    processTeamsActivity: async ({ response }) => {
+      response.statusCode = 200;
+      response.end();
+    },
     getSelectedAgentHarness: () => 'auto',
   };
 }
@@ -374,6 +432,53 @@ async function isRecognizedByRuntime(method: string, pathname: string) {
   const ctx = mockContext();
   const url = new URL(pathname, 'http://localhost');
   const handlers = [
+    () =>
+      handleBrowserArchiveRoutes(req, res, ctx, pathname, {
+        authentication: { mode: 'local', canonicalOrigin: 'http://localhost' },
+      }),
+    () =>
+      handleBrowserAgentRoutes(req, res, ctx, pathname, url, {
+        authentication: { mode: 'local', canonicalOrigin: 'http://localhost' },
+      }),
+    () =>
+      handleBrowserChannelAccountRoutes(req, res, ctx, pathname, {
+        authentication: { mode: 'local', canonicalOrigin: 'http://localhost' },
+      }),
+    () =>
+      handleBrowserOnboardingRoutes(req, res, ctx, pathname, {
+        authentication: { mode: 'local', canonicalOrigin: 'http://localhost' },
+      }),
+    () =>
+      handleBrowserActivity(req, res, pathname, url, {
+        authentication: { mode: 'local' },
+      }),
+    () =>
+      handleBrowserMemory(req, res, pathname, createDefaultRuntimeSettings()),
+    () =>
+      handleBrowserCapacity(req, res, pathname, createDefaultRuntimeSettings()),
+    () =>
+      handleBrowserGuardrails(
+        req,
+        res,
+        pathname,
+        createDefaultRuntimeSettings(),
+      ),
+    () =>
+      handleBrowserModels(req, res, pathname, {
+        authentication: { mode: 'local' },
+      }),
+    () =>
+      handleBrowserDiagnostics(req, res, ctx, pathname, {
+        authentication: { mode: 'local' },
+      }),
+    () =>
+      handleBrowserJobRoutes(req, res, ctx, pathname, {
+        authentication: { mode: 'local' },
+      }),
+    () =>
+      handleBrowserQuestionRoutes(req, res, pathname, {
+        authentication: { mode: 'local', canonicalOrigin: 'http://localhost' },
+      }),
     () => handleOpenApiRoutes(req, res, pathname),
     () => handleSystemRoutes(req, res, ctx, pathname),
     () => handleGuidedActionRoutes(req, res, ctx, pathname),
@@ -381,6 +486,7 @@ async function isRecognizedByRuntime(method: string, pathname: string) {
     () => handleCapabilityCatalogRoutes(req, res, ctx, pathname),
     () => handleSessionRoutes(req, res, ctx, url, pathname),
     () => handleProviderConversationRoutes(req, res, ctx, url, pathname),
+    () => handleTeamsActivityRoutes(req, res, ctx, pathname),
     () => handlePeopleRoutes(req, res, ctx, url, pathname),
     () => handleMemoryRoutes(req, res, ctx, url, pathname),
     () => handleObserverRoutes(req, res, ctx, url, pathname),
@@ -405,7 +511,55 @@ async function isRecognizedByRuntime(method: string, pathname: string) {
 
 describe('control OpenAPI documentation', () => {
   it('keeps the OpenAPI route inventory in sync with the control API surface', () => {
+    // Test audit: extend the inventory owner to protect the public deletion
+    // body and browser security contract. A missing path or drifting schema
+    // breaks clients; existing inventory alone cannot catch body drift. No seam.
     expect(documentedRoutes()).toEqual(expectedControlRoutes);
+    // Test audit: extend this public documentation contract. Missing archive
+    // paths, scopes or delete parameters break API clients; HTTP tests cannot
+    // detect documentation drift. No new production seam.
+    for (const [path, method] of [
+      ['/ui/api/archives', 'get'],
+      ['/ui/api/archives/{archiveId}', 'get'],
+      ['/ui/api/archives/{archiveId}/conversations/{conversationId}', 'get'],
+      ['/ui/api/archives/{archiveId}/kinds/{kind}', 'delete'],
+      ['/ui/api/archives/{archiveId}', 'delete'],
+    ]) {
+      const archiveOperation = getGantryOpenApiDocument().paths[path][method];
+      expect(archiveOperation.security).toEqual([
+        { browserSession: [] },
+        { hostedBrowserSession: [] },
+      ]);
+      expect(archiveOperation['x-gantry-required-scopes']).toEqual([
+        'agents:admin',
+      ]);
+      if (method === 'delete')
+        expect(archiveOperation.parameters).toContainEqual(
+          expect.objectContaining({ name: 'X-CSRF-Token', required: true }),
+        );
+    }
+    expect(
+      getGantryOpenApiDocument().paths[
+        '/ui/api/archives/{archiveId}/kinds/{kind}'
+      ].delete.parameters,
+    ).toContainEqual(
+      expect.objectContaining({
+        name: 'kind',
+        schema: { type: 'string', enum: ['conversations', 'memory'] },
+      }),
+    );
+    const operation =
+      getGantryOpenApiDocument().paths['/ui/api/agents/{agentId}'].delete;
+    expect(operation.security).toEqual([
+      { browserSession: [] },
+      { hostedBrowserSession: [] },
+    ]);
+    expect(operation.responses).toHaveProperty('409');
+    const schema = operation.requestBody.content['application/json'].schema;
+    const validate = new Ajv2020({ strict: false }).compile(schema);
+    expect(validate({ keep: ['memory'] })).toBe(true);
+    for (const body of [{}, { keep: ['files'] }, { keep: [], other: true }])
+      expect(validate(body)).toBe(false);
   });
 
   it('documents observer insight type filtering and structured evidence', () => {
@@ -981,6 +1135,28 @@ describe('control OpenAPI documentation', () => {
 
   it('documents the control API with security scopes and stable operation ids', () => {
     const spec = getGantryOpenApiDocument();
+    for (const route of expectedOnboardingRoutes) {
+      const [method, pathname] = route.split(' ');
+      const operation = spec.paths[pathname]?.[method.toLowerCase()];
+      expect(operation, route).toMatchObject({
+        security: [{ browserSession: [] }, { hostedBrowserSession: [] }],
+        'x-gantry-browser-auth': {
+          session: 'cookie',
+          role: 'administrator',
+          bearer: 'rejected',
+          cacheControl: 'no-store',
+          ...(method === 'POST'
+            ? {
+                origin: 'canonical',
+                csrf: 'synchronizer',
+                recentReauthentication: 'required in local and hosted modes',
+                expiredReauthentication:
+                  'never replay the mutation automatically',
+              }
+            : {}),
+        },
+      });
+    }
 
     expect(spec.openapi).toBe('3.1.0');
     expect(spec.info.title).toBe('Gantry Control API');

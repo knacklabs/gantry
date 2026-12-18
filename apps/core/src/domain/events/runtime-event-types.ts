@@ -1,5 +1,7 @@
 export const RUNTIME_EVENT_TYPES = {
+  ONBOARDING_SETUP_CREATED: 'onboarding.setup.created',
   SESSION_MESSAGE_INBOUND: 'session.message.inbound',
+  SESSION_MESSAGE_RECEIVED: 'session.message.received',
   SESSION_MESSAGE_OUTBOUND: 'session.message.outbound',
   SESSION_MESSAGE_STREAMING: 'session.message.streaming',
   SESSION_TYPING: 'session.typing',
@@ -17,6 +19,7 @@ export const RUNTIME_EVENT_TYPES = {
   IDENTITY_RESOLVED: 'identity.resolved',
   IDENTITY_ALIAS_LINKED: 'identity.alias.linked',
   IDENTITY_ALIAS_RETIRED: 'identity.alias.retired',
+  IDENTITY_DELETED: 'identity.deleted',
   IDENTITY_OFFBOARDED: 'identity.offboarded',
   IDENTITY_MERGED: 'identity.merged',
   IDENTITY_UNMERGED: 'identity.unmerged',
@@ -29,6 +32,7 @@ export const RUNTIME_EVENT_TYPES = {
   JOB_SETUP_REQUIRED: 'job.setup_required',
   JOB_SETUP_CARD_DELIVERY: 'job.setup_card_delivery',
   JOB_TOOL_DENIED: 'job.tool_denied',
+  CAPABILITY_TEMPLATE_MISMATCH: 'capability.template_mismatch',
   TOOL_ACTIVITY: 'tool.activity',
   TASK_STARTED: 'task.started',
   TASK_PROGRESS: 'task.progress',

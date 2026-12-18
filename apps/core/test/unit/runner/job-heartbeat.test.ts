@@ -58,7 +58,7 @@ describe('startJobHeartbeat', () => {
 
   it('reports an in-flight permission wait until its response arrives', async () => {
     const { requestPermissionApproval } =
-      await import('@core/adapters/llm/anthropic-claude-agent/runner/permission-callback.js');
+      await import('@core/runner/permission-ipc-client.js');
     const { startJobHeartbeat } =
       await import('@core/adapters/llm/anthropic-claude-agent/runner/job-heartbeat.js');
     const outputs: AgentRunnerOutput[] = [];
@@ -71,7 +71,7 @@ describe('startJobHeartbeat', () => {
     const decision = requestPermissionApproval({
       appId: 'default',
       agentId: 'agent-1',
-      workspaceFolder: 'agent_folder',
+      agentFolder: 'agent_folder',
       targetJid: 'chat:1',
       toolName: 'RunCommand',
     });
