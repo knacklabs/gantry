@@ -1,6 +1,17 @@
 {
   "base": "02a0d4fe1d91a70e6f02f327533a304b37c39781",
   "branch": "fix/nightly-runner-fixtures",
+  "chat": {
+    "approval": null,
+    "claude": {
+      "id": "f8413682-1b95-4a28-8257-9fc2353e585d",
+      "rounds": 0,
+      "start": "d10ac8c2d69c5343511fd248f2253f3533a3d226"
+    },
+    "conversation": null,
+    "head": null,
+    "start": null
+  },
   "done_when": "The two reproduced nightly failures pass with real saved sender policy, both denied and allowed follow-ups checked, and the compiled prompt plus appended tool availability verified. Keep strict assertions, use disposable Postgres, change tests only in a separate draft PR, and do not merge.",
   "flagged": [
     "apps/core/test/e2e/claim-protocol-two-process.postgres.e2e.test.ts"
