@@ -1,6 +1,17 @@
 {
   "base": "ca1a63abce51dc864aca7debad53d3794aba95fa",
   "branch": "fix/the-delegated-answer-and-parent-wake-up",
+  "chat": {
+    "approval": null,
+    "claude": {
+      "id": "c148d41b-2359-4ef5-938d-d8a846f32ce7",
+      "rounds": 0,
+      "start": "8d9b71e58e1340b5f14de4cd4675265da54a4292"
+    },
+    "conversation": null,
+    "head": null,
+    "start": null
+  },
   "done_when": "delegated-answer-and-parent-wakeup.postgres.integration.test.ts passes on main because the parent wake-up record is created again, with the root cause fixed in code rather than the test loosened",
   "kind": "fix",
   "review": {
