@@ -22,6 +22,14 @@
     "id": "b632e940-0e91-4372-a935-36c97e625dd3",
     "last_finding_number": 0,
     "mechanical": true,
+    "review_inputs": {
+      "cited": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "product": "3f5b64d860c84cbe2fd18021e6b478f836a3785da7132823acd75c4890dfc729",
+      "proof": "7e959552da17a924db4f0345b52e5e721f35ebc7001840da5aa9de33efdd8dc5",
+      "requirements": "8ad35d24f957197241836d94b8aceebca44363c67212f08d9d57787ff204691c",
+      "review_level": "P1",
+      "tests_workflows": "30c4fe52b156a62508fd86ed9cfa5f48aa5bb2801273c233c366d671185f0739"
+    },
     "skipped": {
       "by": "Ashirwad Shetye",
       "reason": "Owner asked to review with subagents because Codex is over its limit and the Claude CLI is signed out. An independent subagent reviewed: blocking findings (latched turn-end write, no retry, late progr"
