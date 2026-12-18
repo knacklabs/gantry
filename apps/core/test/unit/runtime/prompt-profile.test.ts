@@ -722,7 +722,7 @@ describe('PromptProfileService', () => {
     });
 
     expect(prompt).toContain(
-      '- Channel: Slack group conversation. Slack renders mrkdwn; keep single messages under 4000 characters; outbound workspace file attachments are capped at 25MB.',
+      '- Channel: Slack group conversation. Write standard Markdown on Slack (**bold**, _italic_, [text](url), - bullets), not Slack mrkdwn like *bold* or <url|text>; keep single messages under 4000 characters; outbound workspace file attachments are capped at 25MB.',
     );
     expect(prompt).toContain(
       '- This run executes scheduled job "Daily digest" (job-1). Job runs are quiet until terminal: deliver one final outcome report beginning `Outcome: <one sentence stating what changed or was found, with counts and names>` (say so if nothing changed), then details; do not send interim progress messages.',
@@ -738,7 +738,7 @@ describe('PromptProfileService', () => {
   it('keeps the base channel presentation intact when tool guidance is appended', () => {
     const before = [
       '- Channel: Telegram direct message. Telegram renders a limited HTML subset; hard message length cap 4096 characters; outbound workspace file attachments are capped at 25MB.',
-      '- Channel: Slack group conversation. Slack renders mrkdwn; keep single messages under 4000 characters; outbound workspace file attachments are capped at 25MB.',
+      '- Channel: Slack group conversation. Write standard Markdown on Slack (**bold**, _italic_, [text](url), - bullets), not Slack mrkdwn like *bold* or <url|text>; keep single messages under 4000 characters; outbound workspace file attachments are capped at 25MB.',
       '- Channel: conversation; outbound workspace file attachments are capped at 25MB.',
     ];
     const after = [
