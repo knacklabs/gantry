@@ -7,6 +7,11 @@
     "package.json"
   ],
   "kind": "fix",
+  "land": {
+    "conflict": "f965c9929cebb9c3e905c4395da33bc34ad9520d",
+    "rounds": 0,
+    "stop": null
+  },
   "review": {
     "blocking_level": "P1",
     "branch_diff": "c423524b05851a3b9d61e380fe945f24c2aa7aa7b8943238a3eb451636cd9b72",
@@ -25,7 +30,7 @@
     "id": "53aac826-5eae-4db8-891c-a85c7184de8e",
     "status": "blocked"
   },
-  "round": 2,
+  "round": 3,
   "status": "fixing",
   "steps": [
     {
@@ -47,8 +52,19 @@
     {
       "at": "2026-11-02T11:08:58+00:00",
       "step": "review"
+    },
+    {
+      "at": "2026-12-18T08:43:00.240497+00:00",
+      "round": 3,
+      "step": "resume"
     }
   ],
+  "stuck": {
+    "close": null,
+    "head": "918d1570be21980bbe619ddc7733cb028c44144c",
+    "keys": {},
+    "round": 2
+  },
   "why": "The runtime image is blocked by body-parser and Zod security findings",
-  "worker": "codex"
+  "worker": "claude"
 }
