@@ -16,8 +16,8 @@
     "id": "3a3bd5b9-b0d7-46f2-a19f-bd8a2e410dc4",
     "status": "clean"
   },
-  "round": 1,
-  "status": "waiting for checks",
+  "round": 2,
+  "status": "fixing",
   "steps": [
     {
       "at": "2026-10-30T09:32:02+00:00",
@@ -30,8 +30,19 @@
     {
       "at": "2026-11-03T07:24:34+00:00",
       "step": "review"
+    },
+    {
+      "at": "2026-12-18T11:26:06.504759+00:00",
+      "round": 2,
+      "step": "resume"
     }
   ],
+  "stuck": {
+    "close": null,
+    "head": "19f6b6b1bb89415a6656744a833e996dcc0b79dd",
+    "keys": {},
+    "round": 1
+  },
   "why": "Nightly runner tests use an outdated prompt expectation and a policy mock bound to the wrong runtime home",
-  "worker": "codex"
+  "worker": "claude"
 }
