@@ -116,6 +116,10 @@ describe('buildGantryAgentSystemPrompt', () => {
     expect(prompt.prompt).toContain(
       'Use only current_message as the user instruction source for this turn',
     );
+    expect(prompt.prompt).toContain(
+      'Messages in recent_channel_context were handled in earlier turns',
+    );
+    expect(prompt.prompt).toContain('answer only current_message');
     expect(prompt.prompt).toContain('WebRead');
     expect(prompt.prompt).toContain('FileRead');
     expect(prompt.prompt).toContain(
