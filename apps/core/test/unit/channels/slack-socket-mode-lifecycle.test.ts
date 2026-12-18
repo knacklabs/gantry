@@ -6,10 +6,13 @@ import { SLACK_SOCKET_MODE_RECONNECT_EVENT } from '@core/channels/slack/channel-
 import { WebClient } from '@slack/web-api';
 import { logger } from '@core/infrastructure/logging/logger.js';
 import { SlackChannel } from '@core/channels/slack/channel-adapter.js';
+import type { InboundArrival } from '@core/channels/channel-provider.js';
+import type { ConversationRoute } from '@core/domain/types.js';
 import type {
   InboundEvent,
   InboundEventSaver,
 } from '@core/domain/ports/inbound-events.js';
+import { makeAgentThreadQueueKey } from '@core/shared/thread-queue-key.js';
 
 describe('Slack Socket Mode lifecycle contract', () => {
   it('uses a transport event registered by the installed SDK client', () => {
@@ -160,4 +163,167 @@ it('saves before Slack acknowledgement and keeps one identity across paired even
     committed.resolve();
     vi.restoreAllMocks();
   }
+});
+
+function route(folder: string, trigger: string): ConversationRoute {
+  return {
+    name: folder,
+    folder,
+    trigger,
+    added_at: '2026-01-01T00:00:00.000Z',
+    providerAccountId: 'account',
+    requiresTrigger: false,
+  };
+}
+
+async function connectWithArrivalReceipt(
+  routes: Record<string, ConversationRoute>,
+  acknowledgeArrival: (arrival: InboundArrival) => Promise<void>,
+) {
+  const start = vi
+    .spyOn(SocketModeClient.prototype, 'start')
+    .mockResolvedValue({ ok: true });
+  vi.spyOn(WebClient.prototype, 'apiCall').mockResolvedValue({
+    ok: true,
+    user_id: 'U_BOT',
+    bot_id: 'B',
+  });
+  const order: string[] = [];
+  const save = vi.fn<InboundEventSaver>(async (event) => {
+    order.push('save');
+    return { outcome: 'saved', event: event as InboundEvent };
+  });
+  const channel = new SlackChannel('xoxb-local', 'xapp-local', {
+    appId: 'app',
+    inboundConnectionId: 'shared',
+    providerAccountId: 'account',
+    saveInboundEvent: save,
+    onMessage: vi.fn(),
+    onChatMetadata: vi.fn(),
+    conversationRoutes: () => routes,
+    acknowledgeArrival: async (arrival) => {
+      order.push('receipt');
+      return acknowledgeArrival(arrival);
+    },
+  });
+  await channel.connect();
+  const client = start.mock.contexts[0]!;
+  const deliver = async (event: object, envelope_id: string) => {
+    const ack = vi.fn(async () => {
+      order.push('ack');
+    });
+    await Promise.all(
+      client.listeners('slack_event').map((listener) =>
+        listener({
+          body: { type: 'event_callback', event },
+          ack,
+          envelope_id,
+          type: 'events_api',
+        }),
+      ),
+    );
+    return ack;
+  };
+  return { channel, save, order, deliver };
+}
+
+describe('Slack arrival receipt', () => {
+  it('starts the arrival receipt after saving and acknowledging, without waiting for it', async () => {
+    const neverSettles = new Promise<void>(() => {});
+    const received: InboundArrival[] = [];
+    const { channel, save, order, deliver } = await connectWithArrivalReceipt(
+      {
+        [makeAgentThreadQueueKey('sl:D1', 'main', null, 'account')]: route(
+          'main',
+          '@Main',
+        ),
+      },
+      (arrival) => {
+        received.push(arrival);
+        return neverSettles;
+      },
+    );
+    try {
+      const message = {
+        type: 'message',
+        channel: 'D1',
+        ts: '123.45',
+        user: 'U1',
+        text: 'hi',
+      };
+
+      const ack = await deliver(message, 'one');
+
+      expect(ack).toHaveBeenCalledOnce();
+      expect(order).toEqual(['save', 'ack', 'receipt']);
+      expect(received).toEqual([
+        {
+          provider: 'slack',
+          chatJid: 'sl:D1',
+          messageRef: '123.45',
+          sender: 'U1',
+          content: 'hi',
+          hasAttachments: false,
+          providerAccountIds: ['account'],
+        },
+      ]);
+
+      save.mockResolvedValueOnce({
+        outcome: 'duplicate',
+        event: save.mock.calls[0]![0] as InboundEvent,
+      });
+      await deliver({ ...message, type: 'app_mention' }, 'two');
+      await deliver({ ...message, ts: '123.46', bot_id: 'B2' }, 'three');
+      await deliver({ ...message, ts: '123.47', edited: { ts: '1' } }, 'four');
+      expect(received).toHaveLength(1);
+    } finally {
+      vi.restoreAllMocks();
+      await channel.disconnect();
+    }
+  });
+
+  it('normalizes a leading bot mention in the arrival the same way as the decoded message', async () => {
+    const message = {
+      type: 'message',
+      channel: 'C1',
+      ts: '123.45',
+      user: 'U1',
+      text: '<@U_BOT> hello',
+    };
+    const contentWith = async (routes: Record<string, ConversationRoute>) => {
+      const received: InboundArrival[] = [];
+      const { channel, deliver } = await connectWithArrivalReceipt(
+        routes,
+        async (arrival) => void received.push(arrival),
+      );
+      try {
+        await deliver(message, 'one');
+        return received.map((arrival) => arrival.content);
+      } finally {
+        vi.restoreAllMocks();
+        await channel.disconnect();
+      }
+    };
+
+    expect(
+      await contentWith({
+        [makeAgentThreadQueueKey('sl:C1', 'main', null, 'account')]: route(
+          'main',
+          '@Main',
+        ),
+      }),
+    ).toEqual(['@Main hello']);
+    expect(
+      await contentWith({
+        [makeAgentThreadQueueKey('sl:C1', 'a', null, 'account')]: route(
+          'a',
+          '@A',
+        ),
+        [makeAgentThreadQueueKey('sl:C1', 'b', null, 'account')]: route(
+          'b',
+          '@B',
+        ),
+      }),
+    ).toEqual(['hello']);
+  });
 });

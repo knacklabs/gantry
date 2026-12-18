@@ -14,6 +14,10 @@ import type {
 } from '../application/identity/person-identity-service.js';
 import { isSessionCommandText } from '../application/sessions/session-command-parse.js';
 import type { logger as runtimeLogger } from '../infrastructure/logging/logger.js';
+import {
+  createArrivalReceipt,
+  type ArrivalReceiptDeps,
+} from './arrival-receipt.js';
 import { createInboundRouting } from './inbound-routing.js';
 
 interface InboundPersistenceDeps {
@@ -21,16 +25,30 @@ interface InboundPersistenceDeps {
   getConversationRoutes(): Record<string, ConversationRoute>;
   repository(): RuntimeMessageRepository;
   getTriggerPattern(trigger: string): RegExp;
-  logger: Pick<typeof runtimeLogger, 'info' | 'warn' | 'error'>;
+  logger: Pick<typeof runtimeLogger, 'debug' | 'info' | 'warn' | 'error'>;
   resolvePersonIdentity?(
     input: IdentityResolveInput,
   ): Promise<IdentityResolveResult>;
   harvest?(message: NewMessage): Promise<void>;
+  /** Live reaction path for the early seen receipt. Without it, none is sent. */
+  addReaction?: ArrivalReceiptDeps['addReaction'];
 }
 
 /** One persistence step for saved inbox work and adapters awaiting conversion. */
 export function createInboundPersistence(deps: InboundPersistenceDeps) {
   const routing = createInboundRouting(deps);
+  const { addReaction } = deps;
+  const acknowledgeArrival = addReaction
+    ? createArrivalReceipt({
+        appId: deps.appId,
+        routesForChat: routing.routesForChat,
+        getTriggerPattern: deps.getTriggerPattern,
+        repository: deps.repository,
+        resolvePersonIdentity: deps.resolvePersonIdentity,
+        addReaction,
+        logger: deps.logger,
+      })
+    : async () => {};
 
   async function isServiceMessage(chatJid: string, msg: NewMessage) {
     if (msg.is_from_me || msg.is_bot_message || !deps.resolvePersonIdentity)
@@ -86,6 +104,7 @@ export function createInboundPersistence(deps: InboundPersistenceDeps) {
 
   return {
     ...routing,
+    acknowledgeArrival,
     // Direct entry: the inbox worker must never wait for the compatibility queue.
     async handoff(
       value: InboundUnpackedMessage,

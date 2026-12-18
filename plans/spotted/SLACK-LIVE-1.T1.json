@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/core/test/e2e/inbound-inbox.postgres.e2e.test.ts\tfive cases fail the same way on the branch base and on this branch.",
+      "kind": "bug",
+      "path": "apps/core/test/e2e/inbound-inbox.postgres.e2e.test.ts",
+      "line": 205,
+      "text": "five cases fail the same way on the branch base and on this branch.",
+      "from": "worker",
+      "item": "SLACK-LIVE-1/T1",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

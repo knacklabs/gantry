@@ -25,6 +25,9 @@ import type {
   ProviderId,
 } from '@core/domain/provider/provider.js';
 import { logger } from '@core/infrastructure/logging/logger.js';
+import { createQueueReactionLifecycle } from '@core/app/bootstrap/live-reaction-lifecycle.js';
+import { createChannelWiringLiveUx } from '@core/app/bootstrap/channel-wiring-live-ux.js';
+import { findProviderAccountBinding } from '@core/app/bootstrap/channel-wiring-route-provider-account.js';
 import { createInboundPersistence } from '@core/runtime/inbound-persistence.js';
 import { processLiveAdmissionWorkItem } from '@core/runtime/message-loop.js';
 import { makeAgentThreadQueueKey } from '@core/shared/thread-queue-key.js';
@@ -32,6 +35,8 @@ import { createFakeChannelRuntime } from './fake-channel.js';
 import { createPostgresIntegrationRuntime } from './postgres-integration-runtime.js';
 
 let socket: EventEmitter;
+let userLookupGate: Promise<void> | undefined;
+let userLookupReached: (() => void) | undefined;
 vi.mock('@slack/bolt', () => ({
   SocketModeReceiver: class {
     client = new EventEmitter().on('slack_event', () => {});
@@ -53,7 +58,11 @@ vi.mock('@slack/bolt', () => ({
     client = {
       auth: { test: async () => ({ user_id: 'UBOT' }) },
       users: {
-        info: async () => ({ user: { profile: { display_name: 'Reader' } } }),
+        info: async () => {
+          userLookupReached?.();
+          await userLookupGate;
+          return { user: { profile: { display_name: 'Reader' } } };
+        },
       },
       conversations: { info: async () => ({ channel: { name: 'ops' } }) },
     };
@@ -62,9 +71,24 @@ vi.mock('@slack/bolt', () => ({
 
 export const root = '1700000000.001234';
 
+export interface SlackReplayRuntimeOptions {
+  /** Record Slack reaction calls and add reactions the way production does. */
+  recordReactions?: boolean;
+  /** Hold every agent turn for this long (real time) before it replies. */
+  turnHoldMs?: number;
+}
+
+export type SlackReactionCall = {
+  method: string;
+  channel: string | null;
+  timestamp: string | null;
+  name: string | null;
+};
+
 export async function createSlackReplayRuntime(
   mode: 'shared' | 'restart' | 'policy' = 'shared',
   existing?: Awaited<ReturnType<typeof createPostgresIntegrationRuntime>>,
+  options: SlackReplayRuntimeOptions = {},
 ) {
   const db =
     existing ??
@@ -81,6 +105,8 @@ export async function createSlackReplayRuntime(
     ensureCredentialBinding: async () => ({ created: false }),
     runAgent: async (group, input, _process, onOutput) => {
       calls.push({ account: group.providerAccountId, prompt: input.prompt });
+      if (options.turnHoldMs)
+        await new Promise((resolve) => setTimeout(resolve, options.turnHoldMs));
       const output = { status: 'success' as const, result: 'Delivered' };
       await onOutput?.(output);
       return output;
@@ -92,12 +118,43 @@ export async function createSlackReplayRuntime(
     sendStreamingChunk: async (...args) =>
       (await runtime.sendStreamingChunk(...args)) ?? false,
   });
+  const connectedChannels: BoundProviderAccountChannel[] = [];
+  const reactions: SlackReactionCall[] = [];
+  const arrivals: Promise<void>[] = [];
+  // The production live-UX dispatcher, bound to the channels connected below.
+  const liveUx = createChannelWiringLiveUx({
+    findBoundChannel: (jid, accountId) =>
+      findProviderAccountBinding(connectedChannels, jid, accountId)?.channel,
+    findBinding: (jid, accountId) => {
+      const bound = findProviderAccountBinding(
+        connectedChannels,
+        jid,
+        accountId,
+      );
+      return bound ? { channel: bound.channel, identity: bound } : undefined;
+    },
+    canStreamToJid: () => true,
+    logger,
+  });
+  const addReaction = options.recordReactions ? liveUx.addReaction : undefined;
+  if (options.recordReactions)
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      const params = new URLSearchParams(init.body as URLSearchParams);
+      reactions.push({
+        method: new URL(url).pathname.replace('/api/', ''),
+        channel: params.get('channel'),
+        timestamp: params.get('timestamp'),
+        name: params.get('name'),
+      });
+      return Response.json({ ok: true });
+    });
   const persistence = createInboundPersistence({
     appId,
     getConversationRoutes: app.getConversationRoutes,
     getTriggerPattern,
     logger,
     repository: () => db.ops,
+    addReaction,
   });
   const unexpected = async (): Promise<never> => {
     throw new Error('Unexpected inbox bypass');
@@ -115,7 +172,6 @@ export async function createSlackReplayRuntime(
     },
     persistence,
   );
-  const connectedChannels: BoundProviderAccountChannel[] = [];
   const stop = async () => {
     try {
       await Promise.all(
@@ -125,6 +181,8 @@ export async function createSlackReplayRuntime(
       await wiring.shutdown();
       await app.queue.shutdown(0);
       if (mode === 'policy') fs.writeFileSync(RUNTIME_SETTINGS_PATH, settings);
+      if (options.recordReactions) vi.unstubAllGlobals();
+      userLookupGate = undefined;
     }
   };
   const close = async () => {
@@ -238,6 +296,11 @@ agents:
       channelOpts: {
         conversationRoutes: app.getConversationRoutes,
         onMessage: unexpected,
+        acknowledgeArrival: (arrival) => {
+          const receipt = persistence.acknowledgeArrival(arrival);
+          arrivals.push(receipt);
+          return receipt;
+        },
         onChatMetadata: (...args) => db.ops.storeChatMetadata(...args),
       },
       inboundEnabled: true,
@@ -255,6 +318,21 @@ agents:
       close,
       stop,
       socket,
+      reactions,
+      /** Wait for every early arrival receipt started so far. */
+      async settleArrivals() {
+        await new Promise((resolve) => setImmediate(resolve));
+        await Promise.all(arrivals);
+      },
+      /** Make every Slack user lookup wait until `release` is called. */
+      holdUserLookups() {
+        let release!: () => void;
+        userLookupGate = new Promise<void>((resolve) => (release = resolve));
+        const reached = new Promise<void>(
+          (resolve) => (userLookupReached = resolve),
+        );
+        return { reached, release };
+      },
       async live(event: object) {
         const ack = vi.fn();
         socket.emit('slack_event', { body: { event }, ack });
@@ -286,6 +364,11 @@ agents:
           if (result === 'completed')
             await app.processGroupMessages(item.queueJid, {
               admissionAppId: appId,
+              // The same reaction setup a live turn gets in production.
+              onFirstProgress: createQueueReactionLifecycle({
+                queueJid: item.queueJid,
+                addReaction,
+              }).onFirstProgress,
             });
         }
       },

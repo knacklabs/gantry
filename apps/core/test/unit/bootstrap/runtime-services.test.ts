@@ -1003,8 +1003,6 @@ describe('startRuntimeServices', () => {
           existingRunLeaseFencingVersion: 1,
           onRunResult: expect.any(Function),
           onFirstProgress: expect.any(Function),
-          onFirstVisibleOutput: expect.any(Function),
-          onTurnTerminal: expect.any(Function),
         }),
       );
       const runOptions = vi.mocked(app.processGroupMessages).mock
@@ -1020,14 +1018,8 @@ describe('startRuntimeServices', () => {
         'seen',
         { threadId: 'thread-1' },
       );
-      await runOptions?.onFirstVisibleOutput?.();
       expect(channelWiring.removeReaction).not.toHaveBeenCalled();
-      expect(channelWiring.addReaction).toHaveBeenLastCalledWith(
-        'tg:primary',
-        'message-1',
-        'seen',
-        { threadId: 'thread-1' },
-      );
+      expect(channelWiring.addReaction).toHaveBeenCalledTimes(1);
       expect([...liveTurns.turns.values()]).toEqual([
         expect.objectContaining({
           appId: 'default',

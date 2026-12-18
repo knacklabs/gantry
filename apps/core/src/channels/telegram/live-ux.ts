@@ -2,7 +2,6 @@ import { LiveUxRateLimitError } from '../../domain/channel-live-ux.js';
 
 export function telegramReactionEmoji(emoji: string): string {
   if (emoji === 'seen') return '👀';
-  if (emoji === 'running') return '⏳';
   return emoji;
 }
 

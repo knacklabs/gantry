@@ -12,7 +12,11 @@ import {
 import { nowIso } from '../../shared/time/datetime.js';
 import { agentIdForFolder } from '../../domain/agent/agent-folder-id.js';
 import type { SlackMessageLike } from './channel-state.js';
-import type { InboundEventCodec } from '../../domain/ports/inbound-events.js';
+import type {
+  InboundArrival,
+  InboundEventCodec,
+  InboundSaveableEvent,
+} from '../../domain/ports/inbound-events.js';
 import { stableSha256Json } from '../../shared/stable-hash.js';
 import { asRecord, optionalString } from './canvas-support.js';
 import { shouldLogUnregisteredChatDrop } from '../unregistered-chat-drop-log.js';
@@ -22,6 +26,7 @@ import { routeSlackDeletion } from './slack-message-deletion.js';
 type SlackIngestOpts = Pick<
   ChannelOpts,
   | 'onMessage'
+  | 'acknowledgeArrival'
   | 'onChatMetadata'
   | 'conversationRoutes'
   | 'providerAccountId'
@@ -68,6 +73,124 @@ function dedupeRouteAliases(matches: SlackRouteMatch[]): SlackRouteMatch[] {
     }
   }
   return [...byIdentity.values()].map(({ match }) => match);
+}
+
+function slackInboundAccountIds(
+  opts: Pick<
+    SlackIngestOpts,
+    'providerAccountId' | 'inboundProviderAccountIds'
+  >,
+): Array<string | undefined> {
+  return opts.inboundProviderAccountIds?.length && opts.providerAccountId
+    ? opts.inboundProviderAccountIds
+    : [opts.providerAccountId];
+}
+
+/**
+ * Route matching and leading-mention rewrite, shared by the decoder and the
+ * early arrival check so the multi-route and mention rules cannot drift.
+ */
+export function slackRoutingView(input: {
+  event: Pick<SlackMessageLike, 'channel' | 'thread_ts'>;
+  routes: Record<string, ConversationRoute>;
+  providerAccountIds: ReadonlyArray<string | undefined>;
+  botUserId: string | null;
+}) {
+  const { event, botUserId } = input;
+  const jid = `sl:${event.channel}`;
+  const routeMatches = dedupeRouteAliases(
+    input.providerAccountIds.flatMap((providerAccountId) =>
+      findConversationRoutesForChat(
+        input.routes,
+        jid,
+        event.thread_ts,
+        providerAccountId,
+      ).map((match) => [...match, providerAccountId] as SlackRouteMatch),
+    ),
+  );
+  const singleRoute =
+    routeMatches.length === 1 ? routeMatches[0]?.[1] : undefined;
+  const normalize = (rawContent: string) =>
+    botUserId && singleRoute
+      ? rawContent.replace(
+          leadingBotMentionPattern(botUserId),
+          `${triggerForRoute(singleRoute)} `,
+        )
+      : botUserId && routeMatches.length > 1
+        ? rawContent.replace(leadingBotMentionPattern(botUserId), '')
+        : rawContent;
+  return {
+    routeMatches,
+    normalize,
+    /** The route the content is for, and the accounts that own it. */
+    select(contentForRouting: string) {
+      const triggeredRoutes =
+        routeMatches.length > 1
+          ? routeMatches.filter(([, route]) =>
+              buildTriggerPattern(triggerForRoute(route)).test(
+                contentForRouting.trim(),
+              ),
+            )
+          : [];
+      const group =
+        singleRoute ??
+        (triggeredRoutes.length === 1 ? triggeredRoutes[0]?.[1] : undefined);
+      const selectedProviderAccountIds = new Set(
+        (group
+          ? routeMatches.filter(([, route]) => route === group)
+          : routeMatches
+        ).map(([, , providerAccountId]) => providerAccountId),
+      );
+      return { group, selectedProviderAccountIds };
+    },
+  };
+}
+
+/**
+ * What a saved Slack event looks like before any lookup, or undefined when the
+ * decoder would drop it or the early check cannot judge it. No Slack calls.
+ */
+export function slackArrival(input: {
+  event: SlackMessageLike;
+  kind: string;
+  opts: SlackIngestOpts;
+  botUserId: string | null;
+  isLikelyGroupConversation: (channelId: string) => boolean;
+}): InboundArrival | undefined {
+  const { event, botUserId } = input;
+  if (input.kind !== 'message' || !botUserId) return;
+  if (!event.channel || !event.ts) return;
+  if (event.bot_id || event.edited) return;
+  if (event.subtype && event.subtype !== 'file_share') return;
+  if (event.user === botUserId) return;
+  const text = event.text?.trim() ?? '';
+  if (!text && !event.files?.length) return;
+  const view = slackRoutingView({
+    event,
+    routes: input.opts.conversationRoutes(),
+    providerAccountIds: slackInboundAccountIds(input.opts),
+    botUserId,
+  });
+  if (
+    view.routeMatches.length < 1 &&
+    input.isLikelyGroupConversation(event.channel)
+  )
+    return;
+  const content = view.normalize(text);
+  const { selectedProviderAccountIds } = view.select(content);
+  const providerAccountIds = [...selectedProviderAccountIds].filter(
+    (id): id is string => Boolean(id),
+  );
+  return {
+    provider: 'slack',
+    chatJid: `sl:${event.channel}`,
+    messageRef: event.ts,
+    ...(event.thread_ts ? { threadId: event.thread_ts } : {}),
+    sender: event.user || 'unknown',
+    content,
+    hasAttachments: Boolean(event.files?.length),
+    providerAccountIds,
+  };
 }
 
 export const classifySlackEvent: InboundEventCodec['classify'] = (
@@ -196,21 +319,13 @@ export async function decodeSlackMessage(
   const jid = `sl:${event.channel}`;
   const chatName = await input.resolveChannelName(event.channel);
   const isGroupConversation = input.isLikelyGroupConversation(event.channel);
-  const routes = input.opts.conversationRoutes();
-  const providerAccountIds =
-    input.opts.inboundProviderAccountIds?.length && input.opts.providerAccountId
-      ? input.opts.inboundProviderAccountIds
-      : [input.opts.providerAccountId];
-  const routeMatches = dedupeRouteAliases(
-    providerAccountIds.flatMap((providerAccountId) =>
-      findConversationRoutesForChat(
-        routes,
-        jid,
-        event.thread_ts,
-        providerAccountId,
-      ).map((match) => [...match, providerAccountId] as SlackRouteMatch),
-    ),
-  );
+  const view = slackRoutingView({
+    event,
+    routes: input.opts.conversationRoutes(),
+    providerAccountIds: slackInboundAccountIds(input.opts),
+    botUserId: input.botUserId,
+  });
+  const { routeMatches, normalize } = view;
   const identity = resolveInboundConversationIdentity({
     hasRegisteredRoute: routeMatches.length > 0,
     name: chatName,
@@ -226,8 +341,6 @@ export async function decodeSlackMessage(
       { providerAccountId: input.opts.providerAccountId },
     );
   }
-  const singleRoute =
-    routeMatches.length === 1 ? routeMatches[0]?.[1] : undefined;
   if (routeMatches.length < 1 && isGroupConversation) {
     if (shouldLogUnregisteredChatDrop('slack', jid)) {
       logger.info(
@@ -244,32 +357,8 @@ export async function decodeSlackMessage(
     return;
   }
   input.signal?.throwIfAborted();
-  const normalize = (rawContent: string) =>
-    input.botUserId && singleRoute
-      ? rawContent.replace(
-          leadingBotMentionPattern(input.botUserId),
-          `${triggerForRoute(singleRoute)} `,
-        )
-      : input.botUserId && routeMatches.length > 1
-        ? rawContent.replace(leadingBotMentionPattern(input.botUserId), '')
-        : rawContent;
-  const contentForRouting = normalize(event.text?.trim() ?? '');
-  const triggeredRoutes =
-    routeMatches.length > 1
-      ? routeMatches.filter(([, route]) =>
-          buildTriggerPattern(triggerForRoute(route)).test(
-            contentForRouting.trim(),
-          ),
-        )
-      : [];
-  const group =
-    singleRoute ??
-    (triggeredRoutes.length === 1 ? triggeredRoutes[0]?.[1] : undefined);
-  const selectedProviderAccountIds = new Set(
-    (group
-      ? routeMatches.filter(([, route]) => route === group)
-      : routeMatches
-    ).map(([, , providerAccountId]) => providerAccountId),
+  const { group, selectedProviderAccountIds } = view.select(
+    normalize(event.text?.trim() ?? ''),
   );
   const messageProviderAccountId =
     selectedProviderAccountIds.size === 1
@@ -309,4 +398,21 @@ export async function decodeSlackMessage(
         ? event.thread_ts
         : undefined,
   };
+}
+
+/** Early seen reaction for a saved message the employee will answer. */
+export async function acknowledgeSlackArrival(
+  event: InboundSaveableEvent,
+  input: Pick<
+    SlackMessageInput,
+    'opts' | 'botUserId' | 'isLikelyGroupConversation'
+  >,
+): Promise<void> {
+  if (!input.opts.acknowledgeArrival) return;
+  const arrival = slackArrival({
+    ...input,
+    event: event.payload as SlackMessageLike,
+    kind: event.kind,
+  });
+  if (arrival) await input.opts.acknowledgeArrival(arrival);
 }

@@ -212,7 +212,7 @@ describe('live UX dispatcher', () => {
       liveUx.addReaction('sl:C1', 'message-1', 'seen', {
         providerAccountId: 'account-one',
       }),
-      liveUx.addReaction('sl:C1', 'message-2', 'running', {
+      liveUx.addReaction('sl:C1', 'message-2', 'done', {
         providerAccountId: 'account-two',
       }),
     ]);
@@ -223,7 +223,7 @@ describe('live UX dispatcher', () => {
     );
     expect(accountOne.reactionSet('sl:C1', 'message-2')).toEqual(new Set());
     expect(accountTwo.reactionSet('sl:C1', 'message-2')).toEqual(
-      new Set(['running']),
+      new Set(['done']),
     );
     expect(warn).toHaveBeenCalledWith(
       expect.objectContaining({ operation: 'reaction.add', jid: 'sl:C1' }),
@@ -557,8 +557,8 @@ describe('live UX dispatcher', () => {
       await vi.waitFor(() => expect(wait).toHaveBeenCalledOnce());
       const superseding =
         rateLimitedOperation === 'add'
-          ? liveUx.removeReaction('tg:42', '10', 'running')
-          : liveUx.addReaction('tg:42', '10', 'running');
+          ? liveUx.removeReaction('tg:42', '10', 'done')
+          : liveUx.addReaction('tg:42', '10', 'done');
       expect(addReaction).toHaveBeenCalledTimes(
         rateLimitedOperation === 'add' ? 1 : 0,
       );

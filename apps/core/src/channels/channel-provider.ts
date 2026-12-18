@@ -22,10 +22,13 @@ import {
 } from '../domain/types.js';
 import type { PreparedPermissionCardSink } from '../domain/permission-card.js';
 import type {
+  InboundArrival,
   InboundEventCodec,
   InboundEventSaver,
   SlackReplay,
 } from '../domain/ports/inbound-events.js';
+
+export type { InboundArrival };
 import type { RuntimeSettings } from '../config/settings/runtime-settings.js';
 import type { RuntimeLeasePort } from '../domain/ports/runtime-lease.js';
 import type { RuntimeSecretProvider } from '../domain/ports/runtime-secret-provider.js';
@@ -94,6 +97,7 @@ export interface ChannelOpts {
   inboundProviderAccountIds?: string[];
   agentId?: string;
   onMessage: OnInboundMessage;
+  acknowledgeArrival?: (arrival: InboundArrival) => Promise<void>;
   ensureMessageRoute?: (
     chatJid: string,
     message: NewMessage,
