@@ -59,8 +59,12 @@ type ThreadStatusEntry = {
   text: string;
   sentAt: number;
   progressText?: string;
-  /** The app posted into the thread (Slack cleared the line) or the status is final. */
+  /** The turn replied or ended: the heartbeat must not show the line again. */
   replied: boolean;
+  /** A terminal status text that must stay on screen: nothing clears it. */
+  final?: boolean;
+  /** The line was already written empty, so the turn-end clear can skip. */
+  cleared?: boolean;
 };
 
 export interface SlackThreadStatus {
@@ -90,6 +94,8 @@ export function createSlackThreadStatus(deps: {
   logger: SlackThreadStatusLogger;
 }): SlackThreadStatus {
   const entries = new Map<string, ThreadStatusEntry>();
+  /** Keys whose first "is thinking…" write is in flight; `replied` notes a reply that landed meanwhile. */
+  const inFlight = new Map<string, { replied: boolean }>();
   const channelLatches = new Map<string, number>();
   const transientBackoffUntil = new Map<string, number>();
   let accountLatchUntil = 0;
@@ -159,9 +165,11 @@ export function createSlackThreadStatus(deps: {
     channelId: string,
     threadTs: string,
   ): Promise<{ code?: string }> => {
-    const outcome = await write(channelId, threadTs, '');
-    entries.delete(entryKey(channelId, threadTs));
-    return outcome;
+    try {
+      return await write(channelId, threadTs, '');
+    } finally {
+      entries.delete(entryKey(channelId, threadTs));
+    }
   };
 
   return {
@@ -179,6 +187,8 @@ export function createSlackThreadStatus(deps: {
       )
         return;
       let code: string | undefined;
+      const flight = { replied: false };
+      inFlight.set(key, flight);
       try {
         ({ code } = await write(channelId, threadTs, text));
       } catch (err) {
@@ -186,17 +196,21 @@ export function createSlackThreadStatus(deps: {
         // until the backoff ends.
         transientBackoffUntil.set(key, nowMs() + TRANSIENT_BACKOFF_MS);
         throw err;
+      } finally {
+        inFlight.delete(key);
       }
       transientBackoffUntil.delete(key);
       if (code) {
         latch({ channelId, threadTs, code }, REFUSED_MESSAGE);
         return;
       }
+      // A reply may have landed while this write was in flight; keep that so
+      // the end-of-turn clear still happens and the heartbeat stays off.
       entries.set(key, {
         text,
         sentAt: nowMs(),
         progressText: entry?.progressText,
-        replied: false,
+        replied: flight.replied || (entries.get(key)?.replied ?? false),
       });
     },
 
@@ -204,7 +218,7 @@ export function createSlackThreadStatus(deps: {
       const key = entryKey(channelId, threadTs);
       transientBackoffUntil.delete(key);
       const entry = entries.get(key);
-      if (!entry || entry.replied || isLatched(channelId)) {
+      if (!entry || entry.final || entry.cleared || isLatched(channelId)) {
         entries.delete(key);
         return;
       }
@@ -217,42 +231,43 @@ export function createSlackThreadStatus(deps: {
       const key = entryKey(channelId, threadTs);
       const fields = { channelId, threadTs, statusText: text, ...logFields };
       try {
-        if (!text && entries.get(key)?.replied) {
-          // Slack already cleared the line. Keep the replied guard so the
-          // heartbeat cannot bring "is thinking…" back; clear() drops it.
-        } else {
-          const { code } = text
-            ? await write(channelId, threadTs, text)
-            : await clearLine(channelId, threadTs);
-          if (code) {
-            latch({ channelId, threadTs, code }, PROGRESS_FAILED_MESSAGE, {
-              ...logFields,
-              statusText: text,
-            });
-            return false;
-          }
+        const { code } = await write(channelId, threadTs, text);
+        if (code) {
+          latch({ channelId, threadTs, code }, PROGRESS_FAILED_MESSAGE, {
+            ...logFields,
+            statusText: text,
+          });
+          return false;
         }
       } catch (err) {
         deps.logger.warn({ ...fields, err }, PROGRESS_FAILED_MESSAGE);
         return false;
       }
-      if (text) {
-        // A terminal status stays: it is final, so no refresh or clear touches it.
-        entries.set(key, {
-          text,
-          sentAt: nowMs(),
-          progressText: done ? undefined : text,
-          replied: done,
-        });
-      }
+      // Empty text cleared the line; keep the entry replied so the heartbeat
+      // cannot bring "is thinking…" back. A terminal status text is final.
+      entries.set(key, {
+        text,
+        sentAt: nowMs(),
+        progressText: done || !text ? undefined : text,
+        replied: done || !text,
+        final: done && Boolean(text),
+        cleared: !text,
+      });
       deps.logger.info(fields, 'Progress lifecycle slack thread status sent');
       return true;
     },
 
     replyPosted(channelId, threadTs) {
       if (!threadTs) return;
-      const entry = entries.get(entryKey(channelId, threadTs));
+      const key = entryKey(channelId, threadTs);
+      const entry = entries.get(key);
       if (entry) entry.replied = true;
+      // No entry yet: if the first write is in flight, note the reply so the
+      // end-of-turn clear still removes what that write shows.
+      else {
+        const flight = inFlight.get(key);
+        if (flight) flight.replied = true;
+      }
     },
   };
 }
