@@ -228,7 +228,7 @@ describe('capabilityStatusText access projection', () => {
     expect(text).not.toContain('["sheets","get","*"]');
   });
 
-  it('the dispatcher schema, risk and enforcement are unchanged', async () => {
+  it('the dispatcher keeps its schema and grant restrictions while its action requires classification', async () => {
     setRunnerEnv({ GANTRY_AGENT_ACCESS_PRESET: 'full' });
     vi.resetModules();
     const { registerCapabilityRunTool } =
@@ -266,7 +266,7 @@ describe('capabilityStatusText access projection', () => {
         toolName: 'mcp__gantry__capability_run',
         toolInput: { capabilityId: 'sheets.read', args: [] },
       }).verdict,
-    ).toBe('high');
+    ).toBe('ambiguous');
     expect(HOST_AUTHORIZED_MCP_PROXY_DISPATCHERS).toContain('capability_run');
     expect(DURABLE_GRANT_EXCLUDED_DISPATCHERS).toContain('capability_run');
   });

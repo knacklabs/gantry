@@ -1,0 +1,108 @@
+{
+  "accounting_since": "2026-12-16T09:27:58.757012+00:00",
+  "branch": "task/ONBOARD-CHANNEL-SEARCH-T1",
+  "chat": {
+    "approval": "da0d1bad065068cb331dae327e8eddef50a9995c09481ac62b7c773b8182018b",
+    "claude": null,
+    "conversation": "01a27e2e-498a-7952-8454-9a9d11d19e77",
+    "head": null,
+    "start": "f366c351cd668a7e0b634db1a8c7e4b97a5efffa"
+  },
+  "human_touches": 0,
+  "known": [
+    {
+      "area": "apps/core/src/adapters/storage/postgres/repositories/onboarding/workspace-store.postgres.ts",
+      "file": "apps/core/src/adapters/storage/postgres/repositories/onboarding/workspace-store.postgres.ts",
+      "gain": 4,
+      "harm": 3,
+      "line": 371,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Clear repeated Slack cursors before returning search results",
+      "work": 2
+    },
+    {
+      "area": "apps/core/test/integration/onboarding-workspace.postgres.integration.test.ts",
+      "file": "apps/core/test/integration/onboarding-workspace.postgres.integration.test.ts",
+      "gain": 3,
+      "harm": 3,
+      "line": 731,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Gate: bounded search resume, whole-page results and repeated cursors",
+      "work": 2
+    }
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "f44e31dfb260c6a2e32b99b4a03963c68a7c7c42fd829bfcd469ad1acc5361fc",
+    "changed": "fa116bb82634755bcf97345f0e3564f22cccff30d9223ecf5e1f74b3d93e6de1",
+    "commit": "674d5aecf6507ecb7c4f9005e085c4208b0d7c8c",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "d7a72179-8424-4661-b564-eb15d4e04a96",
+    "last_finding_number": 2,
+    "status": "clean"
+  },
+  "round": 3,
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-16T09:27:58.733783+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-16T09:28:11.564507+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-16T09:34:44.675180+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-16T09:36:31.147398+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-16T09:47:21.026598+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-16T09:53:31.772725+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-16T09:58:06.611955+00:00",
+      "round": 2,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-16T10:03:09.063538+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-16T10:08:29.727888+00:00",
+      "round": 3,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-16T10:12:54.649215+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": "8a0d2285-d331-4ca3-9c75-b34de21ab7b9",
+    "head": "e4a2d1c46df55d27cfdaf504e8ff5d730017fa76",
+    "keys": {},
+    "round": 2
+  },
+  "touch_tracking": true,
+  "worker": "codex"
+}

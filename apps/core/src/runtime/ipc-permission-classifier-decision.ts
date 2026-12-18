@@ -1,3 +1,4 @@
+import { isSemanticCapabilityRule } from '../shared/semantic-capability-ids.js';
 import { firstPersistentRule } from '../domain/permission-decision.js';
 import { evaluatePermissionDeterministicRails } from '../domain/permission-deterministic-rails.js';
 import type {
@@ -183,8 +184,9 @@ export async function resolvePermissionIpcDecision(input: {
       });
     },
     skipClassifierVerdictCache: Boolean(
+      isSemanticCapabilityRule(input.request.toolName) ||
       gantryNativeCanonicalToolName(input.request.toolName)?.canonical ===
-      'capability_run',
+        'capability_run',
     ),
     analysis,
     ...(humanDecisionProjection ? { humanDecisionProjection } : {}),

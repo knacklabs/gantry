@@ -1820,7 +1820,7 @@
         "WCAG 2.1 AA: keyboard operable, labelled controls, contrast, zoom to 200%, screen-reader names on actions"
       ],
       "order": 90,
-      "status": "pending",
+      "status": "superseded",
       "epic": "ai-employee-v1",
       "skill": "fullstack",
       "depends_on": [
@@ -1831,7 +1831,8 @@
         "RBAC-1"
       ],
       "origin": "adhoc",
-      "spec": "docs/specs/console-ai-employee-management.md"
+      "spec": "docs/specs/console-ai-employee-management.md",
+      "superseded_by": "docs/specs/v2-first-agent-onboarding.md"
     },
     {
       "key": "PEOPLE-UI-1",
@@ -2594,6 +2595,100 @@
       "spec": "docs/specs/job-background-work-saves.md",
       "status": "pending",
       "order": 163
+    },
+    {
+      "key": "ONBOARD-2",
+      "title": "Browser onboarding for the first AI employee",
+      "spec": "docs/specs/v2-first-agent-onboarding.md",
+      "status": "pending",
+      "order": 164
+    },
+    {
+      "key": "CONSOLE-1",
+      "title": "V2 Console redesign",
+      "spec": "docs/specs/console-v2-redesign.md",
+      "status": "pending",
+      "order": 165
+    },
+    {
+      "key": "JOBROUTE-1",
+      "title": "Approve job notifications sent to another conversation",
+      "order": 166
+    },
+    {
+      "key": "SLACK-REPLAY-1",
+      "title": "Recover Slack messages after reconnecting",
+      "order": 167
+    },
+    {
+      "key": "DIALOG-1",
+      "title": "Make console dialogs fit their content",
+      "order": 168
+    },
+    {
+      "key": "FULLTEST-1",
+      "title": "Restore the full test run",
+      "order": 169
+    },
+    {
+      "key": "CONSOLEDATA-1",
+      "title": "Connect console activity to real data",
+      "order": 170
+    },
+    {
+      "key": "CONSOLE-DATA-1",
+      "title": "Connect console screens to real data",
+      "order": 171
+    },
+    {
+      "key": "EMPLOYEE-DELETE",
+      "title": "Delete an AI employee",
+      "order": 172
+    },
+    {
+      "key": "CONSOLE-WIDTH-1",
+      "title": "Make console page widths consistent",
+      "order": 172
+    },
+    {
+      "key": "ONBOARD-CONNECT-1",
+      "title": "Restore the Connect workspace experience",
+      "order": 173
+    },
+    {
+      "key": "CONSOLE-LOADING-1",
+      "title": "Keep console navigation steady while pages load",
+      "order": 174
+    },
+    {
+      "key": "ONBOARD-CHANNEL-SEARCH",
+      "title": "Find Slack channels during onboarding",
+      "order": 175
+    },
+    {
+      "key": "ONBOARD-3",
+      "title": "Select Slack channels in Assign Work",
+      "order": 176
+    },
+    {
+      "key": "CONSOLE-TABLES-1",
+      "title": "Consistent Console tables and page headers",
+      "order": 176
+    },
+    {
+      "key": "SLACK-PEOPLE-1",
+      "title": "Show clear Slack names in onboarding",
+      "order": 177
+    },
+    {
+      "key": "ONBOARDING-SAY-HELLO",
+      "title": "Restore the Say Hello design",
+      "order": 178
+    },
+    {
+      "key": "SLACK-LIVE-1",
+      "title": "Slack: show right away that the employee got the message and is working on it",
+      "order": 179
     }
   ],
   "epics": [

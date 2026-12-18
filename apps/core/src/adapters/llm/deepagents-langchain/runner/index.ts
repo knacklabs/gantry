@@ -21,10 +21,7 @@ import {
   isDeepAgentPartialUsage,
 } from './stream-normalizer-partial-usage.js';
 import type { OpenRouterProviderPreferences } from './model-factory.js';
-import {
-  drainIpcInput,
-  prepareInteractiveIpcInputDir,
-} from '../../../../runner/runner-ipc-input.js';
+import { prepareInteractiveIpcInputDir } from '../../../../runner/runner-ipc-input.js';
 import { isAbortError, startDeepAgentLiveControl } from './live-control.js';
 import { startDeepAgentJobHeartbeat } from './job-heartbeat.js';
 import {
@@ -185,7 +182,8 @@ async function runScheduled(agentInput: DeepAgentRunnerInput): Promise<void> {
 }
 
 async function runInteractive(agentInput: DeepAgentRunnerInput): Promise<void> {
-  prepareInteractiveIpcInputDir();
+  // Only task directories are reused. A close in a fresh run directory is live.
+  if (agentInput.parentTaskId) prepareInteractiveIpcInputDir();
 
   const sessionId =
     agentInput.sessionId ?? DeepAgentSessionStore.newSessionId();
@@ -196,7 +194,10 @@ async function runInteractive(agentInput: DeepAgentRunnerInput): Promise<void> {
   // IPC-input dir for a `_close` sentinel (host /stop or close-stdin) and for
   // mid-stream follow-up messages. A close aborts the in-flight LangGraph stream
   // via its signal.
-  const liveControl = startDeepAgentLiveControl({ log });
+  const liveControl = startDeepAgentLiveControl({
+    log,
+    parentTaskId: agentInput.parentTaskId,
+  });
   try {
     if (!agentInput.deepAgentCheckpointer) {
       throw new Error(
@@ -233,34 +234,11 @@ async function runInteractive(agentInput: DeepAgentRunnerInput): Promise<void> {
       sessionInit: true,
     });
 
-    // Follow-ups already queued before the turn started are appended to the
-    // first prompt (pre-existing one-shot drain). Mid-stream follow-ups are
-    // buffered by the live-control loop and drive additional turns below.
-    let pendingFollowups = drainIpcInput(log);
-
-    // Run one or more turns: each turn streams deltas until completion or until
-    // STOP aborts it. Exactly ONE terminal marker frame is emitted per
-    // user-visible turn — the normalizer streams deltas only and returns the
-    // terminal payload; this loop emits the single terminal frame, folding in
-    // the continuation/stop decision (R2/R3), mirroring the Anthropic
-    // query-loop's per-result frame.
-    let firstTurn = true;
+    const { inbox } = liveControl;
+    let turnInput = agentInput;
     let turnNumber = 0;
     const runNonce = randomUUID();
     for (;;) {
-      const followupText = pendingFollowups.join('\n');
-      const turnInput =
-        pendingFollowups.length > 0
-          ? {
-              ...agentInput,
-              prompt: firstTurn
-                ? `${agentInput.prompt}\n${followupText}`
-                : followupText,
-            }
-          : agentInput;
-      pendingFollowups = [];
-      firstTurn = false;
-
       let stoppedThisTurn = false;
       let turn: Awaited<ReturnType<typeof runDeepAgentTurn>> | undefined;
       try {
@@ -284,6 +262,17 @@ async function runInteractive(agentInput: DeepAgentRunnerInput): Promise<void> {
           includeMemoryContext,
           toolSuccessLedger,
           emit: writeRunnerFrame,
+          steering: liveControl,
+          onModelStart: () => {
+            const deliveredCommandIds = inbox.confirmStep().filter(Boolean);
+            if (deliveredCommandIds.length) {
+              writeRunnerFrame({
+                status: 'success',
+                result: null,
+                deliveredCommandIds,
+              });
+            }
+          },
           log,
           signal: liveControl.signal,
         });
@@ -315,33 +304,17 @@ async function runInteractive(agentInput: DeepAgentRunnerInput): Promise<void> {
         return;
       }
 
-      const moreFollowups = liveControl.takeBufferedFollowups();
-      if (moreFollowups.length > 0) {
-        // Continue with the buffered follow-up(s) as a fresh turn. The terminal
-        // frame for THIS turn carries `continuedByFollowup` (single marker) so
-        // the host continues the run instead of completing+dequeuing it.
-        pendingFollowups = moreFollowups;
-        writeRunnerFrame({
-          status: 'success',
-          result: turn?.terminalResult ?? null,
-          newSessionId: sessionId,
-          continuedByFollowup: true,
-          ...(turn?.terminalUsage ? { usage: turn.terminalUsage } : {}),
-          ...(turn?.usageEventId ? { usageEventId: turn.usageEventId } : {}),
-          ...(turn?.terminalContextUsage
-            ? { contextUsage: turn.terminalContextUsage }
-            : {}),
-          ...runtimeEventsForTurn(turn),
-        });
-        continue;
-      }
-
-      // Single terminal marker for the final turn: the run is complete.
-      liveControl.stop();
+      const fallback = inbox.takeForNextTurn();
       writeRunnerFrame({
         status: 'success',
         result: turn?.terminalResult ?? null,
         newSessionId: sessionId,
+        ...(fallback
+          ? {
+              continuedByFollowup: true,
+              followupReplyTarget: fallback.followupReplyTarget,
+            }
+          : {}),
         ...(turn?.terminalUsage ? { usage: turn.terminalUsage } : {}),
         ...(turn?.usageEventId ? { usageEventId: turn.usageEventId } : {}),
         ...(turn?.terminalContextUsage
@@ -349,10 +322,14 @@ async function runInteractive(agentInput: DeepAgentRunnerInput): Promise<void> {
           : {}),
         ...runtimeEventsForTurn(turn),
       });
-      break;
+      if (!fallback) break;
+      turnInput = {
+        ...agentInput,
+        prompt: fallback.items.map((item) => item.renderedText).join('\n'),
+      };
     }
   } catch (err) {
-    liveControl.stop();
+    liveControl.inbox.close('end');
     writeRunnerFrame({
       status: 'error',
       result: null,
@@ -362,6 +339,7 @@ async function runInteractive(agentInput: DeepAgentRunnerInput): Promise<void> {
     });
     process.exit(1);
   } finally {
+    liveControl.stop();
     if (checkpointer) await checkpointer.end().catch(() => {});
   }
 }

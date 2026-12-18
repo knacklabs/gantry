@@ -1,112 +1,99 @@
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
-import { Boxes, Settings2 } from 'lucide-react';
+import { Boxes, Lock } from 'lucide-react';
 
-import { useConnectionGate } from '../../../ui/compositions/connection-gate';
-import { MetricTile } from '../../../ui/compositions/metric-tile';
-import { SelectField } from '../../../ui/compositions/select-field';
+import { PageContainer } from '../../../ui/compositions/page-container';
 import { PageHeader } from '../../../ui/compositions/page-header';
+import { PageState } from '../../../ui/compositions/page-state';
 import { Panel } from '../../../ui/compositions/panel';
-import { StatusBadge } from '../../../ui/compositions/status-badge';
+import { SelectField } from '../../../ui/compositions/select-field';
+import { StatusList } from '../../../ui/compositions/status-list';
 import { Badge } from '../../../ui/primitives/badge';
-import { Button } from '../../../ui/primitives/button';
-import { modelPreviewQuery } from '../runtime-queries';
-
-const families = ['all', 'Anthropic', 'OpenAI', 'OpenRouter'] as const;
+import { AgentDetailReadState } from '../../agents/detail/agent-detail-read-state';
+import { modelsQuery } from '../runtime-queries';
 
 export function ModelsRoute() {
-  const search = useSearch({ from: '/runtime/models' });
-  const navigate = useNavigate({ from: '/runtime/models' });
-  const { data } = useQuery(modelPreviewQuery);
-  const { requestConnection } = useConnectionGate();
-  const visible = data.filter(
-    (model) => search.family === 'all' || model.family === search.family,
-  );
-  const totalRequests = data.reduce((sum, model) => sum + model.requests24h, 0);
-
   return (
-    <div className="mx-auto grid w-full max-w-[1120px] gap-6">
+    <PageContainer>
       <PageHeader
         eyebrow="Runtime"
         title="Models"
-        description="Friendly aliases, harness compatibility, readiness, and usage."
-        action={
-          <Button onClick={() => requestConnection('Change model defaults')}>
-            <Settings2 size={16} aria-hidden="true" />
-            Model defaults
-          </Button>
-        }
+        description="Models your employees can use."
       />
-      <div className="grid gap-3 sm:grid-cols-3">
-        <MetricTile
-          label="Aliases"
-          value={String(data.length)}
-          detail="registered preview routes"
-        />
-        <MetricTile
-          label="Requests · 24h"
-          value={String(totalRequests)}
-          detail="across all aliases"
-        />
-        <MetricTile label="Cost · 24h" value="$12.40" detail="of $50 budget" />
-      </div>
-      <div className="max-w-[240px]">
-        <SelectField
-          label="Model family"
-          value={search.family}
-          options={families.map((value) => ({
-            label: value === 'all' ? 'All families' : value,
-            value,
-          }))}
-          onValueChange={(family) => void navigate({ search: { family } })}
-        />
-      </div>
-      <Panel
-        title="Model catalog"
-        description={`${visible.length} aliases shown`}
-        action={<Boxes size={17} aria-hidden="true" />}
-      >
-        <div className="divide-y divide-border">
-          {visible.map((model) => (
-            <article
-              className="grid gap-4 px-5 py-5 lg:grid-cols-[minmax(0,1fr)_auto]"
-              key={model.alias}
-            >
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <strong className="font-mono text-sm text-text">
-                    {model.alias}
-                  </strong>
-                  <Badge>{model.family}</Badge>
-                  <StatusBadge status={model.readiness} />
-                </div>
-                <p className="mt-3 mb-0 text-xs text-text-secondary">
-                  Compatible harnesses
-                </p>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {model.compatibleHarnesses.map((harness) => (
-                    <Badge key={harness}>{harness}</Badge>
-                  ))}
-                </div>
-              </div>
-              <dl className="m-0 grid grid-cols-3 gap-5 text-right text-xs">
-                <Usage label="Requests" value={String(model.requests24h)} />
-                <Usage label="Tokens" value={model.tokens24h} />
-                <Usage label="Cost" value={model.cost24h} />
-              </dl>
-            </article>
-          ))}
-        </div>
-      </Panel>
-    </div>
+      <ModelCatalog />
+    </PageContainer>
   );
 }
 
-function Usage({ label, value }: { label: string; value: string }) {
+function ModelCatalog() {
+  const search = useSearch({ from: '/runtime/models' });
+  const navigate = useNavigate({ from: '/runtime/models' });
+  const query = useQuery(modelsQuery);
+  if (!query.isSuccess || query.fetchStatus === 'paused') {
+    return <AgentDetailReadState label="models" query={query} />;
+  }
+  if (!query.data) {
+    return (
+      <PageState
+        kind="error"
+        icon={<Lock aria-hidden="true" />}
+        title="Access restricted"
+        description="Ask your administrator for access to models."
+      />
+    );
+  }
+  const { models } = query.data;
+  if (!models.length) {
+    return (
+      <PageState
+        kind="empty"
+        icon={<Boxes aria-hidden="true" />}
+        title="No models in the catalog"
+        description="Ask your administrator to check the model catalog."
+      />
+    );
+  }
+  const providers = [
+    ...new Set(models.map((model) => model.routeLabel)),
+  ].sort();
+  const provider = providers.includes(search.family) ? search.family : 'all';
+  const visible = models.filter(
+    (model) => provider === 'all' || model.routeLabel === provider,
+  );
+
   return (
-    <div>
-      <dt className="text-text-muted">{label}</dt>
-      <dd className="mt-1 ml-0 font-mono text-text">{value}</dd>
-    </div>
+    <Panel
+      title="Model catalog"
+      action={
+        <div className="w-full sm:w-56">
+          <SelectField
+            label="Provider"
+            value={provider}
+            options={[
+              { label: 'All providers', value: 'all' },
+              ...providers.map((label) => ({ label, value: label })),
+            ]}
+            onValueChange={(family) => void navigate({ search: { family } })}
+          />
+        </div>
+      }
+    >
+      <StatusList
+        items={visible.map((model) => ({
+          id: model.id,
+          label: <span className="wrap-anywhere">{model.displayName}</span>,
+          detail: <span className="wrap-anywhere">{model.routeLabel}</span>,
+          tone: model.available ? 'success' : 'neutral',
+          action: (
+            <Badge
+              className="text-text"
+              variant={model.available ? 'success' : 'neutral'}
+            >
+              {model.available ? 'Configured' : 'Not configured'}
+            </Badge>
+          ),
+        }))}
+      />
+    </Panel>
   );
 }

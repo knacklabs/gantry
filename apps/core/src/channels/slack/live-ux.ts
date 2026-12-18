@@ -1,28 +1,21 @@
-import { LiveUxRateLimitError } from '../../domain/channel-live-ux.js';
+import {
+  LiveUxRateLimitError,
+  type LiveUxCanonicalTarget,
+} from '../../domain/channel-live-ux.js';
 import { slackRateLimitRetryDelayMs } from './channel-retry-delay.js';
 
 export function slackReactionName(emoji: string): string {
   if (emoji === 'seen') return 'eyes';
-  if (emoji === 'running') return 'hourglass_flowing_sand';
   return emoji.replace(/^:+|:+$/g, '');
 }
 
 export const SLACK_LIVE_UX_CAPABILITY = {
-  typing: 'none',
+  typing: 'expiring',
   reactions: { removal: 'exact' },
-  canonicalTarget: (
-    target:
-      | { operation: 'typing'; jid: string }
-      | {
-          operation: 'reaction';
-          jid: string;
-          messageRef: string;
-          emoji: string;
-        },
-  ) => ({
+  canonicalTarget: (target: LiveUxCanonicalTarget) => ({
     key:
       target.operation === 'typing'
-        ? `typing\n${target.jid}`
+        ? `typing\n${target.jid}\n${target.threadId ?? ''}`
         : `reaction\n${target.jid}\n${target.messageRef}\n${slackReactionName(target.emoji)}`,
   }),
 } as const;

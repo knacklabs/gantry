@@ -1,0 +1,96 @@
+{
+  "accounting_since": "2026-12-15T08:27:43.155997+00:00",
+  "branch": "task/EMPLOYEE-DELETE-A1",
+  "chat": {
+    "approval": "2cc96facfd88dd8bf18ec1177b93d1d5e5a70976c4227798ebb6dac620abf3ad",
+    "claude": null,
+    "conversation": "01a278d9-b8bb-7823-9257-80fcdd141ad3",
+    "head": null,
+    "start": "502c4a10a7076e67c1dcded27b9c6f0a26bc0d6c"
+  },
+  "human_touches": 0,
+  "known": [
+    {
+      "area": "apps/core/src/adapters/storage/postgres/repositories/employee-archive-repository.postgres.ts",
+      "file": "apps/core/src/adapters/storage/postgres/repositories/employee-archive-repository.postgres.ts",
+      "gain": 5,
+      "harm": 4,
+      "line": 95,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": true,
+      "title": "Disputed keep 9: Archived Slack attachments lose the workspace needed for deletion",
+      "work": 3
+    },
+    {
+      "area": "apps/core/test/integration/employee-archive.postgres.integration.test.ts",
+      "file": "apps/core/test/integration/employee-archive.postgres.integration.test.ts",
+      "gain": 3,
+      "harm": 3,
+      "line": 322,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Test: In Archives a person can view what was kept for each deleted employee and permanently delete any part of it or all of it.",
+      "work": 2
+    }
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "e07f52ba18b2f6a24391db3ab97968360e74b6ae0b6bb49fb03288b472d40a40",
+    "changed": "7c246ecd3fc73e77e28e62893c1cd8f6f0b73658933a37eb4761456c807a8806",
+    "commit": "337dacf7dfb58c31c4d490e25845d02f93bf907b",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "d8c41c6f-4133-407b-8d4b-50461cabd33d",
+    "last_finding_number": 2,
+    "status": "clean"
+  },
+  "round": 3,
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-15T08:27:43.129489+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-15T08:37:42.630568+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-15T08:50:29.538346+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-15T08:50:33.163381+00:00",
+      "round": 2,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-15T08:58:29.359928+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-15T09:01:36.727820+00:00",
+      "round": 3,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-15T09:05:38.533814+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": "295f7d55-26f1-461e-96e7-2b822992e2f3",
+    "head": "5d2d5f16bc5257d51e69733ecdd4d1c60ab0b50a",
+    "keys": {},
+    "round": 2
+  },
+  "touch_tracking": true,
+  "worker": "codex"
+}

@@ -1,0 +1,61 @@
+{
+  "base": "5aa99de07e4f808d601379a058a3451187a681dd",
+  "branch": "fix/uneven-spacing-widely-tracked-uppercase",
+  "chat": {
+    "approval": null,
+    "claude": null,
+    "conversation": "01a26f8f-37bf-7333-ae8f-c1b8cd766306",
+    "head": null,
+    "start": "4d35e27d1f62fcc8f71c386df699cb8a94f1aee8"
+  },
+  "done_when": "Both screens use a 4px spacing grid and sentence case labels, name the sign-in context clearly, retain the existing design and 10-minute link, and have updated wording coverage and light and dark screenshots in the pull request.",
+  "fix_kind": "ui",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "known": [],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "cd6fa5602a1565beaaf591b4bed8e820e9e9b7c3d3a80d04749e594ef09c299a",
+    "changed": "f91b46eed408655e8cbf4d2791dc6a1c61f028e7687dca5f072830fd98cc5d22",
+    "commit": "9a3cf2756d32bc01805f2dffef2267bc6dece417",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "0026ed17-9f03-4846-a135-dfe9addf2b8c",
+    "last_finding_number": 0,
+    "status": "clean"
+  },
+  "round": 1,
+  "scope": [
+    "apps/core/test/e2e/browser-sign-in.postgres.e2e.test.ts",
+    "apps/web/src/features/auth/auth-pages.tsx",
+    "apps/web/src/styles.css"
+  ],
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-13T13:18:24.349611+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-13T13:19:45.169857+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-13T13:24:40.564393+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": null,
+    "head": "40d96bb1072a95a609632714b711451dbaff9de5",
+    "keys": {},
+    "round": null
+  },
+  "touch_tracking": true,
+  "why": "Uneven spacing, widely tracked uppercase labels, punctuation and a generic greeting make the sign-in screens less consistent and clear.",
+  "worker": "codex"
+}

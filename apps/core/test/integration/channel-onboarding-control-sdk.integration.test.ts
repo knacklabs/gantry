@@ -820,4 +820,87 @@ describe('provider conversation onboarding control SDK integration', () => {
       await server.close();
     }
   });
+  it('pages Slack discovery through the SDK and HTTP route without fetching ahead or persisting membership', async () => {
+    const server = await startTestControlServer({
+      token: 'token-channels',
+      appId: 'app-one',
+      scopes: ['providers:read', 'providers:admin'],
+    });
+    const client = createClient({
+      apiKey: server.token,
+      baseUrl: server.baseUrl,
+      timeoutMs: 3000,
+    });
+    const upstream: URL[] = [];
+    const realFetch = globalThis.fetch;
+    vi.stubEnv('SLACK_BOT_TOKEN', 'xoxb-fixture');
+    vi.stubGlobal('fetch', async (...args: Parameters<typeof fetch>) => {
+      const url = new URL(String(args[0]));
+      if (url.origin !== 'https://slack.com') return realFetch(...args);
+      upstream.push(url);
+      const second = url.searchParams.has('cursor');
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          channels: [
+            {
+              id: second ? 'C87654321' : 'C12345678',
+              name: second ? 'visible' : 'joined',
+              is_member: !second,
+            },
+          ],
+          response_metadata: { next_cursor: second ? '' : 'page/two==' },
+        }),
+      );
+    });
+    try {
+      const account = ProviderAccountResponseSchema.parse(
+        await client.providerAccounts.create({
+          appId: 'app-one',
+          agentId: 'agent:one',
+          providerId: 'slack',
+          label: 'Workspace',
+          runtimeSecretRefs: { bot_token: 'env:SLACK_BOT_TOKEN' },
+        }),
+      );
+      const first = await client.providerAccounts.discoverConversations(
+        account.id,
+        { limit: 1 },
+      );
+      expect(first).toMatchObject({
+        conversations: [{ joined: true }],
+        nextCursor: 'page/two==',
+      });
+      expect(upstream).toHaveLength(1);
+      const second = await client.providerAccounts.discoverConversations(
+        account.id,
+        { cursor: first.nextCursor!, limit: 1 },
+      );
+      expect(second).toMatchObject({
+        conversations: [{ joined: false }],
+        nextCursor: null,
+      });
+      expect(upstream).toHaveLength(2);
+      expect(
+        upstream.map((url) => [
+          url.pathname,
+          url.searchParams.get('limit'),
+          url.searchParams.get('cursor'),
+        ]),
+      ).toEqual([
+        ['/api/conversations.list', '1', null],
+        ['/api/conversations.list', '1', 'page/two=='],
+      ]);
+      expect([...state.conversations.values()]).toHaveLength(2);
+      expect(
+        [...state.conversations.values()].every(
+          (conversation) => !('joined' in conversation),
+        ),
+      ).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+      await server.close();
+    }
+  });
 });

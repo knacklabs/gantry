@@ -1,0 +1,92 @@
+{
+  "amendments": [
+    {
+      "at": "2026-12-10T19:45:38.116617+00:00",
+      "because": "The owner chose on 2026-12-11 to correct the done-when: this repo is a live app, so it needs the app constitution, not a prototype plan.",
+      "done_when": "The owner approved the prototype plan"
+    }
+  ],
+  "base": "e0e64a09a074c3e78895bcfeb0dabd02f0f9a00c",
+  "branch": "fix/write-the-prototype-plan",
+  "chat": {
+    "approval": null,
+    "claude": null,
+    "conversation": "01a2616e-4aaa-7f22-8c3c-776a217086f3",
+    "head": null,
+    "start": "90dfe64f6987a1d04b699fc68b8bbdd022a0fe7f"
+  },
+  "done_when": "The owner approved the app constitution in docs/product/CONSTITUTION.md, and decision 2030 (app-constitution) is accepted",
+  "fix_kind": "mechanical",
+  "fix_kind_explicit": false,
+  "human_touches": 1,
+  "kind": "fix",
+  "known": [
+    {
+      "area": "docs/decisions/2030-app-constitution.md",
+      "file": "docs/decisions/2030-app-constitution.md",
+      "gain": 5,
+      "harm": 2,
+      "line": 17,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Not done: The owner approved the prototype plan",
+      "work": 2
+    }
+  ],
+  "review": {
+    "blocking_level": "P0",
+    "branch_diff": "6a5b96e77188e124db5f3d8a34b4be9a3cf13cc7f06b3cd652a22d3ad1211f8f",
+    "changed": "191bc8e6d8f298989d1dc72febe14bcebaac9dc9ff878949d6fe57c9140cdfbf",
+    "commit": "13de90569c0f3a4b1084287fc790fc4962b24aaa",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "b14e777c-bbc5-474e-88d7-b37bb878ace9",
+    "last_finding_number": 1,
+    "status": "clean"
+  },
+  "round": 2,
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-10T19:24:42.278867+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-10T19:28:54.512394+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-10T19:29:06.781437+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-10T19:46:06.427867+00:00",
+      "round": 2,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-10T20:01:25.300291+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": "826223c1-7422-40a0-bf91-5c91cc7ac6f8",
+    "head": "9fd9a2d59bda0c860f588ed71adc1b420cf1855a",
+    "keys": {
+      "the open P0 not done: the owner approved the prototype plan in docs/decisions/2030-app-constitution.md": 1
+    },
+    "round": null
+  },
+  "touch_ids": [
+    "b47f56fd056ea5052fcb6eae"
+  ],
+  "touch_tracking": true,
+  "touches": 1,
+  "why": "Write the prototype plan",
+  "worker": "codex"
+}

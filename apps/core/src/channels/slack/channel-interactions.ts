@@ -1,10 +1,15 @@
+import { slackPermissionDetails } from './permission-approval-delivery.js';
+import type { InboundEventCodec } from '../../domain/ports/inbound-events.js';
+import {
+  decodeSlackSlashCommand,
+  type SlackSlashCommand,
+} from './slash-command-ingest.js';
 import { logger } from '../../infrastructure/logging/logger.js';
 import type { ChannelOpts } from '../channel-provider.js';
 import {
   PermissionApprovalCancellation,
   PermissionApprovalDecision,
   PermissionApprovalRequest,
-  PermissionCallbackScope,
   PermissionRememberCode,
 } from '../../domain/types.js';
 import {
@@ -17,18 +22,25 @@ import {
 import { effectivePermissionDecisionCode } from '../../application/interactions/pending-interaction-permission-callback.js';
 import { decodePermissionDecisionCode } from '../../application/permissions/permission-remember-codec.js';
 import {
-  buildPermissionPromptFullView,
+  type PermissionPromptFullView,
   decisionForMode,
   formatPermissionReceiptText,
 } from '../permission-interaction.js';
 import { permissionDecisionOptions } from '../permission-card-affordances.js';
-import { SlackChannelState, SlackMessageLike } from './channel-state.js';
+import {
+  SlackChannelState,
+  SlackMessageLike,
+  type PendingPermissionPrompt,
+} from './channel-state.js';
 import {
   buildPermissionFullViewModalBlocks,
   buildPermissionReceiptBlocks,
 } from './permission-blocks.js';
 import { registerSlackRichFormHandlers } from './rich-interaction.js';
-import { SLACK_PERMISSION_DECISION_ACTION_IDS } from './permission-action-id.js';
+import {
+  SLACK_PERMISSION_DECISION_ACTION_IDS,
+  readSlackPermissionCallback,
+} from './permission-action-id.js';
 import {
   pendingPermissionAliasesForCancellation,
   RUNNER_CANCELLED_PERMISSION_REASON,
@@ -37,7 +49,8 @@ import { registerSlackMessageActionHandler } from './channel-message-action-hand
 import { registerSlackUtilityHandlers } from './channel-utility-handlers.js';
 import {
   ingestSlackMessage as ingestSlackMessageEvent,
-  ingestSlackSlashCommand as ingestSlackSlashCommandEvent,
+  classifySlackEvent,
+  decodeSlackMessage,
 } from './channel-message-ingest.js';
 import { registerSlackUserQuestionHandlers } from './user-question-interactions.js';
 import { bootstrapGroupInstall } from '../group-install-bootstrap.js';
@@ -97,36 +110,47 @@ export abstract class SlackChannelInteractions extends SlackChannelState {
     return 'already_decided';
   }
 
-  protected async ingestSlackSlashCommand(command: {
-    channel_id?: string;
-    user_id?: string;
-    user_name?: string;
-    text?: string;
-    trigger_id?: string;
-    command_id?: string;
-  }): Promise<void> {
-    await ingestSlackSlashCommandEvent({
-      command,
-      opts: this.opts,
-      resolveChannelName: (channelId) => this.resolveChannelName(channelId),
-      resolveUserName: (userId) => this.resolveUserName(userId),
-      isLikelyGroupConversation: (channelId) =>
-        this.isLikelyGroupConversation(channelId),
-    });
-  }
-  protected async ingestSlackMessage(event: SlackMessageLike): Promise<void> {
-    await ingestSlackMessageEvent({
-      event,
-      opts: this.opts,
-      botUserId: this.botUserId,
-      resolveChannelName: (channelId) => this.resolveChannelName(channelId),
-      resolveUserName: (userId) => this.resolveUserName(userId),
-      isLikelyGroupConversation: (channelId) =>
-        this.isLikelyGroupConversation(channelId),
-      enrichMessage: (jid, slackEvent, targetFolder) =>
-        this.enrichMessage(jid, slackEvent, targetFolder),
-    });
-  }
+  readonly inboundCodec: InboundEventCodec = {
+    classify: classifySlackEvent,
+    readControl: (event) => event.control,
+    unpack: async (event, context) => {
+      const remaining = context.remainingMs();
+      context.signal.throwIfAborted();
+      if (remaining <= 0) throw new Error('Slack unpack deadline expired');
+      const signal = AbortSignal.any([
+        context.signal,
+        AbortSignal.timeout(remaining),
+      ]);
+      if (event.kind === 'malformed') return { outcome: 'dropped' };
+      if (!this.app) throw new Error('Slack is not connected');
+      if (!this.botUserId) {
+        const auth = await this.app.client.auth.test();
+        signal.throwIfAborted();
+        if (!auth.user_id) throw new Error('Slack identity is not ready');
+        this.botUserId = auth.user_id;
+      }
+      const readers = this.slackReaders(signal);
+      const message =
+        event.kind === 'slash'
+          ? await decodeSlackSlashCommand({
+              ...readers,
+              command: event.payload as SlackSlashCommand,
+              receivedAt: event.receivedAt,
+            })
+          : await decodeSlackMessage({
+              ...readers,
+              event: event.payload as SlackMessageLike,
+            });
+      signal.throwIfAborted();
+      // The host binds all account destinations before caching the result.
+      return message
+        ? {
+            outcome: 'message',
+            value: { chatJid: message.chat_jid, message, destinations: [] },
+          }
+        : { outcome: 'dropped' };
+    },
+  };
   protected async canDecidePermission(
     userId: string,
     sourceAgentFolder: string,
@@ -162,12 +186,13 @@ export abstract class SlackChannelInteractions extends SlackChannelState {
       pending.request.requestId,
       pending.request,
       decision,
+      'this request',
     );
     if (
       !settleInternally &&
       !(await this.terminalizePermissionPrompt(
+        pending,
         pending.request.requestId,
-        decision,
         text,
         respond,
       ))
@@ -278,46 +303,54 @@ export abstract class SlackChannelInteractions extends SlackChannelState {
     return 'retryable';
   }
   private async terminalizePermissionPrompt(
+    pending:
+      | Pick<PendingPermissionPrompt, 'channelId' | 'messageTs'>
+      | undefined,
     requestId: string,
-    decision: PermissionApprovalDecision,
     text: string,
     respond?: (payload: Record<string, unknown>) => Promise<unknown>,
   ): Promise<boolean> {
-    if (!respond) return false;
-    if (decision.approved && decision.mode !== 'cancel') {
+    const payload = {
+      replace_original: true,
+      text,
+      blocks: buildPermissionReceiptBlocks(text) as any,
+    };
+    if (respond) {
       try {
-        await respond({ delete_original: true });
+        await respond(payload);
         return true;
       } catch (err) {
         logger.debug(
           { requestId, err },
-          'Failed to delete approved Slack permission prompt via response URL; replacing with fallback receipt',
+          'Failed to update Slack permission prompt through response URL',
         );
       }
     }
     try {
-      await respond({
-        replace_original: true,
-        text,
-        blocks: buildPermissionReceiptBlocks(text) as any,
-      });
-      return true;
+      if (pending && this.app) {
+        await this.app.client.chat.update({
+          channel: pending.channelId,
+          ts: pending.messageTs,
+          text,
+          blocks: buildPermissionReceiptBlocks(text) as any,
+        });
+      }
     } catch (err) {
       logger.debug(
         { requestId, err },
-        'Failed to replace Slack permission prompt via response URL',
+        'Failed to update Slack permission prompt message',
       );
-      return false;
     }
+    return true;
   }
   protected registerBoltHandlers(options: { inbound?: boolean } = {}): void {
     if (!this.app) return;
     if (options.inbound !== false) {
       this.app.event('message', async (args: any) => {
-        await this.ingestSlackMessage(args.event as SlackMessageLike);
-      });
-      this.app.event('app_mention', async (args: any) => {
-        await this.ingestSlackMessage(args.event as SlackMessageLike);
+        await ingestSlackMessageEvent({
+          ...this.slackReaders(),
+          event: args.event as SlackMessageLike,
+        });
       });
       this.app.event('member_joined_channel', async (args: any) => {
         await handleSlackMemberJoinedChannel({
@@ -329,18 +362,14 @@ export abstract class SlackChannelInteractions extends SlackChannelState {
             this.app!.client.chat.postMessage({ channel: channelId, text }),
         });
       });
-      this.app.command('/gantry', async (args: any) => {
-        await args.ack();
-        await this.ingestSlackSlashCommand(args.command || args.body || {});
-      });
       registerSlackUtilityHandlers(this.app);
     }
     const handlePermissionDecision = async (args: any) => {
       await args.ack();
       const body = args.body as {
         channel?: { id?: string };
-        container?: { channel_id?: string };
-        message?: { channel?: string };
+        container?: { channel_id?: string; message_ts?: string };
+        message?: { channel?: string; ts?: string };
         response_url?: string;
         user?: { id?: string; name?: string; username?: string };
       };
@@ -384,7 +413,7 @@ export abstract class SlackChannelInteractions extends SlackChannelState {
           body.container?.channel_id ||
           body.message?.channel ||
           '';
-        const recovery = await recoverDurablePermissionDecision({
+        await recoverDurablePermissionDecision({
           locator: {
             kind: 'scope',
             scope: callback.scope,
@@ -403,7 +432,7 @@ export abstract class SlackChannelInteractions extends SlackChannelState {
               durable.threadId ?? undefined,
               callbackProviderAccountId,
             ),
-          terminalize: (receipt) => {
+          terminalize: async (receipt) => {
             const request =
               receipt.status === 'resolved'
                 ? (receipt.request as PermissionApprovalRequest | null)
@@ -416,16 +445,38 @@ export abstract class SlackChannelInteractions extends SlackChannelState {
                       request.requestId,
                       request,
                       receipt.decision,
+                      'this request',
                     )
                   : receipt.text!;
-            return this.terminalizePermissionPrompt(
+            const messageTs = body.container?.message_ts ?? body.message?.ts;
+            const updated = await this.terminalizePermissionPrompt(
+              messageTs
+                ? { channelId: callbackChannelId, messageTs }
+                : undefined,
               receipt.status === 'resolved'
                 ? receipt.context.requestId
                 : callback.scope.interactionId,
-              receipt.decision,
               text,
               respond,
             );
+            if (receipt.status === 'resolved') {
+              const scope = receipt.context.scope;
+              const live = [...this.pendingPermissionPrompts.entries()].find(
+                ([alias, candidate]) =>
+                  alias !== callback.providerAlias &&
+                  candidate.callback.scope.appId === scope.appId &&
+                  candidate.callback.scope.sourceAgentFolder ===
+                    scope.sourceAgentFolder &&
+                  candidate.callback.scope.interactionId ===
+                    scope.interactionId,
+              );
+              if (live)
+                await this.resolvePermissionPrompt(live[0], {
+                  ...receipt.decision,
+                  permissionCallbackClaim: undefined,
+                });
+            }
+            return updated;
           },
           feedback: async (text) => {
             await this.app?.client.chat.postEphemeral({
@@ -435,15 +486,6 @@ export abstract class SlackChannelInteractions extends SlackChannelState {
             });
           },
         });
-        if (
-          (recovery === 'already_decided' || recovery === 'inactive') &&
-          respond
-        ) {
-          await respond({
-            replace_original: true,
-            text: 'This permission request was already decided.',
-          });
-        }
         return;
       }
       if (!samePermissionCallbackLocator(pending.callback, callback)) return;
@@ -501,10 +543,12 @@ export abstract class SlackChannelInteractions extends SlackChannelState {
         respond,
       );
       if (result === 'already_decided' || result === 'ownerless') {
-        await respond?.({
-          replace_original: true,
-          text: 'This permission request was already decided.',
-        });
+        await this.terminalizePermissionPrompt(
+          pending,
+          pending.request.requestId,
+          'This request was already answered.',
+          respond,
+        );
       }
     };
     for (const actionId of SLACK_PERMISSION_DECISION_ACTION_IDS) {
@@ -544,7 +588,7 @@ export abstract class SlackChannelInteractions extends SlackChannelState {
         body.message?.channel ||
         '';
       const pending = this.pendingPermissionPrompts.get(callback.providerAlias);
-      let fullView: ReturnType<typeof buildPermissionPromptFullView>;
+      let fullView: PermissionPromptFullView | undefined;
       if (pending && !pending.settled) {
         if (!samePermissionCallbackLocator(pending.callback, callback)) return;
         if (
@@ -568,7 +612,7 @@ export abstract class SlackChannelInteractions extends SlackChannelState {
           }
           return;
         }
-        fullView = buildPermissionPromptFullView(pending.request);
+        fullView = slackPermissionDetails(pending.request);
       } else {
         const durable = await findDurablePermissionInteractionByRequestId({
           scope: callback.scope,
@@ -639,42 +683,4 @@ export abstract class SlackChannelInteractions extends SlackChannelState {
     });
     registerSlackMessageActionHandler(this.app, this.opts);
   }
-}
-
-type SlackPermissionCallback = {
-  providerAlias: string;
-  scope: PermissionCallbackScope;
-  matchKind: 'individual' | 'batch';
-};
-
-function readSlackPermissionCallback(
-  value: unknown,
-): SlackPermissionCallback | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const candidate = value as Record<string, unknown>;
-  const scope = candidate.scope;
-  if (!scope || typeof scope !== 'object' || Array.isArray(scope)) return null;
-  const parsedScope = scope as Record<string, unknown>;
-  if (
-    typeof candidate.providerAlias !== 'string' ||
-    !candidate.providerAlias ||
-    (candidate.matchKind !== 'individual' && candidate.matchKind !== 'batch') ||
-    typeof parsedScope.appId !== 'string' ||
-    !parsedScope.appId ||
-    typeof parsedScope.sourceAgentFolder !== 'string' ||
-    !parsedScope.sourceAgentFolder ||
-    typeof parsedScope.interactionId !== 'string' ||
-    !parsedScope.interactionId
-  ) {
-    return null;
-  }
-  return {
-    providerAlias: candidate.providerAlias,
-    scope: {
-      appId: parsedScope.appId,
-      sourceAgentFolder: parsedScope.sourceAgentFolder,
-      interactionId: parsedScope.interactionId,
-    },
-    matchKind: candidate.matchKind,
-  };
 }

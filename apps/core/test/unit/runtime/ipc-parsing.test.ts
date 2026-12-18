@@ -1,3 +1,4 @@
+import { evaluatePermissionDeterministicRails } from '@core/domain/permission-deterministic-rails.js';
 import { randomUUID } from 'crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -145,6 +146,35 @@ function questionEnvelope(
 }
 
 describe('parsePermissionIpcRequest', () => {
+  it.each([
+    {
+      command: `echo ${'x'.repeat(17000)} && rm -rf build`,
+      signal: 'destructive',
+    },
+    {
+      command: `echo ${'x'.repeat(17000)} && cat ~/.ssh/id_rsa`,
+      signal: 'secret_path',
+    },
+    { command: undefined, signal: 'privileged' },
+    { command: 42, signal: 'privileged' },
+    { command: `echo ${'x'.repeat(17000)} "`, signal: 'privileged' },
+  ])(
+    'checks signed commands before shortening and asks for malformed input ($signal)',
+    ({ command, signal }) => {
+      const request = parsePermissionIpcRequest(
+        permissionEnvelope('interactive', undefined, {
+          toolName: 'RunCommand',
+          toolInput: command === undefined ? {} : { command },
+        }),
+        'team',
+      );
+      expect(evaluatePermissionDeterministicRails({ request })).toMatchObject({
+        railOutcome: 'ask',
+        hardFloor: true,
+        railSignal: signal,
+      });
+    },
+  );
   afterEach(() => {
     ipcTestState.finishPermissionProcessing?.();
     ipcTestState.finishPermissionProcessing = undefined;

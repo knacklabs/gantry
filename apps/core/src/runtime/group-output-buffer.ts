@@ -40,6 +40,7 @@ export function createGroupOutputBuffer(input: {
     settlement: DeliverySettlement,
     options: { streamed: boolean; terminal: boolean },
   ) => void;
+  beforeVisibleDelivery?: () => Promise<void> | void;
   onVisibleDeliveryStart?: () => Promise<void> | void;
   onVisibleDeliveryFinish?: (delivered: boolean) => Promise<void> | void;
   resetStreamedTranscriptDeliveryStatus?: () => void;
@@ -67,10 +68,26 @@ export function createGroupOutputBuffer(input: {
   let pendingOutputRawChars = 0;
   let pendingOutputHasParts = false;
 
+  // Set when a new assistant text segment starts after a tool call. The next
+  // streamed chunk asks the channel to drop earlier text (working notes).
+  let replaceStreamedText = false;
+  let replyTo: MessageSendOptions['replyTo'];
+  let undeliveredTarget: MessageSendOptions['replyTo'];
+  const messageOptionsFor = async (target: MessageSendOptions['replyTo']) => {
+    const options = await input.buildMessageOptions();
+    return target ? { ...options, replyTo: target } : options;
+  };
+
   const sendStreamingChunk = async (
     text: string,
     options: StreamingChunkOptions,
   ) => {
+    if (replyTo && generationReceipts.length === 0)
+      options = { ...options, replyTo };
+    if (replaceStreamedText) {
+      replaceStreamedText = false;
+      options = { ...options, replace: true };
+    }
     try {
       const receipt = await input.channelRuntime.sendStreamingChunk(
         input.chatJid,
@@ -89,6 +106,7 @@ export function createGroupOutputBuffer(input: {
     attempt: () => Promise<DeliverySettlement>,
     options: { streamed: boolean; terminal: boolean },
   ): Promise<DeliverySettlement> => {
+    await input.beforeVisibleDelivery?.();
     await Promise.resolve(input.onVisibleDeliveryStart?.()).catch((err) =>
       input.log.warn(
         { err, group: input.groupName },
@@ -195,6 +213,7 @@ export function createGroupOutputBuffer(input: {
             // Also offer it to finalization's fallback: the run-wide sent flag
             // may already be true from an earlier generation, which would
             // otherwise suppress a re-send to the user.
+            undeliveredTarget = replyTo;
             input.onGenerationUndelivered?.(completed);
           }
         }
@@ -202,12 +221,14 @@ export function createGroupOutputBuffer(input: {
         // that just ended: without these resets the next generation inherits a
         // previous one's transcript and its sent/partially_sent status.
         generationParts = [];
+        replyTo = undefined;
         generationReceipts = [];
         generationId = randomUUID();
         input.resetStreamedTranscriptDeliveryStatus?.();
       }
     } else {
-      const messageOptions = await input.buildMessageOptions();
+      const messageOptions = await messageOptionsFor(replyTo);
+      replyTo = undefined;
       await runVisibleDelivery(
         () =>
           settleDeliveryAttempt(
@@ -222,7 +243,16 @@ export function createGroupOutputBuffer(input: {
   };
 
   return {
-    appendRawOutput: async (raw: string) => {
+    buildFallbackOptions: () => messageOptionsFor(undeliveredTarget),
+    setReplyTarget(target: MessageSendOptions['replyTo'] | null) {
+      replyTo = target ?? undefined;
+    },
+    appendRawOutput: async (
+      raw: string,
+      segment: { newTextSegment?: boolean } = {},
+    ) => {
+      if (segment.newTextSegment && input.supportsStreamingChunks)
+        replaceStreamedText = true;
       pendingOutputHasParts = true;
       pendingOutputRawChars += raw.length;
       pendingOutputVisible.append(raw);

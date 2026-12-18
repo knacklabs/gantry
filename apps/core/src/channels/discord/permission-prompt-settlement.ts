@@ -12,7 +12,7 @@ export interface PendingDiscordPermission {
   callback: {
     providerAlias: string;
     scope: PermissionCallbackScope;
-    matchKind: 'individual' | 'batch';
+    matchKind: 'individual';
   };
   request: PermissionApprovalRequest;
   channelId: string;
@@ -79,29 +79,7 @@ export async function consume(
   try {
     const messageId = pending.externalMessageId;
     if (messageId) {
-      const approved = decision.approved && decision.mode !== 'cancel';
       const url = `${DISCORD_API_ROOT}/channels/${encodeURIComponent(pending.channelId)}/messages/${encodeURIComponent(messageId)}`;
-      if (approved) {
-        try {
-          const response = await fetch(url, {
-            method: 'DELETE',
-            headers: discordHeaders(input.botToken),
-          });
-          if (!response.ok)
-            throw new Error('Discord permission prompt delete failed');
-          return true;
-        } catch (err) {
-          logger.debug(
-            {
-              requestId:
-                pending.request?.requestId ??
-                decision.permissionCallbackClaim?.scope.interactionId,
-              err,
-            },
-            'Failed to delete approved Discord permission prompt; replacing with fallback receipt',
-          );
-        }
-      }
       const response = await fetch(url, {
         method: 'PATCH',
         headers: discordHeaders(input.botToken),
@@ -115,7 +93,7 @@ export async function consume(
                     pending.request,
                     decision,
                   )
-                : approved
+                : decision.approved && decision.mode !== 'cancel'
                   ? 'Permission allowed.'
                   : 'Permission request denied.',
           components: [],
@@ -126,8 +104,16 @@ export async function consume(
     }
     return true;
   } catch (err) {
-    settling.delete(pending);
-    throw err;
+    logger.debug(
+      {
+        requestId:
+          pending.request?.requestId ??
+          decision.permissionCallbackClaim?.scope.interactionId,
+        err,
+      },
+      'Failed to update Discord permission prompt message',
+    );
+    return true;
   }
 }
 

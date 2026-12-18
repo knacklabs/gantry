@@ -1,4 +1,5 @@
 import type { AgentInput } from './agent-spawn-types.js';
+import type { ConversationRoute } from '../domain/types.js';
 import { createIpcAuthEnvelope } from './ipc-auth.js';
 import {
   registerPermissionRunRestriction,
@@ -20,10 +21,11 @@ export function registerWorkerPermissionRunRestriction(input: {
 }
 
 export function setupPermissionRunRestriction(
-  sourceAgentFolder: string,
+  group: Pick<ConversationRoute, 'folder' | 'providerAccountId'>,
   agentInput: Pick<
     AgentInput,
     | 'threadId'
+    | 'chatJid'
     | 'appId'
     | 'agentId'
     | 'isScheduledJob'
@@ -35,12 +37,17 @@ export function setupPermissionRunRestriction(
   >,
   hideAuthorityTools: boolean,
 ) {
+  const sourceAgentFolder = group.folder;
   const ipcAuth = createIpcAuthEnvelope(
     sourceAgentFolder,
     agentInput.threadId,
     {
       appId: agentInput.appId || 'default',
       agentId: agentInput.agentId,
+      origin: {
+        chatJid: agentInput.chatJid,
+        providerAccountId: group.providerAccountId,
+      },
     },
   );
   registerWorkerPermissionRunRestriction({

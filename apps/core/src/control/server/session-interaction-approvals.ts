@@ -158,7 +158,6 @@ export type SessionInteractionRespondOutcome =
   | { status: 'not_found' }
   | { status: 'already_resolved' }
   | { status: 'question_unsupported' }
-  | { status: 'batch_unsupported' }
   | { status: 'option_unavailable'; options: SessionInteractionDecision[] }
   | { status: 'malformed' }
   | { status: 'retryable' };
@@ -229,14 +228,8 @@ export async function respondToSessionPermissionInteraction(input: {
     });
     if (!group) return { status: 'retryable' };
   }
-  if (
-    group.prompt.matchKind !== 'individual' ||
-    group.prompt.interactionId !== interactionId
-  ) {
-    // ponytail: batch prompts stay channel-only in v1 — deciding one member
-    // via the API would settle the whole channel-rendered batch.
-    return { status: 'batch_unsupported' };
-  }
+  if (group.prompt.interactionId !== interactionId)
+    return { status: 'malformed' };
   const renderedModes = group.prompt.envelope.renderedDecisionOptions;
   if (!renderedModes.includes(mode)) {
     return {

@@ -1,0 +1,87 @@
+{
+  "accounting_since": "2026-12-16T16:43:55.847306+00:00",
+  "branch": "task/ONBOARD-3-T4",
+  "chat": {
+    "approval": "ed908fd5924eeb89fac97490de049ec8f58857dfac737eadbe177e10fc7b7d22",
+    "claude": null,
+    "conversation": "01a27fbd-654c-7c61-b020-ec9bd2441f21",
+    "head": null,
+    "start": "c65d6966f21ae68675b872bb09188178246b473d"
+  },
+  "human_touches": 0,
+  "known": [
+    {
+      "area": "apps/web/src/features/onboarding/shell/onboarding-shell.tsx",
+      "file": "apps/web/src/features/onboarding/shell/onboarding-shell.tsx",
+      "gain": 4,
+      "harm": 3,
+      "line": 102,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Forward navigation bypasses unsaved Slack credential protection",
+      "work": 2
+    },
+    {
+      "area": "apps/core/test/e2e/onboarding-workspace.postgres.e2e.test.ts",
+      "file": "apps/core/test/e2e/onboarding-workspace.postgres.e2e.test.ts",
+      "gain": 4,
+      "harm": 2,
+      "line": 1,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Gate: rendered check",
+      "work": 1
+    }
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "b6ce68af89ebabb70e83343d8823c1b21d798d3744af8d4f268d5158e93870e7",
+    "changed": "444035cf5527d780f27848ad045c5941e1f50e56e4a44727166c3683bc9fce70",
+    "commit": "f5e01af20f93ff2d68acdae3eeb365a718a4002f",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "452d351e-4edb-44c9-be06-8612c33b8d7b",
+    "last_finding_number": 2,
+    "status": "clean"
+  },
+  "round": 2,
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-16T16:43:55.823545+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-16T16:44:07.032931+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-16T17:18:20.414222+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-16T17:18:40.593347+00:00",
+      "round": 2,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-16T17:27:32.371065+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": "44c5c704-81a0-4931-ac0c-47c1f10837e7",
+    "head": "f0e6978d0ec32f04950aaca8909529014848ce99",
+    "keys": {},
+    "round": 1
+  },
+  "touch_tracking": true,
+  "worker": "codex"
+}

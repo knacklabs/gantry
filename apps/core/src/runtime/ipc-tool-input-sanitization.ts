@@ -1,30 +1,38 @@
+import {
+  isValidSemanticCapabilityId,
+  semanticCapabilityRule,
+} from '../shared/semantic-capability-ids.js';
+import { canonicalGantryToolRuleName } from '../shared/gantry-tool-facades.js';
+import {
+  completeShellActions,
+  inspectShellAction,
+} from '../domain/permission-deterministic-rails.js';
 import { isPlainObject } from '../shared/object.js';
+import {
+  redactCredentials,
+  SENSITIVE_KEY_PATTERN,
+} from '../shared/sensitive-material.js';
 
 const TOOL_INPUT_MAX_DEPTH = 2;
+// request_access nests its tool list at target.tools[n], one level deeper than
+// the default. Its input only describes a request that a human reviews in a
+// separate card, so it may be inspected one level deeper instead of being
+// treated as truncated (which forced a privileged hard-floor prompt).
+const REQUEST_ACCESS_TOOL_INPUT_MAX_DEPTH = 3;
+
+export function toolInputMaxDepthForTool(toolName: string): number {
+  return /^(?:mcp__gantry__)?request_access$/.test(toolName)
+    ? REQUEST_ACCESS_TOOL_INPUT_MAX_DEPTH
+    : TOOL_INPUT_MAX_DEPTH;
+}
 const TOOL_INPUT_MAX_KEYS = 40;
 const TOOL_INPUT_MAX_ARRAY_ENTRIES = 20;
 const TOOL_INPUT_MAX_STRING_LENGTH = 500;
 
-export const SENSITIVE_TOOL_INPUT_KEY_PATTERN =
-  /(secret|token|password|passphrase|credential|api[_-]?key|key|authorization|bearer|cookie|session)/i;
-
-const AUTH_VALUE_PATTERN = /\b(?:bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi;
-const KNOWN_TOKEN_PATTERN =
-  /\b(?:sk-[A-Za-z0-9_-]{8,}|gh[po]_[A-Za-z0-9_]{8,}|github_pat_[A-Za-z0-9_]{8,}|xox[abp]-[A-Za-z0-9-]{8,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{20,})\b/g;
-const ENV_VALUE_PATTERN =
-  /\b([A-Za-z_][A-Za-z0-9_-]*)(\s*(?:=|:)\s*)("[^"]*"|'[^']*'|[^\s,;}]+)/g;
-const URL_USERINFO_PATTERN = /(:\/\/)[^\s/@:]+:[^\s/@]+@/g;
+export const SENSITIVE_TOOL_INPUT_KEY_PATTERN = SENSITIVE_KEY_PATTERN;
 
 export function redactSensitiveToolInputString(value: string): string {
-  return value
-    .replace(URL_USERINFO_PATTERN, '$1[REDACTED]@')
-    .replace(AUTH_VALUE_PATTERN, '[REDACTED]')
-    .replace(KNOWN_TOKEN_PATTERN, '[REDACTED]')
-    .replace(ENV_VALUE_PATTERN, (match, key: string, separator: string) =>
-      SENSITIVE_TOOL_INPUT_KEY_PATTERN.test(key)
-        ? `${key}${separator}[REDACTED]`
-        : match,
-    );
+  return redactCredentials(value, '[REDACTED]');
 }
 
 interface SanitizationState {
@@ -35,6 +43,7 @@ interface SanitizationState {
   // truncated, so this must be tracked independently, not derived by subtraction.
   truncatedPaths: Set<string>;
   maxStringLength: number;
+  maxDepth: number;
 }
 
 function childPath(path: string, key: string | number): string {
@@ -47,7 +56,7 @@ function sanitizeValue(
   path: string,
   state: SanitizationState,
 ): unknown {
-  if (depth > TOOL_INPUT_MAX_DEPTH) {
+  if (depth > state.maxDepth) {
     state.alteredPaths.add(path);
     state.truncatedPaths.add(path);
     return '[TRUNCATED_DEPTH]';
@@ -113,9 +122,19 @@ function sanitizeValue(
   return String(value);
 }
 
+export function sanitizeIpcToolInputForTool(
+  toolName: string,
+  value: unknown,
+  maxStringLength = TOOL_INPUT_MAX_STRING_LENGTH,
+): ReturnType<typeof sanitizeIpcToolInput> {
+  const maxDepth = toolInputMaxDepthForTool(toolName);
+  return sanitizeIpcToolInput(value, maxStringLength, maxDepth);
+}
+
 export function sanitizeIpcToolInput(
   value: unknown,
   maxStringLength = TOOL_INPUT_MAX_STRING_LENGTH,
+  maxDepth = TOOL_INPUT_MAX_DEPTH,
 ): {
   toolInput?: Record<string, unknown>;
   altered: boolean;
@@ -137,6 +156,7 @@ export function sanitizeIpcToolInput(
     redactedPaths: new Set(),
     truncatedPaths: new Set(),
     maxStringLength,
+    maxDepth,
   };
   const toolInput = sanitizeValue(value, 0, '', state) as Record<
     string,
@@ -153,4 +173,98 @@ export function sanitizeIpcToolInput(
     // and a path that is both redacted and truncated still counts as truncated.
     truncatedPaths: [...state.truncatedPaths],
   };
+}
+
+export const PERMISSION_CLASSIFIER_MAX_STRING_LENGTH = 16_000;
+export function permissionInputViews(
+  toolName: string,
+  decisionToolInput: unknown,
+) {
+  const shell =
+    (toolName === 'Bash' || toolName === 'RunCommand') &&
+    isPlainObject(decisionToolInput)
+      ? decisionToolInput
+      : undefined;
+  const command = shell?.command ?? shell?.cmd;
+  // Check the original command before shortening either view.
+  const full =
+    shell &&
+    typeof command === 'string' &&
+    command.length > TOOL_INPUT_MAX_STRING_LENGTH
+      ? inspectShellAction(shell)
+      : undefined;
+  const {
+    toolInput,
+    altered: toolInputSanitized,
+    alteredPaths: toolInputSanitizedPaths,
+  } = sanitizeIpcToolInputForTool(toolName, decisionToolInput);
+  const {
+    toolInput: classifierToolInput,
+    redactedPaths: toolInputRedactedPaths,
+    truncatedPaths: toolInputTruncatedPaths,
+  } = sanitizeIpcToolInputForTool(
+    toolName,
+    decisionToolInput,
+    PERMISSION_CLASSIFIER_MAX_STRING_LENGTH,
+  );
+
+  if (
+    full &&
+    classifierToolInput &&
+    !toolInputRedactedPaths.some((path) => path === 'command' || path === 'cmd')
+  ) {
+    // A shortened classifier view cannot prove read-only access. A display-only
+    // cut still leaves the complete command available for normal path checks.
+    completeShellActions.set(
+      classifierToolInput,
+      JSON.stringify(command).length > PERMISSION_CLASSIFIER_MAX_STRING_LENGTH
+        ? { decision: full.decision, summary: full.summary }
+        : full,
+    );
+  }
+  return {
+    ...(toolInput ? { toolInput } : {}),
+    ...(toolInputSanitized ? { toolInputSanitized: true } : {}),
+    ...(toolInputSanitizedPaths.length > 0 ? { toolInputSanitizedPaths } : {}),
+    ...(classifierToolInput ? { classifierToolInput } : {}),
+    ...(toolInputRedactedPaths.length > 0 ? { toolInputRedactedPaths } : {}),
+    ...(toolInputTruncatedPaths.length > 0 ? { toolInputTruncatedPaths } : {}),
+  };
+}
+
+// Resolve before shortening either view. The proxy itself must never become
+// the subject of a grant, a classifier verdict or an invocation binding.
+export function permissionTarget(name: string, args: unknown) {
+  const canonical = canonicalGantryToolRuleName(name);
+  if (canonical === 'mcp_call_tool') {
+    if (
+      !isPlainObject(args) ||
+      typeof args.serverName !== 'string' ||
+      !args.serverName.trim() ||
+      args.serverName.includes('__') ||
+      args.serverName.trim().toLowerCase() === 'gantry' ||
+      typeof args.toolName !== 'string' ||
+      !args.toolName.trim() ||
+      (args.arguments !== undefined && !isPlainObject(args.arguments))
+    ) {
+      throw new Error(
+        'Specify a connected MCP server, a tool and its arguments.',
+      );
+    }
+    return {
+      name: `mcp__${args.serverName}__${args.toolName}`,
+      args: args.arguments ?? {},
+    };
+  }
+  if (canonical === 'capability_run') {
+    if (
+      !isPlainObject(args) ||
+      typeof args.capabilityId !== 'string' ||
+      !isValidSemanticCapabilityId(args.capabilityId)
+    ) {
+      throw new Error('Specify a valid capability ID.');
+    }
+    return { name: semanticCapabilityRule(args.capabilityId), args };
+  }
+  return undefined;
 }

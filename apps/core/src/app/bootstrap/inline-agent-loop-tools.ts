@@ -1,37 +1,32 @@
 import { randomUUID } from 'node:crypto';
-import type { CoreSendMessageDeps } from '../../application/core-tools/send-message.js';
+import {
+  hasSendNotificationRules,
+  notificationLiveTurnRequired,
+} from '../../application/core-tools/send-notification.js';
+import type { AgentId } from '../../domain/agent/agent.js';
+import type { AppId } from '../../domain/app/app.js';
+import { resolveConversationRoute } from './runtime-app-routes.js';
 import {
   dispatchCallableAgentTool,
   type CallableAgentToolManifestEntry,
 } from '../../application/core-tools/callable-agent-tools.js';
 import { runDurablePermissionInteraction } from '../../application/interactions/durable-interaction-handler.js';
+import { permissionTurnIntent } from '../../application/interactions/pending-interaction-permission-envelope.js';
 import { executionAdmissionForAgent } from '../../application/agents/agent-execution-admission.js';
 import { reviewedMcpReadBindingsForRuntimeAccess } from '../../application/agents/agent-tool-runtime-rules.js';
 import { synthesizeHostPermissionSuggestions } from '../../application/permissions/permission-suggestion-synthesis.js';
-import type { RuntimeEventPublishInput } from '../../domain/events/events.js';
-import type { RuntimeAgentSessionRepository } from '../../domain/repositories/ops-repo.js';
 import { RUNTIME_EVENT_TYPES } from '../../domain/events/runtime-event-types.js';
-import type { AsyncTaskRepository } from '../../domain/ports/async-tasks.js';
-import type { PermissionPromotionRepository } from '../../domain/ports/permission-promotion.js';
-import type {
-  AgentRepository,
-  McpServerRepository,
-  ToolCatalogRepository,
-} from '../../domain/ports/repositories.js';
 import type {
   PermissionApprovalRequest,
   UserQuestionRequest,
 } from '../../domain/types.js';
 import type { InlineAgentLoopLaneInput } from '../../runtime/agent-inline.js';
-import type { RunAgentOptions } from '../../runtime/agent-spawn-types.js';
 import { resolveWorkspaceFolderPath } from '../../platform/workspace-folder.js';
 import { memoryAgentIdForWorkspaceFolder } from '../../memory/app-memory-boundaries.js';
 import {
-  PERMISSION_CLASSIFIER_MAX_STRING_LENGTH as CLASSIFIER_MAX,
   consultPermissionClassifierBeforePrompt,
   permissionPromotionHintCount,
   recordHumanPermissionPromotionSignal,
-  type PermissionClassifierPromptConsultInput,
   type PermissionClassifierRuntimeConfig,
 } from '../../runtime/permission-classifier.js';
 import {
@@ -48,7 +43,8 @@ import {
   permissionDecisionName,
   permissionTelemetryContext,
 } from '../../runtime/ipc-permission-telemetry.js';
-import { sanitizeIpcToolInput } from '../../runtime/ipc-tool-input-sanitization.js';
+import { permissionInputViews } from '../../runtime/ipc-tool-input-sanitization.js';
+import { capturePermissionInvocationAction } from '../../runtime/permission-invocation-id.js';
 import {
   coordinatePermissionDecision,
   findPermissionRoute,
@@ -59,25 +55,20 @@ import {
   ToolExecutionClassifier,
   ToolExecutionPolicyService,
 } from '../../shared/tool-execution-policy-service.js';
-import type { YoloModeSettings } from '../../shared/yolo-mode-policy.js';
 import type { ChannelWiring } from './channel-wiring-types.js';
-import {
-  resolveInlineCallableAgentManifest,
-  type InlineConfiguredAgents,
-} from './inline-callable-agent-tools.js';
-import {
-  createInlineMcpActivityRecorder,
-  type ThirdPartyMcpToolActivity,
-} from './inline-agent-loop-mcp-activity.js';
+import { resolveInlineCallableAgentManifest } from './inline-callable-agent-tools.js';
+import { createInlineMcpActivityRecorder } from './inline-agent-loop-mcp-activity.js';
 import { publishInlinePermissionEvent } from './inline-agent-loop-permission-events.js';
 import { createInlineAgentTaskLifecycle } from './inline-agent-task-lifecycle.js';
 import type {
+  InlineAgentLoopToolWiringInput,
   InlineCoreToolHostDeps,
   InlineCoreToolSupport,
+  InlineCoreTools,
+  InlineNotification,
 } from './inline-agent-loop-tool-types.js';
 import * as remember from './inline-permission-memory.js';
 import { createInlineToolSuccessLedger } from './inline-tool-success-ledger.js';
-import type { RuntimeApp } from './runtime-app.js';
 
 let inlineCoreToolHostDeps: InlineCoreToolHostDeps | undefined;
 
@@ -106,16 +97,7 @@ export function createInlineCoreTools(
   laneInput: InlineAgentLoopLaneInput,
   support: InlineCoreToolSupport,
   callableAgentManifest: readonly CallableAgentToolManifestEntry[] = [],
-): ReturnType<typeof createCoreToolRegistry> & {
-  authorizeThirdPartyMcpTool(
-    name: string,
-    input: unknown,
-    context?: { signal?: AbortSignal },
-  ): Promise<{ allowed: boolean; reason?: string }>;
-  recordThirdPartyMcpToolActivity(
-    input: ThirdPartyMcpToolActivity,
-  ): Promise<void>;
-} {
+): InlineCoreTools {
   const deps = inlineCoreToolHostDeps;
   if (!deps) throw new Error('Inline core tool host is not configured.');
   const run = laneInput.input;
@@ -159,11 +141,12 @@ export function createInlineCoreTools(
   // The host gate's route check and safety judge, shared by remote MCP calls
   // and core tools so both lanes get the same answer as the IPC path.
   const consultInlineClassifier = (
-    request: PermissionApprovalRequest,
-    toolInput: unknown,
+    request: PermissionApprovalRequest & {
+      toolInputRedactedPaths?: string[];
+      toolInputTruncatedPaths?: string[];
+    },
     signal?: AbortSignal,
   ) => {
-    const classifierInput = sanitizeIpcToolInput(toolInput, CLASSIFIER_MAX);
     const promotionRepository = deps.getPermissionPromotionRepository();
     return consultPermissionClassifierBeforePrompt({
       permissionMode: run.permissionMode,
@@ -180,9 +163,9 @@ export function createInlineCoreTools(
       intentSource: 'operator_message',
       turnIntentSummary: run.prompt,
       canonicalToolName: request.toolName,
-      toolInput: classifierInput.toolInput,
-      toolInputRedactedPaths: classifierInput.redactedPaths,
-      toolInputTruncatedPaths: classifierInput.truncatedPaths,
+      toolInput: request.classifierToolInput,
+      toolInputRedactedPaths: request.toolInputRedactedPaths,
+      toolInputTruncatedPaths: request.toolInputTruncatedPaths,
       policyDecisionReason:
         request.decisionReason ?? 'Human approval is required.',
       approvedCapabilityIds,
@@ -214,8 +197,7 @@ export function createInlineCoreTools(
         : missingPermissionRouteReason(toolName),
     ...(run.permissionMode !== 'ask'
       ? {
-          consultClassifier: (request: PermissionApprovalRequest) =>
-            consultInlineClassifier(request, request.toolInput),
+          consultClassifier: consultInlineClassifier,
         }
       : {}),
   };
@@ -236,6 +218,7 @@ export function createInlineCoreTools(
       memoryDefaultScope: run.memoryDefaultScope,
       memoryUserId: run.memoryUserId,
       memoryBlock: run.memoryContextBlock,
+      turnPrompt: run.prompt,
       allowedToolRules: run.toolPolicyRules,
       ...(toolSuccessLedger
         ? { toolRules: run.toolRules, toolSuccessLedger }
@@ -246,6 +229,7 @@ export function createInlineCoreTools(
       fixedImageRestricted: run.hideAuthorityTools === true,
     },
     sendMessage: deps.sendMessage,
+    sendNotification: deps.notificationForTurn(laneInput),
     ...(deps.getFileArtifactStore
       ? { getFileArtifactStore: deps.getFileArtifactStore }
       : {}),
@@ -383,17 +367,12 @@ export function createInlineCoreTools(
           ),
         ],
       });
-      const permissionRequestId = `permission-${randomUUID()}`;
-      const suggestions = synthesizeHostPermissionSuggestions(name, toolInput);
-      const displayToolInput = sanitizeIpcToolInput(toolInput);
-      // The same full view the IPC request carries, so the rails and the
-      // judge see the whole action rather than the trimmed display copy.
-      const classifierView = sanitizeIpcToolInput(toolInput, CLASSIFIER_MAX);
       const request: PermissionApprovalRequest & {
         toolInputRedactedPaths?: string[];
         toolInputTruncatedPaths?: string[];
       } = {
-        requestId: permissionRequestId,
+        requestId: `permission-${randomUUID()}`,
+        invocationId: context?.invocationId,
         requestFamily: 'tool',
         sourceAgentFolder: laneInput.group.folder,
         appId: run.appId,
@@ -411,21 +390,14 @@ export function createInlineCoreTools(
         toolName: name,
         displayName: name,
         description: 'Call a selected remote MCP tool.',
+        ...permissionTurnIntent(run.prompt),
         decisionReason: decision.reason,
         closestRule: decision.closestRule,
-        toolInput: toolInput as Record<string, unknown>,
-        toolInputSanitized: displayToolInput.altered,
-        toolInputSanitizedPaths: displayToolInput.alteredPaths,
-        classifierToolInput: classifierView.toolInput,
-        ...(classifierView.redactedPaths.length > 0
-          ? { toolInputRedactedPaths: classifierView.redactedPaths }
-          : {}),
-        ...(classifierView.truncatedPaths.length > 0
-          ? { toolInputTruncatedPaths: classifierView.truncatedPaths }
-          : {}),
-        suggestions,
+        ...permissionInputViews(name, toolInput),
+        suggestions: synthesizeHostPermissionSuggestions(name, toolInput),
       };
       const promotionRepository = deps.getPermissionPromotionRepository();
+      capturePermissionInvocationAction(request, toolInput);
       const coordinatedDecision = await coordinatePermissionDecision({
         request,
         routeRefusal: () => permissionGate.routeRefusal(name),
@@ -441,7 +413,7 @@ export function createInlineCoreTools(
         ...(run.permissionMode !== 'ask'
           ? {
               consultClassifier: () =>
-                consultInlineClassifier(request, toolInput, context?.signal),
+                consultInlineClassifier(request, context?.signal),
             }
           : {}),
         tail: async (permissionTailContext) => {
@@ -563,53 +535,9 @@ export function createInlineCoreTools(
     recordThirdPartyMcpToolActivity,
   };
 }
-export function wireInlineAgentLoopTools(input: {
-  app: Pick<
-    RuntimeApp,
-    | 'executionAdapter'
-    | 'executionAdapters'
-    | 'runnerSandboxProvider'
-    | 'getCredentialBroker'
-    | 'getConversationRoutes'
-    | 'resolveExecutionProviderId'
-  >;
-  channelWiring: ChannelWiring;
-  interactionsEnabled: boolean;
-  getAgentAccessPreset(folder: string): 'full' | 'locked';
-  getPermissionRuntimeSettings(): {
-    agents?: InlineConfiguredAgents;
-    permissions: {
-      autoMode: { model?: string };
-      yoloMode: YoloModeSettings;
-    };
-    memory: { llm: { models: { extractor: string } } };
-  };
-  getToolRepository?: () => ToolCatalogRepository | undefined;
-  getAgentRepository?: () => AgentRepository | undefined;
-  getFileArtifactStore?: CoreSendMessageDeps['getFileArtifactStore'];
-  getMcpServerRepository?: () => McpServerRepository | undefined;
-  // prettier-ignore
-  getPermissionPromotionRepository?: () => PermissionPromotionRepository | undefined;
-  getPermissionDecisionMemoryRepository?: InlineCoreToolHostDeps['getPermissionDecisionMemoryRepository'];
-  getAsyncTaskRepository?: () => AsyncTaskRepository | undefined;
-  // prettier-ignore
-  opsRepository?: Pick<RuntimeAgentSessionRepository, 'getAgentTurnContext' | 'createSessionAgentRun' | 'completeSessionAgentRun'>;
-  getSkillRepository?: () => RunAgentOptions['skillRepository'];
-  getSkillArtifactStore?: () => RunAgentOptions['skillArtifactStore'];
-  // prettier-ignore
-  getCapabilitySecretRepository?: () => RunAgentOptions['capabilitySecretRepository'] | undefined;
-  // prettier-ignore
-  getMcpDnsValidationCache?: () => RunAgentOptions['mcpDnsValidationCache'] | undefined;
-  mcpHostnameLookup?: RunAgentOptions['mcpHostnameLookup'];
-  executionAdapter?: RunAgentOptions['executionAdapter'];
-  executionAdapters?: RunAgentOptions['executionAdapters'];
-  publishRuntimeEvent?: (
-    event: RuntimeEventPublishInput,
-  ) => Promise<unknown> | unknown;
-  classifierConsult?: PermissionClassifierPromptConsultInput['classifierConsult'];
-  recordDecision: InlineCoreToolHostDeps['recordDecision'];
-  warn(context: Record<string, unknown>, message: string): void;
-}): {
+export function wireInlineAgentLoopTools(
+  input: InlineAgentLoopToolWiringInput,
+): {
   requestPermissionApproval: ChannelWiring['requestPermissionApproval'];
   requestUserAnswer: ChannelWiring['requestUserAnswer'];
 } {
@@ -633,6 +561,7 @@ export function wireInlineAgentLoopTools(input: {
   inlineCoreToolHostDeps = {
     warn: input.warn,
     recordDecision: input.recordDecision,
+    notificationForTurn: (lane) => notificationForTurn(input, lane),
     sendMessage: (jid, text, messageOptions) =>
       input.channelWiring.sendMessage(jid, text, {
         durability: 'required',
@@ -730,4 +659,64 @@ export function wireInlineAgentLoopTools(input: {
       : {}),
   };
   return { requestPermissionApproval, requestUserAnswer };
+}
+
+function notificationForTurn(
+  {
+    app,
+    channelWiring,
+    interactionsEnabled,
+    getAgentAccessPreset,
+  }: InlineAgentLoopToolWiringInput,
+  lane: InlineAgentLoopLaneInput,
+): InlineNotification | undefined {
+  const { input: run, group, signal } = lane;
+  const runId = lane.correlationRunId ?? run.runId;
+  const { appId, agentId, chatJid } = run;
+  if (
+    !interactionsEnabled ||
+    run.isScheduledJob ||
+    run.jobId ||
+    run.parentTaskId ||
+    run.disableTools ||
+    run.hideAuthorityTools ||
+    process.env.GANTRY_NO_PERMISSION_TOOLS === '1' ||
+    !appId ||
+    !agentId ||
+    !runId ||
+    appId !== channelWiring.getRuntimeAppId() ||
+    !hasSendNotificationRules(run.toolPolicyRules)
+  )
+    return;
+  const currentOrigin = () => {
+    if (signal.aborted || getAgentAccessPreset(group.folder) === 'locked')
+      return;
+    const route = resolveConversationRoute(
+      app.getConversationRoutes(),
+      chatJid,
+      run.threadId,
+      agentId,
+      group.providerAccountId,
+      group.conversationId,
+    );
+    if (
+      !route ||
+      route.folder !== group.folder ||
+      route.providerAccountId !== group.providerAccountId
+    )
+      return;
+    return {
+      appId: appId as AppId,
+      agentId: agentId as AgentId,
+      runId,
+      chatJid,
+      providerAccountId: route.providerAccountId,
+    };
+  };
+  if (!currentOrigin()) return;
+  return async (notification) => {
+    const origin = currentOrigin();
+    if (!origin) return notificationLiveTurnRequired;
+    return channelWiring.sendNotification(notification, origin);
+  };
 }

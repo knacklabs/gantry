@@ -21,6 +21,7 @@ vi.mock('@core/runtime/browser-capability.js', () => ({
 }));
 
 vi.mock('@core/runtime/browser-profiles.js', () => ({
+  getProfile: vi.fn(() => null),
   createProfile: vi.fn(() => ({
     name: 'default',
     statePath: '/tmp/browser-state',

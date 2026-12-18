@@ -329,7 +329,7 @@ describe('DeepAgents raw authority denial', () => {
     expect(text).toMatch(/operations:\s*\['read',\s*'write'\]/);
     expect(text).toMatch(/paths:\s*\['\/\*\*'\]/);
     expect(text).toMatch(/mode:\s*'deny'/);
-    expect(text).toContain('DENY_ALL_FILESYSTEM');
+    expect(text).toContain('READONLY_RESULTS_FILESYSTEM');
     expect(text).toContain('READONLY_SKILLS_FILESYSTEM');
     expect(text).toContain("paths: ['/skills', '/skills/**']");
   });

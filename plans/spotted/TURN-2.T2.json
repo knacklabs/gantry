@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/core/test/agent-e2e/scenarios/haiku-turn.agent-e2e.test.ts\tGate: functional check\tTURN-2/T2",
+      "kind": "bug",
+      "path": "apps/core/test/agent-e2e/scenarios/haiku-turn.agent-e2e.test.ts",
+      "line": 278,
+      "text": "Gate: functional check",
+      "from": "blocking",
+      "item": "TURN-2/T2",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

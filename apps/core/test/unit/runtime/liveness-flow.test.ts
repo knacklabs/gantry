@@ -52,8 +52,6 @@ describe('liveness provider-visible flow', () => {
     const channelRuntime = runtimeFor(provider);
     const lifecycle = createLiveReactionLifecycle({
       addReaction: channelRuntime.addReaction,
-      removeReaction: channelRuntime.removeReaction,
-      removalMode: channelRuntime.reactionRemovalMode('sl:C1'),
     });
     const progress = progressSenderFor(channelRuntime, 'sl:C1');
     const controller = new GroupLivenessController({
@@ -64,8 +62,6 @@ describe('liveness provider-visible flow', () => {
       buildProgressOptions: (options) => options,
       sendProgressToChannel: progress,
       onFirstProgress: lifecycle.onFirstProgress,
-      onFirstVisibleOutput: lifecycle.onFirstVisibleOutput,
-      onTerminal: lifecycle.onTerminal,
       log: { debug: vi.fn() },
     });
 

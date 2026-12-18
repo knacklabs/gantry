@@ -1,3 +1,6 @@
+import type { NewMessage } from '../types.js';
+import type { InboundOrigin } from './inbound-events.js';
+
 /**
  * Durable live interactive turn contract. A live turn is the cross-worker
  * ownership record for one interactive conversation turn; commands are the
@@ -134,7 +137,11 @@ export interface LiveAdmissionWorkItem {
   messageId: string;
   messageCursor: string;
   receiveOrder: number | null;
+  inboundOrigin?: Omit<InboundOrigin, 'claimToken' | 'deadlineAt'> | null;
   consumedAt: string | null;
+  committedAt: string | null;
+  attemptCount: number;
+  message?: NewMessage;
   consumedBy: string | null;
   senderUserId: string | null;
   senderDisplayName: string | null;
@@ -216,16 +223,25 @@ export interface LiveAdmissionWorkItemRepository {
     limit: number;
     /** Leave items still in their quiet window; turn start sets this. */
     excludeWaiting?: boolean;
+    peek?: boolean;
+    stopAfter?: (message: NewMessage) => boolean;
+    countAttempt?: boolean;
+    fence?: LiveTurnLeaseFence;
   }): Promise<LiveAdmissionWorkItem[]>;
+  commitInput(input: {
+    consumedBy: string;
+    ids: readonly string[];
+    fence?: LiveTurnLeaseFence;
+  }): Promise<boolean>;
   consumeInputItem(input: {
     id: string;
     consumedBy: string;
-    expectedConsumedBy?: string;
+    commit?: boolean;
   }): Promise<boolean>;
   releaseInput(input: {
     consumedBy: string;
     includeFollowUps?: boolean;
-    followUpsOnly?: boolean;
+    fence?: LiveTurnLeaseFence;
   }): Promise<number>;
   consumeAll(input: {
     scope: LiveAdmissionInputScope;
@@ -255,6 +271,7 @@ export interface LiveAdmissionWorkItemRepository {
     triggerDecision?: Record<string, unknown>;
     /** Quiet window before the turn may start; omitted or 0 means due now. */
     quietWindowMs?: number;
+    inboundOrigin?: InboundOrigin;
     now?: string;
   }): Promise<LiveAdmissionWorkItemEnqueueResult>;
   /**
@@ -339,7 +356,6 @@ export interface LiveTurnRepository {
   }): Promise<LiveTurn | null>;
   getActiveLiveTurn(input: { scope: LiveTurnScope }): Promise<LiveTurn | null>;
   getLiveTurnById(id: string): Promise<LiveTurn | null>;
-  hasDeliveredOutputForRun(input: { runId: string }): Promise<boolean>;
   /**
    * Stop routing: resolve the non-terminal turn that registered `aliasJid`
    * among its durable stop aliases.
@@ -450,6 +466,7 @@ export interface LiveTurnRepository {
 }
 
 export interface LiveTurnCommandAppendInput {
+  admissionItemId?: string;
   id: string;
   liveTurnId: string;
   commandType: LiveTurnCommandType;

@@ -1,0 +1,78 @@
+{
+  "branch": "task/DIALOG-1-W2",
+  "chat": {
+    "approval": "813f09f5e0179b8878cf6e092d1f3318d5acc1b51782e72a3daeb8f5dcf87f22",
+    "claude": null,
+    "conversation": "01a2704c-5879-7901-88b3-5a184ac99574",
+    "head": null,
+    "start": "1310a826025728645e84ef200f90fe2066733c7a"
+  },
+  "human_touches": 0,
+  "known": [
+    {
+      "area": "apps/web/src/features/operations/routes/provider-dialogs.tsx",
+      "file": "apps/web/src/features/operations/routes/provider-dialogs.tsx",
+      "gain": 4,
+      "harm": 1,
+      "line": 302,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Not done: The pull request includes light and dark screenshots as attachments.",
+      "work": 1
+    }
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "ea99d1e4a615c6368858af5b8cbe12a11790de4bd2f7c396a7e317a8e58b2e2a",
+    "changed": "f9e0fbcd446e0d90c1d850a44220e39b30245c7f9f01ece866d210ae3c1da23f",
+    "commit": "0c536285e094192919a3018126fc8c0773126725",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "cb70a2b6-2a32-4cc7-a0e4-171f416a272e",
+    "last_finding_number": 1,
+    "status": "clean"
+  },
+  "round": 3,
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-13T16:46:09.746522+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-13T16:46:20.036397+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-13T16:54:12.436889+00:00",
+      "round": 2,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-13T16:57:39.366100+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-13T16:58:01.326846+00:00",
+      "round": 3,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-13T17:00:11.533408+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": "ec8a05bb-2693-4794-8e7e-abe68edabc01",
+    "head": "8f713dae3cf768c534777c80d74be35cf0338891",
+    "keys": {},
+    "round": 2
+  },
+  "touch_tracking": true,
+  "worker": "codex"
+}

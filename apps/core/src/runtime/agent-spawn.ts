@@ -32,10 +32,7 @@ import {
   revokeBrowserIpcAuthorization,
   revokeIpcResponseSigningKey,
 } from './ipc-auth.js';
-import {
-  getContinuationInputDir,
-  taskContinuationThreadId,
-} from './continuation-input.js';
+import { runnerInputDirectory } from './continuation-input.js';
 import { executeRunnerProcess } from './agent-spawn-process.js';
 import { applyAgentEgressNoProxyEnv } from '../shared/no-proxy.js';
 import { buildToolNetworkEnv } from '../shared/tool-network-env.js';
@@ -100,6 +97,7 @@ import {
   uniqueStrings,
   buildRunnerSandboxSpawnInput,
   buildBaseRunnerEnv,
+  currentRequestFromPrompt,
   buildAndLogRunnerRuntimeDetails,
 } from './agent-spawn-helpers.js';
 import {
@@ -260,6 +258,7 @@ async function spawnAgentWithContext(
   );
   if (!adapterResolution.ok) return adapterResolution.output;
   const { executionAdapter } = adapterResolution;
+  const ipcInputDir = runnerInputDirectory(group.folder, input);
   let mcpConfigPath: string | undefined;
   let sandboxConfigPath: string | undefined;
   let runnerTempDir: string | undefined;
@@ -268,7 +267,7 @@ async function spawnAgentWithContext(
     | Awaited<ReturnType<typeof ensureEgressGateway>>
     | undefined;
   const { ipcAuth, unregisterPermissionRunRestriction } =
-    setupPermissionRunRestriction(group.folder, input, hideAuthorityTools);
+    setupPermissionRunRestriction(group, input, hideAuthorityTools);
   let hostCredentials: Awaited<ReturnType<typeof credentials>> | undefined;
   let preparedExecution:
     | Awaited<ReturnType<typeof executionAdapter.prepare>>
@@ -330,10 +329,6 @@ async function spawnAgentWithContext(
     }
     const command = process.execPath;
     const args = preparedExecution.runnerArgs;
-    const ipcInputDir = getContinuationInputDir(
-      group.folder,
-      taskContinuationThreadId(input.threadId, input.parentTaskId),
-    );
     const runnerAppId = input.appId || 'default';
     const mcpServerPath = path.join(
       hostRuntime.runnerDistDir,
@@ -571,7 +566,7 @@ async function spawnAgentWithContext(
       deploymentMode: getDeploymentMode(),
       permissionMode: input.permissionMode ?? 'ask',
       permissionLane: input.isScheduledJob ? 'autonomous' : 'interactive',
-      turnIntentSummary: input.prompt,
+      turnIntentSummary: currentRequestFromPrompt(input.prompt),
       permissionTimeoutMs: PERMISSION_APPROVAL_TIMEOUT_MS,
       egressProxyUrl: egressGateway.proxyUrl,
       sandboxRuntimeProxy: runnerSandboxProviderId === 'sandbox_runtime',
@@ -798,6 +793,8 @@ async function spawnAgentWithContext(
   } finally {
     releaseAsyncCommandSandboxPolicy(group.folder, processName);
     unregisterPermissionRunRestriction();
+    if (!input.parentTaskId && !input.isScheduledJob)
+      cleanupRunnerTempDir(ipcInputDir, logger.warn.bind(logger));
     cleanupRunnerTempDir(runnerTempDir, logger.warn.bind(logger));
     if (browserIpcEnabled) {
       revokeBrowserIpcAuthorization({

@@ -7,6 +7,11 @@ const ROOT = process.cwd();
 const SCAN_ROOTS = ['apps/core/src/adapters/storage/postgres'];
 
 const ALLOWED_RAW_SQL_FILES = new Set([
+  // Handoff shares the app admission lock with held deletion and stop recording.
+  'apps/core/src/adapters/storage/postgres/repositories/inbound-message-handoff.postgres.ts',
+  // Replay cursor reconciliation shares the inbox connection lock and uses
+  // one atomic SQL statement to replace the active timeline set.
+  'apps/core/src/adapters/storage/postgres/repositories/inbound-replay.postgres.ts',
   // Connection-scoped transaction lock orders inbox sequence allocation and commit.
   'apps/core/src/adapters/storage/postgres/repositories/inbound-event-repository.postgres.ts',
   'apps/core/src/adapters/storage/postgres/repositories/file-artifact-repository.postgres.ts',
@@ -34,6 +39,9 @@ const ALLOWED_RAW_SQL_FILES = new Set([
   // to make exact-key resolution and merge idempotency atomic.
   'apps/core/src/adapters/storage/postgres/repositories/person-identity-mappers.postgres.ts',
   'apps/core/src/adapters/storage/postgres/repositories/person-identity-repository.postgres.ts',
+  // Input claiming shares the per-app live admission backlog lock so consumers
+  // cannot claim the same pending input during admission.
+  'apps/core/src/adapters/storage/postgres/repositories/live-input.postgres.ts',
   // pg_advisory_xact_lock serializes first-time SDK session app-user binding
   // so concurrent first requests cannot bind different users.
   'apps/core/src/adapters/storage/postgres/repositories/control-plane-repository.postgres.ts',

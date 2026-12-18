@@ -1,14 +1,17 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
-import { MessageSquarePlus, Search } from 'lucide-react';
-import { type FormEvent } from 'react';
+import { MessageSquarePlus } from 'lucide-react';
 
 import { useConnectionGate } from '../../../ui/compositions/connection-gate';
+import { PageContainer } from '../../../ui/compositions/page-container';
 import { PageHeader } from '../../../ui/compositions/page-header';
 import { Panel } from '../../../ui/compositions/panel';
 import { StatusBadge } from '../../../ui/compositions/status-badge';
 import { SelectField } from '../../../ui/compositions/select-field';
-import { TextField } from '../../../ui/compositions/text-field';
+import {
+  ConsoleSearch,
+  useSearchDraft,
+} from '../../../ui/compositions/console-search';
 import { Badge } from '../../../ui/primitives/badge';
 import { Button } from '../../../ui/primitives/button';
 import { sessionPreviewQuery } from '../chat-queries';
@@ -37,18 +40,14 @@ export function ChatRoute() {
           .includes(query)),
   );
 
-  function submitSearch(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    void navigate({ search: { ...search, q: String(form.get('q') ?? '') } });
-  }
+  const draft = useSearchDraft(search.q);
 
   return (
-    <div className="mx-auto grid w-full max-w-[1100px] gap-6">
+    <PageContainer>
       <PageHeader
         eyebrow="Conversations"
         title="Chat"
-        description="Recent sessions and owner-visible interaction state."
+        description="Your recent chat sessions."
         action={
           <Button onClick={() => requestConnection('Create chat session')}>
             <MessageSquarePlus size={16} aria-hidden="true" />
@@ -57,17 +56,14 @@ export function ChatRoute() {
         }
       />
 
-      <form
-        className="grid items-end gap-3 lg:grid-cols-[minmax(0,1fr)_170px_190px_auto]"
-        onSubmit={submitSearch}
-      >
-        <TextField
-          defaultValue={search.q}
-          id="chat-search"
-          label="Search sessions"
-          name="q"
-          placeholder="Title, AI employee, or content"
-        />
+      <ConsoleSearch
+        id="chat-search"
+        label="Search sessions"
+        placeholder="Title, AI employee, or content"
+        {...draft}
+        onSubmit={(q) => void navigate({ search: { ...search, q } })}
+      />
+      <div className="grid items-end gap-3 md:grid-cols-[170px_190px]">
         <FilterSelect
           label="Status"
           options={statuses}
@@ -82,11 +78,7 @@ export function ChatRoute() {
           value={search.agent}
           onChange={(agent) => void navigate({ search: { ...search, agent } })}
         />
-        <Button variant="secondary" type="submit">
-          <Search size={15} aria-hidden="true" />
-          Search
-        </Button>
-      </form>
+      </div>
 
       <Panel
         title="Sessions"
@@ -128,7 +120,7 @@ export function ChatRoute() {
           ) : null}
         </div>
       </Panel>
-    </div>
+    </PageContainer>
   );
 }
 

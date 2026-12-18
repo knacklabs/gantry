@@ -728,22 +728,30 @@ describe('runInlineAgent', () => {
 });
 
 describe('InMemoryInlineRunnerControlPort', () => {
-  it('delivers buffered continuation and close signals without filesystem IPC', () => {
-    const port = new InMemoryInlineRunnerControlPort();
-    const continuation = {
-      workspaceFolder: group.folder,
-      text: 'steer here',
-      sequence: 7,
-      threadId: 'thread-1',
-    };
-    port.writeContinuationInput(continuation);
-    port.writeCloseSignal({ workspaceFolder: group.folder });
+  it.each(['stop', 'end'] as const)(
+    'delivers buffered continuation and %s close reason without filesystem IPC',
+    (reason) => {
+      const port = new InMemoryInlineRunnerControlPort();
+      const continuation = {
+        workspaceFolder: group.folder,
+        text: 'steer here',
+        sequence: 7,
+        threadId: 'thread-1',
+      };
+      port.writeContinuationInput(continuation);
+      port.writeCloseSignal({ workspaceFolder: group.folder, reason });
 
-    const onContinuation = vi.fn();
-    const onClose = vi.fn();
-    port.subscribe({ onContinuation, onClose });
+      const onContinuation = vi.fn();
+      const onClose = vi.fn();
+      port.subscribe({ onContinuation, onClose });
 
-    expect(onContinuation).toHaveBeenCalledWith(continuation);
-    expect(onClose).toHaveBeenCalledOnce();
-  });
+      expect(onContinuation).toHaveBeenCalledWith(continuation);
+      expect(onClose).toHaveBeenCalledExactlyOnceWith({ reason });
+      const liveClose = vi.fn();
+      port.subscribe({ onContinuation: vi.fn(), onClose: liveClose });
+      liveClose.mockClear();
+      port.writeCloseSignal({ workspaceFolder: group.folder, reason });
+      expect(liveClose).toHaveBeenCalledExactlyOnceWith({ reason });
+    },
+  );
 });

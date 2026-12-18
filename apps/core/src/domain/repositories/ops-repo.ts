@@ -6,6 +6,7 @@ import type {
   NewMessage,
   ConversationRoute,
 } from './domain-types.js';
+import type { InboundOrigin } from '../ports/inbound-events.js';
 import type { RuntimeEventType } from '../events/runtime-event-types.js';
 import type { ExecutionProviderId } from '../sessions/sessions.js';
 import type { RetiredProviderSessionReference } from '../sessions/provider-session-measurement.js';
@@ -176,6 +177,8 @@ export interface RuntimeMessageRepository {
       agentSessionId?: string | null;
       triggerDecision?: Record<string, unknown>;
       sessionCommand?: boolean;
+      /** Undefined result means no new admission (receipt replay, drop or stale claim). */
+      inboundOrigin?: InboundOrigin;
       now?: string;
     },
   ): Promise<LiveAdmissionWorkItemEnqueueResult | undefined>;
@@ -232,8 +235,15 @@ export interface RuntimeMessageRepository {
   ): Promise<string | undefined>;
 }
 
+// Validate the row at write time. A guarded write must fail if that row's
+// ownership changes or an absent row is inserted before the write completes.
+export type ValidateCurrentJob = (job: Job | undefined) => void;
+
 export interface RuntimeJobRepository {
-  upsertJob(job: JobUpsertInput): Promise<{ created: boolean }>;
+  upsertJob(
+    job: JobUpsertInput,
+    validateCurrent?: ValidateCurrentJob,
+  ): Promise<{ created: boolean; conflict?: true }>;
   getJobById(id: string): Promise<Job | undefined>;
   getAllJobs(): Promise<Job[]>;
   listJobs(filters?: JobListFilters): Promise<Job[]>;
@@ -241,8 +251,11 @@ export interface RuntimeJobRepository {
   updateJob(
     id: string,
     updates: Partial<Job>,
-    options?: { incrementConsecutiveFailures?: boolean },
-  ): Promise<void>;
+    options?: {
+      incrementConsecutiveFailures?: boolean;
+      validateCurrent?: ValidateCurrentJob;
+    },
+  ): Promise<void | false>;
   appendJobAccessRequirement(
     input: JobAccessRequirementAppend,
   ): Promise<boolean>;

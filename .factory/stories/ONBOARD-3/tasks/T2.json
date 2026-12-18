@@ -1,0 +1,113 @@
+{
+  "accounting_since": "2026-12-16T13:03:44.728260+00:00",
+  "branch": "task/ONBOARD-3-T2",
+  "chat": {
+    "approval": "ed908fd5924eeb89fac97490de049ec8f58857dfac737eadbe177e10fc7b7d22",
+    "claude": null,
+    "conversation": "01a27ef5-8756-79d1-8de7-cbd971ef1cb7",
+    "head": null,
+    "start": "15c7f0639fc82f96c82b3ab8e62a01012ac53d0c"
+  },
+  "human_touches": 0,
+  "known": [
+    {
+      "area": "apps/web/src/features/onboarding/channels/channel-pill.tsx",
+      "file": "apps/web/src/features/onboarding/channels/channel-pill.tsx",
+      "gain": 4,
+      "harm": 3,
+      "line": 41,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Expose channel privacy and conversation type to screen readers",
+      "work": 1
+    },
+    {
+      "area": "apps/web/src/features/onboarding/steps/assignment/conversation-picker.tsx",
+      "file": "apps/web/src/features/onboarding/steps/assignment/conversation-picker.tsx",
+      "gain": 3,
+      "harm": 3,
+      "line": 104,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "The paused search reports no matches even when matching pills are displayed",
+      "work": 1
+    },
+    {
+      "area": "apps/core/test/e2e/onboarding-channels.postgres.e2e.test.ts",
+      "file": "apps/core/test/e2e/onboarding-channels.postgres.e2e.test.ts",
+      "gain": 3,
+      "harm": 3,
+      "line": 21,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Test: Step 3 shows placeholder pills while loading and Refresh channels reloads the list",
+      "work": 2
+    },
+    {
+      "area": "apps/core/test/e2e/onboarding-channels.postgres.e2e.test.ts",
+      "file": "apps/core/test/e2e/onboarding-channels.postgres.e2e.test.ts",
+      "gain": 3,
+      "harm": 3,
+      "line": 123,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Test: The whole of step 3 fits in the desktop window without scrolling the page",
+      "work": 2
+    }
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "7f66e8139ceda18276dd3602c403f8faed536996adf0a1387a3acb0c51160d27",
+    "changed": "020bfde4b00912f2f8bbb2df06793a5a358ccff5d708c9021b1e857c7c77b7b8",
+    "commit": "2726019d985a4dec3083d61bebd39ed21ce0a091",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "42a40346-c8d3-4af6-b292-dfc414970da5",
+    "last_finding_number": 4,
+    "status": "clean"
+  },
+  "round": 2,
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-16T13:03:44.703691+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-16T13:05:48.691813+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-16T13:26:46.689269+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-16T13:27:07.192387+00:00",
+      "round": 2,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-16T13:36:23.681173+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": "c7b706b5-1742-447e-9fbd-bd2502fb4cea",
+    "head": "5fcfafdc4e58bfe7da5fc5e279d84684aeb2bae6",
+    "keys": {},
+    "round": 1
+  },
+  "touch_tracking": true,
+  "worker": "codex"
+}

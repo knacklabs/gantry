@@ -1,0 +1,46 @@
+{
+  "accounting_since": "2026-12-17T09:30:50.079734+00:00",
+  "approval": {
+    "at": "2026-12-17T10:11:08.614288+00:00",
+    "by": "human-via-Claude",
+    "event": "toolu_01P6K7RzeWaHemDWr6Lad5nD",
+    "hash": "2bce1d037ca1f3adc4269f11b3e4ae798553b8d000788d11baf040a91aaf0542",
+    "login": "kl-ashirwad",
+    "plan_hash": "b5bc08cbf3b602a0095aad078f17952fc1e10eeb",
+    "read_at": "2026-12-17T10:09:21.351935+00:00",
+    "round": 3,
+    "runtime": "claude",
+    "session": "60b48be2-704c-4672-9604-007ea5418c59"
+  },
+  "doc": "plans/SLACK-PEOPLE-1.md",
+  "human_touches": 1,
+  "status": "approved",
+  "steps": [
+    {
+      "at": "2026-12-17T09:30:50.056948+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-17T10:01:42.222212+00:00",
+      "step": "read"
+    },
+    {
+      "at": "2026-12-17T10:04:07.198245+00:00",
+      "step": "read"
+    },
+    {
+      "at": "2026-12-17T10:09:21.529532+00:00",
+      "step": "read"
+    },
+    {
+      "at": "2026-12-17T10:11:09.424320+00:00",
+      "step": "approved"
+    }
+  ],
+  "title": "Show clear Slack names in onboarding",
+  "touch_ids": [
+    "4f99973f46c1a56e13e596de"
+  ],
+  "touch_tracking": true,
+  "touches": 1
+}

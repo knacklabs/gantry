@@ -28,13 +28,29 @@ afterEach(() => {
   fs.rmSync(ipcDir, { recursive: true, force: true });
 });
 
-function writeMessage(text: string, seq: number): void {
+function writeMessage(
+  text: string,
+  seq: number,
+  commandId = 'command-' + seq,
+): void {
   const file = path.join(ipcDir, `${Date.now()}-${seq}.json`);
-  fs.writeFileSync(file, JSON.stringify({ type: 'message', text }));
+  fs.writeFileSync(
+    file,
+    JSON.stringify({
+      type: 'message',
+      text,
+      commandId,
+      messages: [],
+      renderedText: text,
+    }),
+  );
 }
 
 function writeCloseSentinel(): void {
-  fs.writeFileSync(path.join(ipcDir, '_close'), '');
+  fs.writeFileSync(
+    path.join(ipcDir, '_close'),
+    JSON.stringify({ reason: 'stop' }),
+  );
 }
 
 async function waitFor(
@@ -90,24 +106,38 @@ describe('startDeepAgentLiveControl (STOP / close-stdin)', () => {
 
   it('buffers mid-stream follow-up messages in arrival order', async () => {
     const control = startDeepAgentLiveControl({ pollMs: 10 });
-    writeMessage('first follow-up', 1);
-    writeMessage('second follow-up', 2);
+    writeMessage('first follow-up', 1, 'command-1');
+    writeMessage('second follow-up', 2, 'command-2');
 
-    await waitFor(() => control.takeBufferedFollowups.length >= 0);
-    // poll a couple cycles to let the loop drain both files
-    await new Promise((resolve) => setTimeout(resolve, 40));
-    const drained = control.takeBufferedFollowups();
-    expect(drained).toEqual(['first follow-up', 'second follow-up']);
-    // Second read returns nothing (drain semantics).
-    expect(control.takeBufferedFollowups()).toEqual([]);
+    await waitFor(() => fs.readdirSync(ipcDir).length === 0);
+    const drained = control.inbox.takeForNextTurn()?.items ?? [];
+    expect(drained).toEqual([
+      { messages: [], renderedText: 'first follow-up', commandId: 'command-1' },
+      {
+        messages: [],
+        renderedText: 'second follow-up',
+        commandId: 'command-2',
+      },
+    ]);
+    expect(control.inbox.confirmStep()).toEqual(['command-1', 'command-2']);
+    expect(control.inbox.takeForNextTurn()?.items ?? []).toEqual([]);
     control.stop();
   });
 
-  it('stop() halts polling so a later sentinel does not abort', async () => {
-    const control = startDeepAgentLiveControl({ pollMs: 10 });
+  it('stop() halts polling so a later sentinel does not abort', () => {
+    const timeouts = timeoutDeps();
+    const control = startDeepAgentLiveControl({
+      deps: {
+        setTimeout: timeouts.setTimeoutFn,
+        clearTimeout: timeouts.clearTimeoutFn,
+      },
+    });
     control.stop();
     writeCloseSentinel();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(timeouts.clearTimeoutFn).toHaveBeenCalledWith(
+      timeouts.timers[0].handle,
+    );
+    timeouts.timers[0].callback();
     expect(control.signal.aborted).toBe(false);
     expect(control.closed()).toBe(false);
   });
@@ -117,12 +147,18 @@ describe('startDeepAgentLiveControl (STOP / close-stdin)', () => {
     // only drain is the synchronous drainNow() the loop runs before deciding to
     // break. A follow-up landing in that window must not be orphaned.
     const control = startDeepAgentLiveControl({ pollMs: 1_000_000 });
-    writeMessage('late follow-up', 1);
+    writeMessage('late follow-up', 1, 'command-late');
     // Without a poll tick the buffer is empty...
-    expect(control.takeBufferedFollowups()).toEqual([]);
+    expect(control.inbox.takeForNextTurn()?.items ?? []).toEqual([]);
     // ...until the synchronous final drain folds it in.
     control.drainNow();
-    expect(control.takeBufferedFollowups()).toEqual(['late follow-up']);
+    expect(control.inbox.takeForNextTurn()?.items ?? []).toEqual([
+      {
+        messages: [],
+        renderedText: 'late follow-up',
+        commandId: 'command-late',
+      },
+    ]);
     control.stop();
   });
 
@@ -141,7 +177,9 @@ describe('startDeepAgentLiveControl (STOP / close-stdin)', () => {
     control.stop();
     writeMessage('after stop', 1);
     control.drainNow();
-    expect(control.takeBufferedFollowups()).toEqual(['after stop']);
+    expect(control.inbox.takeForNextTurn()?.items ?? []).toEqual([
+      { messages: [], renderedText: 'after stop', commandId: 'command-1' },
+    ]);
   });
 
   it('wakes from fs.watch events without waiting for the fallback poll', () => {
@@ -166,7 +204,13 @@ describe('startDeepAgentLiveControl (STOP / close-stdin)', () => {
     expect(timeouts.timers.at(-1)?.ms).toBe(0);
     timeouts.timers.at(-1)?.callback();
 
-    expect(control.takeBufferedFollowups()).toEqual(['watched follow-up']);
+    expect(control.inbox.takeForNextTurn()?.items ?? []).toEqual([
+      {
+        messages: [],
+        renderedText: 'watched follow-up',
+        commandId: 'command-1',
+      },
+    ]);
     control.stop();
   });
 

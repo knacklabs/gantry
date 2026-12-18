@@ -186,8 +186,10 @@ export class PostgresCanonicalGraphRepository {
       .onConflictDoUpdate({
         target: pgSchema.agentsPostgres.id,
         set: {
-          name,
-          currentConfigVersionId: configVersionId,
+          // Callers without a real name pass the folder; that must not
+          // overwrite a name that settings gave the agent.
+          ...(name === folder ? {} : { name }),
+          currentConfigVersionId: sql`coalesce(${pgSchema.agentsPostgres.currentConfigVersionId}, ${configVersionId})`,
           updatedAt: sql`now()`,
         },
       });
@@ -225,7 +227,7 @@ export class PostgresCanonicalGraphRepository {
       .onConflictDoUpdate({
         target: pgSchema.agentsPostgres.id,
         set: {
-          currentConfigVersionId: configVersionId,
+          currentConfigVersionId: sql`coalesce(${pgSchema.agentsPostgres.currentConfigVersionId}, ${configVersionId})`,
           updatedAt: sql`now()`,
         },
       });
@@ -315,6 +317,7 @@ export class PostgresCanonicalGraphRepository {
     const title = input.name || jid;
     const now = input.timestamp || currentIso();
     const hasKnownKind = input.isGroup !== undefined && input.isGroup !== null;
+    const kind = input.isGroup ? 'group' : 'direct';
     const externalConversationId = externalConversationIdForJid(jid);
     const externalRefJson = json({
       kind: 'conversation',
@@ -352,7 +355,7 @@ export class PostgresCanonicalGraphRepository {
         appId: CANONICAL_APP_ID,
         providerAccountId: providerAccountId,
         externalRefJson,
-        kind: input.isGroup ? 'group' : 'direct',
+        kind,
         title,
         createdAt: now,
         updatedAt: now,
@@ -361,8 +364,16 @@ export class PostgresCanonicalGraphRepository {
         target: pgSchema.conversationsPostgres.id,
         set: {
           ...(input.name ? { title } : {}),
-          ...(hasKnownKind ? { kind: input.isGroup ? 'group' : 'direct' } : {}),
-          externalRefJson,
+          ...(hasKnownKind
+            ? {
+                // Group metadata is less specific than a configured channel.
+                kind: input.isGroup
+                  ? sql`CASE WHEN ${pgSchema.conversationsPostgres.kind} = 'channel' THEN 'channel' ELSE 'group' END`
+                  : kind,
+              }
+            : {}),
+          // Canonical saves own identity fields; transport metadata survives.
+          externalRefJson: sql`(COALESCE(${pgSchema.conversationsPostgres.externalRefJson}::jsonb, '{}'::jsonb) || ${externalRefJson}::jsonb)::text`,
           updatedAt: sql`GREATEST(${pgSchema.conversationsPostgres.updatedAt}, ${now})`,
         },
       });

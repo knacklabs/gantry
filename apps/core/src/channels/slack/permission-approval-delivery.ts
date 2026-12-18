@@ -66,9 +66,9 @@ export function prepareSlackPermissionCardSend(input: {
         action_id: slackPermissionDecisionActionId(mode),
         text: {
           type: 'plain_text',
-          text: permissionButtonLabel(mode, view.request),
+          text: permissionButtonLabel(mode),
         },
-        ...(mode === 'cancel' || mode === 'remember_deny_exact'
+        ...(mode === 'cancel'
           ? { style: 'danger' as const }
           : { style: 'primary' as const }),
         value: JSON.stringify({ callback, decision: mode }),
@@ -144,7 +144,7 @@ export async function requestSlackPermissionApproval(input: {
   ) => Promise<void>;
   onPromptDelivered?: (messageId: string) => void;
 }): Promise<PermissionApprovalResult> {
-  const parts = buildPermissionPromptParts(input.request, input.timeoutMs);
+  const fullView = slackPermissionDetails(input.request);
   const decisionOptions = permissionDecisionOptions(input.request);
   const callback = {
     providerAlias: globalThis.crypto.randomUUID(),
@@ -153,41 +153,33 @@ export async function requestSlackPermissionApproval(input: {
       sourceAgentFolder: input.request.sourceAgentFolder,
       interactionId: input.request.requestId,
     },
-    matchKind: input.request.permissionBatch
-      ? ('batch' as const)
-      : ('individual' as const),
+    matchKind: 'individual' as const,
   };
-  const contentBlocks = buildPermissionPromptContentBlocks(parts);
-  const promptText = formatPermissionPromptPartsText(parts);
   const actionsBlock = {
     type: 'actions',
     elements: [
-      ...(parts.fullView
-        ? [
-            {
-              type: 'button',
-              action_id: 'gantry_perm_full_view',
-              text: {
-                type: 'plain_text',
-                text: parts.fullView.label,
-              },
-              value: JSON.stringify({
-                callback,
-                ...(input.request.providerAccountId
-                  ? { providerAccountId: input.request.providerAccountId }
-                  : {}),
-              }),
-            },
-          ]
-        : []),
+      {
+        type: 'button',
+        action_id: 'gantry_perm_full_view',
+        text: {
+          type: 'plain_text',
+          text: fullView.label,
+        },
+        value: JSON.stringify({
+          callback,
+          ...(input.request.providerAccountId
+            ? { providerAccountId: input.request.providerAccountId }
+            : {}),
+        }),
+      },
       ...decisionOptions.map((mode) => ({
         type: 'button',
         action_id: slackPermissionDecisionActionId(mode),
         text: {
           type: 'plain_text',
-          text: permissionButtonLabel(mode, input.request),
+          text: permissionButtonLabel(mode),
         },
-        ...(mode === 'cancel' || mode === 'remember_deny_exact'
+        ...(mode === 'cancel'
           ? { style: 'danger' as const }
           : { style: 'primary' as const }),
         value: JSON.stringify({
@@ -224,24 +216,6 @@ export async function requestSlackPermissionApproval(input: {
     })) as { ts?: string; message_ts?: string };
     return { ts: sent.ts || sent.message_ts };
   };
-  const postPrivateDetails = async (blocks: unknown[]): Promise<void> => {
-    for (const user of userIds) {
-      try {
-        await input.app.client.chat.postEphemeral({
-          channel: input.channelId,
-          user,
-          text: promptText,
-          ...threadPayload,
-          blocks: blocks as any,
-        });
-      } catch (err) {
-        logger.warn(
-          { jid: input.jid, requestId: input.request.requestId, user, err },
-          'Slack ephemeral permission prompt failed for approver',
-        );
-      }
-    }
-  };
   let transmissionBegan = false;
   try {
     if (userIds.length === 0) {
@@ -261,7 +235,7 @@ export async function requestSlackPermissionApproval(input: {
       callbackId: callback.providerAlias,
       provider: 'slack',
       conversationId: input.channelId,
-      fullView: parts.fullView,
+      fullView,
     };
     if (!(await bindPendingPermissionInteractionMessage(binding))) {
       throw new Error('Slack permission callback binding failed');
@@ -275,8 +249,6 @@ export async function requestSlackPermissionApproval(input: {
         { jid: input.jid, requestId: input.request.requestId, err: blocksErr },
         'Slack visible permission prompt could not be delivered',
       );
-      const reason =
-        'Approval prompt could not be posted to this Slack thread. Check that the Slack app can post messages here and retry.';
       throw blocksErr;
     }
     const messageTs = response?.ts;
@@ -360,9 +332,6 @@ export async function requestSlackPermissionApproval(input: {
       };
     }
     input.onPromptDelivered?.(messageTs);
-    // Ephemeral details preserve the richer prompt for active approvers, but the
-    // durable thread card above is the sole required action surface.
-    await postPrivateDetails(contentBlocks);
     return { kind: 'decision', decision: await decision };
   } catch (err) {
     if (err instanceof DurableInteractionPersistenceError) throw err;
@@ -379,4 +348,18 @@ export async function requestSlackPermissionApproval(input: {
       userMessage: 'Failed to send approval prompt to Slack',
     };
   }
+}
+
+// Keep the action, reason and payload together behind the approver check.
+// The shared card must not expose them to everyone in the channel.
+export function slackPermissionDetails(request: PermissionApprovalRequest) {
+  const parts = buildPermissionPromptParts(request);
+  return {
+    label: parts.fullView?.label ?? 'View details',
+    title: parts.fullView?.title ?? 'Permission details',
+    filename: parts.fullView?.filename ?? 'permission.txt',
+    content: [formatPermissionPromptPartsText(parts), parts.fullView?.content]
+      .filter(Boolean)
+      .join('\n\n'),
+  };
 }

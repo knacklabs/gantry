@@ -25,6 +25,8 @@ function workItem(
     messageCursor: '{"timestamp":"2026-09-29T00:00:00Z","id":"message-1"}',
     receiveOrder: 1,
     consumedAt: null,
+    committedAt: null,
+    attemptCount: 0,
     consumedBy: null,
     senderUserId: 'user',
     senderDisplayName: 'User',
@@ -131,8 +133,64 @@ describe('durable admission wakeup', () => {
     );
     const kill = vi.spyOn(process, 'kill').mockReturnValue(true as never);
     const { input } = deps();
+    const controlEvents: string[] = [];
     const consumeInputItem = vi.fn(async () => true);
     input.queue = queue;
+    input.inputRepository = {
+      consumeInputItem: vi.fn(async (args: { commit?: boolean }) => {
+        controlEvents.push(args.commit ? 'commit' : 'claim');
+        return consumeInputItem();
+      }),
+      consumeAll: vi.fn(async () => {
+        controlEvents.push('cancel earlier messages');
+        return 0;
+      }),
+    } as never;
+    input.opsRepository = {
+      getMessagesByIds: vi.fn(async () => [
+        {
+          id: 'message-1',
+          chat_jid: 'tg:team',
+          sender: 'user',
+          content: '/stop',
+          timestamp: '2026-09-29T00:00:00Z',
+          is_from_me: true,
+          is_bot_message: false,
+        },
+      ]),
+    } as never;
+    input.handleActiveControlCommand = async ({
+      command,
+      beforeSideEffect,
+    }) => {
+      if (command.kind !== 'stop' || !(await beforeSideEffect())) return false;
+      const stopped = queue.stopGroup(queueJid);
+      controlEvents.push('stop run');
+      return stopped;
+    };
+    try {
+      await processLiveAdmissionWorkItem(input, workItem());
+      expect(kill).toHaveBeenCalledWith(-9_999_991, 'SIGTERM');
+      expect(input.inputRepository?.consumeInputItem).toHaveBeenCalledWith({
+        id: 'work-1',
+        consumedBy: 'control:work-1',
+        commit: true,
+      });
+      expect(controlEvents).toEqual([
+        'commit',
+        'cancel earlier messages',
+        'stop run',
+      ]);
+    } finally {
+      kill.mockRestore();
+      finishRun();
+      await queue.shutdown();
+    }
+  });
+
+  it('leaves a declined active control available for the next turn', async () => {
+    const { input, enqueueMessageCheck } = deps();
+    const consumeInputItem = vi.fn(async () => true);
     input.inputRepository = {
       consumeInputItem,
       consumeAll: vi.fn(async () => 0),
@@ -150,66 +208,93 @@ describe('durable admission wakeup', () => {
         },
       ]),
     } as never;
-    input.handleActiveControlCommand = async ({ command }) =>
-      command.kind === 'stop' && queue.stopGroup(queueJid);
-    try {
-      await processLiveAdmissionWorkItem(input, workItem());
-      expect(kill).toHaveBeenCalledWith(-9_999_991, 'SIGTERM');
-      expect(consumeInputItem).toHaveBeenCalledWith({
-        id: 'work-1',
-        consumedBy: 'control:work-1',
-      });
-    } finally {
-      kill.mockRestore();
-      finishRun();
-      await queue.shutdown();
-    }
+    const handleActiveControlCommand = vi.fn(async () => false);
+    input.handleActiveControlCommand = handleActiveControlCommand;
+
+    await processLiveAdmissionWorkItem(input, workItem());
+
+    expect(handleActiveControlCommand).toHaveBeenCalledTimes(1);
+    expect(consumeInputItem).not.toHaveBeenCalled();
+    expect(enqueueMessageCheck).toHaveBeenCalledExactlyOnceWith(
+      'tg:team::agent:team',
+    );
   });
 
-  it.each([
-    { claimed: false, handled: true, runs: false, released: false },
-    { claimed: true, handled: false, runs: true, released: true },
-    { claimed: true, handled: 'throws', runs: true, released: false },
-  ])(
-    'claims an active stop before running it: %j',
-    async ({ claimed, handled, runs, released }) => {
-      const { input, enqueueMessageCheck } = deps();
-      const releaseInput = vi.fn(async () => 1);
-      input.inputRepository = {
-        consumeInputItem: vi.fn(async () => claimed),
-        consumeAll: vi.fn(async () => 0),
-        releaseInput,
-      } as never;
-      input.opsRepository = {
-        getMessagesByIds: vi.fn(async () => [
-          {
-            id: 'message-1',
-            chat_jid: 'tg:team',
-            sender: 'user',
-            content: '/stop',
-            timestamp: '2026-09-29T00:00:00Z',
-            is_from_me: true,
-            is_bot_message: false,
-          },
-        ]),
-      } as never;
-      const handleActiveControlCommand = vi.fn(async () => {
-        if (handled === 'throws') throw new Error('stop failed midway');
-        return handled;
-      });
-      input.handleActiveControlCommand = handleActiveControlCommand;
+  it('does not run or consume an active control when its input cannot be committed', async () => {
+    const { input, enqueueMessageCheck } = deps();
+    const consumeInputItem = vi.fn(async () => false);
+    const stop = vi.fn(() => true);
+    input.inputRepository = {
+      consumeInputItem,
+      consumeAll: vi.fn(async () => 0),
+    } as never;
+    input.opsRepository = {
+      getMessagesByIds: vi.fn(async () => [
+        {
+          id: 'message-1',
+          chat_jid: 'tg:team',
+          sender: 'user',
+          content: '/stop',
+          timestamp: '2026-09-29T00:00:00Z',
+          is_from_me: true,
+          is_bot_message: false,
+        },
+      ]),
+    } as never;
+    input.handleActiveControlCommand = async ({ beforeSideEffect }) => {
+      if (!(await beforeSideEffect())) return false;
+      return stop();
+    };
 
-      const processed = processLiveAdmissionWorkItem(input, workItem());
-      if (handled === 'throws') await expect(processed).rejects.toThrow();
-      else await processed;
+    await processLiveAdmissionWorkItem(input, workItem());
 
-      expect(handleActiveControlCommand).toHaveBeenCalledTimes(runs ? 1 : 0);
-      expect(releaseInput).toHaveBeenCalledTimes(released ? 1 : 0);
-      expect(enqueueMessageCheck).toHaveBeenCalledTimes(
-        claimed && handled === false ? 1 : 0,
-      );
-    },
-  );
+    expect(consumeInputItem).toHaveBeenCalledWith({
+      id: 'work-1',
+      consumedBy: 'control:work-1',
+      commit: true,
+    });
+    expect(stop).not.toHaveBeenCalled();
+    expect(enqueueMessageCheck).toHaveBeenCalledExactlyOnceWith(
+      'tg:team::agent:team',
+    );
+  });
+
+  it('does not replay a control that fails after its input is committed', async () => {
+    const { input, enqueueMessageCheck } = deps();
+    const consumeInputItem = vi.fn(async () => true);
+    input.inputRepository = {
+      consumeInputItem,
+      consumeAll: vi.fn(async () => 0),
+    } as never;
+    input.opsRepository = {
+      getMessagesByIds: vi.fn(async () => [
+        {
+          id: 'message-1',
+          chat_jid: 'tg:team',
+          sender: 'user',
+          content: '/stop',
+          timestamp: '2026-09-29T00:00:00Z',
+          is_from_me: true,
+          is_bot_message: false,
+        },
+      ]),
+    } as never;
+    input.handleActiveControlCommand = async ({ beforeSideEffect }) => {
+      await beforeSideEffect();
+      throw new Error('stop failed after commitment');
+    };
+
+    await expect(
+      processLiveAdmissionWorkItem(input, workItem()),
+    ).rejects.toThrow('stop failed after commitment');
+
+    expect(consumeInputItem).toHaveBeenCalledWith({
+      id: 'work-1',
+      consumedBy: 'control:work-1',
+      commit: true,
+    });
+    expect(enqueueMessageCheck).not.toHaveBeenCalled();
+  });
 
   it('rejects a work item whose queue identity does not match its scope', async () => {
     const { input, enqueueMessageCheck } = deps();

@@ -18,19 +18,12 @@ export type ContinuationOptions = {
   senderUserIds?: readonly string[] | null;
 };
 
-export type ContinuationHandler = () => void;
-
-export interface GroupMessageRunContext {
-  finalRetry: boolean;
-  retryCount: number;
-  maxRetries: number;
-}
+export type ContinuationHandler = (wasIdle: boolean) => void;
 
 export type GroupMessageRunResult = boolean | 'queued_capacity';
 
 export type ProcessMessagesFn = (
   groupJid: string,
-  context: GroupMessageRunContext,
 ) => Promise<GroupMessageRunResult>;
 
 export type ContinuationRunnerControlPort = Pick<
@@ -42,8 +35,24 @@ export const RUNNER_CONTROL_PORT = Symbol.for('gantry.runnerControlPort');
 
 export const localContinuationRunnerControlPort: ContinuationRunnerControlPort =
   {
-    writeContinuationInput: ({ workspaceFolder, text, sequence, threadId }) =>
-      writeContinuationInput(workspaceFolder, text, sequence, threadId),
+    writeContinuationInput: ({
+      workspaceFolder,
+      text,
+      sequence,
+      threadId,
+      commandId,
+      messages,
+      renderedText,
+    }) =>
+      writeContinuationInput(
+        workspaceFolder,
+        text,
+        sequence,
+        threadId,
+        commandId,
+        messages,
+        renderedText,
+      ),
     writeCloseSignal: ({ workspaceFolder, threadId }) =>
       writeCloseSignal(workspaceFolder, threadId),
   };
@@ -67,8 +76,16 @@ export interface GroupStateFields {
   workspaceFolder: string | null;
   threadId: string | null;
   requiredContinuationUserId: string | null;
-  retryCount: number;
   continuationHandler: ContinuationHandler | null;
+}
+
+// A successful write wakes an idle runner once. Further input steers that turn.
+export function acceptContinuation(
+  state: Pick<GroupStateFields, 'idleWaiting' | 'continuationHandler'>,
+): void {
+  const wasIdle = state.idleWaiting;
+  state.idleWaiting = false;
+  state.continuationHandler?.(wasIdle);
 }
 
 export function isGroupStateIdle(

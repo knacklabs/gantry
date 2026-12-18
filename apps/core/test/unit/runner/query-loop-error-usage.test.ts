@@ -1,8 +1,26 @@
-import { describe, expect, it } from 'vitest';
+import fs from 'node:fs';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 
 import { QueryFailure } from '@core/adapters/llm/anthropic-claude-agent/runner/query-failure.exception.js';
 import { handleResultMessage } from '@core/adapters/llm/anthropic-claude-agent/runner/query-loop-phases-messages.js';
 import type { QueryLoopContext } from '@core/adapters/llm/anthropic-claude-agent/runner/query-loop-phases-setup.js';
+
+const workspace = await vi.hoisted(async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gantry-query-usage-'));
+  vi.stubEnv('GANTRY_WORKSPACE_GROUP_DIR', path.join(root, 'group'));
+  vi.stubEnv('GANTRY_WORKSPACE_EXTRA_DIR', path.join(root, 'extra'));
+  vi.stubEnv('GANTRY_IPC_DIR', path.join(root, 'ipc'));
+  vi.stubEnv('GANTRY_IPC_INPUT_DIR', path.join(root, 'ipc', 'input'));
+  return root;
+});
+
+afterAll(() => {
+  vi.unstubAllEnvs();
+  fs.rmSync(workspace, { recursive: true, force: true });
+});
 
 describe('claude query loop', () => {
   it('a failed result throws a QueryFailure carrying the accumulated usage', async () => {

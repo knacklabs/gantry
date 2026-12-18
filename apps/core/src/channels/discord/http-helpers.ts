@@ -109,7 +109,6 @@ export function createDiscordMessageMutations(
 
 export function discordReactionEmoji(emoji: string): string {
   if (emoji === 'seen') return '👀';
-  if (emoji === 'running') return '⏳';
   return emoji;
 }
 

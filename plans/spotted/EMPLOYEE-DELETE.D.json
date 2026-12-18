@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/core/src/app/index.ts\tSweep deletion events when settings retain the same agent folders\tEMPLOYEE-DELETE/D",
+      "kind": "bug",
+      "path": "apps/core/src/app/index.ts",
+      "line": 250,
+      "text": "Sweep deletion events when settings retain the same agent folders",
+      "from": "blocking",
+      "item": "EMPLOYEE-DELETE/D",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

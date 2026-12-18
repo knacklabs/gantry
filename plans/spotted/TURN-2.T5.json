@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "key": "edge\tapps/core/src/channels/slack/oversized-part-delivery.ts\tNot done: Fallback when the final answer is already being written.",
+      "kind": "edge",
+      "path": "apps/core/src/channels/slack/oversized-part-delivery.ts",
+      "line": 79,
+      "text": "Not done: Fallback when the final answer is already being written.",
+      "from": "review",
+      "item": "TURN-2/T5",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

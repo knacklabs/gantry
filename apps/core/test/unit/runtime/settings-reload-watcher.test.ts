@@ -102,8 +102,10 @@ describe('settings reload watcher', () => {
     stubRuntimeEnv();
     saveRuntimeSettings(runtimeHome, createDefaultRuntimeSettings());
     const deps = makeDeps();
+    const onSettingsApplied = vi.fn();
     const watcher = startSettingsReloadWatcher({
       runtimeHome,
+      onSettingsApplied,
       ...deps,
       pollIntervalMs: 20,
     });
@@ -113,11 +115,18 @@ describe('settings reload watcher', () => {
       const next = createDefaultRuntimeSettings();
       next.agent.defaultModel = 'sonnet';
       saveRuntimeSettings(runtimeHome, next);
-      await waitFor(() => deps.app.loadState.mock.calls.length === 1);
+      await vi.waitFor(() => expect(onSettingsApplied).toHaveBeenCalledOnce());
+      expect(onSettingsApplied.mock.calls[0][0].agent.defaultModel).not.toBe(
+        'sonnet',
+      );
+      expect(onSettingsApplied.mock.calls[0][1].agent.defaultModel).toBe(
+        'sonnet',
+      );
 
       fs.writeFileSync(path.join(runtimeHome, 'settings.yaml'), 'not: [yaml');
       await new Promise((resolve) => setTimeout(resolve, 80));
       expect(deps.app.loadState).toHaveBeenCalledTimes(1);
+      expect(onSettingsApplied).toHaveBeenCalledOnce();
     } finally {
       watcher.close();
     }

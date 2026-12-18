@@ -73,17 +73,18 @@
     "format:fix": "prettier --write \"apps/core/**/*.{ts,md}\" \"packages/contracts/src/**/*.ts\" \"packages/sdk/src/**/*.ts\"",
     "format:check": "prettier --check \"apps/core/**/*.{ts,md}\" \"packages/contracts/src/**/*.ts\" \"packages/sdk/src/**/*.ts\"",
     "format:check:web": "npm run format:check --workspace @gantry/web",
-    "check:architecture": "python3 scripts/check_architecture.py",
+    "check:architecture": "node scripts/check-architecture.mjs",
     "security:sbom": "npm sbom --omit=dev --sbom-format=cyclonedx",
     "security:package": "python3 scripts/check_package_contents.py",
     "security:images": "python3 scripts/check_runtime_images.py",
-    "prepare": "HUSKY=1 husky || true",
+    "prepare": "node -e \"if (process.env.NODE_ENV !== 'production') import('husky').then(husky => husky.default())\"",
     "prepublishOnly": "npm run build",
     "lint": "eslint apps/core/src packages/contracts/src packages/sdk/src",
-    "lint:changed": "{ git diff -z --name-only --diff-filter=ACMR \"$(git merge-base HEAD origin/main)\" -- '*.ts' '*.tsx'; git ls-files -z --others --exclude-standard -- '*.ts' '*.tsx'; } | xargs -0 -r eslint --",
+    "lint:changed": "node scripts/lint-changed.mjs",
     "lint:web": "npm run lint --workspace @gantry/web",
     "lint:fix": "eslint apps/core/src packages/contracts/src packages/sdk/src --fix",
-    "test": "npm run build:contracts && npm run test:unit && npm run test:integration",
+    "test": "npm run build:contracts && npm run test:unit && npm run test:integration && npm run test:web",
+    "test:web": "npm run test --workspace @gantry/web",
     "test:unit": "npm run build:contracts && vitest run -c vitest.unit.config.ts",
     "test:integration": "npm run build:contracts && vitest run -c vitest.integration.config.ts",
     "test:integration:postgres": "node scripts/require-postgres-integration-env.mjs && npm run build:contracts && vitest run -c vitest.integration.postgres.config.ts",
@@ -97,7 +98,7 @@
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "0.3.156",
-    "@anthropic-ai/sandbox-runtime": "0.0.52",
+    "@anthropic-ai/sandbox-runtime": "0.0.81",
     "@anthropic-ai/sdk": "^0.100.1",
     "@aws-sdk/client-s3": "3.1066.0",
     "@aws-sdk/client-secrets-manager": "^3.1066.0",
@@ -110,6 +111,8 @@
     "@langchain/mcp-adapters": "1.1.3",
     "@langchain/openai": "1.4.7",
     "@langchain/openrouter": "0.3.0",
+    "@microsoft/teams.api": "2.1.1",
+    "@microsoft/teams.apps": "2.1.1",
     "@modelcontextprotocol/sdk": "^1.32.1",
     "@opentelemetry/api": "^1.9.1",
     "@opentelemetry/exporter-trace-otlp-http": "^0.220.0",
@@ -130,7 +133,7 @@
     "pg-boss": "^12.16.0",
     "playwright-core": "1.60.0-alpha-2026-04-27",
     "tldts": "^7.0.30",
-    "zod": "^4.0.0"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@eslint/js": "^9.35.0",
@@ -143,6 +146,7 @@
     "eslint-plugin-no-catch-all": "^1.1.0",
     "globals": "^15.12.0",
     "husky": "^9.1.7",
+    "nock": "14.0.16",
     "openapi-typescript": "^7.13.0",
     "prettier": "^3.8.1",
     "tsx": "^4.19.0",
@@ -154,15 +158,30 @@
     "node": ">=24 <25"
   },
   "overrides": {
+    "@anthropic-ai/sandbox-runtime@0.0.81": {
+      "zod": "$zod"
+    },
+    "@gantry/web": {
+      "zod": "$zod"
+    },
+    "express": {
+      "body-parser": "2.4.0"
+    },
     "esbuild": "0.28.0",
     "form-data": "4.0.6",
-    "hono": "4.12.26",
-    "ws": "8.21.0",
-    "qs": "6.15.2",
-    "fast-uri": "^3.1.6",
+    "hono": "4.13.11",
+    "ws": "8.23.0",
+    "qs": "6.16.1",
+    "fast-uri": "^3.1.9",
     "@emnapi/core": "^1.11.3",
     "@emnapi/runtime": "^1.11.3",
     "@emnapi/wasi-threads": "^1.2.3",
-    "pdfjs-dist": "^6.2.108"
+    "pdfjs-dist": "^6.2.108",
+    "@microsoft/teams.apps": {
+      "@azure/msal-node": "7.1.0",
+      "body-parser": "2.4.0",
+      "follow-redirects": "1.16.2"
+    },
+    "node-forge": "1.4.3"
   }
 }

@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "key": "bug\tpackage-lock.json\tA clean npm install with npm ci reports a missing zod 4.4.3 entry.",
+      "kind": "bug",
+      "path": "package-lock.json",
+      "line": 105,
+      "text": "A clean npm install with npm ci reports a missing zod 4.4.3 entry.",
+      "from": "worker",
+      "item": "MSG-1/T14",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

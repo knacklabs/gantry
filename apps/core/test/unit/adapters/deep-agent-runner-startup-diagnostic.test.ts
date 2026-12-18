@@ -320,6 +320,7 @@ description: Use this skill for release notes.
       expect.objectContaining({
         skills: ['/skills/'],
         permissions: [
+          { operations: ['read'], paths: ['/large_tool_results/**'] },
           { operations: ['read'], paths: ['/skills', '/skills/**'] },
           { operations: ['read', 'write'], paths: ['/**'], mode: 'deny' },
         ],

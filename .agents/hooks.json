@@ -1,0 +1,36 @@
+{
+  "forge-chat": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "git -c \"alias.forge-hook=!. ./.forge/hooks.sh && forge hook context || exit 2\" forge-hook || exit 2"
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "git -c \"alias.forge-hook=!. ./.forge/hooks.sh && forge hook deny || exit 2\" forge-hook || exit 2"
+          }
+        ]
+      },
+      {
+        "matcher": "manage_task",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "git -c \"alias.forge-hook=!. ./.forge/hooks.sh && forge hook deny || exit 2\" forge-hook || exit 2"
+          }
+        ]
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "git -c \"alias.forge-hook=!. ./.forge/hooks.sh && forge hook approval || exit 2\" forge-hook || exit 2"
+      }
+    ]
+  }
+}

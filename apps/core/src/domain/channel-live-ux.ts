@@ -38,6 +38,12 @@ export interface TypingSink {
 
 export interface ChannelLiveUxCapability {
   typing: 'none' | 'expiring' | 'explicit';
+  messageReceived?(
+    jid: string,
+    messageId: string,
+    turnId: string,
+    options?: { providerAccountId?: string; threadId?: string },
+  ): Promise<void> | undefined;
   reactions: 'none' | { removal: 'exact' | 'all' };
   canonicalTarget(target: LiveUxCanonicalTarget): {
     key: string;

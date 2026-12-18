@@ -148,11 +148,24 @@ export const liveAdmissionWorkItemsPostgres = pgTable(
     receiveOrder: bigint('receive_order', { mode: 'number' }).default(
       sql`nextval('live_admission_receive_order_seq'::regclass)`,
     ),
+    // Provenance only; receiveOrder remains the consumption cursor. No FK:
+    // completed inbox identities expire independently of admission history.
+    inboundEventId: text('inbound_event_id'),
+    inboundSeq: bigint('inbound_seq', { mode: 'number' }),
+    inboundProviderId: text('inbound_provider_id'),
+    inboundConnectionId: text('inbound_connection_id'),
+    inboundRawChannelId: text('inbound_raw_channel_id'),
+    inboundRawThreadId: text('inbound_raw_thread_id'),
     consumedAt: timestamp('consumed_at', {
       withTimezone: true,
       mode: 'string',
     }),
     consumedBy: text('consumed_by'),
+    committedAt: timestamp('committed_at', {
+      withTimezone: true,
+      mode: 'string',
+    }),
+    attemptCount: integer('attempt_count').notNull().default(0),
     senderUserId: text('sender_user_id'),
     senderDisplayName: text('sender_display_name'),
     idempotencyKey: text('idempotency_key').notNull(),

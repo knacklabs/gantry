@@ -5,6 +5,7 @@ vi.mock('@core/platform/sender-allowlist.js', () => ({
   loadSenderAllowlist: vi.fn(() => ({})),
   loadSenderControlAllowlist: vi.fn(() => ({})),
   isSenderAllowed: vi.fn(() => true),
+  isTriggerAllowed: vi.fn(() => true),
   isSenderControlAllowed: vi.fn(() => true),
   shouldLogDenied: vi.fn(() => false),
 }));
@@ -47,9 +48,11 @@ vi.mock('@core/adapters/storage/postgres/runtime-store.js', () => ({
 }));
 
 import { RuntimeSettings } from '@core/config/settings/runtime-settings.js';
-import { ChannelAdapter } from '@core/channels/channel-provider.js';
+import {
+  ChannelAdapter,
+  type ChannelOpts,
+} from '@core/channels/channel-provider.js';
 import { Provider } from '@core/channels/provider-registry.js';
-import { AsyncTaskQueue } from '@core/app/bootstrap/async-task-queue.js';
 import { createChannelPersistenceHandlers } from '@core/app/bootstrap/channel-persistence-handlers.js';
 import { hydrateChannelConversationContext } from '@core/app/bootstrap/channel-wiring-conversation-context.js';
 import { createChannelWiring } from '@core/app/bootstrap/channel-wiring.js';
@@ -61,7 +64,6 @@ import {
   createUserQuestionResponder,
 } from '@core/app/bootstrap/channel-wiring-interactions.js';
 import { createPermissionApprovalRequester } from '@core/channels/permission-approval-requester.js';
-import { decisionForMode } from '@core/channels/permission-interaction.js';
 import { DurableInteractionPersistenceError } from '@core/application/interactions/pending-interaction-durability.js';
 import { RuntimeApp } from '@core/app/bootstrap/runtime-app.js';
 import { PartialMessageDeliveryError } from '@core/domain/messages/partial-delivery.js';
@@ -240,11 +242,13 @@ describe('createChannelWiring', () => {
   });
 
   it('maps one provider-neutral deletion callback to one scoped repository call', async () => {
+    let inboundConnectionId: string | undefined;
     let onMessageAttachmentsDeleted: Parameters<
       Provider['create']
     >[0]['onMessageAttachmentsDeleted'];
     const channel = makeChannel({ name: 'slack' });
     const create = vi.fn<Provider['create']>(async (opts) => {
+      inboundConnectionId = opts.inboundConnectionId;
       onMessageAttachmentsDeleted = opts.onMessageAttachmentsDeleted;
       return channel;
     });
@@ -270,9 +274,12 @@ describe('createChannelWiring', () => {
       deletedAt: '2026-08-01T00:00:00.000Z',
     });
 
+    expect(inboundConnectionId).toEqual(expect.any(String));
     expect(setDeletedAtByMessageExternalIds).toHaveBeenCalledOnce();
     expect(setDeletedAtByMessageExternalIds).toHaveBeenCalledWith({
       appId: 'app-one',
+      inboundConnectionId,
+      guardHeldMessages: undefined,
       providerId: 'slack',
       providerAccountIds: ['slack_default'],
       channelId: 'C123',
@@ -322,123 +329,6 @@ describe('createChannelWiring', () => {
         externalMessageIds: ['message-1', 'message-2'],
         deletedAt: '2026-08-01T00:00:00.000Z',
       });
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it('coalesces run permission requests into one live batch prompt', async () => {
-    vi.useFakeTimers();
-    try {
-      const resetStreaming = vi.fn();
-      const requestPermissionApproval = vi.fn(
-        async (
-          _jid: string,
-          _request: PermissionApprovalRequest,
-          onPromptDelivered?: (messageId: string) => void,
-        ) => {
-          onPromptDelivered?.('batch-prompt-1');
-          return permissionDecisionResult({
-            approved: true,
-            mode: 'allow_once' as const,
-            decidedBy: 'Ravi',
-          });
-        },
-      );
-      const requester = createPermissionApprovalRequester({
-        findBoundChannel: () => ({}),
-        asPermissionApprovalSurface: () => ({ requestPermissionApproval }),
-        interactionLifecycle: { logger: { error: vi.fn() }, resetStreaming },
-      });
-      const base = {
-        sourceAgentFolder: 'main_agent',
-        targetJid: 'tg:team',
-        runId: 'run-1',
-        decisionPolicy: 'same_channel' as const,
-        toolName: 'Bash',
-        toolInput: { command: 'npm test' },
-      };
-
-      const first = requester({ ...base, requestId: 'permission-1' });
-      const second = requester({ ...base, requestId: 'permission-2' });
-      await vi.advanceTimersByTimeAsync(1500);
-
-      expect(requestPermissionApproval).toHaveBeenCalledOnce();
-      expect(requestPermissionApproval.mock.calls[0]?.[1]).toEqual(
-        expect.objectContaining({
-          title: 'Review 2 permission requests',
-          decisionOptions: ['allow_once', 'allow_persistent_rule', 'cancel'],
-        }),
-      );
-      await expect(Promise.all([first, second])).resolves.toEqual([
-        permissionDecisionResult(
-          expect.objectContaining({ approved: true, mode: 'allow_once' }),
-        ),
-        permissionDecisionResult(
-          expect.objectContaining({ approved: true, mode: 'allow_once' }),
-        ),
-      ]);
-      expect(resetStreaming).toHaveBeenCalledOnce();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it('preserves Review each when a provider overwrites the decision reason', async () => {
-    vi.useFakeTimers();
-    try {
-      const requestPermissionApproval = vi.fn(
-        async (
-          _jid: string,
-          request: PermissionApprovalRequest,
-          onPromptDelivered?: (messageId: string) => void,
-        ) => {
-          onPromptDelivered?.(`prompt-${request.requestId}`);
-          if (request.permissionBatch) {
-            return permissionDecisionResult({
-              ...decisionForMode(request, 'allow_persistent_rule', 'Ravi'),
-              reason: 'persistent rule allowed via Telegram',
-            });
-          }
-          return request.requestId === 'permission-1'
-            ? permissionDecisionResult({
-                approved: true,
-                mode: 'allow_once' as const,
-                decidedBy: 'Ravi',
-              })
-            : permissionDecisionResult({
-                approved: false,
-                mode: 'cancel' as const,
-                decidedBy: 'Ravi',
-              });
-        },
-      );
-      const requester = createPermissionApprovalRequester({
-        findBoundChannel: () => ({}),
-        asPermissionApprovalSurface: () => ({ requestPermissionApproval }),
-        interactionLifecycle: { logger: { error: vi.fn() } },
-      });
-      const base = {
-        sourceAgentFolder: 'main_agent',
-        targetJid: 'tg:team',
-        runId: 'run-1',
-        decisionPolicy: 'same_channel' as const,
-        toolName: 'Bash',
-      };
-
-      const first = requester({ ...base, requestId: 'permission-1' });
-      const second = requester({ ...base, requestId: 'permission-2' });
-      await vi.advanceTimersByTimeAsync(1500);
-
-      await expect(Promise.all([first, second])).resolves.toEqual([
-        permissionDecisionResult(
-          expect.objectContaining({ approved: true, mode: 'allow_once' }),
-        ),
-        permissionDecisionResult(
-          expect.objectContaining({ approved: false, mode: 'cancel' }),
-        ),
-      ]);
-      expect(requestPermissionApproval).toHaveBeenCalledTimes(3);
     } finally {
       vi.useRealTimers();
     }
@@ -1507,13 +1397,11 @@ describe('createChannelWiring', () => {
     });
 
     expect(storeMessage).toHaveBeenCalledWith({
-      agentId: 'agent:main_agent',
       chat_jid: 'tg:123',
       content: 'hello',
       id: 'm1',
       is_bot_message: false,
       is_from_me: false,
-      providerAccountId: 'telegram_default',
       sender: 'user-1',
       sender_name: 'User',
       timestamp: '2026-01-01T00:00:00.000Z',
@@ -1556,11 +1444,8 @@ describe('createChannelWiring', () => {
 
     await onMessage?.('tg:123', msg);
 
-    expect(storeMessage).toHaveBeenCalledWith({
-      ...msg,
-      agentId: 'agent:main_agent',
-      providerAccountId: 'telegram_default',
-    });
+    // Persist the incoming message unchanged. Admission owns agent routing.
+    expect(storeMessage).toHaveBeenCalledWith(msg);
   });
 
   it('stores inbound messages with durable live admission when supported', async () => {
@@ -1610,75 +1495,75 @@ describe('createChannelWiring', () => {
     await onMessage?.('tg:123', msg);
 
     expect(storeMessage).not.toHaveBeenCalled();
-    expect(storeMessageWithLiveAdmission).toHaveBeenCalledWith(
-      {
-        ...msg,
-        agentId: 'agent:main_agent',
-        providerAccountId: 'telegram_default',
-      },
-      {
-        appId: 'app-one',
-        agentId: 'agent:main_agent',
-        providerAccountId: 'telegram_default',
-        triggerDecision: {
-          source: 'channel_persistence',
-          requiresTrigger: false,
-          conversationKind: 'channel',
-        },
-        sessionCommand: false,
-      },
-    );
-  });
-
-  it('drops a service sender before message persistence or live admission', async () => {
-    const app = makeApp({
-      'sl:C123': {
-        name: 'Support',
-        folder: 'support',
-        providerAccountId: 'slack_support',
-        trigger: '@Support',
-        added_at: '2026-01-01T00:00:00.000Z',
+    // Message content stays canonical; destination ownership travels separately.
+    expect(storeMessageWithLiveAdmission).toHaveBeenCalledWith(msg, {
+      appId: 'app-one',
+      agentId: 'agent:main_agent',
+      providerAccountId: 'telegram_default',
+      triggerDecision: {
+        source: 'channel_persistence',
         requiresTrigger: false,
         conversationKind: 'channel',
       },
+      sessionCommand: false,
     });
-    const storeMessage = vi.fn(async () => undefined);
-    const storeMessageWithLiveAdmission = vi.fn(async () => undefined);
-    const resolvePersonIdentity = vi.fn(async () => ({
-      status: 'resolved' as const,
-      personId: 'person:service',
-      memoryHydrationEligible: false,
-      isServicePerson: true,
-    }));
-    const handlers = createChannelPersistenceHandlers({
-      app,
-      resolved: {
-        appId: 'app-one',
-        providerIds: [],
-        loadSenderAllowlist: vi.fn(() => ({}) as any),
-        loadSenderControlAllowlist: vi.fn(() => ({}) as any),
-        isSenderAllowed: vi.fn(() => true),
-        isSenderControlAllowed: vi.fn(() => true),
-        shouldLogDenied: vi.fn(() => false),
-        resolvePersonIdentity,
-        logger: {
-          info: vi.fn(),
-          warn: vi.fn(),
-          debug: vi.fn(),
-          error: vi.fn(),
-        },
-      } as any,
-      ops: () =>
-        ({
-          storeMessage,
-          storeChatMetadata: vi.fn(),
-          storeMessageWithLiveAdmission,
-        }) as any,
-      persistenceQueue: new AsyncTaskQueue(4, 5_000),
-    });
+  });
 
-    await expect(
-      handlers.onMessage('sl:C123', {
+  it.each(['service sender', 'unreadable sender'] as const)(
+    'keeps a %s out of live admission and retries failed identity reads',
+    async (senderKind) => {
+      const app = makeApp({
+        'sl:C123': {
+          name: 'Support',
+          folder: 'support',
+          providerAccountId: 'slack_support',
+          trigger: '@Support',
+          added_at: '2026-01-01T00:00:00.000Z',
+          requiresTrigger: false,
+          conversationKind: 'channel',
+        },
+      });
+      const storeMessage = vi.fn(async () => undefined);
+      const storeMessageWithLiveAdmission = vi.fn(async () => undefined);
+      // Known services drop; failed lookups reject so the adapter can retry.
+      const resolvePersonIdentity = vi.fn(async () => {
+        if (senderKind === 'unreadable sender') {
+          throw new Error('Identity lookup unavailable');
+        }
+        return {
+          status: 'resolved' as const,
+          personId: 'person:service',
+          memoryHydrationEligible: false,
+          isServicePerson: true,
+        };
+      });
+      const handlers = createChannelPersistenceHandlers({
+        app,
+        resolved: {
+          appId: 'app-one',
+          providerIds: [],
+          loadSenderAllowlist: vi.fn(() => ({}) as any),
+          loadSenderControlAllowlist: vi.fn(() => ({}) as any),
+          isSenderAllowed: vi.fn(() => true),
+          isSenderControlAllowed: vi.fn(() => true),
+          shouldLogDenied: vi.fn(() => false),
+          resolvePersonIdentity,
+          logger: {
+            info: vi.fn(),
+            warn: vi.fn(),
+            debug: vi.fn(),
+            error: vi.fn(),
+          },
+        } as any,
+        ops: () =>
+          ({
+            storeMessage,
+            storeChatMetadata: vi.fn(),
+            storeMessageWithLiveAdmission,
+          }) as any,
+      });
+
+      const pending = handlers.inboundPersistence.onMessage('sl:C123', {
         id: 'm-service-sender',
         chat_jid: 'sl:C123',
         provider: 'slack',
@@ -1687,18 +1572,26 @@ describe('createChannelWiring', () => {
         sender_name: 'Support bot',
         content: 'already handled',
         timestamp: '2026-01-01T00:00:00.000Z',
-      }),
-    ).resolves.toBe('dropped');
+      });
+      if (senderKind === 'unreadable sender') {
+        await expect(pending).rejects.toThrow('Identity lookup unavailable');
+      } else {
+        await expect(pending).resolves.toBe('dropped');
+      }
 
-    expect(resolvePersonIdentity).toHaveBeenCalledWith(
-      expect.objectContaining({
-        createIfMissing: false,
+      expect(resolvePersonIdentity).toHaveBeenCalledWith({
+        appId: 'app-one',
+        provider: 'slack',
+        providerAccountId: 'slack_support',
         externalUserId: 'USERVICE',
-      }),
-    );
-    expect(storeMessage).not.toHaveBeenCalled();
-    expect(storeMessageWithLiveAdmission).not.toHaveBeenCalled();
-  });
+        displayName: 'Support bot',
+        evidenceType: 'provider_user',
+        createIfMissing: false,
+      });
+      expect(storeMessage).not.toHaveBeenCalled();
+      expect(storeMessageWithLiveAdmission).not.toHaveBeenCalled();
+    },
+  );
 
   it('fans one inbound provider message out to each selected agent route', async () => {
     const app = makeApp({
@@ -1845,6 +1738,7 @@ describe('createChannelWiring', () => {
     await wiring.connectEnabledChannels(settings);
     await onMessage?.('sl:C123', {
       id: 'm-account',
+      providerAccountId: 'slack_alpha',
       chat_jid: 'sl:C123',
       sender: 'U1',
       sender_name: 'User',
@@ -1903,10 +1797,9 @@ describe('createChannelWiring', () => {
           storeChatMetadata: vi.fn(),
           storeMessageWithLiveAdmission,
         }) as any,
-      persistenceQueue: new AsyncTaskQueue(4, 5_000),
     });
 
-    await handlers.onMessage('sl:C123', {
+    await handlers.inboundPersistence.onMessage('sl:C123', {
       id: 'm-account-key-mismatch',
       chat_jid: 'sl:C123',
       providerAccountId: 'slack_alpha',
@@ -1962,10 +1855,9 @@ describe('createChannelWiring', () => {
           storeChatMetadata: vi.fn(),
           storeMessageWithLiveAdmission,
         }) as any,
-      persistenceQueue: new AsyncTaskQueue(4, 5_000),
     });
 
-    await handlers.onMessage('sl:C123', {
+    await handlers.inboundPersistence.onMessage('sl:C123', {
       id: 'm-account-unscoped-route',
       chat_jid: 'sl:C123',
       providerAccountId: 'slack_alpha',
@@ -2030,10 +1922,9 @@ describe('createChannelWiring', () => {
           storeChatMetadata: vi.fn(),
           storeMessageWithLiveAdmission,
         }) as any,
-      persistenceQueue: new AsyncTaskQueue(4, 5_000),
     });
 
-    await handlers.onMessage('sl:C123', {
+    await handlers.inboundPersistence.onMessage('sl:C123', {
       id: 'm-account-thread-fallback',
       chat_jid: 'sl:C123',
       providerAccountId: 'slack_alpha',
@@ -2314,6 +2205,56 @@ describe('createChannelWiring', () => {
     });
     expect(beta.renderAgentTodo).toHaveBeenCalledOnce();
     expect(beta.renderRichInteraction).toHaveBeenCalledOnce();
+  });
+
+  it('gives channels an arrival receipt that reacts through the bound channel', async () => {
+    const app = makeApp({
+      'sl:D1': {
+        name: 'Main',
+        folder: 'main',
+        trigger: '@Main',
+        added_at: '2026-01-01T00:00:00.000Z',
+        providerAccountId: 'slack_default',
+        requiresTrigger: false,
+      },
+    });
+    const addReaction = vi.fn(async () => undefined);
+    const channel = makeChannel({
+      name: 'slack',
+      ownsJid: vi.fn((jid: string) => jid.startsWith('sl:')),
+      liveUx: {
+        typing: 'none' as const,
+        reactions: { removal: 'exact' as const },
+      },
+      addReaction,
+    });
+    let acknowledgeArrival: ChannelOpts['acknowledgeArrival'];
+    const wiring = createChannelWiring(app, {
+      getTriggerPattern,
+      providerIds: [
+        makeProvider('slack', (opts) => {
+          acknowledgeArrival = opts.acknowledgeArrival;
+          return channel;
+        }),
+      ],
+    });
+    await wiring.connectEnabledChannels(
+      makeRuntimeSettings({ telegram: false, slack: true }),
+    );
+
+    await acknowledgeArrival?.({
+      provider: 'slack',
+      chatJid: 'sl:D1',
+      messageRef: '100.1',
+      sender: 'U1',
+      content: 'hello',
+      hasAttachments: false,
+      providerAccountIds: ['slack_default'],
+    });
+
+    expect(addReaction).toHaveBeenCalledWith('sl:D1', '100.1', 'seen', {
+      signal: expect.any(AbortSignal),
+    });
   });
 
   it('routes IPC user questions through the run route Provider Account', async () => {
@@ -2723,69 +2664,6 @@ describe('createChannelWiring', () => {
         triggerDecision: expect.objectContaining({ requiresTrigger: true }),
       }),
     );
-  });
-
-  it('waits for queue capacity when message persistence queue is full', async () => {
-    const app = makeApp({
-      'tg:123': { name: 'Main', folder: 'main' },
-    });
-    const storeMessage = vi.fn(async () => {});
-    const warn = vi.fn();
-    const persistenceQueue = new AsyncTaskQueue(1, 1);
-    let releaseFirst!: () => void;
-    expect(
-      persistenceQueue.enqueue(
-        () =>
-          new Promise<void>((resolve) => {
-            releaseFirst = resolve;
-          }),
-      ),
-    ).toBe(true);
-    const handlers = createChannelPersistenceHandlers({
-      app,
-      resolved: {
-        providerIds: [],
-        loadSenderAllowlist: vi.fn(() => ({}) as any),
-        loadSenderControlAllowlist: vi.fn(() => ({}) as any),
-        isSenderAllowed: vi.fn(() => true),
-        isSenderControlAllowed: vi.fn(() => true),
-        shouldLogDenied: vi.fn(() => false),
-        logger: {
-          info: vi.fn(),
-          warn,
-          debug: vi.fn(),
-          error: vi.fn(),
-        },
-        opsRepository: { storeMessage } as any,
-      },
-      ops: () => ({ storeMessage, storeChatMetadata: vi.fn() }) as any,
-      findBoundChannel: vi.fn(),
-      persistenceQueue,
-    });
-
-    const msg = {
-      id: 'm4',
-      chat_jid: 'tg:123',
-      sender: 'user-1',
-      sender_name: 'User',
-      content: 'normal message',
-      timestamp: '2026-01-01T00:00:00.000Z',
-    };
-
-    const handled = handlers.onMessage('tg:123', msg);
-
-    await Promise.resolve();
-    expect(storeMessage).not.toHaveBeenCalled();
-    expect(warn).toHaveBeenCalledWith(
-      { chatJid: 'tg:123', queueSize: 1 },
-      'Persistence queue full; waiting to enqueue message persistence',
-    );
-
-    releaseFirst();
-    await handled;
-    await persistenceQueue.waitForIdle();
-
-    expect(storeMessage).toHaveBeenCalledWith(msg);
   });
 
   it('formats outbound messages using provider registry id for the jid', async () => {
@@ -4348,7 +4226,6 @@ describe('createChannelPersistenceHandlers conversation-owned direct routes', ()
         },
         ops: () => ({ storeMessage, storeChatMetadata: vi.fn() }) as any,
         findBoundChannel: vi.fn(),
-        persistenceQueue: new AsyncTaskQueue(4, 5_000),
       }),
     };
   }
@@ -4364,7 +4241,7 @@ describe('createChannelPersistenceHandlers conversation-owned direct routes', ()
       'slack',
       false,
     );
-    await handlers.onMessage('sl:D123', {
+    await handlers.inboundPersistence.onMessage('sl:D123', {
       id: 'm1',
       chat_jid: 'sl:D123',
       provider: 'slack',
@@ -4399,7 +4276,6 @@ describe('createChannelPersistenceHandlers conversation-owned direct routes', ()
       },
       ops: () => ({ storeMessage: vi.fn(), storeChatMetadata }) as any,
       findBoundChannel: vi.fn(),
-      persistenceQueue: new AsyncTaskQueue(4, 5_000),
     });
 
     await handlers.onChatMetadata(
@@ -4442,7 +4318,7 @@ describe('createChannelPersistenceHandlers conversation-owned direct routes', ()
       timestamp: '2026-05-01T00:00:01.000Z',
     };
 
-    await handlers.onMessage('sl:D123', msg);
+    await handlers.inboundPersistence.onMessage('sl:D123', msg);
 
     expect(storeMessage).toHaveBeenCalledWith(msg);
   });

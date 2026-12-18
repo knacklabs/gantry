@@ -1,0 +1,127 @@
+{
+  "accounting_since": "2026-12-16T16:44:15.969889+00:00",
+  "branch": "task/ONBOARD-3-T5",
+  "chat": {
+    "approval": "ed908fd5924eeb89fac97490de049ec8f58857dfac737eadbe177e10fc7b7d22",
+    "claude": null,
+    "conversation": "01a27fbd-b327-79f2-9f57-ffdbdab7912b",
+    "head": null,
+    "start": "8944195eda60876072937ba06c98ac2622e356eb"
+  },
+  "human_touches": 0,
+  "known": [
+    {
+      "area": "apps/web/src/features/onboarding/steps/assignment/member-fields.tsx",
+      "file": "apps/web/src/features/onboarding/steps/assignment/member-fields.tsx",
+      "gain": 4,
+      "harm": 3,
+      "line": 133,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Show the assigned approver even when their member page has not loaded",
+      "work": 2
+    },
+    {
+      "area": "apps/web/src/features/onboarding/steps/assignment/channel-settings-list.tsx",
+      "file": "apps/web/src/features/onboarding/steps/assignment/channel-settings-list.tsx",
+      "gain": 4,
+      "harm": 3,
+      "line": 94,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Label the channel that Say Hello will actually use",
+      "work": 1
+    },
+    {
+      "area": "apps/core/test/e2e/onboarding-assignment.postgres.e2e.test.ts",
+      "file": "apps/core/test/e2e/onboarding-assignment.postgres.e2e.test.ts",
+      "gain": 3,
+      "harm": 3,
+      "line": 745,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Test: 5. A \"Same for all channels\" switch copies one channel's settings to the others.",
+      "work": 2
+    },
+    {
+      "area": "apps/core/test/e2e/onboarding-assignment.postgres.e2e.test.ts",
+      "file": "apps/core/test/e2e/onboarding-assignment.postgres.e2e.test.ts",
+      "gain": 3,
+      "harm": 3,
+      "line": 854,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Test: 6. Coming back to step 3 shows them with their settings",
+      "work": 2
+    }
+  ],
+  "land": {
+    "conflict": "ff2941d80ab0475a658d1245e351ff4cc66cbab8",
+    "rounds": 1,
+    "stop": null
+  },
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "7696caee808625a184691908b0a8b2f3f9c52e3e264e2fa05bcdb1edc92c6e67",
+    "changed": "5bacfa4b165f0651aab3bc88d749e50d8e5b2fc779f187f1cf17b2c8912b10ea",
+    "commit": "f6c8d9b7a40cb93da71fcd62136fb50fe9e7a2bc",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "f8c2ae15-f353-4ad1-8ab8-3f9f238c954d",
+    "last_finding_number": 4,
+    "status": "clean"
+  },
+  "round": 3,
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-16T16:44:15.947654+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-16T16:44:27.453440+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-16T17:16:14.863101+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-16T17:16:33.831386+00:00",
+      "round": 2,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-16T17:26:14.772075+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-16T17:37:14.388546+00:00",
+      "round": 3,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-16T17:43:25.028916+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": "154273a9-572b-4738-9b9e-8843731b4516",
+    "head": "3aa9e0df6d2b14418328c28df3752f34b0366586",
+    "keys": {},
+    "round": 2
+  },
+  "touch_tracking": true,
+  "worker": "codex"
+}

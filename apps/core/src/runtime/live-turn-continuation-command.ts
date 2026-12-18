@@ -17,7 +17,7 @@ export async function applyLiveContinuationCommand(
     | undefined,
   liveTurns: Pick<
     LiveTurnCoordinationRepository,
-    'releaseInput' | 'markLiveTurnCommandRejected'
+    'commitInput' | 'markLiveTurnCommandRejected'
   >,
 ): Promise<LiveTurnCommandApplyResult> {
   const hooks = registration?.hooks;
@@ -25,11 +25,41 @@ export async function applyLiveContinuationCommand(
   const text =
     typeof command.payload.text === 'string' ? command.payload.text : null;
   if (!text) return 'rejected';
+  const { messageId, providerRef } = command.payload;
+  const message =
+    typeof messageId === 'string' &&
+    (typeof providerRef === 'string' || providerRef === null)
+      ? { messageId, providerRef }
+      : undefined;
   const threadId =
     typeof command.payload.threadId === 'string'
       ? command.payload.threadId
       : null;
-  if (!hooks.applyContinuation({ text, sequence: command.seq, threadId })) {
+  const admissionItemId =
+    typeof command.payload.admissionItemId === 'string'
+      ? command.payload.admissionItemId
+      : undefined;
+  const commitInput = admissionItemId
+    ? async () => {
+        const committed = await liveTurns.commitInput({
+          consumedBy: `turn:${registration.runId}/command:${command.id}`,
+          ids: [admissionItemId],
+          fence: registration.fence,
+        });
+        if (!committed)
+          throw new Error('Follow-up input is no longer owned by this turn');
+      }
+    : undefined;
+  if (
+    !(await hooks.applyContinuation({
+      text,
+      ...(message ? { message } : {}),
+      commandId: command.id,
+      sequence: command.seq,
+      threadId,
+      ...(commitInput ? { commitInput } : {}),
+    }))
+  ) {
     return (await releaseLiveContinuationCommand(
       command,
       registration,
@@ -56,7 +86,7 @@ export async function releaseLiveContinuationCommand(
   },
   liveTurns: Pick<
     LiveTurnCoordinationRepository,
-    'releaseInput' | 'markLiveTurnCommandRejected'
+    'markLiveTurnCommandRejected'
   >,
 ): Promise<boolean> {
   const rejected = await liveTurns.markLiveTurnCommandRejected({
@@ -65,9 +95,6 @@ export async function releaseLiveContinuationCommand(
     fence: registration.fence,
   });
   if (!rejected) return false;
-  await liveTurns.releaseInput({
-    consumedBy: `turn:${registration.runId}/command:${command.id}`,
-  });
   registration.hooks?.requeueInput?.();
   return true;
 }

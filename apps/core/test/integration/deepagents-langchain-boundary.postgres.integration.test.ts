@@ -1,7 +1,6 @@
 import http from 'node:http';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import pg from 'pg';
 
@@ -66,6 +65,7 @@ interface ParsedFrame {
   newSessionId?: string;
   sessionInit?: boolean;
   continuedByFollowup?: boolean;
+  deliveredCommandIds?: string[];
   usage?: {
     inputTokens: number;
     outputTokens: number;
@@ -102,6 +102,7 @@ function isTurnCompleteMarker(frame: ParsedFrame): boolean {
     frame.status === 'success' &&
     !frame.result &&
     !frame.sessionInit &&
+    !frame.deliveredCommandIds &&
     !frame.continuedByFollowup
   );
 }
@@ -139,6 +140,11 @@ async function startFakeOpenAiGateway(): Promise<FakeGateway> {
         body,
         path: req.url ?? '',
       });
+      if (req.url !== '/openai/v1/chat/completions') {
+        res.writeHead(400, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ error: 'OpenAI request must use v1.' }));
+        return;
+      }
       res.writeHead(200, { 'content-type': 'text/event-stream' });
       const id = 'chatcmpl-integration';
       const chunks = [
@@ -769,6 +775,10 @@ maybeDescribe('DeepAgents (LangChain) runner boundary integration', () => {
         apiKey: 'gtw_integrationtoken',
       });
 
+      expect(gateway.requests.length).toBeGreaterThan(0);
+      for (const request of gateway.requests) {
+        expect(request.path).toBe('/openai/v1/chat/completions');
+      }
       expect(result.code).toBe(0);
       const frames = parseFrames(result.stdout);
 
@@ -811,18 +821,15 @@ maybeDescribe('DeepAgents (LangChain) runner boundary integration', () => {
       expect(usageFrame?.contextUsage?.maxTokens).toBeGreaterThan(0);
 
       // Env hygiene: only the run-scoped gateway token reaches the upstream.
-      expect(gateway.requests.length).toBeGreaterThan(0);
       expect(
         gateway.requests.some((request) =>
           request.body.includes('initial memory'),
         ),
       ).toBe(true);
-      // The OpenAI SDK appends /chat/completions to the projected gateway
-      // baseUrl (.../openai); the real Gantry gateway maps that to
-      // api.openai.com/v1/chat/completions (proven in the gateway unit test).
+      // OpenAI's versioned API path must survive the runner and gateway;
+      // the fake model rejects a request outside that public HTTP contract.
       for (const request of gateway.requests) {
         expect(request.authorization).toBe('Bearer gtw_integrationtoken');
-        expect(request.path).toContain('/openai/chat/completions');
         expect(request.body).not.toContain('gtw_');
       }
 
@@ -886,16 +893,29 @@ maybeDescribe('DeepAgents (LangChain) runner boundary integration', () => {
     }
   }, 120_000);
 
-  it('sends only buffered follow-up text as the prompt for continuation turns', async () => {
+  it('acknowledges startup and buffered follow-ups when each turn reaches the model', async () => {
     const temp = makeTempRoot();
     const initialPrompt = 'initial unique prompt alpha';
+    const startupFollowup = 'startup unique prompt gamma';
     const followup = 'follow-up unique prompt beta';
+    fs.writeFileSync(
+      path.join(temp.inputDir, '000-startup.json'),
+      JSON.stringify({
+        type: 'message',
+        text: startupFollowup,
+        commandId: 'startup-command',
+      }),
+    );
     const gateway = await startContinuationGateway({
       firstDelayMs: 750,
       onFirstRequest: () => {
         fs.writeFileSync(
           path.join(temp.inputDir, '001-followup.json'),
-          JSON.stringify({ type: 'message', text: followup }),
+          JSON.stringify({
+            type: 'message',
+            text: followup,
+            commandId: 'followup-command',
+          }),
         );
       },
     });
@@ -915,6 +935,32 @@ maybeDescribe('DeepAgents (LangChain) runner boundary integration', () => {
       expect(gateway.requests.length).toBeGreaterThanOrEqual(2);
       const frames = parseFrames(result.stdout);
       expect(frames.some((frame) => frame.continuedByFollowup)).toBe(true);
+      expect(frames.filter((frame) => frame.deliveredCommandIds)).toEqual([
+        {
+          status: 'success',
+          result: null,
+          deliveredCommandIds: ['startup-command'],
+        },
+        {
+          status: 'success',
+          result: null,
+          deliveredCommandIds: ['followup-command'],
+        },
+      ]);
+      expect(
+        frames.findIndex((frame) => frame.continuedByFollowup),
+      ).toBeLessThan(
+        frames.findIndex(
+          (frame) => frame.deliveredCommandIds?.[0] === 'followup-command',
+        ),
+      );
+
+      const firstBody = JSON.parse(gateway.requests[0].body) as {
+        messages?: unknown;
+      };
+      const firstSerializedMessages = JSON.stringify(firstBody.messages);
+      expect(firstSerializedMessages).toContain(initialPrompt);
+      expect(firstSerializedMessages).toContain(startupFollowup);
 
       const secondBody = JSON.parse(gateway.requests[1].body) as {
         messages?: unknown;
@@ -1248,19 +1294,16 @@ maybeDescribe('DeepAgents (LangChain) runner boundary integration', () => {
         baseUrl: gateway.baseUrl,
         apiKey: 'gtw_integrationtoken',
         onSpawn: (child) => {
-          // The runner clears any pre-existing _close at startup
-          // (prepareInteractiveIpcInputDir). tsx cold start can be multiple
-          // seconds, so a fixed delay races prepare. Instead, write the sentinel
-          // only AFTER the runner emits its first stdout frame (the sessionInit
-          // frame), which is emitted after prepare ran and the run is under way
-          // — guaranteeing the sentinel survives and lands while the 8s gateway
-          // pause keeps the turn in flight.
+          // Wait for sessionInit so the close reaches a running turn.
           let closeWritten = false;
           child.stdout?.on('data', (chunk: Buffer) => {
             if (closeWritten) return;
             if (chunk.toString().includes('GANTRY_OUTPUT_START')) {
               closeWritten = true;
-              fs.writeFileSync(path.join(temp.inputDir, '_close'), '');
+              fs.writeFileSync(
+                path.join(temp.inputDir, '_close'),
+                JSON.stringify({ reason: 'end' }),
+              );
             }
           });
         },
@@ -1368,7 +1411,7 @@ maybeDescribe('DeepAgents (LangChain) runner boundary integration', () => {
     );
     const temp = makeTempRoot();
     try {
-      const result = await runRunner({
+      await runRunner({
         stdin: {
           prompt: 'run the command',
           workspaceFolder: 'group',

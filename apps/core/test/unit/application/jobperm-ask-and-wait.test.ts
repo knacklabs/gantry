@@ -494,10 +494,7 @@ it('jobperm-1-t1-resume-and-persist', async () => {
 it('jobperm-1-t1-deletions-asserted', () => {
   const source = (relativePath: string) =>
     fs.readFileSync(path.join(process.cwd(), relativePath), 'utf8');
-  const workerSources = [
-    'apps/core/src/adapters/llm/anthropic-claude-agent/runner/permission-callback.ts',
-    'apps/core/src/runner/permission-ipc-client.ts',
-  ]
+  const workerSources = ['apps/core/src/runner/permission-ipc-client.ts']
     .map(source)
     .join('\n');
   expect(workerSources).not.toMatch(/autoClassifierWait/);

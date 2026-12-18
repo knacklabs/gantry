@@ -1,7 +1,12 @@
 import fs from 'fs';
 import path from 'path';
 
-import { getContinuationInputNamespace } from './continuation-input.js';
+import {
+  getContinuationInputNamespace,
+  writeContinuationFile,
+  writeCloseFile,
+} from './continuation-input.js';
+import type { SteeringCloseReason } from './runner-control-port.js';
 import {
   acquireIpcRootLock,
   archiveIpcErrorFile,
@@ -134,24 +139,11 @@ export class FilesystemRunnerControlPort implements RunnerControlPort {
       input.workspaceFolder,
       input.threadId,
     );
-    fs.mkdirSync(inputDir, { recursive: true });
-    const filepath = path.join(
-      inputDir,
-      `${Date.now()}-${String(input.sequence).padStart(12, '0')}.json`,
-    );
-    const tempPath = `${filepath}.tmp`;
-    fs.writeFileSync(
-      tempPath,
-      JSON.stringify({
-        type: 'message',
-        text: input.text,
-        ...(input.threadId ? { threadId: input.threadId } : {}),
-      }),
-    );
-    fs.renameSync(tempPath, filepath);
+    writeContinuationFile(inputDir, input);
   }
 
   writeCloseSignal(input: {
+    reason?: SteeringCloseReason;
     workspaceFolder: string;
     threadId?: string | null;
   }): void {
@@ -159,8 +151,7 @@ export class FilesystemRunnerControlPort implements RunnerControlPort {
       input.workspaceFolder,
       input.threadId,
     );
-    fs.mkdirSync(inputDir, { recursive: true });
-    fs.writeFileSync(path.join(inputDir, '_close'), '');
+    writeCloseFile(inputDir, input.reason ?? 'end');
   }
 
   private continuationInputDir(

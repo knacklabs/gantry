@@ -11,6 +11,10 @@ import type {
   AgentControlThinking,
   ConversationRoute,
 } from '../../domain/types.js';
+import type {
+  SteeringCloseReason,
+  SteeringInput,
+} from '../../shared/steering-protocol.js';
 import type { RunnerOutputFrame } from '../../runner/runner-frame.js';
 import type { AgentPersona } from '../../shared/agent-persona.js';
 import { DEFAULT_AGENT_ENGINE } from '../../shared/agent-engine.js';
@@ -75,10 +79,15 @@ export interface AdapterInlineAgentInput {
   hideAuthorityTools?: boolean;
 }
 
+export interface InlineContinuation extends Partial<SteeringInput> {
+  text: string;
+  commitInput?: () => Promise<void>;
+}
+
 export interface AdapterInlineControlPort {
   subscribe(subscriber: {
-    onContinuation(input: { text: string }): void;
-    onClose(): void;
+    onContinuation(input: InlineContinuation): void;
+    onClose(signal: { reason: SteeringCloseReason }): void;
   }): () => void;
 }
 
@@ -111,6 +120,14 @@ export interface InlineCoreToolRegistry {
     description: string;
     inputSchema: unknown;
   }[];
+  prepare(
+    name: string,
+    input: unknown,
+    context?: { signal?: AbortSignal; invocationId?: string },
+  ): Promise<
+    | Awaited<ReturnType<InlineCoreToolRegistry['execute']>>
+    | { execute: () => ReturnType<InlineCoreToolRegistry['execute']> }
+  >;
   execute(
     name: string,
     input: unknown,
@@ -122,7 +139,7 @@ export interface InlineCoreToolRegistry {
   authorizeThirdPartyMcpTool(
     name: string,
     input: unknown,
-    context?: { signal?: AbortSignal },
+    context?: { signal?: AbortSignal; invocationId?: string },
   ): Promise<{ allowed: boolean; reason?: string }>;
   recordThirdPartyMcpToolActivity(input: {
     serverName: string;

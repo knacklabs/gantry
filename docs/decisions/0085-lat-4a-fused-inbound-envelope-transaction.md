@@ -6,6 +6,23 @@ date: 2026-07-29
 
 # LAT-4A: Fuse The Paired Inbound Envelope Into One Transaction And Carry Name/Kind
 
+## MSG-1 amendment: the saved inbox owns inbound delivery
+
+Supported external messages enter the durable inbox before acknowledgement,
+lookups or downloads. The inbox worker decodes each saved event and caches its
+selected account and agent routes before fan-out.
+
+Each route commits its canonical message, admission and route receipt in one
+transaction. A retry resumes routes without a receipt and preserves committed
+or consumed input. The worker settles the event only after every route has a
+receipt. The fused transaction now runs in this worker, outside the memory
+persistence queue. Independent route commits remain deliberate.
+
+The provider-account connection no longer fans out message callbacks or combines
+delivery results. Standalone metadata, direct attachment deletions and App
+and external ingress keep their existing paths. The metadata queue remains
+for standalone metadata only.
+
 ## Context
 
 The roadmap's Phase 4A is "One Inbound Envelope Transaction": persist normalized

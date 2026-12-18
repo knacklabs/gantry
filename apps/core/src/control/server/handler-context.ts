@@ -1,3 +1,4 @@
+import type { OnboardingWorkspaceService } from '../../application/onboarding/workspace-service.js';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
 import type { RuntimeSettingsResponse } from '@gantry/contracts';
@@ -17,6 +18,10 @@ import type {
   ResolveControlObserverStatus,
 } from '../../application/control-plane/control-plane-storage-model.js';
 import type { AppId } from '../../domain/app/app.js';
+import type { OnboardingAssignmentService } from '../../application/onboarding/assignment-service.js';
+import type { OnboardingVerificationService } from '../../application/onboarding/verification-service.js';
+import type { OnboardingSetupService } from '../../application/onboarding/setup-service.js';
+import type { ModelCredentialRepository } from '../../domain/ports/repositories.js';
 import type {
   ModelCatalogEntry,
   ModelWorkload,
@@ -30,6 +35,7 @@ import type { RateLimiter } from './rate-limit.js';
 import type { SessionInteractionModule } from '../../application/sessions/session-interaction-module.js';
 
 type ProjectionSettingsOverrides = {
+  agentModel?: { folder: string; modelAlias: string | null };
   providerAccount?: {
     id: string;
     runtimeSecretRefs: Record<string, string>;
@@ -86,6 +92,11 @@ export type ControlModelProviderPreflightResult = {
 };
 
 export type ControlRouteContext = {
+  processTeamsActivity?: (input: {
+    providerAccountId: string;
+    request: IncomingMessage;
+    response: ServerResponse;
+  }) => Promise<void>;
   app: RuntimeApp;
   sessionInteraction: SessionInteractionModule;
   /** The route-trigger pattern turn start parses session commands with. */
@@ -141,10 +152,14 @@ export type ControlRouteContext = {
       getConfiguredModelProviderIds?: () => Promise<ReadonlySet<string>>;
     },
   ) => Promise<ControlModelDefaultsPatchResult>;
+  createOnboardingWorkspaceService?: () => OnboardingWorkspaceService;
+  saveOnboardingAssignment?: OnboardingAssignmentService['save'];
+  createOnboardingSetup?: OnboardingSetupService['create'];
   preflightModelProvider: (
     providerId: string,
     appId?: AppId,
     chatAlias?: string,
+    modelCredentials?: ModelCredentialRepository,
   ) => Promise<ControlModelProviderPreflightResult>;
   getActiveModelCredentialProviderIds: (appId: AppId) => Promise<string[]>;
   countPendingAccessRequests: (appId: AppId) => Promise<number>;
@@ -172,6 +187,7 @@ export type ControlRouteContext = {
     appId: AppId,
     overrides?: ProjectionSettingsOverrides,
   ) => Promise<void>;
+  createOnboardingVerificationService?: () => OnboardingVerificationService;
   getSelectedAgentHarness: (agentFolder?: string) => AgentHarness;
   getConfiguredAgentRuntime?: (
     agentFolder?: string,

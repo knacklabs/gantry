@@ -19,13 +19,8 @@ const HIGH_TOOLS = new Set<string>([
   ...AUTHORITY_CHANGING_GANTRY_MCP_TOOL_NAMES,
   ...DECISION_ACTOR_GANTRY_MCP_TOOL_NAMES,
   ...DELEGATION_DISPATCHERS,
-  'capability_run',
 ]);
-const AMBIGUOUS_EXECUTORS = new Set<string>(
-  DURABLE_GRANT_EXCLUDED_DISPATCHERS.filter(
-    (toolName) => toolName !== 'capability_run',
-  ),
-);
+const AMBIGUOUS_EXECUTORS = new Set<string>(DURABLE_GRANT_EXCLUDED_DISPATCHERS);
 
 function validInput(toolName: string): unknown {
   if (toolName === 'file') return { action: 'list' };
@@ -34,9 +29,6 @@ function validInput(toolName: string): unknown {
 }
 
 function expectedReason(toolName: string): string {
-  if (toolName === 'capability_run') {
-    return 'capability dispatch requires approval';
-  }
   if (AMBIGUOUS_EXECUTORS.has(toolName)) {
     return 'executor judged by the classifier';
   }
@@ -50,7 +42,7 @@ function expectedReason(toolName: string): string {
 }
 
 describe('gantry tool risk table', () => {
-  it('judges every registered gantry tool with a deterministic reason per rule: low by default, the imported scheduler and admin mutation sets and capability_run high, the other three executors and unknown suffixes ambiguous', () => {
+  it('judges every registered gantry tool with a deterministic reason per rule: low by default, the imported scheduler and admin mutation sets high, executors and unknown suffixes ambiguous', () => {
     for (const toolName of ALL_GANTRY_MCP_TOOL_NAMES) {
       const result = gantryToolRisk({
         toolName: `mcp__gantry__${toolName}`,
@@ -82,11 +74,7 @@ describe('gantry tool risk table', () => {
       expect(
         gantryToolRisk({ toolName, toolInput: {} }).verdict,
         toolName,
-      ).toBe(
-        toolName === 'capability_run'
-          ? GantryToolRiskVerdict.High
-          : GantryToolRiskVerdict.Ambiguous,
-      );
+      ).toBe(GantryToolRiskVerdict.Ambiguous);
     }
     expect(
       gantryToolRisk({
