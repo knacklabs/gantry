@@ -1,5 +1,5 @@
 import type { ProgressUpdateOptions } from '../../domain/types.js';
-import { logger } from '../../infrastructure/logging/logger.js';
+import { nowMs } from '../../shared/time/datetime.js';
 import { slackThreadTsFromThreadId } from './thread-ts.js';
 
 type SlackThreadStatusApp = {
@@ -8,81 +8,261 @@ type SlackThreadStatusApp = {
   };
 };
 
-function slackApiCallOk(result: unknown): boolean {
-  return (
-    typeof result === 'object' &&
-    result !== null &&
-    (result as { ok?: unknown }).ok === true
-  );
+type SlackThreadStatusLogger = {
+  info(fields: Record<string, unknown>, message: string): void;
+  warn(fields: Record<string, unknown>, message: string): void;
+};
+
+export const SLACK_THINKING_STATUS = 'is thinking…';
+/** Slack drops a status after about two minutes; refresh well inside that. */
+const THINKING_REFRESH_MS = 30_000;
+const REFUSAL_LATCH_MS = 10 * 60_000;
+/** After a transient failure, the heartbeat waits this long before asking again. */
+const TRANSIENT_BACKOFF_MS = 30_000;
+const SET_STATUS_METHOD = 'assistant.threads.setStatus';
+const REFUSED_MESSAGE =
+  'Slack thread status refused; skipping it for 10 minutes';
+const PROGRESS_FAILED_MESSAGE = 'Progress lifecycle slack thread status failed';
+
+/** Slack codes that may pass on retry. Any other code is a refusal. */
+const TRANSIENT_CODES = new Set([
+  'ratelimited',
+  'internal_error',
+  'fatal_error',
+  'service_unavailable',
+  'request_timeout',
+]);
+/** Refusals about the token or app, so every channel is affected. */
+const ACCOUNT_WIDE_CODES = new Set([
+  'missing_scope',
+  'not_allowed_token_type',
+  'invalid_auth',
+  'token_revoked',
+  'account_inactive',
+  'team_access_not_granted',
+]);
+
+class SlackThreadStatusTransientError extends Error {
+  readonly name = 'SlackThreadStatusTransientError';
+  constructor(readonly code: string) {
+    super(`Slack thread status failed: ${code}`);
+  }
+}
+
+/** Bolt's WebClient throws platform errors with the Slack code in `data.error`. */
+function thrownSlackCode(err: unknown): string | undefined {
+  const code = (err as { data?: { error?: unknown } } | null)?.data?.error;
+  return typeof code === 'string' && code ? code : undefined;
+}
+
+type ThreadStatusEntry = {
+  text: string;
+  sentAt: number;
+  progressText?: string;
+  /** The app posted into the thread (Slack cleared the line) or the status is final. */
+  replied: boolean;
+};
+
+export interface SlackThreadStatus {
+  /** Show "is thinking…" (or the active progress text); throws on transient failures. */
+  thinking(channelId: string, threadTs: string): Promise<void>;
+  /** Clear the line if it is live; throws on transient failures. */
+  clear(channelId: string, threadTs: string): Promise<void>;
+  /** Write progress text, or clear the line when `text` is empty. */
+  progress(input: {
+    channelId: string;
+    threadTs: string;
+    text: string;
+    done: boolean;
+    logFields: Record<string, unknown>;
+  }): Promise<boolean>;
+  /** Slack clears the line itself when the app replies; stop refreshing it. */
+  replyPosted(channelId: string, threadTs: string | undefined): void;
+}
+
+/**
+ * The one owner of a Slack adapter's "assistant thread status" line. Typing and
+ * progress both write through it, so they cannot overwrite each other, and one
+ * latch keeps Slack from being asked again after it refuses the line.
+ */
+export function createSlackThreadStatus(deps: {
+  app: () => SlackThreadStatusApp | null;
+  logger: SlackThreadStatusLogger;
+}): SlackThreadStatus {
+  const entries = new Map<string, ThreadStatusEntry>();
+  const channelLatches = new Map<string, number>();
+  const transientBackoffUntil = new Map<string, number>();
+  let accountLatchUntil = 0;
+  const entryKey = (channelId: string, threadTs: string) =>
+    `${channelId}:${threadTs}`;
+
+  const isLatched = (channelId: string): boolean => {
+    const now = nowMs();
+    if (accountLatchUntil > now) return true;
+    const until = channelLatches.get(channelId);
+    if (until === undefined) return false;
+    if (until > now) return true;
+    channelLatches.delete(channelId);
+    return false;
+  };
+
+  const latch = (
+    input: { channelId: string; threadTs: string; code: string },
+    message: string,
+    extra: Record<string, unknown> = {},
+  ): void => {
+    if (isLatched(input.channelId)) return;
+    const until = nowMs() + REFUSAL_LATCH_MS;
+    if (ACCOUNT_WIDE_CODES.has(input.code)) accountLatchUntil = until;
+    else channelLatches.set(input.channelId, until);
+    deps.logger.warn(
+      {
+        channelId: input.channelId,
+        threadTs: input.threadTs,
+        slackError: input.code,
+        ...extra,
+      },
+      message,
+    );
+  };
+
+  /** Resolves 'refused' with the Slack code; throws on transient failures. */
+  const write = async (
+    channelId: string,
+    threadTs: string,
+    status: string,
+  ): Promise<{ code?: string }> => {
+    const app = deps.app();
+    if (!app) throw new Error('Slack app is not connected');
+    let result: unknown;
+    try {
+      result = await app.client.apiCall(SET_STATUS_METHOD, {
+        channel_id: channelId,
+        thread_ts: threadTs,
+        status,
+      });
+    } catch (err) {
+      const code = thrownSlackCode(err);
+      if (!code || TRANSIENT_CODES.has(code)) throw err;
+      return { code };
+    }
+    if ((result as { ok?: unknown } | null)?.ok === true) return {};
+    const returned = (result as { error?: unknown } | null)?.error;
+    const code =
+      typeof returned === 'string' && returned ? returned : 'unknown_error';
+    if (TRANSIENT_CODES.has(code))
+      throw new SlackThreadStatusTransientError(code);
+    return { code };
+  };
+
+  const clearLine = async (
+    channelId: string,
+    threadTs: string,
+  ): Promise<{ code?: string }> => {
+    const outcome = await write(channelId, threadTs, '');
+    entries.delete(entryKey(channelId, threadTs));
+    return outcome;
+  };
+
+  return {
+    async thinking(channelId, threadTs) {
+      if (isLatched(channelId)) return;
+      const key = entryKey(channelId, threadTs);
+      if ((transientBackoffUntil.get(key) ?? 0) > nowMs()) return;
+      const entry = entries.get(key);
+      if (entry?.replied) return;
+      const text = entry?.progressText ?? SLACK_THINKING_STATUS;
+      if (
+        entry &&
+        entry.text === text &&
+        nowMs() - entry.sentAt < THINKING_REFRESH_MS
+      )
+        return;
+      let code: string | undefined;
+      try {
+        ({ code } = await write(channelId, threadTs, text));
+      } catch (err) {
+        // The caller warns and retries once; the heartbeat then stays quiet
+        // until the backoff ends.
+        transientBackoffUntil.set(key, nowMs() + TRANSIENT_BACKOFF_MS);
+        throw err;
+      }
+      transientBackoffUntil.delete(key);
+      if (code) {
+        latch({ channelId, threadTs, code }, REFUSED_MESSAGE);
+        return;
+      }
+      entries.set(key, {
+        text,
+        sentAt: nowMs(),
+        progressText: entry?.progressText,
+        replied: false,
+      });
+    },
+
+    async clear(channelId, threadTs) {
+      const key = entryKey(channelId, threadTs);
+      transientBackoffUntil.delete(key);
+      const entry = entries.get(key);
+      if (!entry || entry.replied || isLatched(channelId)) {
+        entries.delete(key);
+        return;
+      }
+      const { code } = await clearLine(channelId, threadTs);
+      if (code) latch({ channelId, threadTs, code }, REFUSED_MESSAGE);
+    },
+
+    async progress({ channelId, threadTs, text, done, logFields }) {
+      if (isLatched(channelId)) return false;
+      const key = entryKey(channelId, threadTs);
+      const fields = { channelId, threadTs, statusText: text, ...logFields };
+      try {
+        if (!text && entries.get(key)?.replied) {
+          // Slack already cleared the line. Keep the replied guard so the
+          // heartbeat cannot bring "is thinking…" back; clear() drops it.
+        } else {
+          const { code } = text
+            ? await write(channelId, threadTs, text)
+            : await clearLine(channelId, threadTs);
+          if (code) {
+            latch({ channelId, threadTs, code }, PROGRESS_FAILED_MESSAGE, {
+              ...logFields,
+              statusText: text,
+            });
+            return false;
+          }
+        }
+      } catch (err) {
+        deps.logger.warn({ ...fields, err }, PROGRESS_FAILED_MESSAGE);
+        return false;
+      }
+      if (text) {
+        // A terminal status stays: it is final, so no refresh or clear touches it.
+        entries.set(key, {
+          text,
+          sentAt: nowMs(),
+          progressText: done ? undefined : text,
+          replied: done,
+        });
+      }
+      deps.logger.info(fields, 'Progress lifecycle slack thread status sent');
+      return true;
+    },
+
+    replyPosted(channelId, threadTs) {
+      if (!threadTs) return;
+      const entry = entries.get(entryKey(channelId, threadTs));
+      if (entry) entry.replied = true;
+    },
+  };
 }
 
 export function isSlackTerminalSuccessText(text: string): boolean {
   return text === 'Done.';
 }
 
-export async function sendSlackThreadProgressStatus(input: {
-  app: SlackThreadStatusApp;
-  channelId: string;
-  threadTs: string;
-  key: string;
-  statusText: string;
-  options: ProgressUpdateOptions;
-}): Promise<boolean> {
-  try {
-    const result = await input.app.client.apiCall(
-      'assistant.threads.setStatus',
-      {
-        channel_id: input.channelId,
-        thread_ts: input.threadTs,
-        status: input.statusText,
-      },
-    );
-    if (!slackApiCallOk(result)) {
-      logger.warn(
-        {
-          channelId: input.channelId,
-          threadTs: input.threadTs,
-          key: input.key,
-          statusText: input.statusText,
-          slackError:
-            typeof result === 'object' && result !== null
-              ? (result as { error?: unknown }).error
-              : undefined,
-        },
-        'Progress lifecycle slack thread status failed',
-      );
-      return false;
-    }
-    logger.info(
-      {
-        channelId: input.channelId,
-        threadTs: input.threadTs,
-        key: input.key,
-        statusText: input.statusText,
-        done: input.options.done ?? false,
-        replaceOnly: input.options.replaceOnly ?? false,
-        generation: input.options.generation,
-      },
-      'Progress lifecycle slack thread status sent',
-    );
-    return true;
-  } catch (err) {
-    logger.warn(
-      {
-        channelId: input.channelId,
-        threadTs: input.threadTs,
-        key: input.key,
-        statusText: input.statusText,
-        err,
-      },
-      'Progress lifecycle slack thread status failed',
-    );
-    return false;
-  }
-}
-
 export async function handleSlackThreadProgressStatus(input: {
-  app: SlackThreadStatusApp;
+  status: SlackThreadStatus;
   channelId: string;
   key: string;
   text: string;
@@ -104,10 +284,17 @@ export async function handleSlackThreadProgressStatus(input: {
       ? 'Looking into it...'
       : trimmedText;
   if (!statusText && !clearingTerminalStatus) return false;
-  const sent = await sendSlackThreadProgressStatus({
-    ...input,
+  const sent = await input.status.progress({
+    channelId: input.channelId,
     threadTs,
-    statusText,
+    text: statusText,
+    done: Boolean(input.options.done),
+    logFields: {
+      key: input.key,
+      done: input.options.done ?? false,
+      replaceOnly: input.options.replaceOnly ?? false,
+      generation: input.options.generation,
+    },
   });
   if (!sent) return false;
   if (input.options.done) input.onDone();

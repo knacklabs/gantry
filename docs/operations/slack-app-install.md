@@ -5,7 +5,8 @@ Gantry's Slack bot installation requests these bot scopes:
 `chat:write`, `files:read`, `files:write`, `canvases:read`,
 `canvases:write`, `app_mentions:read`, `channels:read`, `channels:history`,
 `groups:read`, `groups:history`, `im:read`, `im:history`, `mpim:read`,
-`mpim:history`, `channels:join`, `reactions:write`, and `users:read`.
+`mpim:history`, `channels:join`, `reactions:write`, `users:read`, and
+`assistant:write`.
 
 `users:read` is optional. It lets Gantry show people's names and photos and
 identify bots in channel member lists. It does not grant access to email
@@ -18,6 +19,28 @@ including the seen and running indicators. Gantry accepts a token without this
 scope and warns about the missing reaction access. Messaging still works.
 Add `reactions:write` in Slack app settings and reinstall the app to enable
 reactions for an existing installation.
+
+`assistant:write` is optional. It lets Gantry show an "is thinking…" line in
+Slack while your employee works on a reply. Slack's method page says `chat:write`
+alone may soon be enough, so this permission may stop being needed. The line also
+needs the "Agents & AI Apps" feature. Gantry works without both: the message
+still gets the seen reaction and the reply. Slack shows the line in direct
+message threads and in threads of its AI app panel. In channel threads Slack may
+refuse it. Gantry then skips the line quietly and asks Slack again after 10
+minutes.
+
+New apps created from Gantry's setup link get `assistant:write` and the feature.
+For an existing app, update it once:
+
+1. Open your app at <https://api.slack.com/apps>.
+2. Under "Agents & AI Apps", turn the feature on.
+3. Under "OAuth & Permissions", add the bot permission `assistant:write`.
+4. Click "Reinstall to Workspace". If Slack shows a new bot token, paste it
+   into Gantry.
+
+With the feature on, direct messages with your employee open in a side panel in
+Slack, and each conversation is a thread. After you reinstall, the line starts
+within 10 minutes with no restart.
 
 The canonical machine-readable list is `SLACK_APP_MANIFEST` in
 `apps/core/src/cli/slack-install-scopes.ts`; both setup flows render that same
@@ -35,6 +58,10 @@ oauth_config:
     bot:
       - channels:read
       - groups:read
+      - assistant:write
+features:
+  agent_view:
+    agent_description: Your AI employee in Slack.
 settings:
   event_subscriptions:
     bot_events:

@@ -11,9 +11,14 @@ export const SLACK_FEATURE_BOT_SCOPES = [
 
 export const SLACK_PEOPLE_BOT_SCOPES = ['users:read'] as const;
 
+// Slack's thread status method documents `chat:write` as enough and accepts
+// this scope only for now, so it stays advisory and never blocks connecting.
+export const SLACK_ASSISTANT_BOT_SCOPES = ['assistant:write'] as const;
+
 export const SLACK_OPTIONAL_BOT_SCOPES = [
   ...SLACK_FEATURE_BOT_SCOPES,
   ...SLACK_PEOPLE_BOT_SCOPES,
+  ...SLACK_ASSISTANT_BOT_SCOPES,
 ] as const;
 
 export const SLACK_REQUIRED_BOT_SCOPES = [
@@ -56,6 +61,12 @@ export function slackManifestPermissionGroups() {
       description:
         'See the names and photos of people in your channels, so you can choose an approver by name.',
       scopes: [...SLACK_PEOPLE_BOT_SCOPES],
+    },
+    {
+      title: 'Show when your employee is thinking',
+      description:
+        'Show an "is thinking…" line in Slack while your employee works on a reply.',
+      scopes: [...SLACK_ASSISTANT_BOT_SCOPES],
     },
   ];
 }

@@ -34,6 +34,7 @@ import { slackThreadTsFromThreadId } from './thread-ts.js';
 import {
   handleSlackThreadProgressStatus,
   isSlackTerminalSuccessText,
+  type SlackThreadStatus,
 } from './thread-progress-status.js';
 import {
   currentProcessSlackProgress,
@@ -412,6 +413,7 @@ export async function sendSlackFallbackStreamParts(input: {
 
 export async function sendSlackProgressUpdate(input: {
   app: App | null;
+  threadStatus: SlackThreadStatus;
   channelId: string;
   key: string;
   text: string;
@@ -445,7 +447,7 @@ export async function sendSlackProgressUpdate(input: {
   if (
     !presentation.structuredTerminal &&
     (await handleSlackThreadProgressStatus({
-      app: input.app,
+      status: input.threadStatus,
       channelId: input.channelId,
       key: input.key,
       text: input.text,

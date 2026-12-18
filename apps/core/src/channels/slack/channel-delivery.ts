@@ -555,6 +555,7 @@ export abstract class SlackChannelDelivery extends SlackChannelInteractions {
     }
     return sendSlackProgressUpdate({
       app: this.app,
+      threadStatus: this.threadStatus,
       channelId: parsed.channelId,
       key,
       text,

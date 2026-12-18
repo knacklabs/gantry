@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "key": "edge\tapps/core/src/channels/slack/thread-progress-status.ts\tA reply posted while the first status write is still in flight cannot mark the line as replied, so the line shows until the turn ends.",
+      "kind": "edge",
+      "path": "apps/core/src/channels/slack/thread-progress-status.ts",
+      "line": 1,
+      "text": "A reply posted while the first status write is still in flight cannot mark the line as replied, so the line shows until the turn ends.",
+      "from": "worker",
+      "item": "SLACK-LIVE-1/T2",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

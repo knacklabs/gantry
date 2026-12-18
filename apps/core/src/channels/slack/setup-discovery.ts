@@ -121,6 +121,7 @@ export function slackCreateManifestUrl(employeeName: string): string {
         messages_tab_enabled: true,
         messages_tab_read_only_enabled: false,
       },
+      agent_view: { agent_description: 'Your AI employee in Slack.' },
     },
     settings: {
       socket_mode_enabled: true,

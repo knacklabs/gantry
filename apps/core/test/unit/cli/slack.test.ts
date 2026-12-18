@@ -30,9 +30,12 @@ import { agentIdForFolder } from '@core/domain/agent/agent-folder-id.js';
 import { runtimeSecretNameForAgent } from '@core/domain/provider/provider-runtime-secret-keys.js';
 import {
   SLACK_APP_MANIFEST,
+  SLACK_ASSISTANT_BOT_SCOPES,
   SLACK_FEATURE_BOT_SCOPES,
   SLACK_PEOPLE_BOT_SCOPES,
   SLACK_REQUIRED_BOT_SCOPES,
+  slackBotScopeFailure,
+  slackBotScopeWarning,
   slackManifestPermissionGroups,
 } from '@core/cli/slack-install-scopes.js';
 
@@ -132,6 +135,7 @@ describe('Slack install scopes', () => {
       ...SLACK_REQUIRED_BOT_SCOPES,
       ...SLACK_FEATURE_BOT_SCOPES,
       ...SLACK_PEOPLE_BOT_SCOPES,
+      ...SLACK_ASSISTANT_BOT_SCOPES,
     ]);
     expect(SLACK_FEATURE_BOT_SCOPES).toEqual([
       'channels:join',
@@ -142,15 +146,34 @@ describe('Slack install scopes', () => {
       'reactions:write',
     ]);
     expect(SLACK_PEOPLE_BOT_SCOPES).toEqual(['users:read']);
+    expect(SLACK_ASSISTANT_BOT_SCOPES).toEqual(['assistant:write']);
   });
 
-  it('shows the people permission group in setup', () => {
-    expect(slackManifestPermissionGroups().at(-1)).toEqual({
-      title: "People's names and photos",
-      description:
-        'See the names and photos of people in your channels, so you can choose an approver by name.',
-      scopes: ['users:read'],
-    });
+  it('shows the people and thinking permission groups in setup', () => {
+    expect(slackManifestPermissionGroups().slice(-2)).toEqual([
+      {
+        title: "People's names and photos",
+        description:
+          'See the names and photos of people in your channels, so you can choose an approver by name.',
+        scopes: ['users:read'],
+      },
+      {
+        title: 'Show when your employee is thinking',
+        description:
+          'Show an "is thinking…" line in Slack while your employee works on a reply.',
+        scopes: ['assistant:write'],
+      },
+    ]);
+  });
+
+  it('keeps an install without the thinking permission working', () => {
+    const withoutAssistant = [
+      ...SLACK_REQUIRED_BOT_SCOPES,
+      ...SLACK_FEATURE_BOT_SCOPES,
+      ...SLACK_PEOPLE_BOT_SCOPES,
+    ].join(',');
+    expect(slackBotScopeFailure(withoutAssistant)).toBeUndefined();
+    expect(slackBotScopeWarning(withoutAssistant)).toContain('assistant:write');
   });
 
   it('detects an upgraded Slack install missing canvas scopes', async () => {

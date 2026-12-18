@@ -53,6 +53,7 @@ type UQSelection = { selected: string | string[]; answeredBy?: string };
 type PendingPermissionPromptMap = Map<string, PendingPermissionPrompt>;
 
 import type { SlackMessageLike } from './message-shapes.js';
+import { createSlackThreadStatus } from './thread-progress-status.js';
 export type { SlackMessageLike } from './message-shapes.js';
 
 export interface ActiveStreamState {
@@ -144,6 +145,11 @@ export abstract class SlackChannelState {
   protected readonly streamResetEpochs = new StreamResetEpochs();
   protected readonly streamGenerations = new StreamGenerationFence();
   protected activeProgress = new Map<string, ActiveProgressState>();
+  /** The one writer of the Slack thread status line ("is thinking…"). */
+  protected readonly threadStatus = createSlackThreadStatus({
+    app: () => this.app,
+    logger,
+  });
   protected sealedProgressGenerationByKey = new Map<string, number>();
   protected progressStateLoaded = false;
   protected pendingPermissionPrompts: PendingPermissionPromptMap = new Map();
