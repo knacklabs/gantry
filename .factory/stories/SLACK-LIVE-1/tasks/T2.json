@@ -1,0 +1,21 @@
+{
+  "accounting_since": "2026-12-18T04:27:35.013305+00:00",
+  "branch": "task/SLACK-LIVE-1-T2",
+  "human_touches": 0,
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-18T03:49:58.922959+00:00",
+      "dependency": "SLACK-LIVE-1/T1",
+      "ended_at": "2026-12-18T04:18:05.347090+00:00",
+      "phase": "pre_start",
+      "step": "dependency wait",
+      "wait_id": "e54bc393-ddc5-4e0f-a569-6e75c0224cb2"
+    },
+    {
+      "at": "2026-12-18T04:27:34.989825+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true
+}
