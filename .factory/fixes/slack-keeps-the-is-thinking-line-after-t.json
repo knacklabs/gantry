@@ -1,0 +1,23 @@
+{
+  "accounting_since": "2026-12-18T07:41:55.607462+00:00",
+  "base": "8282f7c79c803045398d5fe52cd73a5f8a11c2d2",
+  "branch": "fix/slack-keeps-the-is-thinking-line-after-t",
+  "done_when": "When the employee replies in a Slack thread and the turn ends, the thread status line is cleared, and a late heartbeat does not show it again.",
+  "fix_kind": "backend",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "scope": [
+    "apps/core/src/channels/slack/thread-progress-status.ts",
+    "apps/core/test/unit/channels/slack.test.ts"
+  ],
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-18T07:41:55.584191+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true,
+  "why": "Slack keeps the \"is thinking\u2026\" line after the employee replies in a channel thread, because the end-of-turn clear is skipped once a reply was posted."
+}
