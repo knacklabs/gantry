@@ -1,6 +1,17 @@
 {
   "base": "02a0d4fe1d91a70e6f02f327533a304b37c39781",
   "branch": "fix/the-runtime-image-is-blocked-by-body-par",
+  "chat": {
+    "approval": null,
+    "claude": {
+      "id": "192c1fea-1baf-4639-a597-0f8d0a72485d",
+      "rounds": 0,
+      "start": "ba8d8a51064a7bffbefd0c88c6b19e4d14ae242e"
+    },
+    "conversation": null,
+    "head": null,
+    "start": null
+  },
   "done_when": "The runtime dependency tree resolves the flagged body-parser and Zod copies to patched releases without breaking schema, MCP or sandbox behavior; the rebuilt runtime image passes the unchanged high and critical Trivy scan and existing PR checks",
   "flagged": [
     ".github/workflows/ci.yml",
