@@ -282,6 +282,49 @@ describe('Slack arrival receipt', () => {
     }
   });
 
+  it('marks a thread processing again when a new message arrives after its turn ended', async () => {
+    const { channel, deliver } = await connectWithArrivalReceipt(
+      {
+        [makeAgentThreadQueueKey('sl:D1', 'main', null, 'account')]: route(
+          'main',
+          '@Main',
+        ),
+      },
+      async () => undefined,
+    );
+    const apiCall = vi.spyOn(WebClient.prototype, 'apiCall');
+    const statuses = () =>
+      apiCall.mock.calls
+        .filter(([method]) => method === 'agents.sessions.setStatus')
+        .map(([, input]) => (input as { status: string }).status);
+    try {
+      const options = { threadId: '1710000000.000111' };
+      await channel.setTyping('sl:D1', true, options);
+      await channel.sendProgressUpdate('sl:D1', 'Done.', {
+        ...options,
+        done: true,
+      });
+      await channel.setTyping('sl:D1', true, options);
+      expect(statuses()).toEqual(['processing', 'active']);
+
+      await deliver(
+        {
+          type: 'message',
+          channel: 'D1',
+          ts: '1710000000.000111',
+          user: 'U1',
+          text: 'hi',
+        },
+        'again',
+      );
+      await channel.setTyping('sl:D1', true, options);
+      expect(statuses()).toEqual(['processing', 'active', 'processing']);
+    } finally {
+      vi.restoreAllMocks();
+      await channel.disconnect();
+    }
+  });
+
   it('normalizes a leading bot mention in the arrival the same way as the decoded message', async () => {
     const message = {
       type: 'message',

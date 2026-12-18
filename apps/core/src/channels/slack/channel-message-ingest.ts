@@ -22,6 +22,7 @@ import { asRecord, optionalString } from './canvas-support.js';
 import { shouldLogUnregisteredChatDrop } from '../unregistered-chat-drop-log.js';
 import { resolveInboundConversationIdentity } from '../inbound-conversation-identity.js';
 import { routeSlackDeletion } from './slack-message-deletion.js';
+import type { SlackThreadStatus } from './thread-progress-status.js';
 
 type SlackIngestOpts = Pick<
   ChannelOpts,
@@ -400,6 +401,23 @@ export async function decodeSlackMessage(
   };
 }
 
+/** The channel and thread a saved message from a person starts a turn in. */
+export function slackTurnThread(
+  event: InboundSaveableEvent,
+  botUserId: string | null,
+): { channelId: string; threadTs: string } | undefined {
+  if (event.kind !== 'message') return;
+  const message = event.payload as SlackMessageLike;
+  if (!message.channel || !message.ts) return;
+  if (message.bot_id || message.edited) return;
+  if (message.subtype && message.subtype !== 'file_share') return;
+  if (!message.user || message.user === botUserId) return;
+  return {
+    channelId: message.channel,
+    threadTs: message.thread_ts ?? message.ts,
+  };
+}
+
 /** Early seen reaction for a saved message the employee will answer. */
 export async function acknowledgeSlackArrival(
   event: InboundSaveableEvent,
@@ -407,7 +425,10 @@ export async function acknowledgeSlackArrival(
     SlackMessageInput,
     'opts' | 'botUserId' | 'isLikelyGroupConversation'
   >,
+  threadStatus?: Pick<SlackThreadStatus, 'beginTurn'>,
 ): Promise<void> {
+  const turn = threadStatus && slackTurnThread(event, input.botUserId);
+  if (turn) threadStatus.beginTurn(turn.channelId, turn.threadTs);
   if (!input.opts.acknowledgeArrival) return;
   const arrival = slackArrival({
     ...input,

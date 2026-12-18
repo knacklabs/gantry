@@ -27,7 +27,7 @@ const dmThreadMessage = (ts: string, threadTs: string, text: string) => ({
 });
 const statusCalls = (h: SlackReplayRuntime) =>
   h.apiCalls
-    .filter((call) => call.method === 'assistant.threads.setStatus')
+    .filter((call) => call.method === 'agents.sessions.setStatus')
     .map((call) => call.args);
 
 afterEach(() => {
@@ -123,7 +123,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)('Slack live receipt', () => {
     }
   }, 40000);
 
-  it('shows is thinking in the reply thread while the employee works and clears it at the end', async () => {
+  it('marks the reply thread processing while the employee works and active at the end', async () => {
     const root = slackTs(1);
     const sawThinking = vi.fn();
     const h = await createSlackReplayRuntime('policy', undefined, {
@@ -134,7 +134,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)('Slack live receipt', () => {
           expect(statusCalls(h)).toContainEqual({
             channel_id: 'D1',
             thread_ts: root,
-            status: 'is thinking…',
+            status: 'processing',
           });
         }, wait);
         sawThinking();
@@ -153,7 +153,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)('Slack live receipt', () => {
           expect(statusCalls(h).at(-1)).toEqual({
             channel_id: 'D1',
             thread_ts: root,
-            status: '',
+            status: 'active',
           }),
         wait,
       );
@@ -170,7 +170,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)('Slack live receipt', () => {
     try {
       // The real WebClient throws a platform error when Slack answers ok:false.
       h.onApiCall((call) => {
-        if (call.method !== 'assistant.threads.setStatus') return;
+        if (call.method !== 'agents.sessions.setStatus') return;
         throw Object.assign(new Error('An API error occurred: missing_scope'), {
           code: 'slack_webapi_platform_error',
           data: { ok: false, error: 'missing_scope' },

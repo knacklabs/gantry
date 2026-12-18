@@ -20,10 +20,11 @@ scope and warns about the missing reaction access. Messaging still works.
 Add `reactions:write` in Slack app settings and reinstall the app to enable
 reactions for an existing installation.
 
-`assistant:write` is optional. It lets Gantry show an "is thinking…" line in
-Slack while your employee works on a reply. Slack's method page says `chat:write`
-alone may soon be enough, so this permission may stop being needed. The line also
-needs the "Agents & AI Apps" feature. Gantry works without both: the message
+`assistant:write` is optional. Gantry marks a thread as working with Slack's
+agent session status (`agents.sessions.setStatus`, which needs only `chat:write`)
+and sets it back to idle when the turn ends. If Slack does not offer that
+method to your app, Gantry falls back to the older "is thinking…" line, which
+needs `assistant:write`. The status also needs the "Agents & AI Apps" feature. Gantry works without both: the message
 still gets the seen reaction and the reply. Slack shows the line in direct
 message threads and in threads of its AI app panel. In channel threads Slack may
 refuse it. Gantry then skips the line quietly and asks Slack again after 10
