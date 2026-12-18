@@ -3,6 +3,11 @@
   "branch": "fix/the-sdk-still-branches-on-typing-events",
   "done_when": "packages/sdk/src/session-events.ts always expects orderedEnvelope on typing events, the old branch is deleted, and the tests that pinned it are updated",
   "kind": "fix",
+  "land": {
+    "conflict": "f965c9929cebb9c3e905c4395da33bc34ad9520d",
+    "rounds": 0,
+    "stop": null
+  },
   "review": {
     "commit": "94ffca992f8269dc0e258c064ca4386672b2a7db",
     "dismissals": [],
@@ -18,6 +23,7 @@
     "status": "blocked",
     "tree": "d0d43b957f31a755c87d3282950f1c6fbb7fec993bfa073246642951cf61c281"
   },
+  "round": 1,
   "status": "fixing",
   "steps": [
     {
@@ -27,7 +33,19 @@
     {
       "at": "2026-09-29T07:09:27+00:00",
       "step": "review"
+    },
+    {
+      "at": "2026-12-18T08:43:00.538610+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
-  "why": "The SDK still branches on typing events without ordering info, a shape no producer emits any more"
+  "stuck": {
+    "close": null,
+    "head": "96652e935b22414a879f24ab73d1880bf426d7de",
+    "keys": {},
+    "round": null
+  },
+  "why": "The SDK still branches on typing events without ordering info, a shape no producer emits any more",
+  "worker": "claude"
 }
