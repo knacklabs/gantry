@@ -1,0 +1,13 @@
+{
+  "accounting_since": "2026-12-18T03:50:33.771978+00:00",
+  "branch": "task/SLACK-LIVE-1-T1",
+  "human_touches": 0,
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-18T03:50:33.750549+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true
+}
