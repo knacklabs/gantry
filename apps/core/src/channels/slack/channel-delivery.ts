@@ -57,7 +57,6 @@ import * as delivery from './extracted-helpers.js';
 import type { SlackSnippetFallbackInput } from './file-delivery.js';
 import { retireSlackCard } from './job-permission-card-delivery.js';
 const SLACK_STREAM_SNIPPET_FALLBACK_MIN_PARTS = 4;
-
 export abstract class SlackChannelDelivery extends SlackChannelInteractions {
   readonly reportsHistoryCoverageInboundLiveness = true;
   protected interactionCallbacksEnabled = true;
@@ -84,7 +83,8 @@ export abstract class SlackChannelDelivery extends SlackChannelInteractions {
         this.app = app;
         this.registerBoltHandlers({ inbound: inboundEnabled });
       },
-      onSaved: (event) => acknowledgeSlackArrival(event, this.slackReaders()),
+      onSaved: (event) =>
+        acknowledgeSlackArrival(event, this.slackReaders(), this.threadStatus),
     });
     this.app = connected.app;
     this.botUserId = connected.botUserId;

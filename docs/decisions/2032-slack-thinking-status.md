@@ -14,20 +14,33 @@ Amends 0110 decision 1. Points 2 and 3 of 0110 still hold.
 0110 decision 1 said Slack bots cannot show typing, so Slack declared
 `typing: none` and used only reactions and the progress card. Slack now offers
 `assistant.threads.setStatus`, a status line such as "is thinking…" for AI apps.
+In apps with `features.agent_view`, Slack instead shows the session state: "is
+working" while the session is processing. Slack does not end that state when the
+app posts a message, and the old method's empty clear did not end it either.
+The session method `agents.sessions.setStatus` sets it directly.
 People also cannot tell that the employee saw a message: the seen reaction came
 only when the turn started, after name lookup, file download and the quiet
 window.
 
 ## Decision
 
-1. Slack declares `typing: 'expiring'`. It is delivered as the Slack thread
-   status "is thinking…", in the thread where the reply will appear. Slack
+1. Slack declares `typing: 'expiring'`. It is delivered as the agent session
+   status `processing` through `agents.sessions.setStatus`, in the thread where
+   the reply will appear. At the end of every turn, after the reply is
+   delivered, the session is set `active`. A turn that ended cannot be set
+   processing again by a late heartbeat; the next message in the thread starts
+   a new turn. If Slack answers `unknown_method`, `not_allowed` or
+   `feature_disabled`, the adapter uses `assistant.threads.setStatus` with the
+   text "is thinking…" (and an empty text to clear) for 10 minutes, then tries
+   the session method again. Slack
    documents it for direct message threads and AI app panel threads. In channel
    threads the adapter tries once and Slack may refuse it. A direct message
    outside a thread gets no line, because Slack would open a new thread for it.
    One status owner per Slack adapter writes the line for typing and progress.
-   Progress text wins while it is active. A refresh is throttled to 30 seconds,
-   and no refresh happens after the app posts into the thread.
+   The session method carries no text, so progress copy is not shown there; a
+   terminal failure text is posted to the thread as a message. Processing is not
+   refreshed, because the session stays processing until it is set active. Only
+   the old method's text line is refreshed, every 30 seconds.
 2. The seen reaction is added when a message the employee will answer arrives,
    using the same rule as the turn. A message the employee will not answer gets
    none.
@@ -46,10 +59,9 @@ window.
 
 ## Consequences
 
-- Slack documents that the method behind the line will be replaced by a newer
-  one, and that `chat:write` alone may soon be enough. If Slack stops showing
-  the line in some places, the refusal latch skips it, and a later change can
-  move to the newer method. The method stays behind one file,
+- Slack replaced the old method with the session method, which needs only
+  `chat:write`. Every status call is logged with its method, status and
+  result. The methods stay behind one file,
   `apps/core/src/channels/slack/thread-progress-status.ts`.
 - Direct messages open in the Agents & AI Apps side panel once the feature is on.
 - Existing workspaces keep working and get the early reaction. They get the

@@ -60,7 +60,10 @@ export class SlackChannel extends SlackChannelDelivery {
     return result;
   }
 
-  /** Slack clears the thread status itself once the app posts into the thread. */
+  /**
+   * Notes that the turn replied, so the heartbeat stops marking the thread as
+   * processing. Slack does not end the status itself: turn end sets it active.
+   */
   private markReplyPosted(
     jid: string,
     options: {

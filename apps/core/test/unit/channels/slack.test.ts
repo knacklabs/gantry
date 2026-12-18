@@ -920,41 +920,39 @@ describe('Slack channel', () => {
     const jid = 'sl:C1234567890';
     const thread = '1710000000.000111';
     const status = (text: string, threadTs = thread) => [
-      'assistant.threads.setStatus',
+      'agents.sessions.setStatus',
       { channel_id: 'C1234567890', thread_ts: threadTs, status: text },
     ];
 
     expect(channel.liveUx.typing).toBe('expiring');
     await channel.setTyping(jid, true, { threadId: thread });
-    expect(apiCall.mock.calls).toEqual([status('is thinking…')]);
+    expect(apiCall.mock.calls).toEqual([status('processing')]);
 
     await channel.setTyping(jid, true, { threadId: thread });
     expect(apiCall).toHaveBeenCalledTimes(1);
 
+    // Already processing: progress and the heartbeat add no Slack call.
     await channel.sendProgressUpdate(jid, 'Gathering context...', {
       threadId: thread,
     });
-    expect(apiCall).toHaveBeenCalledTimes(2);
-    expect(apiCall).toHaveBeenLastCalledWith(...status('Gathering context...'));
     await vi.advanceTimersByTimeAsync(30_000);
     await channel.setTyping(jid, true, { threadId: thread });
-    expect(apiCall).toHaveBeenCalledTimes(3);
-    expect(apiCall).toHaveBeenLastCalledWith(...status('Gathering context...'));
+    expect(apiCall).toHaveBeenCalledTimes(1);
 
     await channel.sendMessage(jid, 'Here is the plan.', { threadId: thread });
     await vi.advanceTimersByTimeAsync(30_000);
     await channel.setTyping(jid, true, { threadId: thread });
-    expect(apiCall).toHaveBeenCalledTimes(3);
+    expect(apiCall).toHaveBeenCalledTimes(1);
     await channel.setTyping(jid, false, { threadId: thread });
-    expect(apiCall).toHaveBeenCalledTimes(4);
-    expect(apiCall).toHaveBeenLastCalledWith(...status(''));
+    expect(apiCall).toHaveBeenCalledTimes(2);
+    expect(apiCall).toHaveBeenLastCalledWith(...status('active'));
 
     const second = '1710000000.000222';
     await channel.setTyping(jid, true, { threadId: second });
     await channel.setTyping(jid, false, { threadId: second });
-    expect(apiCall.mock.calls.slice(4)).toEqual([
-      status('is thinking…', second),
-      status('', second),
+    expect(apiCall.mock.calls.slice(2)).toEqual([
+      status('processing', second),
+      status('active', second),
     ]);
 
     apiCall.mockClear();
@@ -963,7 +961,7 @@ describe('Slack channel', () => {
     expect(apiCall).not.toHaveBeenCalled();
   });
 
-  it('keeps a terminal progress status when the turn ends', async () => {
+  it('ends a failed turn active and does not mark it processing again', async () => {
     const channel = new SlackChannel(
       'xoxb-token',
       'xapp-token',
@@ -985,7 +983,7 @@ describe('Slack channel', () => {
 
     expect(
       apiCall.mock.calls.map(([, input]) => (input as any).status),
-    ).toEqual(['is thinking…', 'I hit an issue.']);
+    ).toEqual(['processing', 'active']);
   });
 
   it('skips the thinking status quietly for 10 minutes after Slack refuses it', async () => {
@@ -1118,9 +1116,77 @@ describe('Slack channel', () => {
     await channel.setTyping(jid, false, { threadId });
 
     const statuses = apiCall.mock.calls
-      .filter(([method]) => method === 'assistant.threads.setStatus')
+      .filter(([method]) => method === 'agents.sessions.setStatus')
       .map(([, input]) => (input as { status: string }).status);
-    expect(statuses).toEqual(['is thinking…', '']);
+    expect(statuses).toEqual(['processing', 'active']);
+  });
+
+  it('ends a channel thread turn with an active session status after the reply and Done progress', async () => {
+    const channel = new SlackChannel(
+      'xoxb-token',
+      'xapp-token',
+      createOptsWithApproverHook(['U_APPROVER']) as any,
+    );
+    await channel.connect();
+    const apiCall = vi.mocked(appRef.current.client.apiCall);
+    apiCall.mockResolvedValue({ ok: true });
+    const jid = 'sl:C1234567890';
+    const mentionTs = '1710000000.000111';
+
+    await channel.setTyping(jid, true, { threadId: mentionTs });
+    await channel.sendMessage(jid, 'Here is the plan.', {
+      threadId: mentionTs,
+    });
+    await channel.sendProgressUpdate(jid, 'Done.', {
+      done: true,
+      threadId: mentionTs,
+    });
+    await channel.setTyping(jid, true, { threadId: mentionTs });
+    await channel.setTyping(jid, false, { threadId: mentionTs });
+
+    const statusCalls = apiCall.mock.calls.filter(([method]) =>
+      String(method).endsWith('.setStatus'),
+    );
+    expect(statusCalls.map(([method]) => method)).toEqual([
+      'agents.sessions.setStatus',
+      'agents.sessions.setStatus',
+    ]);
+    expect(statusCalls.map(([, input]) => input)).toEqual([
+      { channel_id: 'C1234567890', thread_ts: mentionTs, status: 'processing' },
+      { channel_id: 'C1234567890', thread_ts: mentionTs, status: 'active' },
+    ]);
+    expect(
+      appRef.current.client.chat.postMessage.mock.invocationCallOrder[0],
+    ).toBeLessThan(apiCall.mock.invocationCallOrder[1]!);
+  });
+
+  it('uses the thread status method with text when the session method is unavailable', async () => {
+    const channel = new SlackChannel(
+      'xoxb-token',
+      'xapp-token',
+      createOptsWithApproverHook(['U_APPROVER']) as any,
+    );
+    await channel.connect();
+    const apiCall = vi.mocked(appRef.current.client.apiCall);
+    apiCall.mockImplementation(async (method: string) =>
+      method === 'agents.sessions.setStatus'
+        ? { ok: false, error: 'unknown_method' }
+        : { ok: true },
+    );
+    const jid = 'sl:C1234567890';
+    const threadId = '1710000000.000111';
+
+    await channel.setTyping(jid, true, { threadId });
+    await channel.setTyping(jid, false, { threadId });
+
+    expect(apiCall.mock.calls.map(([method]) => method)).toEqual([
+      'agents.sessions.setStatus',
+      'assistant.threads.setStatus',
+      'assistant.threads.setStatus',
+    ]);
+    expect(
+      apiCall.mock.calls.slice(1).map(([, input]) => (input as any).status),
+    ).toEqual(['is thinking…', '']);
   });
 
   it('clears the thinking line at the end of a turn that replied', async () => {
@@ -1142,8 +1208,8 @@ describe('Slack channel', () => {
 
     expect(apiCall).toHaveBeenCalledTimes(1);
     expect(apiCall).toHaveBeenCalledWith(
-      'assistant.threads.setStatus',
-      expect.objectContaining({ status: '' }),
+      'agents.sessions.setStatus',
+      expect.objectContaining({ status: 'active' }),
     );
   });
 
@@ -1164,8 +1230,8 @@ describe('Slack channel', () => {
     await channel.setTyping(jid, true, { threadId });
 
     expect(apiCall).toHaveBeenCalledWith(
-      'assistant.threads.setStatus',
-      expect.objectContaining({ status: 'is thinking…' }),
+      'agents.sessions.setStatus',
+      expect.objectContaining({ status: 'processing' }),
     );
   });
 
@@ -1189,8 +1255,8 @@ describe('Slack channel', () => {
     await channel.setTyping(jid, true, { threadId });
 
     expect(apiCall).toHaveBeenCalledWith(
-      'assistant.threads.setStatus',
-      expect.objectContaining({ status: 'is thinking…' }),
+      'agents.sessions.setStatus',
+      expect.objectContaining({ status: 'processing' }),
     );
   });
 
@@ -5835,11 +5901,11 @@ describe('Slack channel', () => {
     });
 
     expect(appRef.current.client.apiCall).toHaveBeenCalledWith(
-      'assistant.threads.setStatus',
+      'agents.sessions.setStatus',
       {
         channel_id: 'C1234567890',
         thread_ts: '1710000000.000111',
-        status: '',
+        status: 'active',
       },
     );
     expect(appRef.current.client.chat.postMessage).not.toHaveBeenCalled();
@@ -5866,11 +5932,11 @@ describe('Slack channel', () => {
     });
 
     expect(appRef.current.client.apiCall).toHaveBeenCalledWith(
-      'assistant.threads.setStatus',
+      'agents.sessions.setStatus',
       {
         channel_id: 'C1234567890',
         thread_ts: '1710000000.000111',
-        status: 'Looking into it...',
+        status: 'processing',
       },
     );
     expect(appRef.current.client.chat.postMessage).not.toHaveBeenCalled();
@@ -5894,18 +5960,18 @@ describe('Slack channel', () => {
     });
 
     expect(appRef.current.client.apiCall).toHaveBeenCalledWith(
-      'assistant.threads.setStatus',
+      'agents.sessions.setStatus',
       {
         channel_id: 'C1234567890',
         thread_ts: '1710000000.000111',
-        status: '',
+        status: 'active',
       },
     );
     expect(appRef.current.client.chat.postMessage).not.toHaveBeenCalled();
     expect(appRef.current.client.chat.update).not.toHaveBeenCalled();
   });
 
-  it('keeps terminal Slack failure text in assistant thread status without chat text', async () => {
+  it('sets the session active and posts terminal Slack failure text to the thread', async () => {
     const channel = new SlackChannel(
       'xoxb-token',
       'xapp-token',
@@ -5922,15 +5988,18 @@ describe('Slack channel', () => {
     });
 
     expect(appRef.current.client.apiCall).toHaveBeenCalledWith(
-      'assistant.threads.setStatus',
+      'agents.sessions.setStatus',
       {
         channel_id: 'C1234567890',
         thread_ts: '1710000000.000111',
-        status: 'I hit an issue.',
+        status: 'active',
       },
     );
-    expect(appRef.current.client.chat.postMessage).not.toHaveBeenCalled();
-    expect(appRef.current.client.chat.update).not.toHaveBeenCalled();
+    expect(appRef.current.client.chat.postMessage).toHaveBeenCalledWith({
+      channel: 'C1234567890',
+      text: 'I hit an issue.',
+      thread_ts: '1710000000.000111',
+    });
   });
 
   it('falls back to chat for terminal Slack failure when thread status fails after status progress', async () => {
@@ -5957,11 +6026,11 @@ describe('Slack channel', () => {
     });
 
     expect(appRef.current.client.apiCall).toHaveBeenLastCalledWith(
-      'assistant.threads.setStatus',
+      'agents.sessions.setStatus',
       {
         channel_id: 'C1234567890',
         thread_ts: '1710000000.000111',
-        status: 'I hit an issue.',
+        status: 'active',
       },
     );
     expect(appRef.current.client.chat.postMessage).toHaveBeenCalledWith({
@@ -5988,11 +6057,11 @@ describe('Slack channel', () => {
     });
 
     expect(appRef.current.client.apiCall).toHaveBeenCalledWith(
-      'assistant.threads.setStatus',
+      'agents.sessions.setStatus',
       {
         channel_id: 'C1234567890',
         thread_ts: '1710000000.000111',
-        status: 'Gathering context...',
+        status: 'processing',
       },
     );
     expect(appRef.current.client.chat.postMessage).not.toHaveBeenCalled();
@@ -6018,11 +6087,11 @@ describe('Slack channel', () => {
     });
 
     expect(appRef.current.client.apiCall).toHaveBeenCalledWith(
-      'assistant.threads.setStatus',
+      'agents.sessions.setStatus',
       {
         channel_id: 'C1234567890',
         thread_ts: '1710000000.000111',
-        status: 'Gathering context...',
+        status: 'processing',
       },
     );
     expect(logger.warn).toHaveBeenCalledWith(
@@ -6064,11 +6133,11 @@ describe('Slack channel', () => {
     });
 
     expect(appRef.current.client.apiCall).toHaveBeenCalledWith(
-      'assistant.threads.setStatus',
+      'agents.sessions.setStatus',
       {
         channel_id: 'C1234567890',
         thread_ts: '1710000000.000111',
-        status: 'Gathering context...',
+        status: 'processing',
       },
     );
     expect(logger.warn).toHaveBeenCalledWith(
@@ -6148,11 +6217,11 @@ describe('Slack channel', () => {
     });
 
     expect(appRef.current.client.apiCall).toHaveBeenCalledWith(
-      'assistant.threads.setStatus',
+      'agents.sessions.setStatus',
       {
         channel_id: 'C1234567890',
         thread_ts: '1710000000.000111',
-        status: 'Looking into it...',
+        status: 'processing',
       },
     );
     expect(appRef.current.client.chat.postMessage).not.toHaveBeenCalled();
