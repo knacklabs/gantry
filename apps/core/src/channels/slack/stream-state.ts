@@ -33,3 +33,22 @@ export function slackStreamMessageIds(state: ActiveStreamState) {
     ]),
   ].filter((ts): ts is string => Boolean(ts));
 }
+
+/**
+ * What a plain post still has to send after a native stream showed `streamed`
+ * (raw Markdown) of `raw`, converted with `format`. Cutting the converted
+ * text keeps the spacing between the shown part and the rest.
+ */
+export function slackUnstreamedTail(
+  raw: string,
+  streamed: string,
+  format: (text: string) => string,
+): string {
+  const whole = format(raw);
+  const shown = streamed ? format(streamed) : '';
+  if (whole.startsWith(shown)) return whole.slice(shown.length);
+  let i = 0;
+  while (i < raw.length && i < streamed.length && raw[i] === streamed[i])
+    i += 1;
+  return format(raw.slice(i));
+}

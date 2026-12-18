@@ -12,6 +12,7 @@ import {
 import { nowIso } from '../../shared/time/datetime.js';
 import { agentIdForFolder } from '../../domain/agent/agent-folder-id.js';
 import type { SlackMessageLike } from './channel-state.js';
+import type { SlackThreadAskers } from './thread-askers.js';
 import type {
   InboundArrival,
   InboundEventCodec,
@@ -276,7 +277,7 @@ interface SlackMessageInput {
   opts: SlackIngestOpts;
   botUserId: string | null;
   /** Notes the person whose message a reply in this thread answers. */
-  recordAsker?: (channelId: string, threadTs: string, userId: string) => void;
+  recordAsker?: SlackThreadAskers['record'];
   resolveChannelName: (channelId: string) => Promise<string>;
   resolveUserName: (userId?: string) => Promise<string>;
   isLikelyGroupConversation: (channelId: string) => boolean;
@@ -319,8 +320,6 @@ export async function decodeSlackMessage(
   if (event.subtype && event.subtype !== 'file_share') return;
   if (event.subtype === 'message_changed') return;
   if (event.edited) return;
-  if (event.user && event.user !== input.botUserId)
-    input.recordAsker?.(event.channel, event.thread_ts ?? event.ts, event.user);
   const jid = `sl:${event.channel}`;
   const chatName = await input.resolveChannelName(event.channel);
   const isGroupConversation = input.isLikelyGroupConversation(event.channel);
@@ -381,6 +380,14 @@ export async function decodeSlackMessage(
   const content = normalize(text);
   if (!content) return;
   input.signal?.throwIfAborted();
+  // Only people whose message the employee will answer can be streamed to.
+  if (event.user && event.user !== input.botUserId)
+    input.recordAsker?.({
+      channelId: event.channel,
+      threadTs: event.thread_ts ?? event.ts,
+      userId: event.user,
+      teamId: event.user_team ?? event.team,
+    });
   const threadId = event.thread_ts;
   return {
     id: event.ts,

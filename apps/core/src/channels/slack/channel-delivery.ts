@@ -1,6 +1,6 @@
 import type { StreamingChunkResult } from '../../domain/messages/streaming-chunk-result.js';
 import { slackThreadTsFromThreadId } from './thread-ts.js';
-import { slackStreamChunkResult } from './stream-state.js';
+import { slackStreamChunkResult, slackUnstreamedTail } from './stream-state.js';
 import { PERMISSION_APPROVAL_TIMEOUT_MS } from '../../config/index.js';
 import type { LiveUxOperationOptions } from '../../domain/channel-live-ux.js';
 import { logger } from '../../infrastructure/logging/logger.js';
@@ -261,10 +261,13 @@ export abstract class SlackChannelDelivery extends SlackChannelInteractions {
           this.streamResetEpochs.isCurrent(key, streamEpoch),
       });
     if (text) state.rawBuffer += text;
-    const rendered = formatOutboundForChannel(
-      stripInternalTagsPreserveWhitespace(state.rawBuffer),
-      'slack',
-    );
+    // Native streams take Markdown as is; mrkdwn is not stable as text grows.
+    const nativeText = stripInternalTagsPreserveWhitespace(state.rawBuffer);
+    const rendered = formatOutboundForChannel(nativeText, 'slack');
+    const unstreamedTail = () =>
+      slackUnstreamedTail(nativeText, state.lastNativeText, (t) =>
+        formatOutboundForChannel(t, 'slack'),
+      );
     if (!rendered && options.done) {
       this.streamResetEpochs.deleteState(key, this.activeStreams);
       this.streamGenerations.markDone(key, options.generation);
@@ -282,12 +285,12 @@ export abstract class SlackChannelDelivery extends SlackChannelInteractions {
     let delivered = false;
     let stopNativeStreamOnDoneAfterFallback = false;
     try {
-      let startedNativeThisFlush = false;
-      if (state.nativeEnabled && !state.nativeStreamTs && nextText) {
+      if (state.nativeEnabled && !state.nativeStreamTs && nativeText) {
         const nativeStreamTs = await this.tryNativeStreamStart(
           state.channelId,
-          state.replyTs ?? state.threadId,
-          nextText,
+          state.threadId,
+          state.replyTs,
+          nativeText,
         );
         if (!this.streamResetEpochs.isCurrent(key, streamEpoch)) {
           if (nativeStreamTs)
@@ -298,20 +301,23 @@ export abstract class SlackChannelDelivery extends SlackChannelInteractions {
         state.nativeStreamTs = nativeStreamTs;
         if (state.nativeStreamTs) {
           state.replyTs = undefined;
-          state.lastNativeText = nextText;
+          state.lastNativeText = nativeText;
           state.lastSentText = nextText;
-          startedNativeThisFlush = true;
           delivered = true;
         } else {
           state.nativeEnabled = false;
         }
       }
       if (state.nativeEnabled && state.nativeStreamTs) {
-        const delta = startedNativeThisFlush
-          ? ''
-          : nextText.startsWith(state.lastSentText)
-            ? nextText.slice(state.lastSentText.length)
-            : nextText;
+        const extendsNative = nativeText.startsWith(state.lastNativeText);
+        // Text that does not extend what Slack shows is held until the end.
+        if (!extendsNative && options.done) {
+          state.nativeEnabled = false;
+          stopNativeStreamOnDoneAfterFallback = true;
+        }
+        const delta = extendsNative
+          ? nativeText.slice(state.lastNativeText.length)
+          : '';
         if (delta) {
           const appendResult = await this.tryNativeStreamAppend(
             state.channelId,
@@ -328,7 +334,7 @@ export abstract class SlackChannelDelivery extends SlackChannelInteractions {
               stopNativeStreamOnDoneAfterFallback = true;
             }
           } else {
-            state.lastNativeText = nextText;
+            state.lastNativeText = nativeText;
             delivered = true;
           }
         }
@@ -345,10 +351,7 @@ export abstract class SlackChannelDelivery extends SlackChannelInteractions {
         return slackStreamChunkResult(state, delivered);
       }
       if (!state.nativeEnabled) {
-        const fallbackTextRaw =
-          state.lastNativeText && nextText.startsWith(state.lastNativeText)
-            ? nextText.slice(state.lastNativeText.length)
-            : nextText;
+        const fallbackTextRaw = unstreamedTail();
         const fallbackParts = splitSlackTextByCodeUnits(
           fallbackTextRaw,
           SLACK_FALLBACK_CHUNK_MAX_LENGTH,
@@ -386,16 +389,13 @@ export abstract class SlackChannelDelivery extends SlackChannelInteractions {
         const sentPrefix = partialMetadata.sentPrefix ?? '';
         if (sentPrefix.length > 0) {
           const nativeTextWithPrefix = `${state.lastNativeText}${sentPrefix}`;
-          if (nextText.startsWith(nativeTextWithPrefix)) {
+          if (nativeText.startsWith(nativeTextWithPrefix)) {
             state.lastNativeText = nativeTextWithPrefix;
           }
           state.nativeEnabled = false;
         }
         if (options.done && sentPrefix.length > 0) {
-          const fallbackTextRaw =
-            state.lastNativeText && nextText.startsWith(state.lastNativeText)
-              ? nextText.slice(state.lastNativeText.length)
-              : nextText;
+          const fallbackTextRaw = unstreamedTail();
           const fallbackParts = splitSlackTextByCodeUnits(
             fallbackTextRaw,
             SLACK_FALLBACK_CHUNK_MAX_LENGTH,

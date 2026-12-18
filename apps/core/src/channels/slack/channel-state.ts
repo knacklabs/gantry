@@ -406,8 +406,7 @@ export abstract class SlackChannelState {
       opts: this.opts,
       signal,
       botUserId: this.botUserId,
-      recordAsker: (channelId: string, threadTs: string, userId: string) =>
-        this.threadAskers.record(channelId, threadTs, userId),
+      recordAsker: this.threadAskers.record,
       resolveChannelName: (channelId: string) =>
         this.resolveChannelName(channelId, signal),
       resolveUserName: (userId?: string) =>
@@ -653,14 +652,19 @@ export abstract class SlackChannelState {
   protected async tryNativeStreamStart(
     channelId: string,
     threadId: string | undefined,
+    replyTs: string | undefined,
     text: string,
   ): Promise<string | undefined> {
+    // Askers are filed under the thread root; a reply target is the fallback.
+    const asker =
+      this.threadAskers.latest(channelId, threadId) ??
+      this.threadAskers.latest(channelId, replyTs);
     return tryNativeStreamStart({
       app: this.app,
       channelId,
-      threadId,
-      teamId: this.teamId,
-      userId: this.threadAskers.latest(channelId, threadId),
+      threadId: replyTs ?? threadId,
+      teamId: asker?.teamId ?? this.teamId,
+      userId: asker?.userId,
       text,
     });
   }
