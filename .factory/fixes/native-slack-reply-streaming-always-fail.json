@@ -1,5 +1,6 @@
 {
   "accounting_since": "2026-12-18T11:37:32.863595+00:00",
+  "allow_large": "Owner asked 'Fix both' on 2026-12-18; 6 real Slack-only changes plus 2 pure code moves to stay under the file size budget (stream-state.ts, channel-delivery-helpers.ts imports)",
   "base": "cc4ee61b1db5e2aeb001cbcf1857d4a9277d4e5b",
   "branch": "fix/native-slack-reply-streaming-always-fail",
   "done_when": "A Slack thread reply starts chat.startStream with the workspace team id and the asking user id, and a unit test records those parameters.",
