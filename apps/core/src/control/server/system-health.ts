@@ -259,6 +259,58 @@ interface JobSlotRow {
   count: number;
 }
 
+export async function readHealthyWorkersByRole(query: MetricsDeps['query']) {
+  const rows = await query<{ process_role: string; count: number }>(
+    `SELECT process_role, count(*)::int AS count
+     FROM worker_instances
+     WHERE status = 'healthy' AND heartbeat_at > now() - interval '60 seconds'
+     GROUP BY process_role`,
+  );
+  let live = 0;
+  let jobs = 0;
+  for (const { process_role, count } of rows) {
+    if (process_role === 'all' || process_role === 'live-worker') live += count;
+    if (process_role === 'all' || process_role === 'job-worker') jobs += count;
+  }
+  return { live, jobs };
+}
+
+export function readLiveSlots(query: MetricsDeps['query']) {
+  return query<CountRow>(
+    `SELECT count(*)::int AS count
+     FROM run_slots
+     WHERE slot_key LIKE ${quoteSqlLiteral(`${LIVE_TURN_SLOT_KEY_PREFIX}%`)}
+       AND expires_at > now()`,
+  );
+}
+
+export function readLiveBacklog(query: MetricsDeps['query']) {
+  return query<BacklogRow>(
+    `SELECT
+       count(*)::int AS count,
+       coalesce(max(extract(epoch FROM (now() - created_at))), 0)::int
+         AS oldest_age_seconds
+     FROM live_admission_work_items
+     WHERE state = 'queued'
+        OR (
+          state = 'deferred'
+          AND (defer_until IS NULL OR defer_until <= now())
+        )`,
+  );
+}
+
+export function readBackgroundSlots(query: MetricsDeps['query']) {
+  return query<JobSlotRow>(
+    `SELECT slot_key, count(*)::int AS count
+     FROM run_slots
+     WHERE slot_key NOT LIKE ${quoteSqlLiteral(`${LIVE_TURN_SLOT_KEY_PREFIX}%`)}
+       AND slot_key NOT LIKE ${quoteSqlLiteral(`${HOST_EXECUTION_SLOT_KEY_PREFIX}%`)}
+       AND expires_at > now()
+     GROUP BY slot_key
+     ORDER BY slot_key`,
+  );
+}
+
 /**
  * Starvation threshold for the `gantry_capability_starved_runs` gauge, in
  * seconds. Kept as a code constant (no settings key) and aligned with the
@@ -452,14 +504,7 @@ export async function renderMetrics(deps: MetricsDeps): Promise<string> {
          WHERE slot_key = ${quoteSqlLiteral(localInteractiveSlotKey)}
            AND expires_at > now()`,
       );
-      // Cluster-wide live slot usage: unexpired run_slots whose key is a live
-      // per-worker slot key. The LIKE pattern matches `live:messages:<id>`.
-      const rows = await deps.query<CountRow>(
-        `SELECT count(*)::int AS count
-         FROM run_slots
-         WHERE slot_key LIKE ${quoteSqlLiteral(`${LIVE_TURN_SLOT_KEY_PREFIX}%`)}
-           AND expires_at > now()`,
-      );
+      const rows = await readLiveSlots(deps.query);
       gauge(
         'gantry_live_slots_used_cluster',
         'Unexpired live-turn run slots held cluster-wide.',
@@ -521,18 +566,7 @@ export async function renderMetrics(deps: MetricsDeps): Promise<string> {
     );
 
     try {
-      const rows = await deps.query<BacklogRow>(
-        `SELECT
-           count(*)::int AS count,
-           coalesce(max(extract(epoch FROM (now() - created_at))), 0)::int
-             AS oldest_age_seconds
-         FROM live_admission_work_items
-         WHERE state = 'queued'
-            OR (
-              state = 'deferred'
-              AND (defer_until IS NULL OR defer_until <= now())
-            )`,
-      );
+      const rows = await readLiveBacklog(deps.query);
       gauge(
         'gantry_live_admission_backlog',
         'Queued live admission work items waiting to start.',
@@ -549,15 +583,7 @@ export async function renderMetrics(deps: MetricsDeps): Promise<string> {
   }
 
   try {
-    const rows = await deps.query<JobSlotRow>(
-      `SELECT slot_key, count(*)::int AS count
-       FROM run_slots
-       WHERE slot_key NOT LIKE ${quoteSqlLiteral(`${LIVE_TURN_SLOT_KEY_PREFIX}%`)}
-         AND slot_key NOT LIKE ${quoteSqlLiteral(`${HOST_EXECUTION_SLOT_KEY_PREFIX}%`)}
-         AND expires_at > now()
-       GROUP BY slot_key
-       ORDER BY slot_key`,
-    );
+    const rows = await readBackgroundSlots(deps.query);
     lines.push(
       '# HELP gantry_background_job_slots_used Unexpired workspace run slots held by background jobs per slot key.',
     );

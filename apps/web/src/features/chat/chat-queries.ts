@@ -1,6 +1,8 @@
 import { queryOptions } from '@tanstack/react-query';
 
-import { memories, messagesBySession, sessions } from './chat-preview';
+import { browserFetch } from '../../lib/auth/browser-auth';
+import { messagesBySession, sessions } from './chat-preview';
+import type { memoryKinds } from './chat-search';
 
 export const chatQueryKeys = {
   all: ['chat'] as const,
@@ -25,8 +27,24 @@ export function messagePreviewQuery(sessionId: string) {
   });
 }
 
-export const memoryPreviewQuery = queryOptions({
+type SharedMemory = {
+  agentName: string;
+  value: string;
+  kind: (typeof memoryKinds)[number];
+  confidence: number;
+};
+
+export const memoriesQuery = queryOptions({
   queryKey: chatQueryKeys.memories(),
-  queryFn: () => memories,
-  initialData: memories,
+  queryFn: async ({
+    signal,
+  }): Promise<{
+    enabled: boolean;
+    memories: SharedMemory[];
+  } | null> => {
+    const response = await browserFetch('/ui/api/memories', { signal });
+    if (response.status === 403) return null;
+    if (!response.ok) throw new Error('Could not load shared memories.');
+    return response.json();
+  },
 });

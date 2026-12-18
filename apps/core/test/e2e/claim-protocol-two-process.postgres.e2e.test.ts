@@ -4,14 +4,16 @@ import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { eq } from 'drizzle-orm';
+import { eq, like } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import * as pgSchema from '@core/adapters/storage/postgres/schema/index.js';
+import { _setRuntimeStorageForTest as setHarnessRuntimeStorage } from '@core/adapters/storage/postgres/runtime-store.js';
 import type { AgentExecutionAdapter } from '@core/application/agent-execution/agent-execution-adapter.js';
 import { resolveSelectedSkillProjection } from '@core/application/skills/selected-skill-projection.js';
 import { RUNTIME_EVENT_TYPES } from '@core/domain/events/runtime-event-types.js';
 import type { JobUpsertInput } from '@core/domain/repositories/ops-repo.js';
+import type { AppId } from '@core/domain/app/app.js';
 import type { ConversationRoute } from '@core/domain/types.js';
 import { processBrowserIpcRequest } from '@core/runtime/ipc-browser-handler.js';
 import { validateAgentToolRuntimeRules } from '@core/application/agents/agent-tool-runtime-rules.js';
@@ -22,12 +24,17 @@ import {
   buildLiveAdmissionProcessor,
   startLiveExecutionServices,
 } from '@core/app/bootstrap/live-execution.js';
+import { routeScopeActiveLiveTurnAdmissionFromInput } from '@core/app/bootstrap/live-recovery-coordinator.js';
+import {
+  isSessionMessageReceived,
+  parseSessionSseEvent,
+} from '../../../../packages/sdk/src/session-events.js';
+import type { RunnerControlContinuationInput } from '@core/runtime/runner-control-port.js';
 import { GroupQueue } from '@core/runtime/group-queue.js';
 import { LiveTurnAuthority } from '@core/runtime/live-turn-authority.js';
 import type { MessageLoopDeps } from '@core/runtime/message-loop.js';
 import type { ChildProcess } from 'node:child_process';
 import { agentIdForFolder } from '@core/domain/agent/agent-folder-id.js';
-import { AsyncTaskQueue } from '@core/app/bootstrap/async-task-queue.js';
 import { createChannelPersistenceHandlers } from '@core/app/bootstrap/channel-persistence-handlers.js';
 import type { ChannelWiringDeps } from '@core/app/bootstrap/channel-wiring-types.js';
 import {
@@ -51,6 +58,18 @@ vi.mock('@core/platform/sender-allowlist.js', async (importOriginal) => {
     await importOriginal<typeof import('@core/platform/sender-allowlist.js')>();
   return {
     ...actual,
+    loadSenderAllowlist: (
+      settingsPathOverride?: string,
+    ): ReturnType<typeof actual.loadSenderAllowlist> => {
+      if (settingsPathOverride !== undefined)
+        return actual.loadSenderAllowlist(settingsPathOverride);
+      // importOriginal retains the early config graph across resetModules.
+      const runtimeHome = process.env.GANTRY_HOME;
+      if (!runtimeHome) throw new Error('Expected a temporary GANTRY_HOME');
+      return actual.loadSenderAllowlist(
+        path.join(runtimeHome, 'settings.yaml'),
+      );
+    },
     isSenderControlAllowed: (
       ...args: Parameters<typeof actual.isSenderControlAllowed>
     ) => args[1] === 'quiet-admin' || actual.isSenderControlAllowed(...args),
@@ -380,10 +399,17 @@ maybeDescribe(
       });
     }, 60_000);
 
-    it('delivers an active turn follow-up once across two admission workers', async () => {
+    it('Acknowledges only the accepted follow-up and retries unread input once after a crash', async () => {
       const { _setRuntimeStorageForTest } =
         await import('@core/adapters/storage/postgres/runtime-store.js');
       _setRuntimeStorageForTest(runtime.storageRuntime);
+      const { createAppChannel } = await import('@core/channels/app.js');
+      const { liveUx } = await createAppChannel({
+        onMessage: vi.fn(),
+        onChatMetadata: vi.fn(),
+        conversationRoutes: () => ({}),
+      });
+      const messageReceived = liveUx?.messageReceived;
       const appId = 'two-worker-follow-up';
       const jid = `app:${appId}:conversation`;
       const folder = 'two_worker_follow_up';
@@ -420,7 +446,7 @@ maybeDescribe(
         releaseFirst = resolve;
       });
       const presented: string[] = [];
-      const continued: string[] = [];
+      const continued: RunnerControlContinuationInput[] = [];
       const channel = createFakeChannelRuntime(
         (candidate) => candidate === jid,
       );
@@ -437,9 +463,10 @@ maybeDescribe(
             maxRetries: 1,
             baseRetryMs: 25,
             runnerControlPort: {
-              writeContinuationInput: ({ text }) => {
-                continued.push(text);
-                releaseFirst();
+              writeContinuationInput: (input) => {
+                // The runner exits with its inbox unread. Only a fresh prompt
+                // counts as presenting this input to the model.
+                continued.push(input);
               },
               writeCloseSignal: () => undefined,
             },
@@ -486,6 +513,7 @@ maybeDescribe(
             authority.registerLocalRunner(queueJid, hooks, routing),
           );
           const processor = buildLiveAdmissionProcessor({
+            messageReceived,
             getTriggerPattern,
             inputRepository: runtime.repositories.liveTurns,
             liveTurnAuthority: authority,
@@ -499,9 +527,7 @@ maybeDescribe(
             },
             warn: () => undefined,
           });
-          queue.setProcessMessagesFn((queueJid, context) =>
-            processor(queueJid, context),
-          );
+          queue.setProcessMessagesFn((queueJid) => processor(queueJid));
           const messageLoopDeps: MessageLoopDeps = {
             appId,
             inputRepository: runtime.repositories.liveTurns,
@@ -545,6 +571,7 @@ maybeDescribe(
           const admitted = await runtime.ops.storeMessageWithLiveAdmission(
             {
               id,
+              external_message_id: 'native-' + id,
               chat_jid: jid,
               provider: 'app',
               providerAccountId,
@@ -572,37 +599,83 @@ maybeDescribe(
         await firstStarted;
         handles[0]!.stopAdmission();
         await handles[0]!.admissionLoop?.done;
-        start(workers[1]!);
         const followUp = await save(
           'message:worker-active-follow-up',
           'follow-up request',
         );
+        const ownerRunId = workers[0]!.authority.ownedRunId(first.queueJid);
+        if (!ownerRunId) throw new Error('Missing running agent');
+        const turn =
+          await runtime.repositories.liveTurns.findActiveLiveTurnByRunId({
+            runId: ownerRunId,
+          });
+        if (!turn) throw new Error('Missing live turn');
+        const receipts = async () =>
+          (
+            await runtime.repositories.runtimeEvents.listRuntimeEvents({
+              appId: appId as AppId,
+            })
+          ).filter((event) => event.eventType === 'session.message.received');
+        // A worker with a stale owner must leave the message for the next poll.
+        const addReaction = vi.fn();
+        expect(
+          await routeScopeActiveLiveTurnAdmissionFromInput({
+            scope: turn,
+            queueJid: followUp.queueJid,
+            liveRunId: '',
+            ownerTurnId: 'expired',
+            ownerRunId,
+            chatJid: jid,
+            threadId: null,
+            messageFetchPageSize: 50,
+            timezone: 'UTC',
+            inputRepository: runtime.repositories.liveTurns,
+            getMessagesByIds: runtime.ops.getMessagesByIds.bind(runtime.ops),
+            routeMessage: workers[1]!.authority.routeMessage.bind(
+              workers[1]!.authority,
+            ),
+            messageReceived,
+            addReaction,
+          }),
+        ).toBe('queued_capacity');
+        expect(addReaction).not.toHaveBeenCalled();
+        expect(await receipts()).toEqual([]);
+        start(workers[1]!);
         await waitForLiveE2e(
-          () => continued.length === 1,
+          () => continued.length >= 1,
           'follow-up runner input',
         );
+        await waitForLiveE2e(
+          async () => (await receipts()).length > 0,
+          'App receipt',
+        );
+        const received = await receipts();
+        expect(received).toHaveLength(1);
+        const saved = received[0]!;
+        const event = parseSessionSseEvent({
+          eventId: saved.eventId,
+          eventType: saved.eventType,
+          data: saved,
+        });
+        expect(isSessionMessageReceived(event)).toBe(true);
+        expect(event.payload).toMatchObject({
+          messageId: 'message:worker-active-follow-up',
+          turnId: turn.id,
+        });
+        releaseFirst();
         const table = `${quotePostgresIdentifier(runtime.schemaName)}.${quotePostgresIdentifier('live_admission_work_items')}`;
-        await waitForLiveE2e(async () => {
-          const { rows } = await runtime.service.pool.query<{
-            consumed_at: Date | null;
-          }>(`SELECT consumed_at FROM ${table} WHERE id = ANY($1)`, [
-            [first.id, followUp.id],
-          ]);
-          return (
-            rows.length === 2 && rows.every((row) => row.consumed_at === null)
-          );
-        }, 'unanswered input released after failure');
-        workers[1]!.queue.enqueueMessageCheck(first.queueJid);
+        // The durable queue must resume without a manual wake-up.
         // Both workers race for the next turn. It may take both messages, or the
         // other worker may route one to it as a follow-up; a follow-up still
         // pending when that turn ends is left for the turn after.
-        const retried = () => [...presented.slice(1), ...continued.slice(1)];
+        const retried = () => presented.slice(1);
         const takenByTurns = async () => {
           const { rows } = await runtime.service.pool.query<{
             consumed_by: string | null;
-          }>(`SELECT consumed_by FROM ${table} WHERE id = ANY($1)`, [
-            [first.id, followUp.id],
-          ]);
+          }>(
+            `SELECT consumed_by FROM ${table} WHERE committed_at IS NOT NULL AND id = ANY($1)`,
+            [[first.id, followUp.id]],
+          );
           return (
             rows.length === 2 &&
             rows.every((row) => row.consumed_by?.startsWith('turn:'))
@@ -617,12 +690,21 @@ maybeDescribe(
         );
         expect(presented[0]).toContain('first request');
         expect(
-          presented.slice(1).some((prompt) => prompt.includes('first request')),
-        ).toBe(true);
+          retried().filter((prompt) => prompt.includes('first request')),
+        ).toHaveLength(1);
         expect(
           retried().filter((text) => text.includes('follow-up request')),
         ).toHaveLength(1);
-        expect(continued[0]).toContain('follow-up request');
+        expect(continued[0].text).toContain('follow-up request');
+        expect(continued[0]).toMatchObject({
+          renderedText: continued[0].text,
+          messages: [
+            {
+              messageId: followUp.messageId,
+              providerRef: 'native-message:worker-active-follow-up',
+            },
+          ],
+        });
       } finally {
         releaseFirst();
         for (const handle of handles) {
@@ -635,6 +717,161 @@ maybeDescribe(
             await worker.authority.shutdown();
           }),
         );
+      }
+    }, 60_000);
+
+    it('only the main agent takes a mid-work correction and keeps one visible reply until idle', async () => {
+      setRuntimeStorageForTest(runtime.storageRuntime);
+      const jid = 'tg:visible-reply';
+      const folder = 'visible_reply';
+      const admission = await runtime.ops.storeMessageWithLiveAdmission(
+        {
+          id: 'message:visible-reply',
+          chat_jid: jid,
+          provider: 'telegram',
+          sender: 'person',
+          content: 'Check the build',
+          timestamp: nowIso(),
+          is_from_me: false,
+          is_bot_message: false,
+        },
+        { appId, agentId: agentIdForFolder(folder) },
+      );
+      if (!admission || admission.outcome === 'overloaded')
+        throw new Error('Expected a saved admission item');
+      const { queueJid, providerAccountId, id } = admission.item;
+      await runtime.service.pool.query(
+        `UPDATE ${quotePostgresIdentifier(runtime.schemaName)}.live_admission_work_items
+         SET defer_until = clock_timestamp() WHERE id = $1`,
+        [id],
+      );
+      const inputs: string[] = [];
+      const queue = new GroupQueue({
+        maxMessageRuns: 1,
+        maxJobRuns: 1,
+        maxRetries: 0,
+        baseRetryMs: 25,
+        runnerControlPort: {
+          writeContinuationInput: ({ text }) => inputs.push(text),
+          writeCloseSignal: () => undefined,
+        },
+      });
+      const channel = createFakeChannelRuntime(
+        (candidate) => candidate === jid,
+        {
+          supportsStreaming: true,
+        },
+      );
+      let typingBeforeSecondReply: boolean | undefined;
+      const proc = { pid: 0, kill: () => true } as unknown as ChildProcess;
+      const app = createRuntimeApp({
+        queue,
+        opsRepository: runtime.ops,
+        ensureCredentialBinding: async () => ({ created: false }),
+        runAgent: async (_group, _input, onProcess, onOutput) => {
+          onProcess(proc, 'interactive');
+          await onOutput?.({ status: 'success', result: 'Checked build.' });
+          await waitForLiveE2e(() => inputs.length === 1, 'mid-work input');
+          await onOutput?.({
+            status: 'success',
+            result: inputs[0] ?? null,
+            newTextSegment: true,
+          });
+          await onOutput?.({ status: 'success', result: null });
+          await waitForLiveE2e(() => inputs.length === 2, 'idle input');
+          typingBeforeSecondReply = channel.typing.at(-1)?.isTyping;
+          await onOutput?.({ status: 'success', result: inputs[1] ?? null });
+          await waitForLiveE2e(() => inputs.length === 3, 'late correction');
+          await onOutput?.({
+            status: 'success',
+            result: null,
+            continuedByFollowup: true,
+            followupReplyTarget: { messageId: 'late', providerRef: '312' },
+          });
+          await onOutput?.({ status: 'success', result: 'Corrected logs.' });
+          return { status: 'success', result: null };
+        },
+      });
+      app.setChannelRuntime(channel.runtime);
+      await app.registerGroup(jid, {
+        name: 'Visible reply',
+        folder,
+        providerAccountId: providerAccountId ?? undefined,
+        trigger: 'Andy',
+        added_at: nowIso(),
+        requiresTrigger: false,
+        conversationKind: 'dm',
+        agentConfig: { model: 'opus' },
+      });
+      queue.setProcessMessagesFn((key) => app.processGroupMessages(key));
+      try {
+        let accepted: boolean | undefined;
+        queue.enqueueTask(queueJid, 'scheduled', async () => {
+          queue.registerProcess(queueJid, proc, 'scheduled', folder);
+          accepted = queue.sendMessage(queueJid, 'Private correction');
+        });
+        await waitForLiveE2e(() => accepted !== undefined, 'scheduled run');
+        expect(accepted).toBe(false);
+        expect(queue.enqueueMessageCheck(queueJid)).toBe(true);
+        await waitForLiveE2e(
+          () => channel.streaming.some((c) => c.text === 'Checked build.'),
+          'the first part of the answer',
+        );
+        expect(queue.sendMessage(queueJid, 'Check staging too.')).toBe(true);
+        await waitForLiveE2e(
+          () => channel.progress.some((p) => p.text === 'Done.'),
+          'the first completed reply',
+        );
+        expect(channel.typing.at(-1)?.isTyping).toBe(false);
+        expect(queue.sendMessage(queueJid, 'Show the logs.')).toBe(true);
+        await waitForLiveE2e(
+          () => channel.streaming.some((c) => c.text === 'Show the logs.'),
+          'second answer in progress',
+        );
+        expect(queue.sendMessage(queueJid, 'Use staging logs.')).toBe(true);
+        await waitForLiveE2e(
+          () => !queue.isGroupActive(queueJid),
+          'the corrected reply and the next reply',
+        );
+        expect(inputs).toEqual([
+          'Check staging too.',
+          'Show the logs.',
+          'Use staging logs.',
+        ]);
+        expect(
+          channel.streaming.filter((c) => c.options?.replyTo),
+        ).toMatchObject([
+          {
+            text: 'Corrected logs.',
+            options: { replyTo: { messageId: 'late', providerRef: '312' } },
+          },
+        ]);
+        const [first, second, third] = channel.streaming
+          .filter((c) => c.options?.done)
+          .map((c) => c.options?.generation);
+        expect(first).toEqual(expect.any(Number));
+        expect(second).toBeGreaterThan(first!);
+        expect(third).toBeGreaterThan(second!);
+        expect(typingBeforeSecondReply).toBe(true);
+        expect(
+          channel.progress
+            .filter((p) => p.text === 'Done.')
+            .map((p) => p.options?.generation),
+        ).toEqual([first, second, third]);
+        expect(channel.streaming.some((c) => c.options?.replace)).toBe(false);
+        expect(
+          channel.streaming.map((c) => [c.text, c.options?.generation]),
+        ).toEqual([
+          ['Checked build.', first],
+          ['Check staging too.', first],
+          ['', first],
+          ['Show the logs.', second],
+          ['', second],
+          ['Corrected logs.', third],
+          ['', third],
+        ]);
+      } finally {
+        await queue.shutdown(500);
       }
     }, 60_000);
 
@@ -805,11 +1042,30 @@ function makeLiveTempRuntime(folder: string): LiveTempRuntime {
   return temp;
 }
 
-function writeLiveDeterministicRunner(temp: LiveTempRuntime): void {
+/**
+ * With `stayAlive`, the child behaves like a real live runner after its first
+ * answer: it reports the turn idle, answers each follow-up the host writes to
+ * its IPC input directory (logging the follow-up text to
+ * `continuationsPath(temp)`), and exits on the host's close signal.
+ */
+function writeLiveDeterministicRunner(
+  temp: LiveTempRuntime,
+  options: {
+    stayAlive?: boolean;
+    pauseAfterFirstFollowup?: boolean;
+  } = {},
+): void {
   fs.writeFileSync(
     temp.runnerPath,
     `
 const fs = require('node:fs');
+const path = require('node:path');
+
+const emit = (output) => {
+  console.log('---GANTRY_OUTPUT_START---');
+  console.log(JSON.stringify({ ...output, newSessionId: 'live-e2e-session' }));
+  console.log('---GANTRY_OUTPUT_END---');
+};
 
 let stdin = '';
 process.stdin.on('data', (chunk) => {
@@ -817,6 +1073,10 @@ process.stdin.on('data', (chunk) => {
 });
 process.stdin.on('end', () => {
   const input = JSON.parse(stdin);
+  const priorSpawns = fs.existsSync(${JSON.stringify(spawnsPath(temp))})
+    ? fs.readFileSync(${JSON.stringify(spawnsPath(temp))}, 'utf-8').split('\\n').filter(Boolean).length
+    : 0;
+  fs.appendFileSync(${JSON.stringify(spawnsPath(temp))}, 'spawn\\n');
   fs.writeFileSync(
     ${JSON.stringify(temp.recordPath)},
     JSON.stringify({
@@ -824,20 +1084,165 @@ process.stdin.on('end', () => {
       env: {
         groupDir: process.env.GANTRY_WORKSPACE_GROUP_DIR,
         ipcDir: process.env.GANTRY_IPC_DIR,
+        inputDir: process.env.GANTRY_IPC_INPUT_DIR,
         authTokenPresent: Boolean(process.env.GANTRY_IPC_AUTH_TOKEN),
       },
     }, null, 2),
   );
-  console.log('---GANTRY_OUTPUT_START---');
-  console.log(JSON.stringify({
-    status: 'success',
-    result: 'live e2e child saw: ' + input.prompt,
-    newSessionId: 'live-e2e-session',
-  }));
-  console.log('---GANTRY_OUTPUT_END---');
+  emit({ status: 'success', result: 'live e2e child saw: ' + input.prompt });
+  if (!${JSON.stringify(options.stayAlive === true)}) return;
+  emit({ status: 'success', result: null });
+  const inputDir = process.env.GANTRY_IPC_INPUT_DIR;
+  fs.mkdirSync(inputDir, { recursive: true });
+  let followupsRead = 0;
+  const poll = setInterval(() => {
+    const pauseAfterFirstFollowup = ${JSON.stringify(options.pauseAfterFirstFollowup === true)} && priorSpawns === 0;
+    if (!pauseAfterFirstFollowup || followupsRead === 0) {
+      const files = fs.readdirSync(inputDir).filter((f) => f.endsWith('.json')).sort();
+      for (const file of files) {
+        const filePath = path.join(inputDir, file);
+        const data = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+        fs.unlinkSync(filePath);
+        fs.appendFileSync(
+          ${JSON.stringify(continuationsPath(temp))},
+          JSON.stringify(data.text) + '\\n',
+        );
+        if (typeof data.commandId === 'string') {
+          emit({
+            status: 'success',
+            result: null,
+            deliveredCommandIds: [data.commandId],
+          });
+        }
+        emit({ status: 'success', result: 'live e2e child saw: ' + data.text });
+        followupsRead += 1;
+        emit({ status: 'success', result: null });
+      }
+    }
+    const closePath = path.join(inputDir, '_close');
+    if (fs.existsSync(closePath)) {
+      fs.unlinkSync(closePath);
+      clearInterval(poll);
+    }
+  }, 25);
 });
 `,
   );
+}
+
+function spawnsPath(temp: LiveTempRuntime): string {
+  return path.join(temp.root, 'child-spawns.log');
+}
+
+function continuationsPath(temp: LiveTempRuntime): string {
+  return path.join(temp.root, 'child-continuations.jsonl');
+}
+
+function readLines(filePath: string): string[] {
+  return fs.existsSync(filePath)
+    ? fs.readFileSync(filePath, 'utf-8').split('\n').filter(Boolean)
+    : [];
+}
+
+/** Fakes only the host edges (credentials, prompt compile, model config) around the spawned child runner. */
+function mockLiveRunnerHost(
+  temp: LiveTempRuntime,
+  schemaName: string,
+  idleTimeoutMs = 5_000,
+): void {
+  vi.doMock('@core/config/index.js', async () => {
+    const actual = await vi.importActual<
+      typeof import('@core/config/index.js')
+    >('@core/config/index.js');
+    const settings = actual.createDefaultRuntimeSettings();
+    const liveE2eHarness = ['anthropic', 'sdk'].join(
+      '_',
+    ) as typeof settings.agent.agentHarness;
+    settings.storage.postgres.urlEnv = 'GANTRY_TEST_DATABASE_URL';
+    settings.storage.postgres.schema = schemaName;
+    settings.credentialBroker.mode = 'none';
+    settings.agent.defaultModel = 'opus';
+    settings.agent.agentHarness = liveE2eHarness;
+    settings.runtime.queue.maxMessageRuns = 1;
+    settings.runtime.queue.maxRetries = 0;
+    settings.runtime.queue.baseRetryMs = 25;
+    settings.runtime.sandbox.provider = 'direct';
+    return {
+      ...actual,
+      AGENT_MAX_OUTPUT_SIZE: 1024 * 1024,
+      AGENT_TIMEOUT: 5_000,
+      DATA_DIR: temp.dataDir,
+      AGENTS_DIR: temp.agentRoot,
+      GANTRY_HOME: temp.runtimeHome,
+      IDLE_TIMEOUT: idleTimeoutMs,
+      PERMISSION_APPROVAL_TIMEOUT_MS: 5_000,
+      STORAGE_POSTGRES_SCHEMA: schemaName,
+      STORAGE_POSTGRES_URL: process.env.GANTRY_TEST_DATABASE_URL ?? '',
+      STORAGE_POSTGRES_URL_ENV: 'GANTRY_TEST_DATABASE_URL',
+      getEffectiveModelConfig: () => ({
+        model: 'opus',
+        source: 'test runtime default',
+      }),
+      getRuntimeSettingsForConfig: () => settings,
+      getSelectedAgentHarness: () => liveE2eHarness,
+    };
+  });
+  vi.doMock('@core/runtime/agent-spawn-host.js', () => ({
+    getHostRuntimeCredentialEnv: async () => ({
+      env: {},
+      credentialProviders: {},
+      brokerApplied: false,
+      brokerProfile: 'none',
+    }),
+    prepareHostRuntimeContext: () => ({
+      groupDir: temp.groupDir,
+      workspaceIpcDir: temp.workspaceIpcDir,
+      runnerDistDir: temp.runnerDistDir,
+    }),
+    withControls: (input: unknown) => input,
+    createConfiguredRunTokenBudget: () => ({
+      exceeded: false,
+      enforce: (output: unknown) => output,
+    }),
+    getConfiguredProviderSessionMaxInputTokens: () => 150_000,
+  }));
+  vi.doMock('@core/application/agents/prompt-profile-service.js', () => {
+    class MockPromptProfileService {
+      async ensureAgentDefaults(): Promise<void> {}
+      async compileSystemPrompt(): Promise<string> {
+        return 'compiled live e2e prompt';
+      }
+    }
+    return {
+      PromptProfileService: MockPromptProfileService,
+      promptProfileAgentIdForFolder: (agentFolder: string) =>
+        `agent:${agentFolder}`,
+      registerChannelPromptPresentationRenderer: vi.fn(),
+      renderChannelPromptPresentationLine: vi.fn(() => undefined),
+    };
+  });
+}
+
+function liveRunnerExecutionAdapter(
+  temp: LiveTempRuntime,
+): AgentExecutionAdapter {
+  return {
+    id: 'anthropic:claude-agent-sdk',
+    async prepare(input) {
+      return {
+        providerId: 'anthropic:claude-agent-sdk',
+        runnerPath: temp.runnerPath,
+        runnerArgs: [temp.runnerPath],
+        runnerInputPatch: {
+          modelCredentialEnv: { ...input.modelCredentialProjection.env },
+        },
+        env: {},
+        protectedFilesystemPaths: [],
+        runtimeDetails: ['executionProvider=anthropic:claude-agent-sdk'],
+        cleanup: () => {},
+      };
+    },
+  };
 }
 
 async function waitForLiveE2e(
@@ -994,77 +1399,7 @@ maybeDescribe('live turn real runner (Postgres)', () => {
     process.env.GANTRY_HOME = temp.runtimeHome;
     process.env.GANTRY_DATABASE_URL = process.env.GANTRY_TEST_DATABASE_URL;
 
-    vi.doMock('@core/config/index.js', async () => {
-      const actual = await vi.importActual<
-        typeof import('@core/config/index.js')
-      >('@core/config/index.js');
-      const settings = actual.createDefaultRuntimeSettings();
-      const liveE2eHarness = ['anthropic', 'sdk'].join(
-        '_',
-      ) as typeof settings.agent.agentHarness;
-      settings.storage.postgres.urlEnv = 'GANTRY_TEST_DATABASE_URL';
-      settings.storage.postgres.schema = runtime.schemaName;
-      settings.credentialBroker.mode = 'none';
-      settings.agent.defaultModel = 'opus';
-      settings.agent.agentHarness = liveE2eHarness;
-      settings.runtime.queue.maxMessageRuns = 1;
-      settings.runtime.queue.maxRetries = 0;
-      settings.runtime.queue.baseRetryMs = 25;
-      settings.runtime.sandbox.provider = 'direct';
-      return {
-        ...actual,
-        AGENT_MAX_OUTPUT_SIZE: 1024 * 1024,
-        AGENT_TIMEOUT: 5_000,
-        DATA_DIR: temp.dataDir,
-        AGENTS_DIR: temp.agentRoot,
-        GANTRY_HOME: temp.runtimeHome,
-        IDLE_TIMEOUT: 5_000,
-        PERMISSION_APPROVAL_TIMEOUT_MS: 5_000,
-        STORAGE_POSTGRES_SCHEMA: runtime.schemaName,
-        STORAGE_POSTGRES_URL: process.env.GANTRY_TEST_DATABASE_URL ?? '',
-        STORAGE_POSTGRES_URL_ENV: 'GANTRY_TEST_DATABASE_URL',
-        getEffectiveModelConfig: () => ({
-          model: 'opus',
-          source: 'test runtime default',
-        }),
-        getRuntimeSettingsForConfig: () => settings,
-        getSelectedAgentHarness: () => liveE2eHarness,
-      };
-    });
-    vi.doMock('@core/runtime/agent-spawn-host.js', () => ({
-      getHostRuntimeCredentialEnv: async () => ({
-        env: {},
-        credentialProviders: {},
-        brokerApplied: false,
-        brokerProfile: 'none',
-      }),
-      prepareHostRuntimeContext: () => ({
-        groupDir: temp.groupDir,
-        workspaceIpcDir: temp.workspaceIpcDir,
-        runnerDistDir: temp.runnerDistDir,
-      }),
-      withControls: (input: unknown) => input,
-      createConfiguredRunTokenBudget: () => ({
-        exceeded: false,
-        enforce: (output: unknown) => output,
-      }),
-      getConfiguredProviderSessionMaxInputTokens: () => 150_000,
-    }));
-    vi.doMock('@core/application/agents/prompt-profile-service.js', () => {
-      class MockPromptProfileService {
-        async ensureAgentDefaults(): Promise<void> {}
-        async compileSystemPrompt(): Promise<string> {
-          return 'compiled live e2e prompt';
-        }
-      }
-      return {
-        PromptProfileService: MockPromptProfileService,
-        promptProfileAgentIdForFolder: (agentFolder: string) =>
-          `agent:${agentFolder}`,
-        registerChannelPromptPresentationRenderer: vi.fn(),
-        renderChannelPromptPresentationLine: vi.fn(() => undefined),
-      };
-    });
+    mockLiveRunnerHost(temp, runtime.schemaName);
 
     const { _setRuntimeStorageForTest } =
       await import('@core/adapters/storage/postgres/runtime-store.js');
@@ -1078,23 +1413,7 @@ maybeDescribe('live turn real runner (Postgres)', () => {
     const { DirectRunnerSandboxProvider } =
       await import('@core/adapters/sandbox/runner-sandbox-provider.js');
 
-    const executionAdapter: AgentExecutionAdapter = {
-      id: 'anthropic:claude-agent-sdk',
-      async prepare(input) {
-        return {
-          providerId: 'anthropic:claude-agent-sdk',
-          runnerPath: temp.runnerPath,
-          runnerArgs: [temp.runnerPath],
-          runnerInputPatch: {
-            modelCredentialEnv: { ...input.modelCredentialProjection.env },
-          },
-          env: {},
-          protectedFilesystemPaths: [],
-          runtimeDetails: ['executionProvider=anthropic:claude-agent-sdk'],
-          cleanup: () => {},
-        };
-      },
-    };
+    const executionAdapter = liveRunnerExecutionAdapter(temp);
 
     const messageQueue = new GroupQueue({
       maxMessageRuns: 1,
@@ -1116,8 +1435,8 @@ maybeDescribe('live turn real runner (Postgres)', () => {
       publishRuntimeEvent: (event) =>
         runtime.storageRuntime.runtimeEvents.publish(event as never),
     });
-    messageQueue.setProcessMessagesFn((groupJid, options) =>
-      app.processGroupMessages(groupJid, options),
+    messageQueue.setProcessMessagesFn((groupJid) =>
+      app.processGroupMessages(groupJid),
     );
     app.setChannelRuntime(fakeChannel.runtime);
 
@@ -1194,7 +1513,9 @@ maybeDescribe('live turn real runner (Postgres)', () => {
     expect(childRecord.input).toEqual(
       expect.objectContaining({
         chatJid,
-        compiledSystemPrompt: 'compiled live e2e prompt',
+        compiledSystemPrompt: expect.stringMatching(
+          /^compiled live e2e prompt\n\n## Gantry tools in this run\nAvailable: \S/,
+        ),
         workspaceFolder: folder,
       }),
     );
@@ -1381,6 +1702,439 @@ maybeDescribe('live turn real runner (Postgres)', () => {
     ).toHaveLength(1);
   }, 60_000);
 });
+
+maybeDescribe(
+  'thread follow-up sender allowlist, real runner (Postgres)',
+  () => {
+    let runtime: PostgresIntegrationRuntime;
+    let previousGantryHome: string | undefined;
+    let previousDatabaseUrl: string | undefined;
+
+    beforeAll(async () => {
+      runtime = await createPostgresIntegrationRuntime({
+        schemaPrefix: 'thread_sender_real_runner',
+      });
+      // The harness repositories read storage through the module graph loaded
+      // with this file, not the one re-imported under the host mocks.
+      setHarnessRuntimeStorage(runtime.storageRuntime);
+    }, 60_000);
+
+    afterAll(async () => {
+      vi.doUnmock('@core/config/index.js');
+      vi.doUnmock('@core/runtime/agent-spawn-host.js');
+      vi.doUnmock('@core/application/agents/prompt-profile-service.js');
+      vi.resetModules();
+      if (previousGantryHome === undefined) delete process.env.GANTRY_HOME;
+      else process.env.GANTRY_HOME = previousGantryHome;
+      if (previousDatabaseUrl === undefined)
+        delete process.env.GANTRY_DATABASE_URL;
+      else process.env.GANTRY_DATABASE_URL = previousDatabaseUrl;
+      await runtime?.cleanup();
+      for (const temp of liveTempRuntimes.splice(0)) {
+        await removeLiveTempRuntime(temp);
+      }
+    });
+
+    it('preserves authorized follow-ups when a live runner closes (real runner)', async () => {
+      vi.resetModules();
+      previousGantryHome = process.env.GANTRY_HOME;
+      previousDatabaseUrl = process.env.GANTRY_DATABASE_URL;
+
+      const appId = 'default';
+      const folder = 'thread_sender_real_agent';
+      const chatJid = 'tg:-4300';
+      const threadId = '4343';
+      const providerAccountId = 'channel-providerAccount:default:telegram';
+      const temp = makeLiveTempRuntime(folder);
+      writeLiveDeterministicRunner(temp, {
+        stayAlive: true,
+        pauseAfterFirstFollowup: true,
+      });
+      process.env.GANTRY_HOME = temp.runtimeHome;
+      process.env.GANTRY_DATABASE_URL = process.env.GANTRY_TEST_DATABASE_URL;
+      // The runner stays up until the test closes it, not until an idle timer.
+      mockLiveRunnerHost(temp, runtime.schemaName, 60_000);
+
+      const { _setRuntimeStorageForTest } =
+        await import('@core/adapters/storage/postgres/runtime-store.js');
+      _setRuntimeStorageForTest(runtime.storageRuntime);
+      const { createRuntimeApp } =
+        await import('@core/app/bootstrap/runtime-app.js');
+      const { buildLiveAdmissionProcessor, startLiveExecutionServices } =
+        await import('@core/app/bootstrap/live-execution.js');
+      const { createChannelPersistenceHandlers } =
+        await import('@core/app/bootstrap/channel-persistence-handlers.js');
+      const { GroupQueue } = await import('@core/runtime/group-queue.js');
+      const { LiveTurnAuthority } =
+        await import('@core/runtime/live-turn-authority.js');
+      const { createAgentExecutionAdapterRegistry } =
+        await import('@core/application/agent-execution/agent-execution-adapter-registry.js');
+      const { DirectRunnerSandboxProvider } =
+        await import('@core/adapters/sandbox/runner-sandbox-provider.js');
+      const { listChannelProviders } =
+        await import('@core/channels/provider-registry.js');
+      const { EnvRuntimeSecretProvider } =
+        await import('@core/adapters/credentials/env-runtime-secret-provider.js');
+      const { logger } = await import('@core/infrastructure/logging/logger.js');
+      const allowlist = await import('@core/platform/sender-allowlist.js');
+      const {
+        createDefaultRuntimeSettings,
+        ensureConfiguredConversationBinding,
+        saveRuntimeSettings,
+      } = await import('@core/config/settings/runtime-settings.js');
+
+      await runtime.control.ensureAppSession({
+        appId,
+        conversationId: 'thread-sender-real-group',
+        chatJid,
+        workspaceFolder: folder,
+      });
+      // Real settings in the runtime home: a mention-required Telegram group
+      // where only alice may trigger the agent.
+      const settings = createDefaultRuntimeSettings();
+      settings.storage.postgres.urlEnv = 'GANTRY_TEST_DATABASE_URL';
+      settings.storage.postgres.schema = runtime.schemaName;
+      settings.credentialBroker.mode = 'none';
+      const { conversationId } = ensureConfiguredConversationBinding(settings, {
+        agentId: folder,
+        agentName: 'Thread sender agent',
+        agentFolder: folder,
+        jid: chatJid,
+        displayName: 'Thread sender group',
+        trigger: 'Andy',
+        requiresTrigger: true,
+      });
+      settings.conversations[conversationId]!.senderPolicy = {
+        allow: ['alice'],
+        mode: 'trigger',
+      };
+      saveRuntimeSettings(temp.runtimeHome, settings);
+      allowlist.invalidateSenderAllowlistCache();
+
+      const executionAdapter = liveRunnerExecutionAdapter(temp);
+      const channel = createFakeChannelRuntime((jid) => jid === chatJid);
+      const route: ConversationRoute = {
+        name: 'Thread sender group',
+        folder,
+        providerAccountId,
+        trigger: 'Andy',
+        added_at: nowIso(),
+        requiresTrigger: true,
+        conversationKind: 'group',
+        agentConfig: { model: 'opus' },
+      };
+      const ownerQueueJids = new Set<string>();
+      // Two workers: a follow-up claimed by the worker that does not hold the
+      // running turn is routed to that turn's owner, which writes it to its
+      // live child runner.
+      const startWorker = async (workerInstanceId: string) => {
+        await runtime.repositories.workerCoordination.registerWorker({
+          id: workerInstanceId,
+          bootNonce: workerInstanceId,
+        });
+        const queue = new GroupQueue({
+          maxMessageRuns: 1,
+          maxJobRuns: 1,
+          maxRetries: 0,
+          baseRetryMs: 25,
+        });
+        const app = createRuntimeApp({
+          queue,
+          opsRepository: runtime.ops,
+          ensureCredentialBinding: async () => ({ created: false }),
+          executionAdapter,
+          executionAdapters: createAgentExecutionAdapterRegistry([
+            executionAdapter,
+          ]),
+          runnerSandboxProvider: new DirectRunnerSandboxProvider(),
+          publishRuntimeEvent: (event) =>
+            runtime.storageRuntime.runtimeEvents.publish(event as never),
+        });
+        app.setChannelRuntime(channel.runtime);
+        await app.registerGroup(chatJid, route);
+        const leaseDeps = {
+          liveTurns: runtime.repositories.liveTurns,
+          coordination: runtime.repositories.workerCoordination,
+          workerInstanceId,
+        };
+        const authority = new LiveTurnAuthority({
+          leaseDeps,
+          slotCapacity: () => 1,
+          ownerPollMs: 25,
+        });
+        queue.setLiveTurnRunnerRegistrar((queueJid, hooks, routing) =>
+          authority.registerLocalRunner(queueJid, hooks, routing),
+        );
+        const processor = buildLiveAdmissionProcessor({
+          inputRepository: runtime.repositories.liveTurns,
+          liveTurnAuthority: authority,
+          app,
+          opsRepository: runtime.ops,
+          executionAdapter,
+          messageFetchPageSize: 50,
+          timezone: 'UTC',
+          getTriggerPattern,
+          enqueueMessageCheck: (queueJid) => {
+            queue.enqueueMessageCheck(queueJid);
+          },
+          warn: () => undefined,
+        });
+        queue.setProcessMessagesFn((queueJid) => {
+          ownerQueueJids.add(queueJid);
+          return processor(queueJid);
+        });
+        const handle = startLiveExecutionServices({
+          appId,
+          app,
+          liveTurnAuthority: authority,
+          liveTurnLeaseDeps: leaseDeps,
+          messageLoopDeps: {
+            appId,
+            inputRepository: runtime.repositories.liveTurns,
+            getConversationRoutes: app.getConversationRoutes,
+            hasChannel: channel.runtime.hasChannel,
+            setTyping: channel.runtime.setTyping,
+            sendProgressUpdate: channel.runtime.sendProgressUpdate,
+            queue,
+            opsRepository: runtime.ops,
+          },
+          recoveryCoordinator: undefined,
+          isEligibleToRecoverLiveTurn: () => true,
+          alertNoEligibleLiveTurnRecoverer: undefined,
+          registerActiveAdmissionLoop: () => undefined,
+          registerActiveRecoveryLoop: () => undefined,
+          onPollingCrash: (error) => {
+            throw error;
+          },
+          info: () => undefined,
+          warn: () => undefined,
+        });
+        return { app, queue, authority, handle };
+      };
+      const workers = [await startWorker('runtime-worker-thread-real-a')];
+      const owner = workers[0]!;
+      // The shared persistence entry admits each normalized message.
+      const inbound = createChannelPersistenceHandlers({
+        app: owner.app,
+        resolved: {
+          appId: appId as AppId,
+          getTriggerPattern,
+          providerIds: listChannelProviders(),
+          loadSenderAllowlist: allowlist.loadSenderAllowlist,
+          loadSenderControlAllowlist: allowlist.loadSenderControlAllowlist,
+          isSenderAllowed: allowlist.isSenderAllowed,
+          isSenderControlAllowed: allowlist.isSenderControlAllowed,
+          shouldLogDenied: allowlist.shouldLogDenied,
+          logger,
+          runtimeSecrets: new EnvRuntimeSecretProvider(),
+        },
+        ops: () => runtime.ops,
+        runtimeSettings: () => settings,
+      });
+      const deliver = async (id: string, sender: string, content: string) =>
+        inbound.inboundPersistence.onMessage(chatJid, {
+          id,
+          chat_jid: chatJid,
+          provider: 'telegram',
+          providerAccountId,
+          sender,
+          sender_name: sender,
+          content,
+          timestamp: nowIso(),
+          is_from_me: false,
+          is_bot_message: false,
+          thread_id: threadId,
+          ...(id === 'thread-root'
+            ? {}
+            : { reply_to_message_id: 'thread-root' }),
+        });
+      const replies = () =>
+        channel.outbound
+          .map((message) => message.text)
+          .filter((text) => text.includes('live e2e child saw:'));
+      const continued = () =>
+        readLines(continuationsPath(temp)).map(
+          (line) => JSON.parse(line) as string,
+        );
+      const spawns = () => readLines(spawnsPath(temp)).length;
+      // How the runtime finished with a saved message: what consumed its input.
+      const workItem = async (id: string) => {
+        const [item] = await runtime.service.db
+          .select({
+            consumedBy: pgSchema.liveAdmissionWorkItemsPostgres.consumedBy,
+            committedAt: pgSchema.liveAdmissionWorkItemsPostgres.committedAt,
+          })
+          .from(pgSchema.liveAdmissionWorkItemsPostgres)
+          .where(
+            like(pgSchema.liveAdmissionWorkItemsPostgres.messageId, `%:${id}`),
+          );
+        return item ?? null;
+      };
+      const consumedBy = async (id: string) =>
+        (await workItem(id))?.consumedBy ?? null;
+
+      try {
+        // 1. Alice's mention starts the thread and gets one reply.
+        expect(await deliver('thread-root', 'alice', 'Andy start a plan')).toBe(
+          'stored',
+        );
+        await waitForLiveE2e(
+          () => replies().length === 1,
+          'reply to the thread root',
+          20_000,
+        );
+        expect(replies()[0]).toContain('Andy start a plan');
+        expect(ownerQueueJids.size).toBe(1);
+        const queueJid = [...ownerQueueJids][0]!;
+        expect(owner.queue.isGroupActive(queueJid)).toBe(true);
+
+        // Follow-ups now land on the other worker, which routes them to the
+        // owner's still-running child.
+        owner.handle.stopAdmission();
+        await owner.handle.admissionLoop?.done;
+        workers.push(await startWorker('runtime-worker-thread-real-b'));
+
+        // 2. Bob's unmentioned follow-up never reaches the live runner.
+        expect(
+          await deliver(
+            'thread-bob-while-alive',
+            'bob',
+            'also do the other thing',
+          ),
+        ).toBe('stored');
+        await waitForLiveE2e(
+          async () =>
+            (await consumedBy('thread-bob-while-alive')) === 'history',
+          'the follow-up from bob handled while the runner is alive',
+        );
+
+        // 3. Alice's follow-up is delivered to that runner and answered.
+        expect(
+          await deliver(
+            'thread-alice-while-alive',
+            'alice',
+            'and add a summary',
+          ),
+        ).toBe('stored');
+        await waitForLiveE2e(
+          () => replies().length >= 2,
+          'reply to the allowed follow-up',
+          20_000,
+        );
+        await waitForLiveE2e(
+          async () =>
+            Boolean((await workItem('thread-alice-while-alive'))?.committedAt),
+          'the runner confirming the delivered follow-up',
+        );
+        const confirmedFollowupConsumer = (
+          await workItem('thread-alice-while-alive')
+        )?.consumedBy;
+        expect(confirmedFollowupConsumer).toEqual(expect.any(String));
+        expect(continued()).toHaveLength(1);
+        expect(continued()[0]).toContain('and add a summary');
+        expect(continued()[0]).not.toContain('also do the other thing');
+        expect(replies()).toHaveLength(2);
+        expect(replies()[1]).toContain('and add a summary');
+        expect(
+          replies().some((text) => text.includes('also do the other thing')),
+        ).toBe(false);
+        expect(owner.queue.isGroupActive(queueJid)).toBe(true);
+
+        // 4. An allowed follow-up written just before the running child exits
+        // remains available to the next turn because that child never confirms it.
+        expect(
+          await deliver(
+            'thread-alice-at-close',
+            'alice',
+            'Andy include a short timeline',
+          ),
+        ).toBe('stored');
+        const firstRunnerInputDir = (
+          JSON.parse(fs.readFileSync(temp.recordPath, 'utf-8')) as {
+            env: { inputDir: string };
+          }
+        ).env.inputDir;
+        await waitForLiveE2e(
+          () =>
+            fs
+              .readdirSync(firstRunnerInputDir)
+              .some((file) => file.endsWith('.json')),
+          'the follow-up waiting in the active runner input directory',
+          20_000,
+        );
+        const waitingFile = fs
+          .readdirSync(firstRunnerInputDir)
+          .find((file) => file.endsWith('.json'))!;
+        const waitingInput = JSON.parse(
+          fs.readFileSync(path.join(firstRunnerInputDir, waitingFile), 'utf-8'),
+        ) as { text: string; commandId?: string };
+        expect(waitingInput.text).toContain('Andy include a short timeline');
+        expect(waitingInput.commandId).toEqual(expect.any(String));
+        expect(
+          (await workItem('thread-alice-at-close'))?.committedAt,
+        ).toBeNull();
+
+        owner.queue.closeStdin(queueJid);
+        await waitForLiveE2e(
+          () => !owner.queue.isGroupActive(queueJid),
+          'the child runner exited',
+          20_000,
+        );
+        await waitForLiveE2e(
+          () => spawns() === 2 && replies().length === 3,
+          'the released follow-up answered in the next turn',
+          20_000,
+        );
+        const nextInput = replies()[2]!.split('<current_message')[1];
+        expect(nextInput).toContain('Andy include a short timeline');
+        expect(nextInput).not.toContain('and add a summary');
+        expect(continued()).toHaveLength(1);
+        await waitForLiveE2e(
+          async () =>
+            Boolean((await workItem('thread-alice-at-close'))?.committedAt),
+          'the next turn consuming the previously unconfirmed follow-up',
+        );
+        expect((await workItem('thread-alice-while-alive'))?.consumedBy).toBe(
+          confirmedFollowupConsumer,
+        );
+
+        // 5. Once the next turn's runner exits, Bob's follow-up still starts nothing.
+        for (const worker of workers) {
+          if (worker.queue.isGroupActive(queueJid))
+            worker.queue.closeStdin(queueJid);
+        }
+        await waitForLiveE2e(
+          () =>
+            workers.every((worker) => !worker.queue.isGroupActive(queueJid)),
+          'the next-turn child runner exited',
+          20_000,
+        );
+        expect(
+          await deliver(
+            'thread-bob-after-exit',
+            'bob',
+            'yes, continue with that',
+          ),
+        ).toBe('stored');
+        await waitForLiveE2e(
+          async () => (await consumedBy('thread-bob-after-exit')) !== null,
+          'the follow-up from bob handled after the runner exited',
+          20_000,
+        );
+        expect(spawns()).toBe(2);
+        expect(continued()).toHaveLength(1);
+        expect(replies()).toHaveLength(3);
+      } finally {
+        for (const worker of workers) {
+          worker.handle.stopAdmission();
+          worker.handle.stopRecovery();
+          await worker.queue.shutdown(500);
+          await worker.authority.shutdown();
+        }
+      }
+    }, 120_000);
+  },
+);
 
 maybeDescribe('agent capability boundary slices (Postgres)', () => {
   let runtime: PostgresIntegrationRuntime;
@@ -1906,9 +2660,7 @@ maybeDescribe('quiet window before a turn starts (Postgres)', () => {
       },
       warn: () => undefined,
     });
-    queue.setProcessMessagesFn((queueJid, context) =>
-      processor(queueJid, context),
-    );
+    queue.setProcessMessagesFn((queueJid) => processor(queueJid));
     const wakeups = new PostgresLiveAdmissionWakeupSource(runtime.service.pool);
     const handle = startLiveExecutionServices({
       appId,
@@ -1957,13 +2709,12 @@ maybeDescribe('quiet window before a turn starts (Postgres)', () => {
         getTriggerPattern,
       } as unknown as ChannelWiringDeps,
       ops: () => inboundOps,
-      persistenceQueue: new AsyncTaskQueue(1, 4),
       runtimeSettings: () => ({}) as never,
     });
     let sent = 0;
     const send = async (content: string): Promise<number> => {
       sent += 1;
-      await inbound.onMessage(jid, {
+      await inbound.inboundPersistence.onMessage(jid, {
         id: `quiet-e2e-${sent}`,
         chat_jid: jid,
         provider: 'app',

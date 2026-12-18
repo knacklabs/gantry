@@ -221,7 +221,7 @@ Each phase: **goal**, **scope**, **exit criteria**, **deletion target**, **repro
 | Telegram delivery (direct/streaming) | `apps/core/src/channels/telegram/channel-delivery.ts`               | 35–97, 99–212, 243–268 | 5     |
 | Partial delivery surface             | `apps/core/src/domain/messages/partial-delivery.ts`                 | 91–99                  | 5     |
 | Group streaming overflow             | `apps/core/src/channels/telegram/channel-state.ts`                  | 431–442                | 5     |
-| Permission denial message            | `apps/core/src/adapters/llm/anthropic-claude-agent/runner/permission-callback.ts`                | 175–176                | 6     |
+| Permission denial message            | `apps/core/src/runner/permission-ipc-client.ts`                | 175–176                | 6     |
 | Model gateway error wrap             | `apps/core/src/application/credentials/agent-credential-service.ts` | 80–83                  | 6, 7  |
 
 ## 7. Pre-merge checklist

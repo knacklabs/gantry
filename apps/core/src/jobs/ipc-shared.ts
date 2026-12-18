@@ -16,7 +16,8 @@ import { getIpcResponseSigningPrivateKey } from '../runtime/ipc-auth.js';
 import type { CoreTaskLifecycleResult } from '../application/core-tools/task-lifecycle.js';
 import type { TaskContext } from './ipc-types.js';
 
-const TASK_IPC_RESPONSE_ID_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/;
+export const TASK_IPC_RESPONSE_ID_PATTERN =
+  /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/;
 export { toTrimmedString };
 
 export function sanitizedStringList(values: unknown[]): string[] {

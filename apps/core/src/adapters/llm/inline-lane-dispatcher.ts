@@ -11,11 +11,16 @@ import type {
   AgentControlThinking,
   ConversationRoute,
 } from '../../domain/types.js';
+import type {
+  SteeringCloseReason,
+  SteeringInput,
+} from '../../shared/steering-protocol.js';
 import type { RunnerOutputFrame } from '../../runner/runner-frame.js';
 import type { AgentPersona } from '../../shared/agent-persona.js';
 import { DEFAULT_AGENT_ENGINE } from '../../shared/agent-engine.js';
 import type { YoloModeSettings } from '../../shared/yolo-mode-policy.js';
 import type { PermissionMode } from '../../shared/permission-mode.js';
+import { withMountedGantryToolNames } from '../../shared/gantry-mcp-tool-surface.js';
 
 export const DEFAULT_INLINE_AGENT_MAX_TURNS = 50;
 const RESPONSE_SCHEMA_RETRY_LIMIT = 1;
@@ -74,10 +79,15 @@ export interface AdapterInlineAgentInput {
   hideAuthorityTools?: boolean;
 }
 
+export interface InlineContinuation extends Partial<SteeringInput> {
+  text: string;
+  commitInput?: () => Promise<void>;
+}
+
 export interface AdapterInlineControlPort {
   subscribe(subscriber: {
-    onContinuation(input: { text: string }): void;
-    onClose(): void;
+    onContinuation(input: InlineContinuation): void;
+    onClose(signal: { reason: SteeringCloseReason }): void;
   }): () => void;
 }
 
@@ -104,11 +114,20 @@ export interface AdapterInlineAgentLoopLaneInput {
 }
 
 export interface InlineCoreToolRegistry {
+  gantryToolAvailability?: string;
   tools: readonly {
     name: string;
     description: string;
     inputSchema: unknown;
   }[];
+  prepare(
+    name: string,
+    input: unknown,
+    context?: { signal?: AbortSignal; invocationId?: string },
+  ): Promise<
+    | Awaited<ReturnType<InlineCoreToolRegistry['execute']>>
+    | { execute: () => ReturnType<InlineCoreToolRegistry['execute']> }
+  >;
   execute(
     name: string,
     input: unknown,
@@ -120,7 +139,7 @@ export interface InlineCoreToolRegistry {
   authorizeThirdPartyMcpTool(
     name: string,
     input: unknown,
-    context?: { signal?: AbortSignal },
+    context?: { signal?: AbortSignal; invocationId?: string },
   ): Promise<{ allowed: boolean; reason?: string }>;
   recordThirdPartyMcpToolActivity(input: {
     serverName: string;
@@ -172,6 +191,26 @@ export function createInlineAgentLoopLaneDispatcher(input: {
         ? input.claudeLane
         : input.deepAgentsLane;
     const coreTools = await input.createCoreTools(laneInput);
+    laneInput = {
+      ...laneInput,
+      input: {
+        ...laneInput.input,
+        compiledSystemPrompt: [
+          laneInput.input.compiledSystemPrompt,
+          coreTools.gantryToolAvailability,
+        ]
+          .filter(Boolean)
+          .join('\n\n'),
+      },
+    };
+    if (laneInput.input.disableTools) {
+      laneInput.input.compiledSystemPrompt =
+        withMountedGantryToolNames(
+          laneInput.input.compiledSystemPrompt,
+          new Set(),
+        ) +
+        '\nUnavailable: all Gantry tools — tools are disabled for this invocation.';
+    }
     const egressDenylist = input.getEgressDenylist();
     if (!laneInput.input.responseSchema) {
       return lane({ ...laneInput, coreTools, egressDenylist });
@@ -242,6 +281,12 @@ export function createInlineAgentLoopLaneDispatcher(input: {
           ...laneInput.input,
           prompt: `${laneInput.input.prompt}\n\nYour previous response failed validation with: ${validation.error}\nFix it to satisfy response_schema.\n\nPrevious response:\n${boundedRepairCandidate(output.result)}\n\nReturn one corrected JSON response matching response_schema.`,
           disableTools: true,
+          compiledSystemPrompt:
+            withMountedGantryToolNames(
+              laneInput.input.compiledSystemPrompt,
+              new Set(),
+            ) +
+            '\nUnavailable: all Gantry tools — tools are disabled for response repair.',
         },
       };
     }

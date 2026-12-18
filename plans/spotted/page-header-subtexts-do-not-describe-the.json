@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/core/test/harness/signed-in-console.ts\tSign-in waits for the /ui URL, but the home route now redirects to /onboarding or /ui/overview, so tests using it time out.",
+      "kind": "bug",
+      "path": "apps/core/test/harness/signed-in-console.ts",
+      "line": 113,
+      "text": "Sign-in waits for the /ui URL, but the home route now redirects to /onboarding or /ui/overview, so tests using it time out.",
+      "from": "worker",
+      "item": "page-header-subtexts-do-not-describe-the",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

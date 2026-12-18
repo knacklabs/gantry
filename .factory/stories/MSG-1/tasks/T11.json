@@ -1,0 +1,100 @@
+{
+  "branch": "task/MSG-1-T11",
+  "chat": {
+    "approval": "8a64ac8ac3b93379bfadca399bff1997573e5581da7ba3f27825b7952d225b34",
+    "claude": null,
+    "conversation": "01a26a29-ac8f-7321-8b35-91e0c1ecafae",
+    "head": null,
+    "start": "77d4cf14dd14f1ee257dcd7d581ae6334c0782b3"
+  },
+  "human_touches": 0,
+  "known": [
+    {
+      "area": "apps/core/test/e2e/inbound-question-reply.postgres.e2e.test.ts",
+      "file": "apps/core/test/e2e/inbound-question-reply.postgres.e2e.test.ts",
+      "gain": 4,
+      "harm": 3,
+      "line": 78,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Gate: answers a Telegram question once across restart and settlement replay",
+      "work": 2
+    },
+    {
+      "area": "apps/core/src/channels/telegram/callback-handlers.ts",
+      "file": "apps/core/src/channels/telegram/callback-handlers.ts",
+      "gain": 3,
+      "harm": 3,
+      "line": 390,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Gate: functional check",
+      "work": 1
+    }
+  ],
+  "land": {
+    "conflict": "09cf9a5a1f4bfa59c7650e147b609c79b72f5362",
+    "rounds": 1,
+    "stop": null
+  },
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "a4bebd3b8cfa65a72dbe2e8f132bb22594f8f14d93f25c31bd02cd1c29b19801",
+    "changed": "336f7a351c705c5b7c7423930449f3b123ed48513df15c8a0e01e2bc9d4dcd30",
+    "commit": "99a5939e4d3df6ac08ff54e208bdf300dc06ffac",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "d1b5707c-d26a-451a-be41-267c99fab167",
+    "last_finding_number": 2,
+    "status": "clean"
+  },
+  "round": 3,
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-12T12:03:29.678422+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-12T12:10:44.657220+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-12T12:30:01.630401+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-12T12:30:16.993382+00:00",
+      "round": 2,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-12T12:37:56.550185+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-12T12:46:57.608572+00:00",
+      "round": 3,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-12T12:49:41.501700+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": "4103208b-56ff-491f-8bde-69c7ea760c01",
+    "head": "b7739091885b6d8a6ebcf98b51341d4680bc8bbf",
+    "keys": {},
+    "round": 2
+  },
+  "touch_tracking": true,
+  "worker": "codex"
+}

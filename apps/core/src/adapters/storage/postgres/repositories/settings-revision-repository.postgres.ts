@@ -9,10 +9,7 @@ import type { McpBindingAuthorityPrecondition } from '../../../../domain/mcp/mcp
 import type { AgentId } from '../../../../domain/agent/agent.js';
 import { nowIso } from '../../../../shared/time/datetime.js';
 import * as pgSchema from '../schema/schema.js';
-import type {
-  CanonicalDb,
-  CanonicalExecutor,
-} from './canonical-graph-repository.postgres.js';
+import type { CanonicalExecutor } from './canonical-graph-repository.postgres.js';
 import { assertExpectedMcpBindingsUnchanged } from './mcp-binding-authority-fence.postgres.js';
 import { isUniqueViolation } from './worker-coordination-lease.postgres.js';
 
@@ -97,8 +94,10 @@ function decodeStoredRevisionMetadata(
   let parsed: unknown;
   try {
     parsed = JSON.parse(value.slice(REVISION_METADATA_PREFIX.length));
-  } catch {
-    throw new Error('Invalid MCP binding preconditions on settings revision.');
+  } catch (cause) {
+    throw new Error('Invalid MCP binding preconditions on settings revision.', {
+      cause,
+    });
   }
   if (!isStoredSettingsRevisionMetadata(parsed)) {
     throw new Error('Invalid MCP binding preconditions on settings revision.');
@@ -178,7 +177,7 @@ function isStringArray(value: unknown): value is string[] {
 }
 
 export class PostgresSettingsRevisionRepository implements SettingsRevisionRepository {
-  constructor(private readonly db: CanonicalDb) {}
+  constructor(private readonly db: CanonicalExecutor) {}
 
   async appendSettingsRevision(input: {
     appId: string;

@@ -14,6 +14,14 @@ export function rememberBrowserAuthenticationMode(
   authenticationMode = mode;
 }
 
+export function expiredSessionPath(
+  mode: BrowserAuthenticationMode | undefined,
+) {
+  return mode === 'local'
+    ? '/ui/auth/local?reason=session-expired'
+    : '/ui/auth/sign-in';
+}
+
 export function browserCsrfHeader(): Record<string, string> {
   const token = document.cookie
     .split('; ')
@@ -33,8 +41,15 @@ export async function browserFetch(
   init?: RequestInit,
 ): Promise<Response> {
   const response = await fetch(input, init);
-  if (response.status === 401 && authenticationMode === 'local') {
-    window.location.assign('/ui/auth/local?reason=session-expired');
+  if (response.status === 401 && authenticationMode) {
+    // A sensitive action can require fresh authorization on a valid session.
+    const body = await response
+      .clone()
+      .json()
+      .catch(() => null);
+    if (body?.error?.code === 'UNAUTHORIZED') {
+      window.location.assign(expiredSessionPath(authenticationMode));
+    }
   }
   return response;
 }

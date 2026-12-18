@@ -45,6 +45,7 @@ export async function routeDiscordDeletion(
   }
   await onMessageAttachmentsDeleted({
     providerId: 'discord',
+    rawSource: { channelId: event.channel_id, messageIds: externalMessageIds },
     providerAccountIds,
     channelId: channelKey ?? event.channel_id,
     ...(!channelKey

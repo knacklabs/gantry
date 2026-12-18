@@ -195,7 +195,7 @@ async function connectOneRemoteMcpServer(input: {
           const authorization = await input.input.authorizeThirdPartyMcpTool(
             toolName,
             args,
-            { signal: config?.signal ?? input.input.signal },
+            { invocationId, signal: config?.signal ?? input.input.signal },
           );
           if (!authorization.allowed) {
             await input.input.toolActivity.terminal(

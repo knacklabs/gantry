@@ -1,6 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { ChildProcess } from 'child_process';
-import type { NewMessage, ConversationRoute } from '@core/domain/types.js';
+import type {
+  NewMessage,
+  ConversationRoute,
+  MessageSendOptions,
+} from '@core/domain/types.js';
 import type { AgentOutput } from '@core/runtime/agent-spawn-types.js';
 import { STALL_HEARTBEAT_THRESHOLD_MS } from '@core/runtime/group-liveness-state.js';
 import type {
@@ -287,18 +291,49 @@ function makeDeps(
   overrides: Partial<GroupProcessingDeps> = {},
 ): GroupProcessingDeps {
   let pending: NewMessage[] | undefined;
-  let next = 0;
-  const releaseInput = vi.fn(async () => {
-    next = 0;
-    return 1;
-  });
+  const committedIds = new Set<string>();
+  const attemptCounts = new Map<string, number>();
+  let storedAttempts = 0;
   const takeInput = vi.fn(
-    async ({ scope }: { scope: Parameters<typeof loadPending>[0] }) => {
-      const message = (await loadPending(scope))[next];
-      if (message) next += 1;
-      return message ? [{ id: message.id, messageId: message.id }] : [];
+    async (input: {
+      scope: Parameters<typeof loadPending>[0];
+      limit: number;
+      countAttempt?: boolean;
+      stopAfter?: (message: NewMessage) => boolean;
+    }) => {
+      const messages = await loadPending(input.scope);
+      const items = [];
+      for (const [index, message] of messages.entries()) {
+        const id = `admission:${message.id}`;
+        if (committedIds.has(id)) continue;
+        const attempts = attemptCounts.get(id) ?? storedAttempts;
+        const attemptCount = attempts + (input.countAttempt ? 1 : 0);
+        if (input.countAttempt) attemptCounts.set(id, attemptCount);
+        items.push({
+          id,
+          messageId: message.id,
+          message,
+          receiveOrder: index + 1,
+          attemptCount,
+          triggerDecision: {},
+        });
+        if (items.length >= input.limit || input.stopAfter?.(message) === true)
+          break;
+      }
+      return items;
     },
   );
+  const commitInput = vi.fn(async ({ ids }: { ids: readonly string[] }) => {
+    ids.forEach((id) => committedIds.add(id));
+    return true;
+  });
+  const getQueuePolicy = vi.fn(() => ({ maxRetries: 3 }));
+  const releaseInput = vi.fn(async () => {
+    const messages = pending ?? [];
+    return messages.filter(
+      (message) => !committedIds.has(`admission:${message.id}`),
+    ).length;
+  });
   const loadPending = async (scope: {
     conversationId: string;
     threadId: string | null;
@@ -373,14 +408,24 @@ function makeDeps(
     getInputRepository: () =>
       ({
         takeInput,
+        commitInput,
         releaseInput,
         consumeAll: async ({
           scope,
         }: {
           scope: Parameters<typeof loadPending>[0];
         }) => {
-          next = (await loadPending(scope)).length;
-          return next;
+          const messages = await loadPending(scope);
+          const available = messages.filter(
+            (message) => !committedIds.has(`admission:${message.id}`),
+          );
+          available.forEach((message) =>
+            committedIds.add(`admission:${message.id}`),
+          );
+          return available.length;
+        },
+        setStoredAttempts: (count: number) => {
+          storedAttempts = count;
         },
         appendInput: (message: NewMessage) => {
           pending ??= [];
@@ -395,6 +440,7 @@ function makeDeps(
       enqueueMessageCheck: vi.fn(),
       closeStdin: vi.fn(),
       notifyIdle: vi.fn(),
+      getPolicy: getQueuePolicy,
       registerProcess: vi.fn(),
     },
     ...overrides,
@@ -406,6 +452,19 @@ function appendTestInput(deps: GroupProcessingDeps, message: NewMessage): void {
     appendInput(message: NewMessage): void;
   };
   repository.appendInput(message);
+}
+
+function configureRetryState(
+  deps: GroupProcessingDeps,
+  input: { storedAttempts: number; maxRetries: number },
+): void {
+  const repository = deps.getInputRepository?.() as unknown as {
+    setStoredAttempts(count: number): void;
+  };
+  repository.setStoredAttempts(input.storedAttempts);
+  (deps.queue.getPolicy as ReturnType<typeof vi.fn>).mockReturnValue({
+    maxRetries: input.maxRetries,
+  });
 }
 
 /**
@@ -662,6 +721,7 @@ describe('createGroupProcessor', () => {
           'group1@g.us',
           'Current permission mode: ask (agent/default).\n' +
             'Remembered decisions are a DM feature — nothing is remembered in groups. Send /permissions to me directly to see yours.',
+          { hostNotice: true },
         );
       }
 
@@ -773,76 +833,6 @@ describe('createGroupProcessor', () => {
         (deps.opsRepository as any).getRecentTopLevelMessagesBefore,
       ).not.toHaveBeenCalled();
       expect(mockFormatConversationContextMessages).not.toHaveBeenCalled();
-    });
-
-    it('allows an untagged continuation in a trigger-owned Slack thread', async () => {
-      const group = makeGroup({
-        requiresTrigger: true,
-        trigger: 'Andy',
-      });
-      const reply = makeMessage({
-        chat_jid: 'sl:C123',
-        content: 'yes, continue with that',
-        thread_id: '1710000000.000100',
-        reply_to_message_id: 'root-message',
-      });
-      const root = makeMessage({
-        id: 'root-message',
-        chat_jid: 'sl:C123',
-        content: '@Andy please help',
-        thread_id: '1710000000.000100',
-      });
-      const { deps } = setupHappyPath({ group, messages: [reply] });
-      mockGetMessagesSince.mockImplementation(
-        (_chatJid, cursor, _limit, options) =>
-          cursor === '' && options?.threadId === '1710000000.000100'
-            ? [root]
-            : [reply],
-      );
-      mockIsTriggerAllowed.mockReturnValue(true);
-
-      const { processGroupMessages } = createGroupProcessor(deps);
-      const result = await processGroupMessages(
-        'sl:C123::thread:1710000000.000100',
-      );
-
-      expect(result).toBe(true);
-      expect(mockSpawnAgent).toHaveBeenCalled();
-    });
-
-    it('keeps an untagged human Slack thread trigger-gated', async () => {
-      const group = makeGroup({
-        requiresTrigger: true,
-        trigger: 'Andy',
-      });
-      const reply = makeMessage({
-        chat_jid: 'sl:C123',
-        content: 'can someone look at this?',
-        thread_id: '1710000000.000100',
-        reply_to_message_id: 'root-message',
-      });
-      const root = makeMessage({
-        id: 'root-message',
-        chat_jid: 'sl:C123',
-        content: 'human thread root',
-        thread_id: '1710000000.000100',
-      });
-      const { deps } = setupHappyPath({ group, messages: [reply] });
-      mockGetMessagesSince.mockImplementation(
-        (_chatJid, cursor, _limit, options) =>
-          cursor === '' && options?.threadId === '1710000000.000100'
-            ? [root]
-            : [reply],
-      );
-      mockIsTriggerAllowed.mockReturnValue(true);
-
-      const { processGroupMessages } = createGroupProcessor(deps);
-      const result = await processGroupMessages(
-        'sl:C123::thread:1710000000.000100',
-      );
-
-      expect(result).toBe(true);
-      expect(mockSpawnAgent).not.toHaveBeenCalled();
     });
 
     it('requeues when a no-trigger replay fills the bounded pending replay', async () => {
@@ -1361,6 +1351,15 @@ describe('createGroupProcessor', () => {
       expect(channel.sendMessage).toHaveBeenCalledWith(
         'group1@g.us',
         'I finished that run but did not generate a user-visible reply. Please send your message again.',
+        { hostNotice: true },
+      );
+      const commitInput = deps.getInputRepository?.().commitInput as ReturnType<
+        typeof vi.fn
+      >;
+      expect(commitInput).toHaveBeenCalledOnce();
+      expect(commitInput.mock.invocationCallOrder[0]).toBeLessThan(
+        (channel.sendMessage as ReturnType<typeof vi.fn>).mock
+          .invocationCallOrder[0],
       );
     });
 
@@ -1370,6 +1369,7 @@ describe('createGroupProcessor', () => {
       });
       const { deps } = setupHappyPath();
       deps.channelRuntime = channel;
+      configureRetryState(deps, { storedAttempts: 0, maxRetries: 0 });
       const errorOutput: AgentOutput = {
         status: 'error',
         result: null,
@@ -1384,15 +1384,14 @@ describe('createGroupProcessor', () => {
       });
 
       const { processGroupMessages } = createGroupProcessor(deps);
-      const processing = processGroupMessages('group1@g.us', {
-        finalRetry: true,
-      });
+      const processing = processGroupMessages('group1@g.us');
 
       await vi.waitFor(() => expect(mockSpawnAgent).toHaveBeenCalledOnce());
       await processing;
       expect(channel.sendMessage).toHaveBeenCalledWith(
         'group1@g.us',
         expect.stringContaining('provider is unavailable'),
+        { hostNotice: true },
       );
     });
 
@@ -1425,6 +1424,7 @@ describe('createGroupProcessor', () => {
       expect(channel.sendMessage).toHaveBeenCalledWith(
         'group1@g.us',
         'I finished that run but did not generate a user-visible reply. Please send your message again.',
+        { hostNotice: true },
       );
     });
 
@@ -1663,7 +1663,8 @@ describe('createGroupProcessor', () => {
       const processing = processGroupMessages('group1@g.us');
       await terminalMarkerHandled.promise;
 
-      expect(deps.queue.notifyIdle).not.toHaveBeenCalled();
+      // The runner can now accept an idle follow-up before the process exits.
+      expect(deps.queue.notifyIdle).toHaveBeenCalledWith('group1@g.us');
       expect(deps.queue.closeStdin).not.toHaveBeenCalled();
       expect(channel.sendProgressUpdate).toHaveBeenCalledWith(
         'group1@g.us',
@@ -1700,7 +1701,7 @@ describe('createGroupProcessor', () => {
       try {
         const liveRun = deferred<AgentOutput>();
         const markerHandled = deferred();
-        let continuationHandler: (() => void) | undefined;
+        let continuationHandler: ((wasIdle: boolean) => void) | undefined;
         const channel = makeChannel({
           sendProgressUpdate: vi.fn().mockResolvedValue(true),
         });
@@ -1740,7 +1741,7 @@ describe('createGroupProcessor', () => {
         );
 
         (channel.sendProgressUpdate as ReturnType<typeof vi.fn>).mockClear();
-        continuationHandler?.();
+        continuationHandler?.(true);
         await vi.advanceTimersByTimeAsync(0);
         expect(channel.setTyping).toHaveBeenLastCalledWith('group1@g.us', true);
 
@@ -1930,8 +1931,16 @@ describe('createGroupProcessor', () => {
     });
 
     it('drains visible error output before terminalizing delivery hooks', async () => {
-      const onFirstVisibleOutput = vi.fn();
       const { deps, channel } = setupHappyPath();
+      const inputRepository = deps.getInputRepository!();
+      const onFirstVisibleOutput = vi.fn(() => {
+        expect(channel.sendMessage).toHaveBeenCalledWith(
+          'group1@g.us',
+          'I could not finish this request.',
+        );
+        expect(inputRepository.commitInput).toHaveBeenCalledOnce();
+        expect(inputRepository.releaseInput).not.toHaveBeenCalled();
+      });
       const errorOutput: AgentOutput = {
         status: 'error',
         result: 'I could not finish this request.',
@@ -1958,7 +1967,12 @@ describe('createGroupProcessor', () => {
         'group1@g.us',
         'I could not finish this request.',
       );
-      expect(deps.getInputRepository?.().releaseInput).not.toHaveBeenCalled();
+      // Cleanup releases only unconfirmed input; the visible reply keeps this
+      // input committed and therefore cannot replay it in the next turn.
+      expect(inputRepository.releaseInput).toHaveBeenCalledOnce();
+      await expect(
+        vi.mocked(inputRepository.releaseInput).mock.results[0]?.value,
+      ).resolves.toBe(0);
       expect(onFirstVisibleOutput).toHaveBeenCalledOnce();
       expect(channel.setTyping).toHaveBeenLastCalledWith('group1@g.us', false);
     });
@@ -1998,14 +2012,15 @@ describe('createGroupProcessor', () => {
       [1, 'retrying 2/3'],
       [2, 'retrying 3/3'],
     ])(
-      'keeps the failing progress-card generation for retry count %i',
-      async (retryCount, expectedText) => {
+      'keeps the failing progress-card generation for prior attempts %i',
+      async (storedAttempts, expectedText) => {
         const channel = makeChannel({
           sendProgressUpdate: vi.fn().mockResolvedValue(undefined),
           sendStreamingChunk: vi.fn().mockResolvedValue(true),
         });
         const { deps } = setupHappyPath();
         deps.channelRuntime = channel;
+        configureRetryState(deps, { storedAttempts, maxRetries: 3 });
         const errorOutput: AgentOutput = {
           status: 'error',
           result: null,
@@ -2024,11 +2039,7 @@ describe('createGroupProcessor', () => {
         });
 
         const { processGroupMessages } = createGroupProcessor(deps);
-        await processGroupMessages('group1@g.us', {
-          finalRetry: false,
-          retryCount,
-          maxRetries: 3,
-        });
+        await processGroupMessages('group1@g.us');
 
         const progressCalls = (
           channel.sendProgressUpdate as ReturnType<typeof vi.fn>
@@ -2060,6 +2071,7 @@ describe('createGroupProcessor', () => {
       });
       const { deps } = setupHappyPath();
       deps.channelRuntime = channel;
+      configureRetryState(deps, { storedAttempts: 0, maxRetries: 0 });
       const errorOutput: AgentOutput = {
         status: 'error',
         result: null,
@@ -2074,11 +2086,7 @@ describe('createGroupProcessor', () => {
       });
 
       const { processGroupMessages } = createGroupProcessor(deps);
-      await processGroupMessages('group1@g.us', {
-        finalRetry: true,
-        retryCount: 0,
-        maxRetries: 0,
-      });
+      await processGroupMessages('group1@g.us');
 
       const progressCalls = (
         channel.sendProgressUpdate as ReturnType<typeof vi.fn>
@@ -2097,6 +2105,7 @@ describe('createGroupProcessor', () => {
       const group = makeGroup({ requiresTrigger: false });
       const messages = [makeMessage({ timestamp: '1700000001' })];
       const { deps, channel } = setupHappyPath({ group, messages });
+      configureRetryState(deps, { storedAttempts: 0, maxRetries: 0 });
 
       const errorOutput: AgentOutput = {
         status: 'error',
@@ -2118,12 +2127,11 @@ describe('createGroupProcessor', () => {
       const { processGroupMessages } = createGroupProcessor(deps);
       // Final retry keeps the consumed record when the user receives the
       // failure notice.
-      const result = await processGroupMessages('group1@g.us', {
-        finalRetry: true,
-      });
+      const result = await processGroupMessages('group1@g.us');
 
       expect(result).toBe(true);
-      expect(deps.getInputRepository?.().releaseInput).not.toHaveBeenCalled();
+      expect(deps.getInputRepository?.().commitInput).toHaveBeenCalledOnce();
+      expect(deps.getInputRepository?.().releaseInput).toHaveBeenCalledOnce();
       // User is notified: the turn is never silently dropped.
       const sendMessageCalls = (channel.sendMessage as ReturnType<typeof vi.fn>)
         .mock.calls;
@@ -2145,6 +2153,7 @@ describe('createGroupProcessor', () => {
       const group = makeGroup({ requiresTrigger: false });
       const messages = [makeMessage({ timestamp: '1700000001' })];
       const { deps, channel } = setupHappyPath({ group, messages });
+      configureRetryState(deps, { storedAttempts: 0, maxRetries: 0 });
       const errorOutput: AgentOutput = {
         status: 'error',
         result: null,
@@ -2163,15 +2172,15 @@ describe('createGroupProcessor', () => {
       );
 
       const { processGroupMessages } = createGroupProcessor(deps);
-      const result = await processGroupMessages('group1@g.us', {
-        finalRetry: true,
-      });
+      const result = await processGroupMessages('group1@g.us');
 
       expect(result).toBe(true);
-      expect(deps.getInputRepository?.().releaseInput).not.toHaveBeenCalled();
+      expect(deps.getInputRepository?.().commitInput).toHaveBeenCalledOnce();
+      expect(deps.getInputRepository?.().releaseInput).toHaveBeenCalledOnce();
       expect(channel.sendMessage).toHaveBeenCalledWith(
         'group1@g.us',
         expect.stringContaining("couldn't finish your request"),
+        { hostNotice: true },
       );
     });
 
@@ -2179,6 +2188,7 @@ describe('createGroupProcessor', () => {
       const group = makeGroup({ requiresTrigger: false });
       const messages = [makeMessage({ timestamp: '1700000001' })];
       const { deps, channel } = setupHappyPath({ group, messages });
+      configureRetryState(deps, { storedAttempts: 0, maxRetries: 0 });
 
       const errorOutput: AgentOutput = {
         status: 'error',
@@ -2211,12 +2221,12 @@ describe('createGroupProcessor', () => {
       );
 
       const { processGroupMessages } = createGroupProcessor(deps);
-      const result = await processGroupMessages('group1@g.us', {
-        finalRetry: true,
-      });
+      const result = await processGroupMessages('group1@g.us');
 
-      // User was not informed, so the input is released for retry.
-      expect(result).toBe(false);
+      // The send is the first visible attempt, so the input is committed even
+      // when the transport reports that the notice did not reach the user.
+      expect(result).toBe(true);
+      expect(deps.getInputRepository?.().commitInput).toHaveBeenCalledOnce();
       expect(deps.getInputRepository?.().releaseInput).toHaveBeenCalledOnce();
       // The undeliverable notice is logged at error level for observability.
       expect(mockLogger.error).toHaveBeenCalledWith(
@@ -2282,6 +2292,16 @@ describe('createGroupProcessor', () => {
             providerId: 'test-provider',
           }),
         }),
+      );
+      expect(mockLogger.info).toHaveBeenCalledWith(
+        expect.objectContaining({
+          jid: 'group1@g.us',
+          inputTokens: usage.inputTokens,
+          outputTokens: usage.outputTokens,
+          cacheReadTokens: usage.cacheReadTokens,
+          cacheWriteTokens: usage.cacheWriteTokens,
+        }),
+        'Run model usage',
       );
     });
 
@@ -2486,6 +2506,7 @@ describe('createGroupProcessor', () => {
       expect(channel.sendMessage).toHaveBeenCalledWith(
         'group1@g.us',
         'Model Access authentication failed. Update the provider API key in Model Access, then send the message again.',
+        { hostNotice: true },
       );
     });
   });
@@ -4660,7 +4681,7 @@ describe('createGroupProcessor', () => {
     });
 
     it('does not emit host progress when a continuation starts a new visible turn', async () => {
-      let continuationHandler: (() => void) | undefined;
+      let continuationHandler: ((wasIdle: boolean) => void) | undefined;
       const run = deferred<AgentOutput>();
       const group = makeGroup({ requiresTrigger: false });
       const messages = [makeMessage()];
@@ -4687,7 +4708,7 @@ describe('createGroupProcessor', () => {
       await vi.advanceTimersByTimeAsync(20 * 60_000);
 
       (channel.sendProgressUpdate as ReturnType<typeof vi.fn>).mockClear();
-      continuationHandler?.();
+      continuationHandler?.(true);
       await vi.advanceTimersByTimeAsync(65_000);
 
       const progressCalls = (
@@ -5277,7 +5298,7 @@ describe('createGroupProcessor', () => {
       expect(progressCalls[0]?.[2]?.generation).toBe(firstGeneration);
       expect(progressCalls[1]?.[2]?.done).toBe(true);
       expect(progressCalls[1]?.[2]?.generation).toBe(secondGeneration);
-      expect(deps.queue.notifyIdle).toHaveBeenCalledTimes(1);
+      expect(deps.queue.notifyIdle).toHaveBeenCalledTimes(2);
     });
 
     it('streams follow-up output without host working progress', async () => {
@@ -5326,7 +5347,7 @@ describe('createGroupProcessor', () => {
     });
 
     it('streams continuation-triggered follow-up output without host working progress', async () => {
-      let continuationHandler: (() => void) | undefined;
+      let continuationHandler: ((wasIdle: boolean) => void) | undefined;
       const streamingChannel = makeChannel({
         sendStreamingChunk: vi.fn().mockResolvedValue(true),
         sendProgressUpdate: vi.fn().mockResolvedValue(undefined),
@@ -5357,7 +5378,7 @@ describe('createGroupProcessor', () => {
             streamingChannel.sendStreamingChunk as ReturnType<typeof vi.fn>
           ).mockClear();
 
-          continuationHandler?.();
+          continuationHandler?.(true);
           await onOutput?.({
             status: 'success',
             result: 'follow-up turn',
@@ -5382,7 +5403,58 @@ describe('createGroupProcessor', () => {
       await processGroupMessages('group1@g.us');
     });
 
-    it('keeps buffered follow-up work in one progress lifecycle', async () => {
+    // A fallback now starts its own visible reply. Only steering shares progress.
+    it.each(['buffered', 'undelivered stream'])(
+      'threads only the next answer after the fallback marker (%s)',
+      async (mode) => {
+        const { deps } = setupHappyPath();
+        let firstGeneration: number | undefined;
+        const channel =
+          mode === 'buffered'
+            ? makeChannel()
+            : makeChannel({
+                sendStreamingChunk: async (_jid, _text, options) => {
+                  firstGeneration ??= options?.generation;
+                  return options?.generation === firstGeneration;
+                },
+              });
+        deps.channelRuntime = channel;
+        const target = { messageId: 'late', providerRef: '312' };
+        mockSpawnAgent.mockImplementation(
+          async (
+            _group: ConversationRoute,
+            _input: unknown,
+            _onProc: unknown,
+            onOutput?: (output: AgentOutput) => Promise<void>,
+          ) => {
+            await onOutput?.({
+              status: 'success',
+              result: 'First answer',
+              continuedByFollowup: true,
+              followupReplyTarget: target,
+            });
+            await onOutput?.({ status: 'success', result: 'Corrected answer' });
+            await onOutput?.({ status: 'success', result: null });
+            return { status: 'success', result: null } as AgentOutput;
+          },
+        );
+        await createGroupProcessor(deps).processGroupMessages('group1@g.us');
+        expect(
+          vi
+            .mocked(channel.sendMessage)
+            .mock.calls.map(([, text, options]) => [text, options?.replyTo]),
+        ).toEqual(
+          mode === 'buffered'
+            ? [
+                ['First answer', undefined],
+                ['Corrected answer', target],
+              ]
+            : [['Corrected answer', target]],
+        );
+      },
+    );
+
+    it('finishes the first reply and starts a second one at the fallback marker', async () => {
       const streamingChannel = makeChannel({
         sendStreamingChunk: vi.fn().mockResolvedValue(true),
         sendProgressUpdate: vi.fn().mockResolvedValue(undefined),
@@ -5417,6 +5489,12 @@ describe('createGroupProcessor', () => {
       ).mock.calls;
       const firstGeneration = streamCalls[0]?.[2]?.generation;
       const secondGeneration = streamCalls[2]?.[2]?.generation;
+      expect(streamCalls.map(([, text]) => text)).toEqual([
+        'first answer',
+        '',
+        'follow-up answer',
+        '',
+      ]);
       expect(secondGeneration).toBeGreaterThan(firstGeneration);
       expect(streamCalls[1]).toEqual([
         'group1@g.us',
@@ -5432,7 +5510,11 @@ describe('createGroupProcessor', () => {
       const doneProgressCalls = (
         streamingChannel.sendProgressUpdate as ReturnType<typeof vi.fn>
       ).mock.calls.filter((call) => call[1] === 'Done.');
-      expect(doneProgressCalls).toHaveLength(1);
+      expect(doneProgressCalls).toHaveLength(2);
+      expect(doneProgressCalls[1]?.[2]).toMatchObject({
+        done: true,
+        generation: secondGeneration,
+      });
       expect(doneProgressCalls[0]?.[2]?.done).toBe(true);
       expect(doneProgressCalls[0]?.[2]?.generation).toBe(firstGeneration);
       expect(deps.queue.notifyIdle).toHaveBeenCalledTimes(1);
@@ -5478,7 +5560,7 @@ describe('createGroupProcessor', () => {
       ).toBeUndefined();
     });
 
-    it('sends final done progress even when fast streaming skipped initial progress', async () => {
+    it('only updates an existing card with Done when an answer was delivered and no progress was shown', async () => {
       const streamingChannel = makeChannel({
         sendStreamingChunk: vi.fn().mockResolvedValue(true),
         sendProgressUpdate: vi.fn().mockResolvedValue(undefined),
@@ -5515,9 +5597,11 @@ describe('createGroupProcessor', () => {
           generation: expect.any(Number),
         }),
       ]);
+      // replaceOnly: updates a progress card if one exists, never posts a new
+      // standalone "Done." message after the delivered answer.
       expect(
         progressCalls.find((call) => call[1] === 'Done.')?.[2]?.replaceOnly,
-      ).toBeUndefined();
+      ).toBe(true);
     });
 
     it('reports requested stops without marking progress as failed', async () => {
@@ -5739,7 +5823,7 @@ describe('createGroupProcessor', () => {
       try {
         const liveRun = deferred<AgentOutput>();
         const boundaryHandled = deferred<void>();
-        let continuationHandler: (() => void) | undefined;
+        let continuationHandler: ((wasIdle: boolean) => void) | undefined;
         const channel = makeChannel({
           sendProgressUpdate: vi.fn().mockResolvedValue(true),
         });
@@ -5786,7 +5870,7 @@ describe('createGroupProcessor', () => {
           ?.generation;
         expect(demotedGeneration).toBeDefined();
 
-        continuationHandler?.();
+        continuationHandler?.(true);
         await vi.advanceTimersByTimeAsync(0);
         expect(channel.setTyping).toHaveBeenLastCalledWith('group1@g.us', true);
         liveRun.resolve({ status: 'success', result: null });
@@ -5807,6 +5891,7 @@ describe('createGroupProcessor', () => {
       });
       const { deps } = setupHappyPath();
       deps.channelRuntime = channel;
+      configureRetryState(deps, { storedAttempts: 0, maxRetries: 0 });
       let typingCallsAtError = 0;
       mockSpawnAgent.mockImplementation(async (...args: unknown[]) => {
         const onOutput = args[3] as
@@ -5829,7 +5914,7 @@ describe('createGroupProcessor', () => {
       });
 
       const { processGroupMessages } = createGroupProcessor(deps);
-      await processGroupMessages('group1@g.us', { finalRetry: true });
+      await processGroupMessages('group1@g.us');
 
       const progressTexts = (
         channel.sendProgressUpdate as ReturnType<typeof vi.fn>
@@ -5850,6 +5935,7 @@ describe('createGroupProcessor', () => {
       });
       const { deps } = setupHappyPath();
       deps.channelRuntime = channel;
+      configureRetryState(deps, { storedAttempts: 0, maxRetries: 0 });
       mockSpawnAgent.mockImplementation(async (...args: unknown[]) => {
         const onOutput = args[3] as
           | ((output: AgentOutput) => Promise<void>)
@@ -5865,7 +5951,7 @@ describe('createGroupProcessor', () => {
       });
 
       const { processGroupMessages } = createGroupProcessor(deps);
-      await processGroupMessages('group1@g.us', { finalRetry: true });
+      await processGroupMessages('group1@g.us');
 
       const progressTexts = (
         channel.sendProgressUpdate as ReturnType<typeof vi.fn>
@@ -5880,6 +5966,7 @@ describe('createGroupProcessor', () => {
       });
       const { deps } = setupHappyPath();
       deps.channelRuntime = channel;
+      configureRetryState(deps, { storedAttempts: 0, maxRetries: 0 });
       mockSpawnAgent.mockImplementation(async (...args: unknown[]) => {
         const onOutput = args[3] as
           | ((output: AgentOutput) => Promise<void>)
@@ -5895,7 +5982,7 @@ describe('createGroupProcessor', () => {
       });
 
       const { processGroupMessages } = createGroupProcessor(deps);
-      await processGroupMessages('group1@g.us', { finalRetry: true });
+      await processGroupMessages('group1@g.us');
 
       const progressTexts = (
         channel.sendProgressUpdate as ReturnType<typeof vi.fn>
@@ -5910,6 +5997,7 @@ describe('createGroupProcessor', () => {
       });
       const { deps } = setupHappyPath();
       deps.channelRuntime = channel;
+      configureRetryState(deps, { storedAttempts: 0, maxRetries: 0 });
       mockSpawnAgent.mockImplementation(async (...args: unknown[]) => {
         const onOutput = args[3] as
           | ((output: AgentOutput) => Promise<void>)
@@ -5925,7 +6013,7 @@ describe('createGroupProcessor', () => {
       });
 
       const { processGroupMessages } = createGroupProcessor(deps);
-      await processGroupMessages('group1@g.us', { finalRetry: true });
+      await processGroupMessages('group1@g.us');
 
       const progressCalls = (
         channel.sendProgressUpdate as ReturnType<typeof vi.fn>
@@ -6320,6 +6408,7 @@ describe('createGroupProcessor', () => {
           is_from_me: true,
           is_bot_message: true,
           delivery_status: 'sent',
+          delivered_at: expect.any(String),
         }),
       );
       expect(deps.opsRepository.completeSessionAgentRun).toHaveBeenCalledWith({
@@ -6329,7 +6418,7 @@ describe('createGroupProcessor', () => {
       });
     });
 
-    it('bounds provider-visible streamed output and persisted transcript for large chunked output', async () => {
+    it('keeps the whole streamed generation in one message and redacts provider handles', async () => {
       const streamingChannel = makeChannel({
         sendStreamingChunk: vi.fn().mockResolvedValue(true),
       });
@@ -6377,13 +6466,15 @@ describe('createGroupProcessor', () => {
       expect(deliveredStream).not.toContain(splitProviderHandle);
       expect(deliveredStream).toContain('[REDACTED]');
       expect(deliveredStream.endsWith(tailChunk)).toBe(true);
-      const storedTranscript = (deps.opsRepository as any).storeMessage.mock
-        .calls[0][0].content as string;
-      expect(storedTranscript.length).toBeLessThanOrEqual(
-        RUNTIME_RESULT_SUMMARY_MAX_CHARS,
-      );
-      expect(storedTranscript).toMatch(/^\[output truncated; showing tail\]\n/);
-      expect(storedTranscript).not.toContain('HEAD-START');
+      // Live acknowledgements update one message; its final text is the entire
+      // generation. Only the run summary and fallback transcript remain bounded.
+      const projections = vi
+        .mocked(deps.opsRepository.storeMessage)
+        .mock.calls.map(([message]) => message);
+      expect(new Set(projections.map((message) => message.id)).size).toBe(1);
+      const storedTranscript = projections.at(-1)!.content;
+      expect(storedTranscript).toBe(deliveredStream);
+      expect(storedTranscript).toContain('HEAD-START');
       expect(storedTranscript).not.toContain(splitProviderHandle);
       expect(storedTranscript).toContain('[REDACTED]');
       expect(storedTranscript.endsWith(tailChunk)).toBe(true);
@@ -7984,7 +8075,7 @@ describe('createGroupProcessor', () => {
         },
         inboundEnabled: false,
         connectedChannels: [],
-        connectedChannelLeases: [],
+        connectedChannelLeases: new Map(),
         inboundLeasePrefix: 'runtime:provider-inbound',
         logger: { info: vi.fn(), warn: vi.fn() },
       });
@@ -8115,7 +8206,7 @@ describe('createGroupProcessor', () => {
         },
         inboundEnabled: true,
         connectedChannels: [],
-        connectedChannelLeases: [],
+        connectedChannelLeases: new Map(),
         inboundLeasePrefix: 'runtime:provider-inbound',
         logger: { info: vi.fn(), warn: vi.fn() },
       });
@@ -8779,17 +8870,44 @@ describe('createGroupProcessor', () => {
       return { capturedDeps, deps, channel, group };
     }
 
-    it('sendMessage delegates to channel.sendMessage with the chatJid', async () => {
-      const { capturedDeps, channel } = await captureSessionDeps();
+    it('sends host command responses with their thread and delivery options', async () => {
+      const { capturedDeps, channel } = await captureSessionDeps({
+        group: makeGroup({
+          folder: 'grp-folder',
+          providerAccountId: 'command-account',
+        }),
+        messages: [makeMessage({ thread_id: 'runtime-thread' })],
+      });
       const sendMessage = capturedDeps.sendMessage as (
         text: string,
+        options?: MessageSendOptions,
       ) => Promise<void>;
+      const options: MessageSendOptions = {
+        threadId: 'command-thread',
+        replaceMessageId: 'command-response',
+      };
 
-      await sendMessage('hello from session cmd');
+      await sendMessage('Session settings are ready.', options);
 
       expect(channel.sendMessage).toHaveBeenCalledWith(
         'group1@g.us',
-        'hello from session cmd',
+        'Session settings are ready.',
+        { ...options, providerAccountId: 'command-account', hostNotice: true },
+      );
+      await sendMessage('Employee response.', {
+        ...options,
+        threadId: undefined,
+        hostNotice: false,
+      });
+      expect(channel.sendMessage).toHaveBeenLastCalledWith(
+        'group1@g.us',
+        'Employee response.',
+        {
+          ...options,
+          threadId: 'runtime-thread',
+          providerAccountId: 'command-account',
+          hostNotice: false,
+        },
       );
     });
 

@@ -1,0 +1,72 @@
+{
+  "accounting_since": "2026-12-14T18:59:43.011448+00:00",
+  "allow_large": "Owner approved this fix; the six files are the create route, its helpers, the settings sync it must undo, the server context that wires it, and the dialog.",
+  "base": "2405a957ccc1b90ae7f2b19117a66a7679c49e17",
+  "branch": "fix/a-failed-settings-validation-can-leave-a",
+  "chat": {
+    "approval": null,
+    "claude": null,
+    "conversation": "01a2787e-46ac-7172-a149-37943254cab2",
+    "head": null,
+    "start": "bdf0629cbf37ae2f026a238ee81531bbd518224c"
+  },
+  "done_when": "Failed creation or editing leaves the previous employee and settings state unchanged, the dialog shows the server\u2019s reason, and a duplicate name returns a conflict message.",
+  "fix_kind": "backend",
+  "fix_kind_explicit": true,
+  "human_touches": 1,
+  "kind": "fix",
+  "known": [],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "b7c647d2fc6596343a21fb0e6ebd076117a65fbcf81851dbf321624492b2f22d",
+    "changed": "42df996285b83ae3feda286ae3b7f96c097cc38116b0d9329e02a5c064051f97",
+    "commit": "64b24f7650a55f3b0baa4b60bfc29e62284a8504",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "da5dde0b-0bee-4853-bc7f-bf62aff4fdfb",
+    "last_finding_number": 0,
+    "status": "clean"
+  },
+  "round": 1,
+  "scope": [
+    "apps/core/src/config/settings/restart-sync.ts",
+    "apps/core/src/control/server/handler-context.ts",
+    "apps/core/src/control/server/index.ts",
+    "apps/core/src/control/server/routes/browser-agents-helpers.ts",
+    "apps/core/src/control/server/routes/browser-agents.ts",
+    "apps/core/test/integration/console-agent-reads.postgres.integration.test.ts",
+    "apps/web/src/features/agents/routes/agent-create-route.test.tsx",
+    "apps/web/src/features/agents/routes/agent-create-route.tsx"
+  ],
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-14T18:59:42.987475+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-15T06:57:50.197549+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-15T07:17:27.557339+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": null,
+    "head": "8d129ae4c43836c4b4700ba5a382642c485ce083",
+    "keys": {},
+    "round": null
+  },
+  "touch_ids": [
+    "5516c621f23fa248ac510238"
+  ],
+  "touch_tracking": true,
+  "touches": 1,
+  "why": "A failed settings validation can leave an employee partly saved, while the dialog hides the reason.",
+  "worker": "codex"
+}

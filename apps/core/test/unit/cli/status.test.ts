@@ -96,7 +96,10 @@ describe('status command formatting', () => {
       renderRuntimeSettingsYaml(settings),
     );
 
-    await collectRuntimeStatus(import.meta.url, runtimeHome);
+    const summary = await collectRuntimeStatus(import.meta.url, runtimeHome);
+    expect(formatRuntimeStatus(summary).split('\n')).toContain(
+      'Set-aside messages: unavailable',
+    );
 
     expect(mockRunDoctorWithNetwork).toHaveBeenCalledWith(
       import.meta.url,
@@ -209,6 +212,7 @@ describe('status command formatting', () => {
       Async tasks: 2/4
       Host capacity: 2/8, CPU threads 8
       Live warm spare: available
+      Set-aside messages: unavailable
       Workspace: default
       Agents: 1/1
       Conversations: 1/1
@@ -292,6 +296,7 @@ describe('status command formatting', () => {
       memoryStatus: 'Ready',
       settings,
       processRole: 'all',
+      setAsideCounts: { slack: 2, discord: 1 },
       readModel: {
         title: 'Gantry',
         runtime: 'Ready',
@@ -307,6 +312,9 @@ describe('status command formatting', () => {
       },
     } satisfies RuntimeStatusSummary);
 
+    expect(output.split('\n')).toContain(
+      'Set-aside messages: Slack 2, Telegram 0, Discord 1, Teams 0',
+    );
     expect(output).toContain('Jobs: 4/1/0');
     expect(output).toContain('Access: 9/0');
     expect(output).toContain('Sandbox: direct (compatibility, no OS sandbox)');

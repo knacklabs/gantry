@@ -24,18 +24,14 @@ export async function maybeEnqueueDependencyBakeOnApproval(input: {
   );
   if (packages.length === 0) return null;
   try {
-    const result = await maybeEnqueueApprovedDependencyBake({
+    await maybeEnqueueApprovedDependencyBake({
       appId: input.appId,
       packages,
       requestedByAgentId: input.agentId,
       approvedByConversationId: input.conversationId,
       approvedAt: nowIso(),
     });
-    if (!result) return null;
-    const names = packages.join(', ');
-    return result.deduplicated
-      ? `Approved ${input.review.displayName}. A toolchain bake for ${names} is already in progress for this fleet; it will be available on workers once activated.`
-      : `Approved ${input.review.displayName}. Queued a sandboxed toolchain bake for ${names}; it will be available on workers once baked and activated.`;
+    return null;
   } catch (err) {
     logger.warn(
       { err, appId: input.appId },

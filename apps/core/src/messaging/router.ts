@@ -228,7 +228,8 @@ function formatMessageLine(
           ),
         )}</quoted_message>`
       : '';
-  const line = `<message sender="${escapeContextAttr(m.sender_name)}" time="${escapeXml(displayTime)}"${replyAttr}>${replySnippet}${formatAttachmentLines(
+  const answeredAttr = m.hasThreadReply ? ' answered="true"' : '';
+  const line = `<message sender="${escapeContextAttr(m.sender_name)}" time="${escapeXml(displayTime)}"${replyAttr}${answeredAttr}>${replySnippet}${formatAttachmentLines(
     m.attachments,
     limits,
   )}${escapeXml(
@@ -237,7 +238,7 @@ function formatMessageLine(
   if (utf8Bytes(line) <= limits.renderedMessageBytes) {
     return line;
   }
-  return `<message sender="${escapeContextAttr(m.sender_name)}" time="${escapeXml(displayTime)}"${replyAttr}>${escapeXml(
+  return `<message sender="${escapeContextAttr(m.sender_name)}" time="${escapeXml(displayTime)}"${replyAttr}${answeredAttr}>${escapeXml(
     boundedUtf8Text(m.content, Math.min(limits.messageContentBytes, 400)),
   )}</message>`;
 }

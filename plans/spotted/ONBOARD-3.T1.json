@@ -1,0 +1,37 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/core/src/control/server/routes/browser-onboarding-status.ts\tSecondary channels with existing installations disappear from saved assignments\tONBOARD-3/T1",
+      "kind": "bug",
+      "path": "apps/core/src/control/server/routes/browser-onboarding-status.ts",
+      "line": 216,
+      "text": "Secondary channels with existing installations disappear from saved assignments",
+      "from": "blocking",
+      "item": "ONBOARD-3/T1",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/core/test/integration/onboarding-workspace.postgres.integration.test.ts\tGate: Same-version joins do not prove that a saved assignment survives\tONBOARD-3/T1",
+      "kind": "bug",
+      "path": "apps/core/test/integration/onboarding-workspace.postgres.integration.test.ts",
+      "line": 1106,
+      "text": "Gate: Same-version joins do not prove that a saved assignment survives",
+      "from": "blocking",
+      "item": "ONBOARD-3/T1",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/core/test/unit/application/onboarding/assignment-service.test.ts\tTest: Say Hello uses the first selected channel\tONBOARD-3/T1",
+      "kind": "bug",
+      "path": "apps/core/test/unit/application/onboarding/assignment-service.test.ts",
+      "line": 70,
+      "text": "Test: Say Hello uses the first selected channel",
+      "from": "blocking",
+      "item": "ONBOARD-3/T1",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

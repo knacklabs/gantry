@@ -1,5 +1,8 @@
+import { archiveOpenApiPaths } from './openapi-archives.js';
+import { employeeDeletionOpenApiPaths } from './openapi-employee-deletion.js';
 import {
   errors,
+  ids,
   type BodyKind,
   type JsonSchema,
   type RouteDoc,
@@ -16,6 +19,21 @@ import { extensionOpenApiSchemas } from './openapi-schemas-extensions.js';
 import { llmOpenApiSchemas } from './openapi-schemas-llm.js';
 import { controlOpenApiSchemas } from './openapi-schemas-control.js';
 import { openApiSchemas } from './openapi-schemas.js';
+import { includeInactiveSchema } from './routes/provider-conversation-mappers.js';
+import {
+  auditPageParameter,
+  auditPageResponseSchema,
+} from './routes/browser-activity.js';
+import {
+  memoriesOperation,
+  memoriesPath,
+  memoryEngineOperation,
+  memoryEnginePath,
+} from './routes/browser-memory.js';
+import { capacityOperation, capacityPath } from './routes/browser-capacity.js';
+import { guardrailsSchema } from './routes/browser-guardrails.js';
+import { questionAnswerSchema } from './routes/browser-questions.js';
+import { onboardingOpenApiPaths } from './openapi-onboarding-routes.js';
 
 const routeDocs: RouteDoc[] = [
   ...coreOpenApiRouteDocs,
@@ -25,6 +43,12 @@ const routeDocs: RouteDoc[] = [
 function response(description: string, schema: JsonSchema) {
   return { description, content: { 'application/json': { schema } } };
 }
+
+const auditPageResponses = {
+  '200': response('Recorded events, newest first.', auditPageResponseSchema),
+  '400': response('Invalid or repeated page number.', { type: 'object' }),
+  '401': response('Sign in is required.', { type: 'object' }),
+};
 
 function requestBody(kind: BodyKind | undefined): JsonSchema | undefined {
   if (!kind || kind === 'none') return undefined;
@@ -96,7 +120,456 @@ function buildPaths(): Record<string, Record<string, Record<string, unknown>>> {
     paths[route.path] ??= {};
     paths[route.path][route.method] = operationFromDoc(route);
   }
-  return paths;
+  paths['/v1/providers/teams/{providerAccountId}/activities'] = {
+    post: {
+      operationId: 'receiveTeamsActivity',
+      tags: ['Providers'],
+      summary: 'Receive an authenticated Microsoft Teams activity.',
+      description:
+        'Available in full and ops profiles only for an account registered by an inbound Teams client. Authentication uses the Bot Framework JWT signature, issuer and bot audience, followed by the configured tenant check. A success response follows durable message saving. Outbound-only processes return 503 without consuming the body.',
+      security: [{ botFrameworkAuth: [] }],
+      'x-gantry-required-scopes': [],
+      parameters: [
+        {
+          name: 'providerAccountId',
+          in: 'path',
+          required: true,
+          schema: { type: 'string' },
+        },
+      ],
+      requestBody: {
+        required: true,
+        content: {
+          'application/json': {
+            schema: {
+              type: 'object',
+              description:
+                'Microsoft Bot Framework activity. Gantry accepts text messages and Adaptive Card submits; other authenticated activities refresh routing.',
+            },
+          },
+        },
+      },
+      responses: {
+        '200': {
+          description:
+            'Activity saved or action handled. Adaptive Card invokes return the Microsoft invoke response envelope.',
+        },
+        '400': { description: 'Invalid activity.' },
+        '401': {
+          description:
+            'Missing or invalid Bot Framework token, signature or audience.',
+        },
+        '403': {
+          description: 'Activity tenant does not match the configured tenant.',
+        },
+        '500': {
+          description:
+            'Message could not be saved or action handling failed. Retry the activity.',
+        },
+        '503': {
+          description:
+            'No inbound Teams client is registered for this account.',
+        },
+      },
+    },
+  };
+  return {
+    ...paths,
+    ...onboardingOpenApiPaths,
+    '/ui/api/diagnostics': {
+      get: {
+        operationId: 'getBrowserDiagnostics',
+        summary:
+          'Read runtime readiness and checks for the signed-in Console, including while draining.',
+        security: [{ browserSession: [] }, { hostedBrowserSession: [] }],
+        'x-gantry-required-scopes': ['sessions:read'],
+        responses: {
+          '200': response(
+            'Current process checks, even when the runtime is not ready.',
+            {
+              type: 'object',
+              required: ['ready', 'draining', 'checks'],
+              properties: {
+                ready: { type: 'boolean' },
+                draining: { type: 'boolean' },
+                liveCapacity: {
+                  type: 'string',
+                  enum: ['available', 'saturated'],
+                },
+                checks: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    required: ['name', 'status'],
+                    properties: {
+                      name: { type: 'string' },
+                      status: { type: 'string', enum: ['pass', 'fail'] },
+                    },
+                  },
+                },
+              },
+            },
+          ),
+          '401': response('Sign in is required.', { type: 'object' }),
+          '403': response('Access denied.', { type: 'object' }),
+        },
+      },
+    },
+    '/ui/api/activity': {
+      get: {
+        operationId: 'listBrowserActivity',
+        summary:
+          'List recorded events in the signed-in workspace, newest first, for administrators and viewers.',
+        security: [{ browserSession: [] }, { hostedBrowserSession: [] }],
+        'x-gantry-required-scopes': ['sessions:read'],
+        parameters: [auditPageParameter],
+        responses: {
+          ...auditPageResponses,
+          '403': response('Access denied.', { type: 'object' }),
+        },
+      },
+    },
+    [memoriesPath]: { get: memoriesOperation },
+    [memoryEnginePath]: { get: memoryEngineOperation },
+    [capacityPath]: { get: capacityOperation },
+    '/ui/api/guardrails': {
+      get: {
+        operationId: 'getBrowserGuardrails',
+        summary:
+          'Show administrators configured guardrail counts, auto-approve mode and sandbox limits without rules or paths.',
+        security: [{ browserSession: [] }, { hostedBrowserSession: [] }],
+        'x-gantry-required-scopes': ['agents:admin'],
+        responses: {
+          '200': response('Configured guardrail settings.', guardrailsSchema),
+          '401': response('Sign in is required.', { type: 'object' }),
+          '403': response('Access denied.', { type: 'object' }),
+        },
+      },
+    },
+    '/ui/api/models': {
+      get: {
+        operationId: 'listBrowserModels',
+        summary:
+          'List catalog models and routes with active credentials for the signed-in app.',
+        security: [{ browserSession: [] }, { hostedBrowserSession: [] }],
+        'x-gantry-required-scopes': ['sessions:read'],
+        responses: {
+          '200': response('Catalog entries and their configuration status.', {
+            type: 'object',
+            required: ['models'],
+            properties: {
+              models: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  required: ['id', 'displayName', 'routeLabel', 'available'],
+                  properties: {
+                    id: { type: 'string' },
+                    displayName: { type: 'string' },
+                    routeLabel: { type: 'string' },
+                    available: { type: 'boolean' },
+                  },
+                },
+              },
+            },
+          }),
+          '401': response('Sign in is required.', { type: 'object' }),
+          '403': response('Access denied.', { type: 'object' }),
+        },
+      },
+    },
+    '/ui/api/jobs': {
+      get: {
+        operationId: 'listBrowserJobs',
+        summary: 'List visible jobs and schedules for the signed-in app.',
+        security: [{ browserSession: [] }, { hostedBrowserSession: [] }],
+        'x-gantry-required-scopes': ['jobs:read'],
+        responses: {
+          '200': response('Up to 500 jobs.', {
+            type: 'object',
+            required: ['jobs'],
+            properties: { jobs: { type: 'array', items: { type: 'object' } } },
+          }),
+          '401': response('Sign in is required.', { type: 'object' }),
+        },
+      },
+    },
+    '/ui/api/jobs/{jobId}': {
+      get: {
+        operationId: 'getBrowserJob',
+        summary: 'Read a job and its recent runs for the signed-in app.',
+        security: [{ browserSession: [] }, { hostedBrowserSession: [] }],
+        'x-gantry-required-scopes': ['jobs:read'],
+        parameters: [
+          {
+            name: 'jobId',
+            in: 'path',
+            required: true,
+            schema: { type: 'string' },
+          },
+        ],
+        responses: {
+          '200': response('Job and up to 50 recent runs, newest first.', {
+            type: 'object',
+            required: ['job', 'runs'],
+            properties: {
+              job: { type: 'object' },
+              runs: { type: 'array', items: { type: 'object' } },
+            },
+          }),
+          '401': response('Sign in is required.', { type: 'object' }),
+          '404': response('Job not found or outside this app.', {
+            type: 'object',
+          }),
+        },
+      },
+    },
+    '/ui/api/questions': {
+      get: {
+        operationId: 'listBrowserQuestions',
+        summary:
+          'List waiting questions, choices and saved progress for the signed-in app.',
+        description:
+          'Viewers and administrators can read questions. Permission requests are excluded.',
+        security: [{ browserSession: [] }, { hostedBrowserSession: [] }],
+        'x-gantry-required-scopes': ['sessions:read'],
+        responses: {
+          '200': response('Pending question requests.', {
+            type: 'object',
+            required: ['role', 'questions'],
+            properties: {
+              role: { enum: ['viewer', 'administrator'] },
+              questions: { type: 'array', items: { type: 'object' } },
+            },
+          }),
+          '401': response('Sign in is required.', { type: 'object' }),
+        },
+      },
+    },
+    '/ui/api/questions/{requestId}/answer': {
+      post: {
+        operationId: 'answerBrowserQuestion',
+        summary: 'Finish a waiting question with the selected choices.',
+        description:
+          'Requires an administrator session, the canonical Origin and a valid CSRF token. Supply zero-based option indexes for every unanswered question. Completed answers are preserved.',
+        security: [{ browserSession: [] }, { hostedBrowserSession: [] }],
+        'x-gantry-required-scopes': ['sessions:write'],
+        parameters: [
+          {
+            name: 'requestId',
+            in: 'path',
+            required: true,
+            schema: { type: 'string' },
+          },
+          {
+            name: 'x-csrf-token',
+            in: 'header',
+            required: true,
+            schema: { type: 'string' },
+          },
+        ],
+        requestBody: jsonRequestBody(questionAnswerSchema.toJSONSchema()),
+        responses: {
+          '200': response('Answer saved.', {
+            type: 'object',
+            required: ['resolved'],
+            properties: { resolved: { const: true } },
+          }),
+          '400': errors['400'],
+          '403': response(
+            'Administrator access, the canonical Origin and a valid CSRF token are required.',
+            { type: 'object' },
+          ),
+          '409': response('The request could not be completed.', {
+            type: 'object',
+          }),
+        },
+      },
+    },
+    ...employeeDeletionOpenApiPaths,
+    ...archiveOpenApiPaths,
+    '/ui/api/agents/{agentId}/workflow-map': {
+      get: {
+        operationId: 'getBrowserAgentWorkflowMap',
+        summary:
+          'Read employee conversations, jobs, model, sources and approvers.',
+        description:
+          'Requires an administrator browser session. Cross-site reads are refused. The employee must belong to the session app.',
+        security: [{ browserSession: [] }, { hostedBrowserSession: [] }],
+        'x-gantry-required-scopes': ['agents:admin'],
+        parameters: [ids.agent],
+        responses: {
+          '200': response('Relationships grouped by kind, then label and id.', {
+            type: 'object',
+            required: ['relationships'],
+            properties: {
+              relationships: { type: 'array', items: { type: 'object' } },
+            },
+          }),
+          '401': response('Sign in is required.', { type: 'object' }),
+          '403': response(
+            'Administrator and same-origin access are required.',
+            { type: 'object' },
+          ),
+          '404': response('Employee not found in this app.', {
+            type: 'object',
+          }),
+        },
+      },
+    },
+    '/ui/api/agents/{agentId}/audit': {
+      get: {
+        operationId: 'getBrowserAgentAudit',
+        summary: 'Read employee audit pages, newest first.',
+        description:
+          'Requires an administrator browser session. Cross-site reads are refused. Returns 50 events per page ordered by creation time and event id descending, without event payloads. Runtime cursor subscriptions keep their ascending order.',
+        security: [{ browserSession: [] }, { hostedBrowserSession: [] }],
+        'x-gantry-required-scopes': ['agents:admin'],
+        parameters: [ids.agent, auditPageParameter],
+        responses: {
+          ...auditPageResponses,
+          '403': response(
+            'Administrator and same-origin access are required.',
+            { type: 'object' },
+          ),
+          '404': response('Employee not found in this app.', {
+            type: 'object',
+          }),
+        },
+      },
+    },
+    '/ui/api/conversations': {
+      get: {
+        operationId: 'listBrowserConversations',
+        summary:
+          'List active conversations for the signed-in app. Include archived and disabled conversations on request.',
+        security: [{ browserSession: [] }, { hostedBrowserSession: [] }],
+        'x-gantry-required-scopes': ['conversations:read'],
+        parameters: [
+          {
+            name: 'includeInactive',
+            in: 'query',
+            schema: includeInactiveSchema.toJSONSchema(),
+          },
+        ],
+        responses: {
+          '200': response('Conversations in this app.', {
+            type: 'object',
+            required: ['conversations'],
+            properties: {
+              conversations: { type: 'array', items: { type: 'object' } },
+            },
+          }),
+          '400': response('Invalid filter.', { type: 'object' }),
+          '401': response('Sign in is required.', { type: 'object' }),
+          '403': response('Viewer access is required.', { type: 'object' }),
+        },
+      },
+    },
+    '/ui/api/conversations/{conversationId}/messages': {
+      get: {
+        operationId: 'listBrowserConversationMessages',
+        summary:
+          'Read the latest 50 messages in the selected conversation, oldest first.',
+        security: [{ browserSession: [] }, { hostedBrowserSession: [] }],
+        'x-gantry-required-scopes': ['messages:read'],
+        parameters: [
+          {
+            name: 'conversationId',
+            in: 'path',
+            required: true,
+            schema: { type: 'string' },
+          },
+        ],
+        responses: {
+          '200': response('Recent messages for display.', {
+            type: 'object',
+            required: ['messages'],
+            properties: {
+              messages: {
+                type: 'array',
+                maxItems: 50,
+                items: {
+                  type: 'object',
+                  required: ['id', 'sender', 'createdAt', 'text'],
+                  properties: {
+                    id: { type: 'string' },
+                    sender: { type: 'string' },
+                    createdAt: { type: 'string', format: 'date-time' },
+                    text: { type: 'string' },
+                  },
+                },
+              },
+            },
+          }),
+          '401': response('Sign in is required.', { type: 'object' }),
+          '403': response('Access to this conversation is required.', {
+            type: 'object',
+          }),
+          '404': response('Conversation not found.', { type: 'object' }),
+        },
+      },
+    },
+    '/ui/api/channel-accounts/{providerAccountId}/conversations/{conversationId}/join':
+      {
+        post: {
+          operationId: 'joinBrowserChannelConversation',
+          summary:
+            'Confirm membership or join a public channel before installation.',
+          description:
+            'Requires an administrator browser session, canonical Origin and synchronizer CSRF token. Uses the selected account credentials; private channels require an invite. Provider failures retain their typed guidance.',
+          security: [{ browserSession: [] }, { hostedBrowserSession: [] }],
+          parameters: [
+            ...['providerAccountId', 'conversationId'].map((name) => ({
+              name,
+              in: 'path',
+              required: true,
+              schema: { type: 'string' },
+            })),
+            ...['Origin', 'X-CSRF-Token'].map((name) => ({
+              name,
+              in: 'header',
+              required: true,
+              schema: { type: 'string' },
+            })),
+          ],
+          responses: {
+            '200': response(
+              'The provider confirms membership. No membership copy is persisted.',
+              {
+                type: 'object',
+                required: ['conversation'],
+                properties: {
+                  conversation: {
+                    type: 'object',
+                    required: [
+                      'id',
+                      'providerAccountId',
+                      'kind',
+                      'status',
+                      'joined',
+                      'createdAt',
+                      'updatedAt',
+                    ],
+                    properties: {
+                      id: { type: 'string' },
+                      providerAccountId: { type: 'string' },
+                      kind: { type: 'string' },
+                      title: { type: 'string' },
+                      status: { type: 'string' },
+                      createdAt: { type: 'string', format: 'date-time' },
+                      updatedAt: { type: 'string', format: 'date-time' },
+                      joined: { type: 'boolean', const: true },
+                    },
+                  },
+                },
+              },
+            ),
+            ...errors,
+          },
+        },
+      },
+  };
 }
 
 export const GANTRY_OPENAPI_DOCUMENT = {
@@ -116,6 +589,7 @@ export const GANTRY_OPENAPI_DOCUMENT = {
     },
   ],
   tags: [
+    { name: 'Onboarding', description: 'Browser-only first employee setup.' },
     { name: 'System', description: 'Runtime health and diagnostics.' },
     { name: 'Agents', description: 'Agent identity and administration.' },
     { name: 'Capabilities', description: 'Capability selection.' },
@@ -142,6 +616,27 @@ export const GANTRY_OPENAPI_DOCUMENT = {
   paths: buildPaths(),
   components: {
     securitySchemes: {
+      browserSession: {
+        type: 'apiKey',
+        in: 'cookie',
+        name: 'gantry_session',
+        description:
+          'Local browser session. Onboarding requires administrator access and rejects Bearer credentials.',
+      },
+      hostedBrowserSession: {
+        type: 'apiKey',
+        in: 'cookie',
+        name: '__Host-gantry-session',
+        description:
+          'Hosted browser session. Onboarding requires administrator access and rejects Bearer credentials.',
+      },
+      botFrameworkAuth: {
+        type: 'http',
+        scheme: 'bearer',
+        bearerFormat: 'Bot Framework JWT',
+        description:
+          'Microsoft Bot Connector service token for the configured bot app ID. Gantry control tokens do not authenticate Teams activities.',
+      },
       bearerAuth: {
         type: 'http',
         scheme: 'bearer',

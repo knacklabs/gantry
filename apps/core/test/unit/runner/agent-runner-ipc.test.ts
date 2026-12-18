@@ -1,6 +1,7 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { pathToFileURL } from 'url';
 import { spawn } from 'child_process';
 import { generateKeyPairSync } from 'crypto';
 
@@ -161,18 +162,15 @@ function createRunnerFixture(): {
     ),
     path.join(adapterDir, 'native-sdk-skills.ts'),
   );
+  for (const file of ['permission-ipc-client.ts', 'ipc-response-wait.ts']) {
+    fs.copyFileSync(
+      path.resolve('apps/core/src/runner', file),
+      path.join(runnerDir, file),
+    );
+  }
   fs.copyFileSync(
     path.resolve('apps/core/src/runner/logging.ts'),
     path.join(runnerDir, 'logging.ts'),
-  );
-  fs.copyFileSync(
-    path.resolve('apps/core/src/runner/gantry-mcp-tool-surface.ts'),
-    path.join(runnerDir, 'gantry-mcp-tool-surface.ts'),
-  );
-  fs.mkdirSync(path.join(runnerDir, 'mcp'), { recursive: true });
-  fs.copyFileSync(
-    path.resolve('apps/core/src/runner/mcp/tool-provider-affinity.ts'),
-    path.join(runnerDir, 'mcp', 'tool-provider-affinity.ts'),
   );
   fs.copyFileSync(
     path.resolve('apps/core/src/runner/gantry-agent-system-prompt.ts'),
@@ -184,6 +182,14 @@ function createRunnerFixture(): {
     // silently broke whenever a new shared module became runner-reachable
     filter: (src) => fs.lstatSync(src).isDirectory() || src.endsWith('.ts'),
   });
+  fs.copyFileSync(
+    path.resolve('apps/core/src/runner/steering-inbox.ts'),
+    path.join(runnerDir, 'steering-inbox.ts'),
+  );
+  fs.copyFileSync(
+    path.resolve('apps/core/src/runner/runner-ipc-input.ts'),
+    path.join(runnerDir, 'runner-ipc-input.ts'),
+  );
   fs.copyFileSync(
     path.resolve('apps/core/src/runner/runtime-signal-pump.ts'),
     path.join(runnerDir, 'runtime-signal-pump.ts'),
@@ -231,6 +237,7 @@ function createRunnerFixture(): {
     `
 import fs from 'fs';
 import path from 'path';
+import { pathToFileURL } from 'url';
 import { sign as cryptoSign } from 'crypto';
 
 export const SYSTEM_PROMPT_DYNAMIC_BOUNDARY = '__SYSTEM_PROMPT_DYNAMIC_BOUNDARY__';
@@ -257,7 +264,7 @@ function writeInput(name, text) {
   fs.mkdirSync(inputDir, { recursive: true });
   fs.writeFileSync(
     path.join(inputDir, name),
-    JSON.stringify({ type: 'message', text }),
+    JSON.stringify({ type: 'message', text, renderedText: text, messages: [{ messageId: name, providerRef: null }], commandId: name }),
   );
 }
 
@@ -381,7 +388,7 @@ export async function* query({ prompt, options }) {
     appendRecord(call);
     if (process.env.TEST_EXIT_AFTER_QUERY === '1') {
       fs.mkdirSync(process.env.GANTRY_IPC_INPUT_DIR, { recursive: true });
-      fs.writeFileSync(path.join(process.env.GANTRY_IPC_INPUT_DIR, '_close'), '');
+      fs.writeFileSync(path.join(process.env.GANTRY_IPC_INPUT_DIR, '_close'), JSON.stringify({ reason: 'end' }));
     }
     return;
   }
@@ -665,19 +672,16 @@ export async function* query({ prompt, options }) {
     if (process.env.TEST_ACTIVE_INPUT_ORDER === '1') {
       writeInput('001-active-first.json', 'active follow-up first');
       writeInput('002-active-second.json', 'active follow-up second');
-      await delay(700);
       yield { type: 'result', subtype: 'success', result: 'runner-ok' };
-      for (let i = 0; i < 2; i += 1) {
-        const next = await nextWithTimeout(iterator, 1500);
-        if (next && !next.done) {
-          call.streamMessages.push(next.value.message.content);
-        }
-      }
+      // Late messages now share one prompt. Only the next assistant confirms it.
+      const next = await nextWithTimeout(iterator, 1500);
+      if (next && !next.done) call.streamMessages.push(next.value.message.content);
+      yield { type: 'assistant', parent_tool_use_id: null, message: { content: [] } };
       appendRecord(call);
       if (process.env.TEST_EXIT_AFTER_QUERY === '1') {
         setTimeout(() => {
           fs.mkdirSync(process.env.GANTRY_IPC_INPUT_DIR, { recursive: true });
-          fs.writeFileSync(path.join(process.env.GANTRY_IPC_INPUT_DIR, '_close'), '');
+          fs.writeFileSync(path.join(process.env.GANTRY_IPC_INPUT_DIR, '_close'), JSON.stringify({ reason: 'end' }));
         }, 20);
       }
       return;
@@ -719,7 +723,7 @@ export async function* query({ prompt, options }) {
     }
 
     if (process.env.TEST_CREATE_CLOSE_DURING_QUERY === '1') {
-      fs.writeFileSync(path.join(process.env.GANTRY_IPC_INPUT_DIR, '_close'), '');
+      fs.writeFileSync(path.join(process.env.GANTRY_IPC_INPUT_DIR, '_close'), JSON.stringify({ reason: 'end' }));
       const closed = await nextWithTimeout(iterator, 1500);
       call.streamEnded = Boolean(closed?.done);
     }
@@ -749,7 +753,7 @@ export async function* query({ prompt, options }) {
     if (process.env.TEST_EXIT_AFTER_QUERY === '1') {
       setTimeout(() => {
         fs.mkdirSync(process.env.GANTRY_IPC_INPUT_DIR, { recursive: true });
-        fs.writeFileSync(path.join(process.env.GANTRY_IPC_INPUT_DIR, '_close'), '');
+        fs.writeFileSync(path.join(process.env.GANTRY_IPC_INPUT_DIR, '_close'), JSON.stringify({ reason: 'end' }));
       }, 20);
     }
     return;
@@ -785,7 +789,7 @@ export async function* query({ prompt, options }) {
     if (process.env.TEST_EXIT_AFTER_QUERY === '1') {
       setTimeout(() => {
         fs.mkdirSync(process.env.GANTRY_IPC_INPUT_DIR, { recursive: true });
-        fs.writeFileSync(path.join(process.env.GANTRY_IPC_INPUT_DIR, '_close'), '');
+        fs.writeFileSync(path.join(process.env.GANTRY_IPC_INPUT_DIR, '_close'), JSON.stringify({ reason: 'end' }));
       }, 20);
     }
     return;
@@ -861,7 +865,7 @@ export async function* query({ prompt, options }) {
   if (process.env.TEST_EXIT_AFTER_QUERY === '1') {
     setTimeout(() => {
       fs.mkdirSync(process.env.GANTRY_IPC_INPUT_DIR, { recursive: true });
-      fs.writeFileSync(path.join(process.env.GANTRY_IPC_INPUT_DIR, '_close'), '');
+      fs.writeFileSync(path.join(process.env.GANTRY_IPC_INPUT_DIR, '_close'), JSON.stringify({ reason: 'end' }));
     }, 20);
   }
 }
@@ -899,11 +903,18 @@ async function runRunner(
 ): Promise<{ stdout: string; stderr: string; exitCode: number | null }> {
   const child = spawn(
     process.execPath,
-    [path.resolve('node_modules/tsx/dist/cli.mjs'), fixture.runnerPath],
+    [
+      '--import',
+      pathToFileURL(path.resolve('node_modules/tsx/dist/loader.mjs')).href,
+      fixture.runnerPath,
+    ],
     {
       cwd: fixture.root,
       env: {
         ...process.env,
+        HOME: fixture.root,
+        USERPROFILE: fixture.root,
+        XDG_CONFIG_HOME: path.join(fixture.root, 'config'),
         GANTRY_IPC_DIR: fixture.ipcDir,
         GANTRY_IPC_INPUT_DIR: fixture.inputDir,
         GANTRY_IPC_AUTH_TOKEN: 'runner-test-token',
@@ -940,18 +951,23 @@ async function runRunner(
   child.stdin.end(JSON.stringify(input));
 
   const exitCode = await new Promise<number | null>((resolve, reject) => {
+    let timedOut = false;
     const timeout = setTimeout(() => {
+      timedOut = true;
       child.kill('SIGKILL');
-      reject(
-        new Error(`runner timed out\nstdout:\n${stdout}\nstderr:\n${stderr}`),
-      );
     }, timeoutMs);
     child.on('error', (err) => {
       clearTimeout(timeout);
       reject(err);
     });
-    child.on('exit', (code) => {
+    child.on('close', (code) => {
       clearTimeout(timeout);
+      if (timedOut) {
+        reject(
+          new Error(`runner timed out\nstdout:\n${stdout}\nstderr:\n${stderr}`),
+        );
+        return;
+      }
       resolve(code);
     });
   });
@@ -1153,7 +1169,7 @@ describe('agent-runner IPC lifecycle', () => {
         },
       );
 
-      expect(result.exitCode).toBe(1);
+      expect(result.exitCode, result.stderr).toBe(1);
       expect(result.stderr).toContain(
         'modelCredentialEnv.HTTP_PROXY is not supported.',
       );
@@ -1450,7 +1466,7 @@ describe('agent-runner IPC lifecycle', () => {
         { TEST_EXIT_AFTER_QUERY: '1' },
       );
 
-      expect(result.exitCode).toBe(1);
+      expect(result.exitCode, result.stderr).toBe(1);
       expect(result.stderr).toContain(
         'modelCredentialEnv.ANTHROPIC_MODEL is not supported.',
       );
@@ -1485,7 +1501,7 @@ describe('agent-runner IPC lifecycle', () => {
         ]),
       });
 
-      expect(result.exitCode).toBe(1);
+      expect(result.exitCode, result.stderr).toBe(1);
       expect(result.stderr).toContain('Host-private browser MCP servers');
       expect(fs.existsSync(fixture.recordPath)).toBe(false);
       expect(fs.existsSync(mcpConfigPath)).toBe(false);
@@ -1531,7 +1547,7 @@ describe('agent-runner IPC lifecycle', () => {
         },
       );
 
-      expect(result.exitCode).toBe(0);
+      expect(result.exitCode, result.stderr).toBe(0);
       const call = readRecord(fixture.recordPath).calls[0];
       const githubMcp = call?.mcpServers?.github as
         | { env?: Record<string, string> }
@@ -1577,7 +1593,7 @@ describe('agent-runner IPC lifecycle', () => {
         ]),
       });
 
-      expect(result.exitCode).toBe(1);
+      expect(result.exitCode, result.stderr).toBe(1);
       expect(result.stderr).toContain('Host-private browser MCP servers');
       expect(fs.existsSync(fixture.recordPath)).toBe(false);
       expect(fs.existsSync(mcpConfigPath)).toBe(false);
@@ -1598,7 +1614,7 @@ describe('agent-runner IPC lifecycle', () => {
         GANTRY_IPC_RESPONSE_VERIFY_KEY: fixture.responseVerifyKey,
       });
 
-      expect(result.exitCode).toBe(0);
+      expect(result.exitCode, result.stderr).toBe(0);
       const sdkEnv = readRecord(fixture.recordPath).calls[0]?.sdkEnv || {};
       expect(sdkEnv.ANTHROPIC_API_KEY).toBe('placeholder');
       expect(sdkEnv.CLAUDE_CODE_OAUTH_TOKEN).toBeUndefined();
@@ -1614,7 +1630,7 @@ describe('agent-runner IPC lifecycle', () => {
         TEST_EXIT_AFTER_QUERY: '1',
       });
 
-      expect(developerResult.exitCode).toBe(0);
+      expect(developerResult.exitCode, developerResult.stderr).toBe(0);
       const developerCall = readRecord(developerFixture.recordPath).calls[0];
       expect(developerCall?.settings?.includeGitInstructions).toBe(false);
       expect(systemPromptText(developerCall)).toContain(
@@ -1639,7 +1655,7 @@ describe('agent-runner IPC lifecycle', () => {
         },
       );
 
-      expect(assistantResult.exitCode).toBe(0);
+      expect(assistantResult.exitCode, assistantResult.stderr).toBe(0);
       const assistantCall = readRecord(assistantFixture.recordPath).calls[0];
       expect(assistantCall?.settings?.includeGitInstructions).toBe(false);
       expect(systemPromptText(assistantCall)).toContain(
@@ -1671,7 +1687,7 @@ describe('agent-runner IPC lifecycle', () => {
         },
       );
 
-      expect(result.exitCode).toBe(0);
+      expect(result.exitCode, result.stderr).toBe(0);
       const call = readRecord(fixture.recordPath).calls[0];
       expect(call?.tools).toContain('Skill');
       expect(call?.allowedTools).toBeUndefined();
@@ -1713,7 +1729,7 @@ describe('agent-runner IPC lifecycle', () => {
         TEST_EXIT_AFTER_QUERY: '1',
       });
 
-      expect(result.exitCode).toBe(0);
+      expect(result.exitCode, result.stderr).toBe(0);
       const call = readRecord(fixture.recordPath).calls[0];
       expect(call?.promptKind).toBe('string');
       expect(call?.stringPrompt).toBe('/model');
@@ -1749,7 +1765,7 @@ describe('agent-runner IPC lifecycle', () => {
         },
       );
 
-      expect(result.exitCode).toBe(0);
+      expect(result.exitCode, result.stderr).toBe(0);
       const call = readRecord(fixture.recordPath).calls[0];
       expect(call?.tools).toEqual(
         expect.arrayContaining(['Bash', 'Write', 'Edit']),
@@ -1775,7 +1791,7 @@ describe('agent-runner IPC lifecycle', () => {
         },
       );
 
-      expect(result.exitCode).toBe(0);
+      expect(result.exitCode, result.stderr).toBe(0);
       const call = readRecord(fixture.recordPath).calls[0];
       expect(call?.permissionDecision).toEqual(
         expect.objectContaining({
@@ -1882,13 +1898,16 @@ describe('agent-runner IPC lifecycle', () => {
     async () => {
       const fixture = createRunnerFixture();
       fs.mkdirSync(fixture.inputDir, { recursive: true });
-      fs.writeFileSync(path.join(fixture.inputDir, '_close'), '');
+      fs.writeFileSync(
+        path.join(fixture.inputDir, '_close'),
+        JSON.stringify({ reason: 'end' }),
+      );
 
       const result = await runRunner(fixture, baseInput(), {
         TEST_EXIT_AFTER_QUERY: '1',
       });
 
-      expect(result.exitCode).toBe(0);
+      expect(result.exitCode, result.stderr).toBe(0);
       const record = readRecord(fixture.recordPath);
       expect(record.calls).toHaveLength(1);
       expect(record.calls[0]?.closeExistsAtQueryStart).toBe(false);
@@ -1901,7 +1920,10 @@ describe('agent-runner IPC lifecycle', () => {
     async () => {
       const fixture = createRunnerFixture();
       fs.mkdirSync(fixture.inputDir, { recursive: true });
-      fs.writeFileSync(path.join(fixture.inputDir, '_close'), '');
+      fs.writeFileSync(
+        path.join(fixture.inputDir, '_close'),
+        JSON.stringify({ reason: 'end' }),
+      );
       writeJson(path.join(fixture.inputDir, '001-pending.json'), {
         type: 'message',
         text: 'pending startup context after stale close',
@@ -1911,7 +1933,7 @@ describe('agent-runner IPC lifecycle', () => {
         TEST_EXIT_AFTER_QUERY: '1',
       });
 
-      expect(result.exitCode).toBe(0);
+      expect(result.exitCode, result.stderr).toBe(0);
       const call = readRecord(fixture.recordPath).calls[0];
       expect(call?.closeExistsAtQueryStart).toBe(false);
       expect(call?.streamMessages?.[0]).toContain(
@@ -1931,20 +1953,29 @@ describe('agent-runner IPC lifecycle', () => {
       writeJson(path.join(fixture.inputDir, '001-first.json'), {
         type: 'message',
         text: 'startup first',
+        commandId: 'startup-first',
       });
       writeJson(path.join(fixture.inputDir, '002-second.json'), {
         type: 'message',
         text: 'startup second',
+        commandId: 'startup-second',
       });
 
       const result = await runRunner(fixture, baseInput(), {
         TEST_EXIT_AFTER_QUERY: '1',
       });
 
-      expect(result.exitCode).toBe(0);
+      expect(result.exitCode, result.stderr).toBe(0);
       const firstMessage = readRecord(fixture.recordPath).calls[0]
         ?.streamMessages?.[0] as string | undefined;
       expect(firstMessage).toContain('initial prompt');
+      expect(readRunnerOutputs(result.stdout)).toContainEqual({
+        status: 'success',
+        result: null,
+        deliveredCommandIds: ['startup-first', 'startup-second'],
+      });
+      expect(firstMessage).toContain('startup first');
+      expect(firstMessage).toContain('startup second');
       expect(firstMessage?.indexOf('startup first')).toBeLessThan(
         firstMessage?.indexOf('startup second') ?? -1,
       );
@@ -1970,7 +2001,7 @@ describe('agent-runner IPC lifecycle', () => {
         },
       );
 
-      expect(result.exitCode).toBe(0);
+      expect(result.exitCode, result.stderr).toBe(0);
       const call = readRecord(fixture.recordPath).calls[0];
       expect(call?.persistSession).toBe(true);
       expect(call?.resume).toBe('stale-sdk-session');
@@ -2051,7 +2082,7 @@ describe('agent-runner IPC lifecycle', () => {
         RUNNER_IPC_TEST_TIMEOUT_MS,
       );
 
-      expect(result.exitCode).toBe(1);
+      expect(result.exitCode, result.stderr).toBe(1);
       expect(readRunnerOutputs(result.stdout)).toEqual(
         expect.arrayContaining([
           expect.objectContaining({
@@ -2078,7 +2109,7 @@ describe('agent-runner IPC lifecycle', () => {
         },
       );
 
-      expect(result.exitCode).toBe(1);
+      expect(result.exitCode, result.stderr).toBe(1);
       expect(readRecord(fixture.recordPath).calls[0]?.resume).toBe(
         'stale-sdk-session',
       );
@@ -2106,7 +2137,7 @@ describe('agent-runner IPC lifecycle', () => {
         TEST_EXIT_AFTER_QUERY: '1',
       });
 
-      expect(result.exitCode).toBe(1);
+      expect(result.exitCode, result.stderr).toBe(1);
       expect(readRecord(fixture.recordPath).calls[0]?.resume).toBeUndefined();
       expect(readRunnerOutputs(result.stdout)).toEqual(
         expect.arrayContaining([
@@ -2132,7 +2163,7 @@ describe('agent-runner IPC lifecycle', () => {
         baseInput({ prompt: '/compact' }),
       );
 
-      expect(result.exitCode).toBe(0);
+      expect(result.exitCode, result.stderr).toBe(0);
       const call = readRecord(fixture.recordPath).calls[0];
       expect(call?.promptKind).toBe('stream');
       expect(call?.streamMessages?.[0]).toBe('/compact');
@@ -2160,7 +2191,7 @@ describe('agent-runner IPC lifecycle', () => {
         },
       );
 
-      expect(result.exitCode).toBe(0);
+      expect(result.exitCode, result.stderr).toBe(0);
       const call = readRecord(fixture.recordPath).calls[0];
       expect(call?.persistSession).toBe(false);
       expect(call?.resume).toBeUndefined();
@@ -2181,7 +2212,7 @@ describe('agent-runner IPC lifecycle', () => {
         TEST_EXIT_AFTER_QUERY: '1',
       });
 
-      expect(result.exitCode).toBe(0);
+      expect(result.exitCode, result.stderr).toBe(0);
       expect(result.stdout).toContain('"compactBoundary":true');
     },
     RUNNER_IPC_TEST_TIMEOUT_MS,
@@ -2242,7 +2273,7 @@ describe('agent-runner IPC lifecycle', () => {
         TEST_EXIT_AFTER_QUERY: '1',
       });
 
-      expect(result.exitCode).toBe(0);
+      expect(result.exitCode, result.stderr).toBe(0);
       const firstMessage = readRecord(fixture.recordPath).calls[0]
         ?.streamMessages?.[0] as string | undefined;
       expect(firstMessage).toContain('initial prompt');
@@ -2272,13 +2303,17 @@ describe('agent-runner IPC lifecycle', () => {
         SLOW_RUNNER_IPC_TEST_TIMEOUT_MS,
       );
 
-      expect(result.exitCode).toBe(0);
+      expect(result.exitCode, result.stderr).toBe(0);
       const messages = readRecord(fixture.recordPath).calls[0]?.streamMessages;
       expect(messages).toEqual([
         'initial prompt',
-        'active follow-up first',
-        'active follow-up second',
+        'active follow-up first\nactive follow-up second',
       ]);
+      expect(
+        readRunnerOutputs(result.stdout).flatMap(
+          (frame) => frame.deliveredCommandIds ?? [],
+        ),
+      ).toEqual(['001-active-first.json', '002-active-second.json']);
     },
     SLOW_RUNNER_IPC_TEST_TIMEOUT_MS,
   );
@@ -2292,7 +2327,7 @@ describe('agent-runner IPC lifecycle', () => {
         TEST_CREATE_CLOSE_DURING_QUERY: '1',
       });
 
-      expect(result.exitCode).toBe(0);
+      expect(result.exitCode, result.stderr).toBe(0);
       const call = readRecord(fixture.recordPath).calls[0];
       expect(call?.streamEnded).toBe(true);
       const outputs = readRunnerOutputs(result.stdout);
@@ -2313,7 +2348,7 @@ describe('agent-runner IPC lifecycle', () => {
         TEST_EXIT_AFTER_QUERY: '1',
       });
 
-      expect(result.exitCode).toBe(0);
+      expect(result.exitCode, result.stderr).toBe(0);
       expect(result.stdout).toContain(
         '"interactionBoundary":"user_interaction"',
       );
@@ -2339,7 +2374,7 @@ describe('agent-runner IPC lifecycle', () => {
         },
       );
 
-      expect(result.exitCode).toBe(0);
+      expect(result.exitCode, result.stderr).toBe(0);
       const call = readRecord(fixture.recordPath).calls[0];
       expect(systemPromptText(call)).toContain('compiled system profile');
       expect(systemPromptText(call)).toContain(
@@ -2368,10 +2403,11 @@ describe('agent-runner IPC lifecycle', () => {
 
       const result = await runRunner(fixture, baseInput(), {
         TEST_PERMISSION_DECISION: 'approve',
+        TEST_PERMISSION_MODE: 'allow_once',
         TEST_EXIT_AFTER_QUERY: '1',
       });
 
-      expect(result.exitCode).toBe(0);
+      expect(result.exitCode, result.stderr).toBe(0);
       expect(result.stdout).toContain(
         '"interactionBoundary":"user_interaction"',
       );
@@ -2437,6 +2473,7 @@ describe('agent-runner IPC lifecycle', () => {
 
       const result = await runRunner(fixture, baseInput(), {
         TEST_PERMISSION_DECISION: 'approve',
+        TEST_PERMISSION_MODE: 'allow_once',
         TEST_PERMISSION_COMMAND: command,
         TEST_PERMISSION_DANGEROUSLY_DISABLE_SANDBOX: '1',
         TEST_EXIT_AFTER_QUERY: '1',
@@ -2486,12 +2523,13 @@ describe('agent-runner IPC lifecycle', () => {
 
       const grantableResult = await runRunner(grantableFixture, baseInput(), {
         TEST_PERMISSION_DECISION: 'approve',
+        TEST_PERMISSION_MODE: 'allow_once',
         TEST_PERMISSION_TOOL_NAME: 'mcp__gantry__admin_permission_list',
         TEST_PERMISSION_SCOPE: 'environment:staging',
         TEST_EXIT_AFTER_QUERY: '1',
       });
 
-      expect(grantableResult.exitCode).toBe(0);
+      expect(grantableResult.exitCode, grantableResult.stderr).toBe(0);
       const grantableCall = readRecord(grantableFixture.recordPath).calls[0];
       expect(grantableCall?.permissionRequest).toEqual(
         expect.objectContaining({
@@ -2514,12 +2552,13 @@ describe('agent-runner IPC lifecycle', () => {
       const excludedFixture = createRunnerFixture();
       const excludedResult = await runRunner(excludedFixture, baseInput(), {
         TEST_PERMISSION_DECISION: 'approve',
+        TEST_PERMISSION_MODE: 'allow_once',
         TEST_PERMISSION_TOOL_NAME: 'mcp__gantry__admin_permission_revoke',
         TEST_PERMISSION_SCOPE: 'environment:staging',
         TEST_EXIT_AFTER_QUERY: '1',
       });
 
-      expect(excludedResult.exitCode).toBe(0);
+      expect(excludedResult.exitCode, excludedResult.stderr).toBe(0);
       const excludedCall = readRecord(excludedFixture.recordPath).calls[0];
       expect(excludedCall?.permissionRequest).toEqual(
         expect.objectContaining({
@@ -2538,12 +2577,13 @@ describe('agent-runner IPC lifecycle', () => {
 
       const result = await runRunner(fixture, baseInput(), {
         TEST_PERMISSION_DECISION: 'approve',
+        TEST_PERMISSION_MODE: 'allow_once',
         TEST_PERMISSION_TOOL_NAME: 'mcp__gantry__browser_act',
         TEST_PERMISSION_SDK_SUGGESTION_TOOL_NAME: 'mcp__gantry__browser_act',
         TEST_EXIT_AFTER_QUERY: '1',
       });
 
-      expect(result.exitCode).toBe(0);
+      expect(result.exitCode, result.stderr).toBe(0);
       const call = readRecord(fixture.recordPath).calls[0];
       expect(call?.permissionRequest).toEqual(
         expect.objectContaining({
@@ -2574,7 +2614,7 @@ describe('agent-runner IPC lifecycle', () => {
         TEST_EXIT_AFTER_QUERY: '1',
       });
 
-      expect(result.exitCode).toBe(0);
+      expect(result.exitCode, result.stderr).toBe(0);
       const call = readRecord(fixture.recordPath).calls[0];
       expect(call?.permissionDecision).toEqual({
         behavior: 'allow',
@@ -2605,7 +2645,7 @@ describe('agent-runner IPC lifecycle', () => {
         },
       );
 
-      expect(result.exitCode).toBe(0);
+      expect(result.exitCode, result.stderr).toBe(0);
       const call = readRecord(fixture.recordPath).calls[0];
       expect(call?.permissionDecision).toEqual(
         expect.objectContaining({
@@ -2642,7 +2682,7 @@ describe('agent-runner IPC lifecycle', () => {
         }),
       );
 
-      expect(result.exitCode).toBe(0);
+      expect(result.exitCode, result.stderr).toBe(0);
       const call = readRecord(fixture.recordPath).calls[0];
       const prompt =
         (call?.stringPrompt as string | undefined) ??
@@ -2730,7 +2770,7 @@ describe('agent-runner IPC lifecycle', () => {
         },
       );
 
-      expect(result.exitCode).toBe(0);
+      expect(result.exitCode, result.stderr).toBe(0);
       const call = readRecord(fixture.recordPath).calls[0];
       expect(call?.permissionDecision).toEqual(
         expect.objectContaining({
@@ -2790,7 +2830,7 @@ describe('agent-runner IPC lifecycle', () => {
         "REQUESTS_CA_BUNDLE='/tmp/model_gateway-ca.pem'",
       ].join(' ');
 
-      expect(result.exitCode).toBe(0);
+      expect(result.exitCode, result.stderr).toBe(0);
       const call = readRecord(fixture.recordPath).calls[0];
       expect(call?.permissionDecision).toEqual({
         behavior: 'allow',
@@ -3004,12 +3044,13 @@ describe('agent-runner IPC lifecycle', () => {
         {
           GANTRY_AUTONOMOUS_PERMISSION_TIMEOUT_MS: '5000',
           TEST_PERMISSION_DECISION: 'approve',
+          TEST_PERMISSION_MODE: 'allow_once',
           TEST_PERMISSION_TOOL_NAME: 'Bash',
           TEST_EXIT_AFTER_QUERY: '1',
         },
       );
 
-      expect(result.exitCode).toBe(0);
+      expect(result.exitCode, result.stderr).toBe(0);
       expect(result.stdout).toContain(
         '"interactionBoundary":"user_interaction"',
       );
@@ -3056,7 +3097,7 @@ describe('agent-runner IPC lifecycle', () => {
         },
       );
 
-      expect(result.exitCode).toBe(0);
+      expect(result.exitCode, result.stderr).toBe(0);
       const call = readRecord(fixture.recordPath).calls[0];
       expect(call?.permissionDecision).toEqual(
         expect.objectContaining({
@@ -3104,7 +3145,7 @@ describe('agent-runner IPC lifecycle', () => {
         },
       );
 
-      expect(result.exitCode).toBe(0);
+      expect(result.exitCode, result.stderr).toBe(0);
       const call = readRecord(fixture.recordPath).calls[0];
       expect(call?.permissionDecision).toEqual(
         expect.objectContaining({
@@ -3163,7 +3204,7 @@ describe('agent-runner IPC lifecycle', () => {
         },
       );
 
-      expect(result.exitCode).toBe(0);
+      expect(result.exitCode, result.stderr).toBe(0);
       const call = readRecord(fixture.recordPath).calls[0];
       expect(call?.permissionDecision).toEqual(
         expect.objectContaining({
@@ -3190,7 +3231,7 @@ describe('agent-runner IPC lifecycle', () => {
         TEST_EXIT_AFTER_QUERY: '1',
       });
 
-      expect(result.exitCode).toBe(0);
+      expect(result.exitCode, result.stderr).toBe(0);
       const call = readRecord(fixture.recordPath).calls[0];
       expect(call?.permissionDecision).toEqual(
         expect.objectContaining({

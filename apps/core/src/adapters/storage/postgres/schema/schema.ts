@@ -415,6 +415,7 @@ export const memoryItemEmbeddingsPostgres = pgTable(
   'memory_item_embeddings',
   {
     itemId: text('item_id').notNull(),
+    agentId: text('agent_id'),
     provider: text('provider').notNull(),
     model: text('model').notNull(),
     contentHash: text('content_hash').notNull(),

@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ONBOARD-3 · Assign Work with several Slack channels</title>
+<style>
+:root{
+  --canvas:#f2f1ee;--surface:#ffffff;--surface-muted:#f9f8f6;--surface-strong:#edebe7;
+  --text:#1b1a18;--text-secondary:#555350;--text-muted:#6b6863;
+  --border:#e6e4df;--border-strong:#d4d1cb;
+  --ink:#1b1a18;--ink-hover:#302e2a;--ink-on:#f7f6f4;
+  --status-success:#5d7f58;--status-success-soft:#e2ebdf;
+  --status-attention:#1c5c46;--status-attention-soft:#dceee6;
+  --danger:#a85439;--danger-soft:#f2e0d8;--focus-ring:#2f6b55;
+  --shadow-panel:0 1px 2px rgb(27 26 24 / 5%);
+  --font-sans:'DM Sans',system-ui,sans-serif;
+  --font-mono:'DM Mono',ui-monospace,monospace;
+  --font-display:'Schibsted Grotesk','DM Sans',system-ui,sans-serif;
+}
+[data-theme=dark]{
+  --canvas:#131211;--surface:#1d1c1a;--surface-muted:#242220;--surface-strong:#2b2926;
+  --text:#f0eeea;--text-secondary:#b5b1aa;--text-muted:#a39f98;
+  --border:#2c2a27;--border-strong:#3b3833;
+  --ink:#f0eeea;--ink-hover:#ffffff;--ink-on:#1b1a18;
+  --status-success:#84a87e;--status-success-soft:#222b20;
+  --status-attention:#5fae8c;--status-attention-soft:#14251e;
+  --danger:#c97f63;--danger-soft:#32231d;--focus-ring:#6fbb99;
+  --shadow-panel:0 1px 2px rgb(0 0 0 / 40%);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--canvas);color:var(--text);font:13px/1.5 var(--font-sans)}
+button{font:inherit;color:inherit;cursor:pointer}
+svg{flex:none}
+.frame{display:grid;grid-template-columns:260px minmax(0,1fr);height:100vh;overflow:hidden}
+.rail{border-right:1px solid var(--border);padding:24px 18px;display:grid;align-content:start;gap:6px;background:var(--surface-muted)}
+.brand{font-family:var(--font-display);font-weight:700;font-size:15px;margin-bottom:18px}
+.step{display:grid;grid-template-columns:28px 1fr;gap:10px;padding:8px;border-radius:10px;border:0;background:transparent;text-align:left}
+.step[disabled]{cursor:default}
+.step[aria-current]{background:var(--surface)}
+.num{display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:var(--surface-strong);font-family:var(--font-mono);font-size:12px}
+.done .num{background:var(--status-success-soft);color:var(--status-success)}
+.step b{display:block;font-weight:500;font-size:12.5px}
+.step small{color:var(--text-secondary);font-size:12px}
+.content{overflow:hidden;padding:32px 40px 24px;display:flex;flex-direction:column;gap:18px;min-height:0}
+h1{margin:0;font-family:var(--font-display);font-weight:700;font-size:30px;line-height:1.05;letter-spacing:-0.038em}
+.connected{display:inline-flex;align-items:center;gap:8px;padding:4px 12px;border:1px solid var(--status-success);border-radius:999px;background:var(--status-success-soft);color:var(--text);font-size:12px}
+.lede{margin:6px 0 0;color:var(--text-secondary)}
+.cards{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));align-items:stretch;min-height:0}
+.card{display:flex;flex-direction:column;border:1px solid var(--border);border-radius:14px;background:var(--surface);box-shadow:var(--shadow-panel);min-height:0}
+.card-head{display:grid;gap:8px;padding:13px 14px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.label{font-size:12.5px;font-weight:500}
+.btn{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 11px;border:1px solid var(--border-strong);border-radius:8px;background:var(--surface);font-size:12px}
+.btn svg{width:13px;height:13px}
+.btn.primary{background:var(--ink);border-color:var(--ink);color:var(--ink-on)}
+.btn.lg{height:38px;padding:0 16px;font-size:13px}
+.btn[disabled]{opacity:.5;cursor:default}
+.search{position:relative;display:grid}
+.search svg{position:absolute;left:11px;top:50%;width:12px;height:12px;margin-top:-6px;color:var(--text-muted)}
+.search input{height:36px;padding:0 12px 0 30px;border:1px solid var(--border-strong);border-radius:9px;background:var(--surface-muted);color:var(--text);font-size:13px}
+.pillbox{max-height:clamp(132px,30dvh,264px);overflow-y:auto;border:1px solid var(--border);border-radius:10px;background:var(--surface-muted);padding:10px;display:flex;flex-wrap:wrap;align-content:flex-start;gap:7px}
+.pillbox:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
+.group{width:100%;font-family:var(--font-mono);font-size:12px;letter-spacing:.02em;color:var(--text-muted);margin-top:2px}
+.pill{position:relative;display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 11px;border:1px solid var(--border);border-radius:999px;background:var(--surface);color:var(--text-secondary);font-size:12px}
+.pill svg{width:12px;height:12px}
+.pill .tag{font-family:var(--font-mono);font-size:12px;padding:1px 6px;border-radius:999px}
+.pill[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--ink-on)}
+.pill[aria-pressed=true] .tag{background:rgb(255 255 255 / 16%)}
+.pill.joined .tag{color:var(--ink-on)}
+.pill.invite{background:var(--status-attention-soft);border-color:var(--status-attention);color:var(--status-attention)}
+.pill.invite .tag{background:var(--surface)}
+.pill.failed{background:var(--danger-soft);border-color:var(--danger);color:var(--text)}
+.pill.failed .tag{background:var(--surface)}
+.pill.joining{border-style:dashed}
+.spin{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation:none}}
+.skeleton{height:28px;border-radius:999px;background:var(--surface-strong)}
+.help{font-size:12px;line-height:1.5;color:var(--text-secondary)}
+.tip{display:flex;gap:8px;padding:8px 10px;border:1px solid var(--border);border-radius:9px;background:var(--surface-muted);font-size:12px;color:var(--text-secondary)}
+.tip svg{width:13px;height:13px;margin-top:2px;color:var(--text-muted)}
+code{font-family:var(--font-mono);font-size:12px;padding:1px 5px;border-radius:5px;background:var(--surface-strong);color:var(--text)}
+.join-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.status{font-size:12px;color:var(--text-secondary)}
+.card-body{display:grid;gap:10px;align-content:start;padding:13px 14px}
+.select{display:flex;align-items:center;justify-content:space-between;height:36px;padding:0 12px;border:1px solid var(--border-strong);border-radius:9px;background:var(--surface-muted);font-size:13px}
+.radio{display:flex;gap:14px;font-size:12.5px}
+.radio label{display:flex;align-items:center;gap:6px}
+.members{max-height:180px;overflow-y:auto;border:1px solid var(--border);border-radius:10px}
+.member{display:flex;align-items:center;gap:9px;padding:7px 10px;border-bottom:1px solid var(--border);font-size:12.5px}
+.member:last-child{border-bottom:0}
+.initials{display:grid;place-items:center;width:24px;height:24px;border-radius:6px;background:var(--surface-strong);font-family:var(--font-mono);font-size:12px;color:var(--text-secondary)}
+.footer{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:auto;padding-top:4px}
+.skip-note{font-size:12px;color:var(--text-secondary)}
+.switch{display:inline-flex;align-items:center;gap:8px;font-size:12px;color:var(--text-secondary);cursor:pointer}
+.track{position:relative;width:30px;height:18px;border-radius:999px;background:var(--border-strong)}
+.track:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
+.thumb{position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--surface);box-shadow:var(--shadow-panel)}
+.rows{display:grid;gap:6px;max-height:clamp(260px,60dvh,560px);overflow-y:auto}
+.crow{border:1px solid var(--border);border-radius:10px;background:var(--surface)}
+.crow.open{border-color:var(--border-strong);background:var(--surface-muted)}
+.crow-head{display:flex;align-items:center;gap:8px;width:100%;min-height:38px;padding:6px 10px;border:0;background:transparent;text-align:left;font-size:12.5px}
+.crow-head svg{width:13px;height:13px;color:var(--text-secondary)}
+.crow-head[disabled]{cursor:default}
+.cname{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.csum{margin-left:auto;font-size:12px;color:var(--text-secondary);white-space:nowrap}
+.badge{font-size:12px;padding:0 7px;border-radius:999px;background:var(--status-success-soft);color:var(--text)}
+.crow.muted .cname{color:var(--text-secondary);font-weight:400}
+.crow-body{display:grid;gap:8px;padding:2px 10px 10px}
+.info{display:inline-grid;place-items:center;width:22px;height:22px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--text-secondary)}
+.info svg{width:13px;height:13px}
+.info:focus-visible{outline:2px solid var(--focus-ring)}
+.has-tip{position:relative}
+.tooltip{position:absolute;right:-6px;bottom:calc(100% + 8px);width:250px;padding:8px 10px;border-radius:8px;background:var(--ink);color:var(--ink-on);font-size:12px;line-height:1.45;box-shadow:var(--shadow-panel);z-index:2}
+.crow .members{max-height:150px;background:var(--surface)}
+.annot{position:fixed;right:12px;top:12px;display:flex;gap:6px}
+</style>
+</head>
+<body>
+<div class="frame">
+  <!-- forge-ui-ignore shell-fold: the onboarding rail is the existing onboarding layout, unchanged by this story -->
+  <aside class="rail" aria-label="Setup progress">
+    <div class="brand">Gantry</div>
+    <button class="step done" type="button"><span class="num">&#10003;</span><span><b>Create Employee</b><small>Pick the model your employee thinks with.</small></span></button>
+    <button class="step done" type="button"><span class="num">&#10003;</span><span><b>Connect Workspace</b><small>Connect Slack so your team can reach it.</small></span></button>
+    <button class="step" type="button" aria-current="step"><span class="num">3</span><span><b>Assign Work</b><small>Choose its channels and approver.</small></span></button>
+    <button class="step" type="button" disabled><span class="num">4</span><span><b>Say Hello</b><small>Send a message and see a real reply.</small></span></button>
+  </aside>
+
+  <main class="content" aria-labelledby="title">
+    <header>
+      <div class="row" style="justify-content:flex-start;gap:12px;flex-wrap:wrap">
+        <h1 id="title">Put Alex to work</h1>
+        <span class="connected">Connected to Acme Support</span>
+      </div>
+      <p class="lede">Choose the Slack channels it works in and who signs off on anything risky.</p>
+    </header>
+
+    <div class="cards">
+      <section class="card" aria-labelledby="channels-title">
+        <div class="card-head">
+          <div class="row">
+            <span class="label" id="channels-title">Choose where it works</span>
+            <button class="btn" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
+              Refresh channels
+            </button>
+          </div>
+          <label class="search">
+            <span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Search Slack channels</span>
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg>
+            <input type="search" value="" placeholder="Find a Slack channel" maxlength="80">
+          </label>
+
+          <div class="pillbox" role="region" aria-label="Slack channel list" tabindex="0" aria-busy="true">
+            <span class="group">Selected · 5 of 10</span>
+            <button class="pill joined" type="button" aria-pressed="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></svg>
+              team-support <span class="tag">Joined</span>
+            </button>
+            <button class="pill joined" type="button" aria-pressed="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+              private-project <span class="tag">Joined</span>
+            </button>
+            <button class="pill joining" type="button" aria-pressed="true" style="background:var(--surface);color:var(--text)">
+              <svg class="spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.22-8.56"/></svg>
+              customer-success <span class="tag" style="background:var(--surface-strong)">Joining…</span>
+            </button>
+            <button class="pill invite" type="button" aria-pressed="true" aria-describedby="invite-tip">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+              finance-ops <span class="tag">Waiting for invite… checking</span>
+            </button>
+            <button class="pill failed" type="button" aria-pressed="true" aria-describedby="fail-1">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></svg>
+              project-1 <span class="tag">Failed</span>
+            </button>
+            <span id="fail-1" hidden>Slack could not complete the request. Retry or invite the bot to the channel.</span>
+
+            <span class="group">All channels</span>
+            <button class="pill" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></svg>general</button>
+            <button class="pill" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></svg>random</button>
+            <button class="pill" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></svg>team-0</button>
+            <button class="pill" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></svg>team-1</button>
+            <button class="pill" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></svg>team-2</button>
+            <button class="pill" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></svg>design-reviews</button>
+            <button class="pill" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></svg>incident-response</button>
+            <button class="pill" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></svg>project-2</button>
+            <button class="pill" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></svg>project-3</button>
+            <button class="pill" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></svg>sales-leads</button>
+            <button class="pill" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></svg>support-escalations</button>
+            <button class="pill" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></svg>weekly-planning</button>
+            <span class="skeleton" style="width:96px" aria-hidden="true"></span>
+            <span class="skeleton" style="width:72px" aria-hidden="true"></span>
+            <span class="skeleton" style="width:110px" aria-hidden="true"></span>
+            <span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)" role="status">Loading Slack channels</span>
+          </div>
+
+          <div class="tip" id="invite-tip">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+            <span>Private channels appear here after you invite the bot. In the Slack channel, type <code>/invite @Alex</code>, then press Refresh channels.</span>
+          </div>
+
+          <div class="join-row">
+            <button class="btn primary" type="button" disabled>Join selected channels (3)</button>
+            <span class="status" role="status">2 joined, 1 waiting for invite, 1 failed.</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="settings-title">
+        <div class="card-body">
+          <div class="row">
+            <span class="label" id="settings-title">Channel settings</span>
+            <label class="switch"><span>Same for all channels</span><span class="track" role="switch" aria-checked="false" tabindex="0"><span class="thumb"></span></span></label>
+          </div>
+          <span class="help">Each channel has its own approver and its own reply setting. Click a channel to change them.</span>
+          <div class="rows" role="list">
+            <div class="crow open" role="listitem">
+              <button class="crow-head" type="button" aria-expanded="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></svg><span class="cname">team-support</span><span class="badge">Say Hello channel</span><span class="csum">Priya Raman · 2 people</span></button>
+              <div class="crow-body">
+                <span class="label">Who approves its riskier actions?</span>
+                <div class="select" role="button" aria-haspopup="listbox"><span>Priya Raman</span><span aria-hidden="true">&#9662;</span></div>
+                <span class="help">Signs off on Alex's riskier actions in #team-support. Pick a member of this channel.</span>
+                <span class="label">Who can it reply to?</span>
+                <div class="radio" role="radiogroup" aria-label="Who can it reply to?">
+                  <label><input type="radio" name="reply-1" aria-describedby="tip-everyone"> Everyone in the channel <button class="info" type="button" aria-label="About Everyone in the channel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></svg></button></label>
+                  <label class="has-tip"><input type="radio" name="reply-1" checked aria-describedby="tip-selected"> Selected people <button class="info" type="button" aria-label="About Selected people"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></svg></button>
+                    <span class="tooltip" role="tooltip" id="tip-selected">Only the people you tick can get a reply. Alex does not reply to messages from anyone else in this channel. The approver is always included.</span>
+                  </label>
+                  <span id="tip-everyone" hidden>Anyone in this channel can message Alex and get a reply.</span>
+                </div>
+                <div class="members">
+                  <label class="member"><input type="checkbox" checked disabled><span class="initials">PR</span>Priya Raman <span class="help">approver</span></label>
+                  <label class="member"><input type="checkbox" checked><span class="initials">JL</span>Jordan Lee</label>
+                  <label class="member"><input type="checkbox"><span class="initials">MK</span>Mina Kato</label>
+                  <label class="member"><input type="checkbox"><span class="initials">AO</span>Ade Okafor</label>
+                </div>
+              </div>
+            </div>
+            <div class="crow" role="listitem">
+              <button class="crow-head" type="button" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span class="cname">private-project</span><span class="csum">Dev Shah · Everyone</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+            </div>
+            <div class="crow muted" role="listitem">
+              <button class="crow-head" type="button" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></svg><span class="cname">customer-success</span><span class="csum">Join first</span></button>
+            </div>
+            <div class="crow muted" role="listitem">
+              <button class="crow-head" type="button" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span class="cname">finance-ops</span><span class="csum">Join first</span></button>
+            </div>
+            <div class="crow muted" role="listitem">
+              <button class="crow-head" type="button" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></svg><span class="cname">project-1</span><span class="csum">Join first</span></button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <footer class="footer">
+      <button class="btn lg" type="button">&larr; Back</button>
+      <span class="skip-note">3 selected channels are not joined and will not be saved.</span>
+      <button class="btn lg primary" type="button">Continue &rarr;</button>
+    </footer>
+  </main>
+</div>
+<div class="annot">
+  <button class="btn" type="button" onclick="document.documentElement.dataset.theme=document.documentElement.dataset.theme==='dark'?'':'dark'">Toggle theme</button>
+</div>
+</body>
+</html>

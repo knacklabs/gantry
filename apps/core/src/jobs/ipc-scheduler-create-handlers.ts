@@ -22,6 +22,7 @@ import {
   type SchedulerJobPlanInput,
 } from '../shared/scheduler-job-plan.js';
 import { rejectDisallowedSchedulerMutation } from './ipc-scheduler-mutation-authority.js';
+import { jobNotificationRouteApproval } from './ipc-scheduler-notification-route-approval.js';
 import { notifyCreatedJobSetupRequired } from './execution-readiness.js';
 import { getRuntimeEventExchange } from '../adapters/storage/postgres/runtime-store.js';
 
@@ -29,6 +30,7 @@ type SchedulerCreateScheduleType = Exclude<JobScheduleType, 'manual'>;
 
 function makeJobService(context: TaskContext): JobManagementService {
   return new JobManagementService({
+    ...jobNotificationRouteApproval(context),
     ops: context.deps.opsRepository,
     control: context.deps.getJobControl?.(),
     scheduler: { requestSchedulerSync: context.deps.onSchedulerChanged },
@@ -185,7 +187,11 @@ const schedulerUpsertJobHandler: TaskHandler = async (context) => {
         : ' Model: agent default for this job type.';
     const runtimeThreadId =
       data.executionContext?.threadId ?? data.authThreadId;
-    const notificationText = ` Notifications: ${runtimeThreadId ? 'this thread' : 'this conversation'}.`;
+    const notificationText = data.notificationRoutes?.length
+      ? ' Notifications will go to the selected destinations.'
+      : result.created && data.notificationRoutes === undefined
+        ? ` Notifications: ${runtimeThreadId ? 'this thread' : 'this conversation'}.`
+        : '';
     const setupText = formatSetupOutcome(result.setupState);
     accept(
       (result.created

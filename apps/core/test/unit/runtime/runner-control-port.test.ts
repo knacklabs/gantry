@@ -4,6 +4,11 @@ import path from 'path';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import {
+  drainIpcInput,
+  readCloseReason,
+} from '@core/runner/runner-ipc-input.js';
+
 import { FilesystemRunnerControlPort } from '@core/runtime/filesystem-runner-control-port.js';
 
 function fileMode(filePath: string): number {
@@ -119,44 +124,73 @@ describe('FilesystemRunnerControlPort', () => {
     ]);
   });
 
-  it('writes continuation input through the current local IPC path', async () => {
-    const dataDir = makeRoot();
-    vi.resetModules();
-    vi.doMock('@core/config/index.js', () => ({
-      DATA_DIR: dataDir,
-    }));
-    const { FilesystemRunnerControlPort: MockedPort } =
-      await import('@core/runtime/filesystem-runner-control-port.js');
-    const port = new MockedPort(path.join(dataDir, 'ipc'));
+  it.each(['stop', 'end'] as const)(
+    'round-trips steering identity and the %s close reason through filesystem IPC',
+    async (reason) => {
+      const dataDir = makeRoot();
+      vi.resetModules();
+      vi.doMock('@core/config/index.js', () => ({
+        DATA_DIR: dataDir,
+      }));
+      const { FilesystemRunnerControlPort: MockedPort } =
+        await import('@core/runtime/filesystem-runner-control-port.js');
+      const port = new MockedPort(path.join(dataDir, 'ipc'));
 
-    port.writeContinuationInput({
-      workspaceFolder: 'main_agent',
-      text: 'continue here',
-      sequence: 7,
-      threadId: 'thread:a',
-    });
+      port.writeContinuationInput({
+        workspaceFolder: 'main_agent',
+        text: 'continue here',
+        renderedText: '  <message>continue here</message>\n',
+        commandId: 'command-7',
+        messages: [
+          { messageId: 'message-7', providerRef: 'native-7' },
+          { messageId: 'message-8', providerRef: null },
+        ],
+        sequence: 7,
+        threadId: 'thread:a',
+      });
 
-    const inputDir = path.join(
-      dataDir,
-      'ipc',
-      'main_agent',
-      'input',
-      `thread-${encodeURIComponent('thread:a')}`,
-    );
-    const files = fs.readdirSync(inputDir);
-    expect(files).toHaveLength(1);
-    expect(
-      JSON.parse(fs.readFileSync(path.join(inputDir, files[0]), 'utf-8')),
-    ).toEqual({
-      type: 'message',
-      text: 'continue here',
-      threadId: 'thread:a',
-    });
+      const inputDir = path.join(
+        dataDir,
+        'ipc',
+        'main_agent',
+        'input',
+        `thread-${encodeURIComponent('thread:a')}`,
+      );
+      const files = fs.readdirSync(inputDir);
+      expect(files).toHaveLength(1);
+      expect(
+        JSON.parse(fs.readFileSync(path.join(inputDir, files[0]), 'utf-8')),
+      ).toEqual({
+        type: 'message',
+        text: 'continue here',
+        renderedText: '  <message>continue here</message>\n',
+        commandId: 'command-7',
+        messages: [
+          { messageId: 'message-7', providerRef: 'native-7' },
+          { messageId: 'message-8', providerRef: null },
+        ],
+        threadId: 'thread:a',
+      });
 
-    port.writeCloseSignal({
-      workspaceFolder: 'main_agent',
-      threadId: 'thread:a',
-    });
-    expect(fs.existsSync(path.join(inputDir, '_close'))).toBe(true);
-  });
+      expect(drainIpcInput(undefined, inputDir)).toEqual([
+        {
+          text: 'continue here',
+          renderedText: '  <message>continue here</message>\n',
+          commandId: 'command-7',
+          messages: [
+            { messageId: 'message-7', providerRef: 'native-7' },
+            { messageId: 'message-8', providerRef: null },
+          ],
+        },
+      ]);
+
+      port.writeCloseSignal({
+        reason,
+        workspaceFolder: 'main_agent',
+        threadId: 'thread:a',
+      });
+      expect(readCloseReason(inputDir)).toBe(reason);
+      expect(readCloseReason(inputDir)).toBeNull();
+    },
+  );
 });

@@ -1,20 +1,22 @@
 # Forge's settings. Your coding agent keeps this file: ask it to change a setting or upgrade Forge.
-version = "v1.2.2"
+merge = "agent"
+version = "v1.2.65"
 repo = "client"
 signoff = "docs/decisions/0034-client-signoff.md"
 workers = "codex"
-test = "npx --yes -p node@24 -- sh -c 'npm ci && (npm run format:check && npm run check:architecture && npm run lint:changed) && npm run typecheck'"
+test = "npx --yes -p node@24 -- sh -c \"npm ci && (npm run format:check && npm run check:architecture && npm run lint:changed) && npm run typecheck && npm test\""
+fast_test = "npx --yes -p node@24 -- sh -c \"npm ci && (npm run format:check && npm run check:architecture && npm run lint:changed) && npm run typecheck\""
 checks = ["ci", "tests", "forge-pr-check"]
 interfaces = ["**/routes/**", "**/*.controller.*", "**/migrations/**", "**/schema.*", "**/*.schema.*", "**/cli.*"]
 
 [models.build]
-model = "gpt-6.1-sol"
+model = "gpt-6.3-astra"
 effort = "medium"
 subagents = "gpt-6-luna"
 subagent_effort = "max"
 
 [models.fix]
-model = "gpt-6.1-sol"
+model = "gpt-6.3-astra"
 effort = "medium"
 subagents = "gpt-6-luna"
 subagent_effort = "max"
@@ -32,5 +34,5 @@ model = "opus"
 effort = "high"
 
 [models.review]
-model = "gpt-6.1-sol"
+model = "gpt-6.3-astra"
 effort = "high"

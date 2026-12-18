@@ -38,6 +38,7 @@ export async function executeResolvedDelegation(input: {
   trustedProviderAccountId?: string | null;
   trustedJobId?: string;
   trustedParentRunId?: string;
+  correlationRunId?: string;
   payload: Record<string, unknown>;
   objective: string;
   requestedTargetAgentId?: string;
@@ -51,7 +52,8 @@ export async function executeResolvedDelegation(input: {
       ? 'AgentDelegation'
       : undefined,
     enableDelegatedAsyncFollowUp: !input.trustedJobId,
-    parentRunId: input.trustedJobId ? null : (input.trustedParentRunId ?? null),
+    parentRunId: input.trustedParentRunId ?? null,
+    parentJobId: input.trustedJobId ?? null,
     workspaceFolder: target.group.folder,
     runDelegatedAgent: async ({
       task,
@@ -77,8 +79,7 @@ export async function executeResolvedDelegation(input: {
           threadId: input.owner.threadId ?? undefined,
           workspaceFolder: target.group.folder,
           parentTaskId: task.id,
-          parentRunId:
-            input.trustedParentRunId ?? task.parentRunId ?? undefined,
+          parentRunId: input.correlationRunId ?? task.parentRunId ?? undefined,
           persona: target.group.agentConfig?.persona,
           thinking: target.group.agentConfig?.thinking,
           toolPolicyRules: target.toolPolicy.toolPolicyRules,

@@ -5,6 +5,35 @@ import {
   takeGroupTurnInput,
 } from '@core/runtime/group-processing-flow.js';
 
+async function takeBatch(
+  messages: import('@core/domain/types.js').NewMessage[],
+) {
+  const items = messages.map((message, index) => ({
+    id: `item-${message.id}`,
+    messageId: message.id,
+    receiveOrder: index + 1,
+    message,
+    attemptCount: index + 1,
+  }));
+  const takeInput = vi.fn(async () => items);
+  const result = await takeGroupTurnInput({
+    repository: { takeInput } as never,
+    scope: {
+      appId: 'app',
+      conversationId: 'tg:batch',
+      threadId: null,
+      agentId: null,
+      providerAccountId: null,
+    },
+    consumer: 'turn:batch',
+    maxMessages: 10,
+    triggerPattern: /^!$/,
+    chatJid: 'tg:batch',
+  });
+
+  return { result, takeInput };
+}
+
 // Order comes from Gantry's receive counter, not the provider's clock: these
 // messages were received first, second, third with falling provider times.
 it('presents a taken batch in receive order whatever the provider timestamps', async () => {
@@ -37,41 +66,16 @@ it('presents a taken batch in receive order whatever the provider timestamps', a
       is_bot_message: false,
     },
   ];
-  const items = messages.map((message, index) => ({
-    id: `item-${message.id}`,
-    messageId: message.id,
-    receiveOrder: index + 1,
-  }));
-  const takeInput = vi.fn(async () => {
-    const item = items.shift();
-    return item ? [item] : [];
-  });
-  const result = await takeGroupTurnInput({
-    repository: { takeInput } as never,
-    messages: {
-      getMessagesByIds: vi.fn(async (_scope, ids: readonly string[]) =>
-        messages.filter((message) => ids.includes(message.id)),
-      ),
-    } as never,
-    scope: {
-      appId: 'app',
-      conversationId: 'tg:batch',
-      threadId: null,
-      agentId: null,
-      providerAccountId: null,
-    },
-    consumer: 'turn:batch',
-    maxMessages: 10,
-    triggerPattern: /^!$/,
-    chatJid: 'tg:batch',
-  });
-
+  const { result, takeInput } = await takeBatch(messages);
   expect(result.missedMessages.map((message) => message.id)).toEqual([
     'first',
     'second',
     'third',
   ]);
-  expect(takeInput).toHaveBeenCalledTimes(4);
+  // Turn start now takes a bounded batch in one repository call.
+  expect(takeInput).toHaveBeenCalledOnce();
+  expect(result.inputIds).toEqual(['item-first', 'item-second', 'item-third']);
+  expect(result.attemptCount).toBe(3);
 });
 
 it('keeps the command that ended the take last in the presented batch', async () => {
@@ -95,36 +99,7 @@ it('keeps the command that ended the take last in the presented batch', async ()
       is_bot_message: false,
     },
   ];
-  const items = messages.map((message, index) => ({
-    id: `item-${message.id}`,
-    messageId: message.id,
-    receiveOrder: index + 1,
-  }));
-  const result = await takeGroupTurnInput({
-    repository: {
-      takeInput: vi.fn(async () => {
-        const item = items.shift();
-        return item ? [item] : [];
-      }),
-    } as never,
-    messages: {
-      getMessagesByIds: vi.fn(async (_scope, ids: readonly string[]) =>
-        messages.filter((message) => ids.includes(message.id)),
-      ),
-    } as never,
-    scope: {
-      appId: 'app',
-      conversationId: 'tg:batch',
-      threadId: null,
-      agentId: null,
-      providerAccountId: null,
-    },
-    consumer: 'turn:batch',
-    maxMessages: 10,
-    triggerPattern: /^!$/,
-    chatJid: 'tg:batch',
-  });
-
+  const { result } = await takeBatch(messages);
   expect(result.missedMessages.map((message) => message.id)).toEqual([
     'question',
     'command',
@@ -132,38 +107,33 @@ it('keeps the command that ended the take last in the presented batch', async ()
   expect(result.hasMore).toBe(true);
 });
 
-function makeInput(
-  overrides: Partial<Parameters<typeof handleFailure>[0]> = {},
-) {
-  return {
-    outputSentToUser: false,
-    groupName: 'Main Agent',
-    releaseInput: vi.fn().mockResolvedValue(1),
-    logger: {
-      warn: vi.fn(),
-    },
-    ...overrides,
-  };
-}
-
 describe('handleFailure', () => {
-  it('releases a failed turn before output so the next turn can take its input', async () => {
-    const input = makeInput();
-
-    await expect(handleFailure(input)).resolves.toBe(false);
-
-    expect(input.releaseInput).toHaveBeenCalledOnce();
-    expect(input.logger.warn).toHaveBeenCalledWith(
-      { group: 'Main Agent' },
-      'Agent error, released input for retry',
-    );
-  });
-
-  it('keeps consumed input once the user was told', async () => {
-    const input = makeInput({ outputSentToUser: true });
-
-    await expect(handleFailure(input)).resolves.toBe(true);
-
-    expect(input.releaseInput).not.toHaveBeenCalled();
-  });
+  // Only storage can tell whether the failed turn still owned releasable input.
+  it.each([
+    {
+      released: 1,
+      handled: false,
+      log: 'Agent error, released uncommitted input for retry',
+    },
+    {
+      released: 0,
+      handled: true,
+      log: 'Agent error, input was already committed',
+    },
+  ])(
+    'reports the retry outcome when storage releases $released messages',
+    async ({ released, handled, log }) => {
+      const warn = vi.fn();
+      const releaseInput = vi.fn().mockResolvedValue(released);
+      await expect(
+        handleFailure({
+          groupName: 'Main Agent',
+          releaseInput,
+          logger: { warn },
+        }),
+      ).resolves.toBe(handled);
+      expect(releaseInput).toHaveBeenCalledOnce();
+      expect(warn).toHaveBeenCalledWith({ group: 'Main Agent', released }, log);
+    },
+  );
 });

@@ -308,6 +308,7 @@ export async function resolveDiscordConversationContext(input: {
   headers(token: string): Record<string, string>;
   requestJson: DiscordContextRequestJson;
   failClosed?: boolean;
+  signal?: AbortSignal;
 }): Promise<{ conversationJid: string; threadId?: string }> {
   const cached = input.cache.get(input.channelId);
   if (cached) return cached;
@@ -317,9 +318,22 @@ export async function resolveDiscordConversationContext(input: {
   try {
     const info = await input.requestJson<DiscordChannelInfo>(
       `/channels/${encodeURIComponent(input.channelId)}`,
-      { method: 'GET', headers: input.headers(input.botToken) },
+      {
+        method: 'GET',
+        headers: input.headers(input.botToken),
+        signal: input.signal,
+      },
       'Discord channel lookup failed',
     );
+    if (
+      typeof info.type !== 'number' ||
+      (info.id && info.id !== input.channelId) ||
+      (DISCORD_PUBLIC_THREAD_TYPES.has(info.type) && !info.parent_id?.trim())
+    ) {
+      throw new Error(
+        'Discord channel lookup returned incomplete routing information',
+      );
+    }
     const context =
       info.parent_id && DISCORD_PUBLIC_THREAD_TYPES.has(info.type ?? -1)
         ? {
@@ -330,7 +344,7 @@ export async function resolveDiscordConversationContext(input: {
     input.cache.set(input.channelId, context);
     return context;
   } catch (err) {
-    logger.debug(
+    logger[input.failClosed ? 'warn' : 'debug'](
       {
         providerId: 'discord',
         channelId: input.channelId,
@@ -499,14 +513,6 @@ export function isDiscordEphemeralMessage(
   message: DiscordMessageCreate,
 ): boolean {
   return ((message.flags ?? 0) & 64) !== 0;
-}
-
-export function isDiscordDurableIngressMessage(
-  message: DiscordMessageCreate,
-): message is DiscordMessageCreate & { id: string; channel_id: string } {
-  return Boolean(
-    message.id && message.channel_id && !isDiscordEphemeralMessage(message),
-  );
 }
 
 function userName(user: DiscordUser | undefined, fallback = 'unknown'): string {

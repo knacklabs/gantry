@@ -1,0 +1,2 @@
+ALTER TABLE "live_admission_work_items" ADD COLUMN "committed_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "live_admission_work_items" ADD COLUMN "attempt_count" integer DEFAULT 0 NOT NULL;

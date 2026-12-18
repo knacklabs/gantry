@@ -5,7 +5,6 @@ import {
   configureSetupPausePermissionPrompt,
   setupPausePermissionRequestId,
 } from '@core/application/jobs/setup-pause-permission-prompt.js';
-import { permissionRecoveryNotificationRunId } from '@core/jobs/execution-notifications.js';
 import { notifyJobSetupRequired } from '@core/jobs/execution-readiness.js';
 import { startCapabilityTemplateAmendmentReview } from '@core/jobs/ipc-capability-template-amendment.js';
 import type { CapabilityTemplateAmendmentRepository } from '@core/domain/ports/capability-template-amendments.js';
@@ -82,13 +81,7 @@ describe('permission recovery', () => {
         decisionClassification: 'user_once' as const,
       },
     }));
-    let finish!: () => void;
-    const finished = new Promise<void>((resolve) => {
-      finish = resolve;
-    });
-    const sendMessage = vi.fn(async (_jid: string, text: string) => {
-      if (text.startsWith('Approved the fix')) finish();
-    });
+    const sendMessage = vi.fn(async () => undefined);
     const proposal = {
       id: 'capability-amendment-1',
       appId: 'default',
@@ -137,7 +130,9 @@ describe('permission recovery', () => {
         wideningKind: 'added_inputs',
       },
     });
-    await finished;
+    await vi.waitFor(() =>
+      expect(amendSemanticCapabilityCommandTemplates).toHaveBeenCalledOnce(),
+    );
 
     expect(requestPermissionApproval).toHaveBeenCalledTimes(1);
     expect(amendSemanticCapabilityCommandTemplates).toHaveBeenCalledWith(
@@ -153,14 +148,10 @@ describe('permission recovery', () => {
     // itself belongs to the intent recovery service (own tests), so no
     // inline resume happens here.
     expect(resumeSetupPausedJob).not.toHaveBeenCalled();
-    expect(sendMessage).toHaveBeenCalledWith(
-      proposal.conversationJid,
-      expect.stringContaining('resume automatically'),
-      expect.objectContaining({ threadId: proposal.threadId }),
-    );
+    expect(sendMessage).not.toHaveBeenCalled();
   });
 
-  it('drains past 100 paused jobs and sends a route-scoped receipt per resumed job', async () => {
+  it('drains past 100 paused jobs and schedules every resumed job', async () => {
     const jobs = Array.from({ length: 150 }, (_, index) => pausedJob(index));
     const listJobs = vi.fn(async (filters?: JobListFilters) =>
       jobs
@@ -193,16 +184,7 @@ describe('permission recovery', () => {
       });
       return true;
     });
-    const sendQueuedReceipt = vi.fn(async (job: Job) => {
-      expect(job.notification_routes).toEqual([
-        {
-          conversationJid: `tg:team-${job.id.slice(-3)}`,
-          threadId: `thread-${job.id.slice(-3)}`,
-          label: 'Primary',
-        },
-      ]);
-      if (job.id === 'job-075') throw new Error('provider unavailable');
-    });
+    const requestSchedulerSync = vi.fn();
 
     const result = await recheckSetupPausedJobsAfterCapabilityUpdate({
       appId: 'default',
@@ -213,8 +195,7 @@ describe('permission recovery', () => {
         updateJob,
         resumeSetupPausedJob,
       } as unknown as RuntimeJobRepository,
-      scheduler: { requestSchedulerSync: vi.fn() },
-      sendQueuedReceipt,
+      scheduler: { requestSchedulerSync },
       clock: { now: () => '2026-08-06T00:05:00.000Z' },
     });
 
@@ -226,11 +207,11 @@ describe('permission recovery', () => {
       createdAt: '2026-08-06T00:00:00.000Z',
       id: 'job-050',
     });
-    expect(sendQueuedReceipt).toHaveBeenCalledTimes(150);
+    expect(requestSchedulerSync).toHaveBeenCalledTimes(150);
     expect(jobs.every((job) => job.status === 'active')).toBe(true);
   });
 
-  it('emits the queued receipt before requesting scheduler sync', async () => {
+  it('publishes the recovery event before requesting scheduler sync', async () => {
     const job = pausedJob(1);
     const order: string[] = [];
 
@@ -252,16 +233,13 @@ describe('permission recovery', () => {
       scheduler: {
         requestSchedulerSync: vi.fn(() => order.push('sync')),
       },
-      sendQueuedReceipt: vi.fn(async () => {
-        order.push('receipt');
-      }),
       publishRuntimeEvent: vi.fn(async () => {
         order.push('event');
       }),
       clock: { now: () => '2026-08-06T00:05:00.000Z' },
     });
 
-    expect(order).toEqual(['receipt', 'event', 'sync']);
+    expect(order).toEqual(['event', 'sync']);
   });
 
   it('retires the recovered setup prompt after a cross-flow atomic resume', async () => {
@@ -332,7 +310,6 @@ describe('permission recovery', () => {
 
   it('continues post-claim notifications when cross-flow prompt retirement throws', async () => {
     const job = pausedJob(1);
-    const sendQueuedReceipt = vi.fn(async () => undefined);
     const publishRuntimeEvent = vi.fn(async () => undefined);
     const requestSchedulerSync = vi.fn();
     configureSetupPausePermissionPrompt({
@@ -352,13 +329,11 @@ describe('permission recovery', () => {
           resumeSetupPausedJob: vi.fn(async () => true),
         } as unknown as RuntimeJobRepository,
         scheduler: { requestSchedulerSync },
-        sendQueuedReceipt,
         publishRuntimeEvent,
         clock: { now: () => '2026-08-06T00:05:00.000Z' },
       });
 
       expect(result.queued).toHaveLength(1);
-      expect(sendQueuedReceipt).toHaveBeenCalledTimes(1);
       expect(publishRuntimeEvent).toHaveBeenCalledTimes(1);
       expect(requestSchedulerSync).toHaveBeenCalledWith(job.id);
     } finally {
@@ -380,7 +355,6 @@ describe('permission recovery', () => {
         resumeSetupPausedJob: vi.fn(async () => true),
       } as unknown as RuntimeJobRepository,
       scheduler: { requestSchedulerSync },
-      sendQueuedReceipt: vi.fn(async () => undefined),
       publishRuntimeEvent: vi.fn(async () => {
         throw new Error('event exchange unavailable');
       }),
@@ -407,6 +381,7 @@ describe('permission recovery', () => {
         ) {
           return false;
         }
+        transitions.push(input.expectedSetupCheckedAt);
         Object.assign(job, {
           status: 'active',
           setup_state: input.setupState,
@@ -421,9 +396,6 @@ describe('permission recovery', () => {
         jobId: job.id,
         opsRepository: repository,
         scheduler: { requestSchedulerSync: vi.fn() },
-        sendQueuedReceipt: vi.fn(async (_job, transitionId) => {
-          transitions.push(permissionRecoveryNotificationRunId(transitionId));
-        }),
         clock: { now: () => '2026-08-06T00:05:00.000Z' },
       });
 
@@ -441,14 +413,14 @@ describe('permission recovery', () => {
     await recover();
 
     expect(transitions).toEqual([
-      'permission-recovery:2026-08-06T00:00:00.000Z',
-      'permission-recovery:2026-08-06T00:10:00.000Z',
+      '2026-08-06T00:00:00.000Z',
+      '2026-08-06T00:10:00.000Z',
     ]);
   });
 
   it('dedupes concurrent recovery work for the same persisted transition', async () => {
     const job = pausedJob(1);
-    const receipts: string[] = [];
+
     const resumeSetupPausedJob = vi.fn(async (input) => {
       if (job.status !== 'paused') return false;
       Object.assign(job, { status: 'active', setup_state: input.setupState });
@@ -464,19 +436,18 @@ describe('permission recovery', () => {
         resumeSetupPausedJob,
       } as unknown as RuntimeJobRepository,
       scheduler: { requestSchedulerSync: vi.fn() },
-      sendQueuedReceipt: vi.fn(async (_job: Job, transitionId: string) => {
-        receipts.push(transitionId);
-      }),
       clock: { now: () => '2026-08-06T00:05:00.000Z' },
     };
 
-    await Promise.all([
+    const results = await Promise.all([
       recheckSetupPausedJobsAfterCapabilityUpdate(input),
       recheckSetupPausedJobsAfterCapabilityUpdate(input),
     ]);
 
     expect(resumeSetupPausedJob).toHaveBeenCalledTimes(2);
-    expect(receipts).toEqual(['2026-08-06T00:00:00.000Z']);
+    expect(results.flatMap((result) => result.queued)).toEqual([
+      { jobId: job.id, name: job.name, state: 'queued' },
+    ]);
   });
 
   it('re-reads and resumes after losing the ready-job claim once', async () => {
@@ -628,7 +599,6 @@ describe('permission recovery', () => {
 
   it('does not resume a job whose pause reason changed before the atomic claim', async () => {
     const job = pausedJob(1);
-    const sendQueuedReceipt = vi.fn();
     const requestSchedulerSync = vi.fn();
 
     const result = await recheckSetupPausedJobsAfterCapabilityUpdate({
@@ -648,21 +618,18 @@ describe('permission recovery', () => {
         }),
       } as unknown as RuntimeJobRepository,
       scheduler: { requestSchedulerSync },
-      sendQueuedReceipt,
       clock: { now: () => '2026-08-06T00:05:00.000Z' },
     });
 
     expect(result).toEqual({ checked: 0, queued: [], stillBlocked: [] });
     expect(job.status).toBe('paused');
     expect(job.pause_reason).toBe('Paused by an administrator');
-    expect(sendQueuedReceipt).not.toHaveBeenCalled();
     expect(requestSchedulerSync).not.toHaveBeenCalled();
   });
 
   it('resumes a setup-paused job whose setup state lacks checked_at', async () => {
     const job = pausedJob(1);
     delete (job.setup_state as { checked_at?: string }).checked_at;
-    const sendQueuedReceipt = vi.fn();
     const requestSchedulerSync = vi.fn();
 
     const result = await recheckSetupPausedJobsAfterCapabilityUpdate({
@@ -690,17 +657,13 @@ describe('permission recovery', () => {
         }),
       } as unknown as RuntimeJobRepository,
       scheduler: { requestSchedulerSync },
-      sendQueuedReceipt,
       clock: { now: () => '2026-08-06T00:05:00.000Z' },
     });
 
     expect(result.queued).toEqual([
       { jobId: job.id, name: job.name, state: 'queued' },
     ]);
-    expect(sendQueuedReceipt).toHaveBeenCalledWith(
-      job,
-      '2026-08-06T00:00:00.000Z',
-    );
+    expect(job.status).toBe('active');
     expect(requestSchedulerSync).toHaveBeenCalledWith(job.id);
   });
 

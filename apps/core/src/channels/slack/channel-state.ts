@@ -1,3 +1,4 @@
+import type { StreamingChunkResult } from '../../domain/messages/streaming-chunk-result.js';
 import { App } from '@slack/bolt';
 
 import { logger } from '../../infrastructure/logging/logger.js';
@@ -52,9 +53,11 @@ type UQSelection = { selected: string | string[]; answeredBy?: string };
 type PendingPermissionPromptMap = Map<string, PendingPermissionPrompt>;
 
 import type { SlackMessageLike } from './message-shapes.js';
+import { createSlackThreadStatus } from './thread-progress-status.js';
 export type { SlackMessageLike } from './message-shapes.js';
 
 export interface ActiveStreamState {
+  replyTs?: string;
   channelId: string;
   threadId?: string;
   rawBuffer: string;
@@ -65,6 +68,26 @@ export interface ActiveStreamState {
   nativeStreamTs?: string;
   nativeEnabled: boolean;
   lastFlushAt: number;
+}
+
+/** Every visible flush reports its references before a reset can discard them. */
+export function slackStreamChunkResult(
+  state: ActiveStreamState,
+  delivered: boolean,
+): StreamingChunkResult {
+  const ok = delivered || Boolean(state.messageTs || state.nativeStreamTs);
+  const ids = slackStreamMessageIds(state);
+  return ok && ids.length > 0 ? { externalMessageIds: ids } : ok;
+}
+
+export function slackStreamMessageIds(state: ActiveStreamState) {
+  return [
+    ...new Set([
+      state.nativeStreamTs,
+      state.messageTs,
+      ...state.fallbackMessageTs,
+    ]),
+  ].filter((ts): ts is string => Boolean(ts));
 }
 
 export interface ActiveProgressState {
@@ -80,7 +103,7 @@ export interface PendingPermissionPrompt {
   callback: {
     providerAlias: string;
     scope: PermissionCallbackScope;
-    matchKind: 'individual' | 'batch';
+    matchKind: 'individual';
   };
   channelId: string;
   sourceAgentFolder: string;
@@ -122,6 +145,11 @@ export abstract class SlackChannelState {
   protected readonly streamResetEpochs = new StreamResetEpochs();
   protected readonly streamGenerations = new StreamGenerationFence();
   protected activeProgress = new Map<string, ActiveProgressState>();
+  /** The one writer of the Slack thread status line ("is thinking…"). */
+  protected readonly threadStatus = createSlackThreadStatus({
+    app: () => this.app,
+    logger,
+  });
   protected sealedProgressGenerationByKey = new Map<string, number>();
   protected progressStateLoaded = false;
   protected pendingPermissionPrompts: PendingPermissionPromptMap = new Map();
@@ -393,7 +421,30 @@ export abstract class SlackChannelState {
     return !(channelId.startsWith('D') || channelId.startsWith('U'));
   }
 
-  protected async resolveUserName(userId: string | undefined): Promise<string> {
+  protected slackReaders(signal?: AbortSignal) {
+    return {
+      opts: this.opts,
+      signal,
+      botUserId: this.botUserId,
+      resolveChannelName: (channelId: string) =>
+        this.resolveChannelName(channelId, signal),
+      resolveUserName: (userId?: string) =>
+        this.resolveUserName(userId, signal),
+      isLikelyGroupConversation: (channelId: string) =>
+        this.isLikelyGroupConversation(channelId),
+      enrichMessage: (
+        jid: string,
+        event: SlackMessageLike,
+        targetFolder?: string,
+      ) => this.enrichMessage(jid, event, targetFolder, signal),
+    };
+  }
+
+  protected async resolveUserName(
+    userId: string | undefined,
+    signal?: AbortSignal,
+  ): Promise<string> {
+    signal?.throwIfAborted();
     if (!userId) return 'Unknown User';
     const cached = this.userNameCache.get(userId);
     if (cached) return cached;
@@ -410,6 +461,9 @@ export abstract class SlackChannelState {
           profile?: { display_name?: string; real_name?: string };
         };
       };
+      signal?.throwIfAborted();
+      if (signal && (result.ok === false || !result.user))
+        throw new Error('Slack user lookup failed');
       const displayName =
         result.user?.profile?.display_name ||
         result.user?.real_name ||
@@ -419,12 +473,17 @@ export abstract class SlackChannelState {
       this.userNameCache.set(userId, displayName);
       return displayName;
     } catch (err) {
+      if (signal) throw err;
       logger.debug({ userId, err }, 'Failed to resolve Slack user name');
       return userId;
     }
   }
 
-  protected async resolveChannelName(channelId: string): Promise<string> {
+  protected async resolveChannelName(
+    channelId: string,
+    signal?: AbortSignal,
+  ): Promise<string> {
+    signal?.throwIfAborted();
     const cached = this.channelNameCache.get(channelId);
     if (cached) return cached;
     if (!this.app) return channelId;
@@ -442,8 +501,11 @@ export abstract class SlackChannelState {
         };
       };
 
+      signal?.throwIfAborted();
+      if (signal && (info.ok === false || !info.channel))
+        throw new Error('Slack channel lookup failed');
       if (info.channel?.is_im && info.channel.user) {
-        const userName = await this.resolveUserName(info.channel.user);
+        const userName = await this.resolveUserName(info.channel.user, signal);
         const name = `DM with ${userName}`;
         this.channelNameCache.set(channelId, name);
         return name;
@@ -453,6 +515,7 @@ export abstract class SlackChannelState {
       this.channelNameCache.set(channelId, name);
       return name;
     } catch (err) {
+      if (signal) throw err;
       logger.debug({ channelId, err }, 'Failed to resolve Slack channel name');
       return channelId;
     }
@@ -474,6 +537,7 @@ export abstract class SlackChannelState {
     },
     threadId?: string,
     targetFolder?: string,
+    signal?: AbortSignal,
   ): Promise<SlackAttachmentDownloadResult> {
     const url = file.url_private_download || file.url_private;
     if (!url) return { status: 'unavailable', reason: 'missing_download_url' };
@@ -504,6 +568,7 @@ export abstract class SlackChannelState {
       filename,
       url,
       groupDir: resolveWorkspaceFolderPath(folders[0]),
+      signal,
     });
   }
 
@@ -511,6 +576,7 @@ export abstract class SlackChannelState {
     jid: string,
     event: SlackMessageLike,
     targetFolder?: string,
+    signal?: AbortSignal,
   ): Promise<{ text: string; attachments: SlackMessageAttachments }> {
     const lines: string[] = [];
     const attachments: SlackMessageAttachments = [];
@@ -521,9 +587,11 @@ export abstract class SlackChannelState {
       const captured = await this.canvasService.captureSharedCanvases(
         jid,
         event.files,
+        signal,
       );
       lines.push(...captured.lines);
       for (const file of event.files) {
+        signal?.throwIfAborted();
         // Covers hydrated Slack Connect stubs the raw file shape would miss.
         if (file.id && captured.canvasFileIds.has(file.id)) continue;
         if (isSlackCanvasFile(file)) continue;
@@ -532,6 +600,7 @@ export abstract class SlackChannelState {
           file,
           event.thread_ts,
           targetFolder,
+          signal,
         );
         const label = file.name || file.title || 'attachment';
         const attachmentId = file.id ? `slack-file:${file.id}` : undefined;

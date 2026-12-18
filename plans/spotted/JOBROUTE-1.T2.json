@@ -1,0 +1,37 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/core/src/jobs/ipc-scheduler-notification-route-approval.ts\tRecheck job ownership after the approval wait\tJOBROUTE-1/T2",
+      "kind": "bug",
+      "path": "apps/core/src/jobs/ipc-scheduler-notification-route-approval.ts",
+      "line": 104,
+      "text": "Recheck job ownership after the approval wait",
+      "from": "blocking",
+      "item": "JOBROUTE-1/T2",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/core/src/runner/mcp/tools/scheduler-tool-helpers.ts\tExtend the outer MCP timeout for approval-bearing scheduler calls\tJOBROUTE-1/T2",
+      "kind": "bug",
+      "path": "apps/core/src/runner/mcp/tools/scheduler-tool-helpers.ts",
+      "line": 118,
+      "text": "Extend the outer MCP timeout for approval-bearing scheduler calls",
+      "from": "blocking",
+      "item": "JOBROUTE-1/T2",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "edge\tapps/core/src/adapters/llm/deepagents-langchain/runner/mcp-tools.ts\tThe tool client can time out before the wait for an approval ends.",
+      "kind": "edge",
+      "path": "apps/core/src/adapters/llm/deepagents-langchain/runner/mcp-tools.ts",
+      "line": 194,
+      "text": "The tool client can time out before the wait for an approval ends.",
+      "from": "worker",
+      "item": "JOBROUTE-1/T2",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

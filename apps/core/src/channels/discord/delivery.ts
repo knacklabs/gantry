@@ -151,7 +151,16 @@ function truncateDiscordEmbedText(value: string, maxLength: number): string {
   return `${truncated}…`;
 }
 
+export function discordReplyReference(messageId?: string | null) {
+  return messageId
+    ? {
+        message_reference: { message_id: messageId, fail_if_not_exists: false },
+      }
+    : {};
+}
+
 export async function postDiscordMessageParts(input: {
+  replyMessageId?: string | null;
   channelId: string;
   parts: string[];
   components?: unknown[];
@@ -172,6 +181,7 @@ export async function postDiscordMessageParts(input: {
     if (input.shouldContinue && !input.shouldContinue()) break;
     try {
       const body = {
+        ...(index === 0 ? discordReplyReference(input.replyMessageId) : {}),
         ...(input.embeds ? {} : { content: parts[index] }),
         allowed_mentions: { parse: [] },
         ...(index === 0 && input.embeds ? { embeds: input.embeds } : {}),
@@ -182,10 +192,12 @@ export async function postDiscordMessageParts(input: {
         input.files?.some((file) => file.sizeBytes <= DISCORD_FILE_MAX_BYTES) &&
         input.apiRoot &&
         input.botToken;
-      const posted = canUploadFiles
+      const posted: { id?: string; warningMessageId?: string } = canUploadFiles
         ? await postDiscordFilesOrTextFallback(input, body)
         : await input.post(input.channelId, body);
       if (posted.id) externalMessageIds.push(posted.id);
+      if (posted.warningMessageId)
+        externalMessageIds.push(posted.warningMessageId);
       deliveredParts += 1;
     } catch (err) {
       if (deliveredParts > 0) {
@@ -256,7 +268,7 @@ async function postDiscordFilesOrTextFallback(
     post: DiscordMessagePoster;
   },
   body: Record<string, unknown>,
-): Promise<{ id?: string }> {
+): Promise<{ id?: string; warningMessageId?: string }> {
   try {
     return await postDiscordFiles(
       input.apiRoot!,
@@ -267,13 +279,13 @@ async function postDiscordFilesOrTextFallback(
     );
   } catch {
     const posted = await input.post(input.channelId, body);
-    await input
+    const warning = await input
       .post(input.channelId, {
         content: 'Attachment unavailable in Discord: file upload failed.',
         allowed_mentions: { parse: [] },
       })
       .catch(() => undefined);
-    return posted;
+    return { ...posted, warningMessageId: warning?.id };
   }
 }
 

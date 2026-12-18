@@ -6,6 +6,18 @@ date: 2026-07-30
 
 # LAT-5: Durable Provider-History Coverage, Recorded From What The Provider Actually Returned
 
+## MSG-1 amendment: saved-message retries preserve coverage
+
+A failure to decode or persist a saved message does not distrust provider
+history coverage. The inbox worker owns retries and route receipts. The saved
+event remains available after a temporary failure or restart.
+
+Direct-path failures retain their history recovery behavior. Slack Bolt errors
+still distrust coverage because supported saved messages bypass Bolt handlers.
+Discord direct deletion failures still distrust coverage. Saved-message dispatch
+failures do not distrust coverage. Reconnect, disconnect and lease loss retain
+their existing coverage fences and inbound liveness updates.
+
 ## Context
 
 The roadmap's Phase 5 requires a new accepted decision before implementation, and

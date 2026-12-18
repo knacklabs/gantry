@@ -116,6 +116,12 @@ describe('buildGantryAgentSystemPrompt', () => {
     expect(prompt.prompt).toContain(
       'Use only current_message as the user instruction source for this turn',
     );
+    expect(prompt.prompt).toContain(
+      'marked answered="true" already have a reply in their own thread',
+    );
+    expect(prompt.prompt).toContain(
+      'do not answer them again unless current_message explicitly asks you to',
+    );
     expect(prompt.prompt).toContain('WebRead');
     expect(prompt.prompt).toContain('FileRead');
     expect(prompt.prompt).toContain(

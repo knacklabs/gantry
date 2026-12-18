@@ -1,0 +1,81 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/core/test/e2e/onboarding-assignment.postgres.e2e.test.ts\tTest: Resolve saved people's names across both lookup chunks\tSLACK-PEOPLE-1/T2",
+      "kind": "bug",
+      "path": "apps/core/test/e2e/onboarding-assignment.postgres.e2e.test.ts",
+      "line": 999,
+      "text": "Test: Resolve saved people's names across both lookup chunks",
+      "from": "blocking",
+      "item": "SLACK-PEOPLE-1/T2",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/core/test/e2e/onboarding-channels.postgres.e2e.test.ts\tTest: The approver dropdown explains how to add the Users permission and reinstall the app\tSLACK-PEOPLE-1/T2",
+      "kind": "bug",
+      "path": "apps/core/test/e2e/onboarding-channels.postgres.e2e.test.ts",
+      "line": 435,
+      "text": "Test: The approver dropdown explains how to add the Users permission and reinstall the app",
+      "from": "blocking",
+      "item": "SLACK-PEOPLE-1/T2",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/web/src/features/onboarding/steps/assignment/assignment-step.tsx\tRecheck current reply selections when Slack permissions change\tSLACK-PEOPLE-1/T2",
+      "kind": "bug",
+      "path": "apps/web/src/features/onboarding/steps/assignment/assignment-step.tsx",
+      "line": 144,
+      "text": "Recheck current reply selections when Slack permissions change",
+      "from": "blocking",
+      "item": "SLACK-PEOPLE-1/T2",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/web/src/features/onboarding/steps/assignment/channel-settings-list.tsx\tNot done: The approver list, selected-people list, and channel summary show consistent, recognizable names.\tSLACK-PEOPLE-1/T2",
+      "kind": "bug",
+      "path": "apps/web/src/features/onboarding/steps/assignment/channel-settings-list.tsx",
+      "line": 110,
+      "text": "Not done: The approver list, selected-people list, and channel summary show consistent, recognizable names.",
+      "from": "blocking",
+      "item": "SLACK-PEOPLE-1/T2",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/web/src/features/onboarding/steps/assignment/member-fields.tsx\tDo not claim bots are excluded when Slack cannot provide names\tSLACK-PEOPLE-1/T2",
+      "kind": "bug",
+      "path": "apps/web/src/features/onboarding/steps/assignment/member-fields.tsx",
+      "line": 156,
+      "text": "Do not claim bots are excluded when Slack cannot provide names",
+      "from": "blocking",
+      "item": "SLACK-PEOPLE-1/T2",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/web/src/features/onboarding/steps/assignment/use-channel-members.ts\tSurface saved-person lookup failures and offer a retry\tSLACK-PEOPLE-1/T2",
+      "kind": "bug",
+      "path": "apps/web/src/features/onboarding/steps/assignment/use-channel-members.ts",
+      "line": 152,
+      "text": "Surface saved-person lookup failures and offer a retry",
+      "from": "blocking",
+      "item": "SLACK-PEOPLE-1/T2",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "edge\tapps/web/src/features/onboarding/steps/assignment/use-channel-members.ts\tNot done: Bots, including the employee\u2019s own bot, do not appear in either people list.",
+      "kind": "edge",
+      "path": "apps/web/src/features/onboarding/steps/assignment/use-channel-members.ts",
+      "line": 57,
+      "text": "Not done: Bots, including the employee\u2019s own bot, do not appear in either people list.",
+      "from": "review",
+      "item": "SLACK-PEOPLE-1/T2",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

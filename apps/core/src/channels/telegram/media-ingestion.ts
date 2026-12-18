@@ -1,300 +1,188 @@
-import { logger } from '../../infrastructure/logging/logger.js';
+import { unlink } from 'node:fs/promises';
+import type { Message } from 'grammy/types';
+import type { InboundAttemptContext } from '../../domain/ports/inbound-events.js';
+import type { NewMessage, NewMessageAttachment } from '../../domain/types.js';
 import {
   buildTriggerPattern,
   triggerForRoute,
 } from '../../shared/trigger-pattern.js';
 import { findConversationRoutesForChat } from '../../shared/thread-queue-key.js';
+import {
+  checkTelegramBudget,
+  type TelegramDownloadedFile,
+} from '../telegram-file-download.js';
+import type { ChannelOpts } from '../channel-provider.js';
+import {
+  telegramMessageIdentity,
+  type TelegramUpdate,
+} from './text-message-handler.js';
 
-type TelegramMediaQueue = {
-  enqueue(task: () => Promise<void>): boolean;
-  enqueueWhenAvailable(task: () => Promise<void>): Promise<boolean>;
-  size(): number;
-};
+function describeMedia(message: Message): {
+  placeholder: string;
+  file?: { kind: NewMessageAttachment['kind']; id: string; name: string };
+} {
+  const {
+    message_id: id,
+    photo,
+    video,
+    voice,
+    audio,
+    document,
+    sticker,
+    venue,
+    location,
+    contact,
+  } = message;
+  if (photo) {
+    const largest = photo.at(-1);
+    return {
+      placeholder: '[Photo]',
+      file: largest && {
+        kind: 'image',
+        id: largest.file_id,
+        name: `photo_${id}`,
+      },
+    };
+  }
+  if (video)
+    return {
+      placeholder: '[Video]',
+      file: { kind: 'video', id: video.file_id, name: `video_${id}` },
+    };
+  if (voice)
+    return {
+      placeholder: '[Voice message]',
+      file: { kind: 'audio', id: voice.file_id, name: `voice_${id}` },
+    };
+  if (audio)
+    return {
+      placeholder: '[Audio]',
+      file: {
+        kind: 'audio',
+        id: audio.file_id,
+        name: audio.file_name || `audio_${id}`,
+      },
+    };
+  if (document) {
+    const name = document.file_name || 'file';
+    return {
+      placeholder: `[Document: ${name}]`,
+      file: { kind: 'file', id: document.file_id, name },
+    };
+  }
+  if (sticker) return { placeholder: `[Sticker ${sticker.emoji || ''}]` };
+  // Telegram includes the location alongside a venue.
+  if (venue)
+    return {
+      placeholder: `[Venue: ${venue.title}; ${venue.address}; ${venue.location.latitude}, ${venue.location.longitude}]`,
+    };
+  if (location)
+    return {
+      placeholder: `[Location: ${location.latitude}, ${location.longitude}]`,
+    };
+  if (contact) {
+    const name = [contact.first_name, contact.last_name]
+      .filter(Boolean)
+      .join(' ');
+    return { placeholder: `[Contact: ${name}; ${contact.phone_number}]` };
+  }
+  throw new Error('Telegram media is missing');
+}
 
-export function registerTelegramMediaHandlers(input: {
-  bot: any;
-  opts: {
-    onChatMetadata: (
-      jid: string,
-      timestamp: string,
-      name: string | undefined,
-      provider: 'telegram',
-      isGroup: boolean,
-      options?: { providerAccountId?: string },
-    ) => Promise<void>;
-    providerAccountId?: string;
-    inboundProviderAccountIds?: string[];
-    onMessage: (jid: string, message: any) => Promise<unknown>;
-    ensureMessageRoute?: (jid: string, message: any) => Promise<unknown>;
-    conversationRoutes: () => Record<
-      string,
-      { folder: string; name?: string | null; trigger?: string | null }
-    >;
-  };
-  mediaIngestionQueue: TelegramMediaQueue;
+export async function decodeTelegramMedia(input: {
+  payload: unknown;
+  opts: ChannelOpts;
+  context: Pick<InboundAttemptContext, 'signal' | 'remainingMs'>;
   downloadFile: (
     fileId: string,
     folder: string,
     filename: string,
-  ) => Promise<{ storageRef: string } | null>;
-  sanitizeErrorMessage: (err: unknown) => unknown;
-}): void {
-  const storeMedia = async (
-    ctx: any,
-    placeholder: string,
-    opts?: { fileId?: string; filename?: string },
-  ) => {
-    const chatJid = `tg:${ctx.chat.id}`;
-    const timestamp = new Date(ctx.message.date * 1000).toISOString();
-    const isGroup = ctx.chat.type === 'group' || ctx.chat.type === 'supergroup';
-    await input.opts.onChatMetadata(
+  ) => Promise<TelegramDownloadedFile | null>;
+}): Promise<NewMessage | null> {
+  const { opts, context } = input;
+  const { message, me } = input.payload as TelegramUpdate;
+  if (!message) throw new Error('Telegram message is missing');
+  const { placeholder, file } = describeMedia(message);
+  const decoded: NewMessage = {
+    ...telegramMessageIdentity(message, me),
+    content: placeholder,
+  };
+  const { chat_jid: chatJid, isGroup } = decoded;
+  checkTelegramBudget(context);
+  const accountIds = opts.inboundProviderAccountIds?.length
+    ? opts.inboundProviderAccountIds
+    : [opts.providerAccountId];
+  const routesForChat = () => {
+    const routes = opts.conversationRoutes();
+    return accountIds.flatMap((accountId) =>
+      findConversationRoutesForChat(
+        routes,
+        chatJid,
+        decoded.thread_id,
+        accountId,
+      ),
+    );
+  };
+  let matches = routesForChat();
+  if (!matches.length) {
+    // Routed messages carry metadata into the worker's guarded write.
+    // Unregistered chats have no handoff that can save their metadata.
+    await opts.onChatMetadata(
       chatJid,
-      timestamp,
+      decoded.timestamp,
       undefined,
       'telegram',
       isGroup,
-      { providerAccountId: input.opts.providerAccountId },
+      { providerAccountId: opts.providerAccountId },
     );
+    checkTelegramBudget(context);
+    if (isGroup) return null;
+    await opts.ensureMessageRoute?.(chatJid, {
+      ...decoded,
+      providerAccountId: opts.providerAccountId,
+    });
+    checkTelegramBudget(context);
+    matches = routesForChat();
+  }
+  const caption = message.caption ? ` ${message.caption}` : '';
+  decoded.content += caption;
+  if (!file?.id || !matches.length) return decoded;
 
-    const routeGroups = input.opts.conversationRoutes;
-    const threadId = ctx.message.message_thread_id
-      ? ctx.message.message_thread_id.toString()
-      : undefined;
-    // Accounts sharing this bot all receive its media, exactly like text.
-    const accountIds = input.opts.inboundProviderAccountIds?.length
-      ? input.opts.inboundProviderAccountIds
-      : [input.opts.providerAccountId];
-    const routesForChat = () =>
-      accountIds.flatMap((accountId) =>
-        findConversationRoutesForChat(
-          routeGroups(),
-          chatJid,
-          threadId,
-          accountId,
-        ),
-      );
-    if (!isGroup && routesForChat().length < 1) {
-      await input.opts.ensureMessageRoute?.(chatJid, {
-        id: ctx.message.message_id.toString(),
-        chat_jid: chatJid,
-        provider: 'telegram',
-        providerAccountId: input.opts.providerAccountId,
-        sender: ctx.from?.id?.toString() || '',
-        sender_name:
-          ctx.from?.first_name ||
-          ctx.from?.username ||
-          ctx.from?.id?.toString() ||
-          'Unknown',
-        content: placeholder,
-        timestamp,
-        is_from_me: false,
-        external_message_id: ctx.message.message_id.toString(),
-        thread_id: threadId,
-      });
-    }
-
-    const matchingGroups = routesForChat();
-    if (matchingGroups.length < 1 && isGroup) return;
-
-    const senderName =
-      ctx.from?.first_name ||
-      ctx.from?.username ||
-      ctx.from?.id?.toString() ||
-      'Unknown';
-    const caption = ctx.message.caption ? ` ${ctx.message.caption}` : '';
-    const triggeredGroups =
-      matchingGroups.length > 1 && ctx.message.caption
-        ? matchingGroups.filter(([, route]) =>
-            buildTriggerPattern(triggerForRoute(route)).test(
-              ctx.message.caption.trim(),
-            ),
-          )
-        : [];
-
-    const deliver = async (
-      content: string,
-      attachment?: {
-        kind: 'image' | 'file' | 'audio' | 'video' | 'other';
-        externalId?: string;
-        storageRef?: string;
-        fileName?: string;
-      },
-    ) => {
-      const msgId = ctx.message.message_id.toString();
-      await input.opts.onMessage(chatJid, {
-        id: msgId,
-        chat_jid: chatJid,
-        provider: 'telegram',
-        // No providerAccountId: the account wrapper fans out to every
-        // account sharing this bot, as it does for text.
-        sender: ctx.from?.id?.toString() || '',
-        sender_name: senderName,
-        content,
-        timestamp,
-        is_from_me: false,
-        external_message_id: msgId,
-        thread_id: threadId,
-        attachments: attachment
-          ? [
-              {
-                id: `telegram-attachment:${chatJid}:${msgId}`,
-                kind: attachment.kind,
-                externalId: attachment.externalId,
-                ...(attachment.fileName === undefined
-                  ? {}
-                  : { file_name: attachment.fileName }),
-                ...(attachment.storageRef === undefined
-                  ? {}
-                  : { storageRef: attachment.storageRef }),
-              },
-            ]
-          : undefined,
-      });
-    };
-
-    if (opts?.fileId && matchingGroups.length > 0) {
-      const kind =
-        placeholder === '[Photo]'
-          ? 'image'
-          : placeholder === '[Video]'
-            ? 'video'
-            : placeholder === '[Voice message]' || placeholder === '[Audio]'
-              ? 'audio'
-              : 'file';
-      const folders = Array.from(
-        new Set(
-          (triggeredGroups.length === 1 ? triggeredGroups : matchingGroups).map(
-            ([, group]) => group.folder,
-          ),
-        ),
-      );
-      if (folders.length === 1) {
-        const msgId = ctx.message.message_id.toString();
-        const filename =
-          opts.filename ||
-          `${placeholder.replace(/[[\] ]/g, '').toLowerCase()}_${msgId}`;
-        const downloaded = await input.downloadFile(
-          opts.fileId,
-          folders[0]!,
-          filename,
-        );
-        if (downloaded) {
-          await deliver(`${placeholder} (${downloaded.storageRef})${caption}`, {
-            kind,
-            externalId: opts.fileId,
-            storageRef: downloaded.storageRef,
-            fileName: opts.filename,
-          });
-          return;
-        }
-      }
-      await deliver(`${placeholder}${caption}`, {
-        kind,
-        externalId: opts.fileId,
-        fileName: opts.filename,
-      });
-      return;
-    }
-
-    await deliver(`${placeholder}${caption}`);
+  const trigger = message.caption?.trim();
+  const selected =
+    matches.length > 1 && trigger
+      ? matches.filter(([, route]) =>
+          buildTriggerPattern(triggerForRoute(route)).test(trigger),
+        )
+      : [];
+  const folders = new Set(
+    (selected.length === 1 ? selected : matches).map(
+      ([, route]) => route.folder,
+    ),
+  );
+  const attachment: NewMessageAttachment = {
+    id: `telegram-attachment:${chatJid}:${decoded.id}`,
+    kind: file.kind,
+    externalId: file.id,
+    file_name: file.name,
   };
-
-  const enqueueMediaStore = async (
-    ctx: any,
-    placeholder: string,
-    opts?: { fileId?: string; filename?: string },
-  ): Promise<void> => {
-    const task = async () => {
-      try {
-        await storeMedia(ctx, placeholder, opts);
-      } catch (err) {
-        logger.error(
-          { err: input.sanitizeErrorMessage(err) },
-          'Telegram media ingestion failed',
-        );
-      }
-    };
-    const admitted = input.mediaIngestionQueue.enqueue(task);
-    if (admitted) return;
-
-    logger.warn(
-      {
-        chatId: ctx.chat?.id?.toString(),
-        messageId: ctx.message?.message_id?.toString(),
-      },
-      'Telegram media ingestion queue full; waiting to enqueue media event',
+  decoded.attachments = [attachment];
+  if (folders.size === 1) {
+    const downloaded = await input.downloadFile(
+      file.id,
+      [...folders][0],
+      file.name,
     );
-    const queued = await input.mediaIngestionQueue.enqueueWhenAvailable(task);
-    if (!queued) {
-      logger.error(
-        {
-          chatId: ctx.chat?.id?.toString(),
-          messageId: ctx.message?.message_id?.toString(),
-          queueSize: input.mediaIngestionQueue.size(),
-        },
-        'Telegram media ingestion backlog full; media event was not admitted',
-      );
+    try {
+      checkTelegramBudget(context);
+    } catch (error) {
+      if (downloaded) await unlink(downloaded.filePath);
+      throw error;
     }
-  };
-
-  input.bot.on('message:photo', async (ctx: any) => {
-    const photos = ctx.message.photo;
-    const largest = photos?.[photos.length - 1];
-    await enqueueMediaStore(ctx, '[Photo]', {
-      fileId: largest?.file_id,
-      filename: `photo_${ctx.message.message_id}`,
-    });
-  });
-  input.bot.on('message:video', async (ctx: any) => {
-    await enqueueMediaStore(ctx, '[Video]', {
-      fileId: ctx.message.video?.file_id,
-      filename: `video_${ctx.message.message_id}`,
-    });
-  });
-  input.bot.on('message:voice', async (ctx: any) => {
-    await enqueueMediaStore(ctx, '[Voice message]', {
-      fileId: ctx.message.voice?.file_id,
-      filename: `voice_${ctx.message.message_id}`,
-    });
-  });
-  input.bot.on('message:audio', async (ctx: any) => {
-    const name =
-      ctx.message.audio?.file_name || `audio_${ctx.message.message_id}`;
-    await enqueueMediaStore(ctx, '[Audio]', {
-      fileId: ctx.message.audio?.file_id,
-      filename: name,
-    });
-  });
-  input.bot.on('message:document', async (ctx: any) => {
-    const name = ctx.message.document?.file_name || 'file';
-    await enqueueMediaStore(ctx, `[Document: ${name}]`, {
-      fileId: ctx.message.document?.file_id,
-      filename: name,
-    });
-  });
-  input.bot.on('message:sticker', async (ctx: any) => {
-    const emoji = ctx.message.sticker?.emoji || '';
-    await enqueueMediaStore(ctx, `[Sticker ${emoji}]`);
-  });
-  input.bot.on('message:location', async (ctx: any) => {
-    const location = ctx.message.location;
-    await enqueueMediaStore(
-      ctx,
-      `[Location: ${location.latitude}, ${location.longitude}]`,
-    );
-  });
-  input.bot.on('message:venue', async (ctx: any) => {
-    const venue = ctx.message.venue;
-    await enqueueMediaStore(
-      ctx,
-      `[Venue: ${venue.title}; ${venue.address}; ${venue.location.latitude}, ${venue.location.longitude}]`,
-    );
-  });
-  input.bot.on('message:contact', async (ctx: any) => {
-    const contact = ctx.message.contact;
-    const name = [contact.first_name, contact.last_name]
-      .filter(Boolean)
-      .join(' ');
-    await enqueueMediaStore(ctx, `[Contact: ${name}; ${contact.phone_number}]`);
-  });
+    if (downloaded) {
+      attachment.storageRef = downloaded.storageRef;
+      decoded.content = `${placeholder} (${downloaded.storageRef})${caption}`;
+    }
+  }
+  return decoded;
 }

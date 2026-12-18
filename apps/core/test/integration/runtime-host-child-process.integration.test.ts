@@ -59,6 +59,7 @@ function writeHostRunner(runnerDistDir: string, recordPath: string): void {
     path.join(claudeRunnerDir, 'index.js'),
     `
 import fs from 'node:fs';
+import path from 'node:path';
 
 let stdin = '';
 process.stdin.on('data', (chunk) => {
@@ -66,10 +67,14 @@ process.stdin.on('data', (chunk) => {
 });
 process.stdin.on('end', () => {
   const input = JSON.parse(stdin);
+  const dir = process.env.GANTRY_IPC_INPUT_DIR;
+  const messages = fs.readdirSync(dir).filter(name => name.endsWith('.json'))
+    .map(name => JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8')));
+
   fs.writeFileSync(
     ${JSON.stringify(recordPath)},
     JSON.stringify({
-      input,
+      input, messages,
       env: {
         groupDir: process.env.GANTRY_WORKSPACE_GROUP_DIR,
         ipcDir: process.env.GANTRY_IPC_DIR,
@@ -79,6 +84,13 @@ process.stdin.on('end', () => {
       },
     }, null, 2),
   );
+  if (messages.length) {
+    console.log('---GANTRY_OUTPUT_START---');
+    console.log(JSON.stringify({
+      status: 'success', result: null, deliveredCommandIds: [messages[0].commandId],
+    }));
+    console.log('---GANTRY_OUTPUT_END---');
+  }
   console.log('---GANTRY_OUTPUT_START---');
   console.log(JSON.stringify({
     status: 'success',
@@ -199,7 +211,28 @@ describe('host child-process runtime smoke', () => {
     const { DirectRunnerSandboxProvider } =
       await import('@core/adapters/sandbox/runner-sandbox-provider.js');
     const onOutput = vi.fn(async () => {});
-    const onProcess = vi.fn();
+    const { runPort } = await import('@core/runtime/group-queue-stop.js');
+    const commitInput = vi.fn(async () => {});
+    const onProcess = vi.fn((proc) => {
+      runPort(proc)?.writeContinuationInput({
+        workspaceFolder: 'main',
+        sequence: 1,
+        text: 'current follow-up',
+        commandId: 'current',
+        commitInput,
+      });
+    });
+    const inputRoot = path.join(groupIpcDir, 'input');
+    fs.mkdirSync(inputRoot, { recursive: true });
+    // A previous process died before cleanup. This turn must never read its file.
+    fs.writeFileSync(
+      path.join(inputRoot, 'earlier.json'),
+      JSON.stringify({
+        type: 'message',
+        text: 'earlier follow-up',
+        commandId: 'earlier',
+      }),
+    );
 
     const result = await spawnAgent(
       {
@@ -273,18 +306,30 @@ describe('host child-process runtime smoke', () => {
     expect(childRecord.input).toEqual(
       expect.objectContaining({
         prompt: 'real child smoke prompt',
-        compiledSystemPrompt: 'compiled host smoke prompt',
+        // The compiled profile is followed by this run's tool availability.
+        compiledSystemPrompt: expect.stringMatching(
+          /^compiled host smoke prompt\n\n## Gantry tools in this run\nAvailable: /,
+        ),
       }),
     );
     expect(childRecord.env).toEqual(
       expect.objectContaining({
         groupDir,
         ipcDir: groupIpcDir,
-        ipcInputDir: path.join(groupIpcDir, 'input'),
+        ipcInputDir: expect.any(String),
         authTokenPresent: true,
         brokerBaseUrlPresent: false,
       }),
     );
+    // The child leaves its file on disk. The host owns cleanup even after a receipt.
+    const turnDir = String(childRecord.env.ipcInputDir);
+    expect(path.dirname(turnDir)).toBe(inputRoot);
+    expect(childRecord).toMatchObject({
+      messages: [{ text: 'current follow-up', commandId: 'current' }],
+    });
+    expect(fs.existsSync(turnDir)).toBe(false);
+    expect(commitInput).toHaveBeenCalledTimes(1);
+    expect(onOutput).toHaveBeenCalledTimes(1);
     expect(childRecord.input.modelCredentialEnv).toEqual(
       expect.objectContaining({
         ANTHROPIC_BASE_URL: 'https://broker.example.com/anthropic',

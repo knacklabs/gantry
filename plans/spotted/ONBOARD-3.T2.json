@@ -1,0 +1,59 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/core/test/e2e/onboarding-channels.postgres.e2e.test.ts\tTest: Step 3 shows placeholder pills while loading and Refresh channels reloads the list\tONBOARD-3/T2",
+      "kind": "bug",
+      "path": "apps/core/test/e2e/onboarding-channels.postgres.e2e.test.ts",
+      "line": 21,
+      "text": "Test: Step 3 shows placeholder pills while loading and Refresh channels reloads the list",
+      "from": "blocking",
+      "item": "ONBOARD-3/T2",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/core/test/e2e/onboarding-channels.postgres.e2e.test.ts\tTest: The whole of step 3 fits in the desktop window without scrolling the page\tONBOARD-3/T2",
+      "kind": "bug",
+      "path": "apps/core/test/e2e/onboarding-channels.postgres.e2e.test.ts",
+      "line": 123,
+      "text": "Test: The whole of step 3 fits in the desktop window without scrolling the page",
+      "from": "blocking",
+      "item": "ONBOARD-3/T2",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/core/test/e2e/onboarding-workspace.postgres.e2e.test.ts\tAfter a keyboard join in step 2, Tab cycles between Continue and notifications on main and this branch.",
+      "kind": "bug",
+      "path": "apps/core/test/e2e/onboarding-workspace.postgres.e2e.test.ts",
+      "line": 359,
+      "text": "After a keyboard join in step 2, Tab cycles between Continue and notifications on main and this branch.",
+      "from": "worker",
+      "item": "ONBOARD-3/T2",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/web/src/features/onboarding/channels/channel-pill.tsx\tExpose channel privacy and conversation type to screen readers\tONBOARD-3/T2",
+      "kind": "bug",
+      "path": "apps/web/src/features/onboarding/channels/channel-pill.tsx",
+      "line": 41,
+      "text": "Expose channel privacy and conversation type to screen readers",
+      "from": "blocking",
+      "item": "ONBOARD-3/T2",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/web/src/features/onboarding/steps/assignment/conversation-picker.tsx\tThe paused search reports no matches even when matching pills are displayed\tONBOARD-3/T2",
+      "kind": "bug",
+      "path": "apps/web/src/features/onboarding/steps/assignment/conversation-picker.tsx",
+      "line": 104,
+      "text": "The paused search reports no matches even when matching pills are displayed",
+      "from": "blocking",
+      "item": "ONBOARD-3/T2",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

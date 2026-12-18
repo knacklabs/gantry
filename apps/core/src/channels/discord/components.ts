@@ -168,9 +168,6 @@ export function parsePermissionCustomId(customId: string): {
       'allow_persistent_rule',
       'cancel',
       'remember_allow_exact',
-      'remember_allow_kind',
-      'remember_allow_place',
-      'remember_deny_exact',
     ].includes(mode)
   ) {
     return null;

@@ -5,12 +5,9 @@ const permissionMock = vi.hoisted(() => ({
   requestPermissionApproval: vi.fn(),
 }));
 
-vi.mock(
-  '@core/adapters/llm/anthropic-claude-agent/runner/permission-callback.js',
-  () => ({
-    requestPermissionApproval: permissionMock.requestPermissionApproval,
-  }),
-);
+vi.mock('@core/runner/permission-ipc-client.js', () => ({
+  requestPermissionApproval: permissionMock.requestPermissionApproval,
+}));
 
 const { createCanUseToolCallback } =
   await import('@core/adapters/llm/anthropic-claude-agent/runner/tool-permission-gate.js');
@@ -21,6 +18,7 @@ const SUPPRESSED_MEMORY =
 describe('Anthropic scheduled denial guards', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    permissionMock.requestPermissionApproval.mockReset();
     vi.spyOn(console, 'log').mockImplementation(() => undefined);
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
   });
@@ -92,12 +90,13 @@ describe('Anthropic scheduled denial guards', () => {
 
   it.each([
     {
-      name: 'protected capability',
+      name: 'host protected capability',
       toolName: 'Config',
       publicToolName: 'Config',
       toolInput: { setting: 'permissions.defaultMode' },
       memoryBlock: '',
       reason: 'Denied by Gantry tool execution policy',
+      hostOwned: true,
     },
     {
       name: 'memory boundary',
@@ -106,10 +105,23 @@ describe('Anthropic scheduled denial guards', () => {
       toolInput: { command: 'echo bearer token' },
       memoryBlock: SUPPRESSED_MEMORY,
       reason: 'Denied by Gantry memory boundary',
+      hostOwned: false,
     },
   ])(
     'emits a typed terminal denial for the $name guard',
-    async ({ toolName, publicToolName, toolInput, memoryBlock, reason }) => {
+    async ({
+      toolName,
+      publicToolName,
+      toolInput,
+      memoryBlock,
+      reason,
+      hostOwned,
+    }) => {
+      if (hostOwned)
+        permissionMock.requestPermissionApproval.mockResolvedValueOnce({
+          approved: false,
+          reason,
+        });
       const output: unknown[] = [];
       vi.mocked(console.log).mockImplementation((value) => {
         if (typeof value === 'string' && value.startsWith('{')) {
@@ -162,7 +174,7 @@ describe('Anthropic scheduled denial guards', () => {
                 phase: 'permission_denied',
                 tool: publicToolName,
                 terminal: true,
-                denial_kind: 'rule_denied',
+                denial_kind: hostOwned ? 'permission_denied' : 'rule_denied',
                 provenance_lane: DEFAULT_AGENT_ENGINE,
                 provenance_seam: 'gate',
                 action: expect.objectContaining({
@@ -174,7 +186,12 @@ describe('Anthropic scheduled denial guards', () => {
           ],
         }),
       );
-      expect(permissionMock.requestPermissionApproval).not.toHaveBeenCalled();
+      if (hostOwned)
+        expect(permissionMock.requestPermissionApproval).toHaveBeenCalledWith(
+          expect.objectContaining({ invocationId: 'tool-use-1' }),
+        );
+      else
+        expect(permissionMock.requestPermissionApproval).not.toHaveBeenCalled();
     },
   );
 });

@@ -10,9 +10,14 @@ import {
 
 // Telegram's Bot API is the only fake: each bot records its update handlers
 // so a test can deliver an update the way polling would.
+type TelegramMiddleware = (
+  ctx: unknown,
+  next: () => Promise<void>,
+) => Promise<void>;
 const telegramBots = vi.hoisted(
   () =>
     [] as Array<{
+      middleware?: TelegramMiddleware;
       handlers: Map<string, Array<(ctx: unknown) => Promise<void>>>;
     }>,
 );
@@ -34,6 +39,10 @@ vi.mock('grammy', () => ({
         handler,
       ]);
     }
+    middleware?: TelegramMiddleware;
+    use(middleware: TelegramMiddleware) {
+      this.middleware = middleware;
+    }
     command() {}
     catch() {}
     start() {}
@@ -50,14 +59,24 @@ import {
   DEFAULT_AGENT_ID,
   DEFAULT_APP_ID,
 } from '@core/adapters/storage/postgres/seeds.js';
-import { AsyncTaskQueue } from '@core/app/bootstrap/async-task-queue.js';
+import { PostgresInboundEventRepository } from '@core/adapters/storage/postgres/repositories/inbound-event-repository.postgres.js';
+import { PostgresPersonIdentityRepository } from '@core/adapters/storage/postgres/repositories/person-identity-repository.postgres.js';
+import { PersonIdentityService } from '@core/application/identity/person-identity-service.js';
+import type {
+  InboundAttemptContext,
+  InboundUnpackedMessage,
+} from '@core/domain/ports/inbound-events.js';
 import { createChannelPersistenceHandlers } from '@core/app/bootstrap/channel-persistence-handlers.js';
 import { getTriggerPattern } from '@core/config/index.js';
 import type { ChannelWiringDeps } from '@core/app/bootstrap/channel-wiring-types.js';
 import type { RuntimeApp } from '@core/app/bootstrap/runtime-app.js';
 import type { ChannelOpts } from '@core/channels/channel-provider.js';
 import { connectProviderAccountChannels } from '@core/channels/provider-account-channel-connect.js';
-import { getProvider } from '@core/channels/provider-registry.js';
+import { createChannelInboundWiring } from '@core/app/bootstrap/inbound-unpack-wiring.js';
+import {
+  getProvider,
+  providerForJid,
+} from '@core/channels/provider-registry.js';
 import '@core/channels/register-builtins.js';
 import { ingestSlackMessage } from '@core/channels/slack/channel-message-ingest.js';
 import { TeamsChannel } from '@core/channels/teams/index.js';
@@ -85,7 +104,7 @@ import { measurePostgresOperations } from '../harness/response-latency-postgres.
 // WHAT THIS MEASURES, precisely: every SQL statement issued to persist ONE
 // inbound envelope — the metadata write, the message graph write, participants,
 // message and part, and the admission enqueue — with the window held open until
-// the persistence queue drains, so nothing is missed and nothing is sampled.
+// the awaited ingress returns, so nothing is missed and nothing is sampled.
 //
 // It is deliberately NOT "statements before the admission wake". Review pushed
 // three times on that phrasing and was right each time: the wake is not
@@ -157,15 +176,17 @@ describe.runIf(hasPostgresIntegrationDatabase)(
       providerAccountId: string;
       conversationRoutes: Record<string, ConversationRoute>;
       senderAllowlist?: RuntimeSenderAllowlistConfig;
+      resolvePersonIdentity?: ChannelWiringDeps['resolvePersonIdentity'];
     }): {
-      persistenceQueue: AsyncTaskQueue;
       channelOpts: ChannelOpts;
+      handlers: ReturnType<typeof createChannelPersistenceHandlers>;
     } {
       const app = {
         getConversationRoutes: () => input.conversationRoutes,
       } as unknown as RuntimeApp;
       const resolved = {
         appId: DEFAULT_APP_ID,
+        resolvePersonIdentity: input.resolvePersonIdentity,
         providerIds: [],
         getTriggerPattern,
         opsRepository: runtime.ops,
@@ -182,21 +203,22 @@ describe.runIf(hasPostgresIntegrationDatabase)(
           error: () => undefined,
         },
       } as unknown as ChannelWiringDeps;
-      const persistenceQueue = new AsyncTaskQueue(1, 4);
+
       const handlers = createChannelPersistenceHandlers({
         app,
         resolved,
         ops: () => runtime.ops,
-        persistenceQueue,
         runtimeSettings: () => ({}) as never,
       });
 
       return {
-        persistenceQueue,
+        handlers,
         channelOpts: {
           providerAccountId: input.providerAccountId,
           onChatMetadata: handlers.onChatMetadata,
-          onMessage: handlers.onMessage,
+          onMessage: async (...args: Parameters<ChannelOpts['onMessage']>) => {
+            await handlers.inboundPersistence.onMessage(...args);
+          },
           conversationRoutes: () => app.getConversationRoutes(),
         },
       };
@@ -214,6 +236,163 @@ describe.runIf(hasPostgresIntegrationDatabase)(
 
     afterAll(async () => {
       await runtime?.cleanup();
+    });
+
+    // Audit: owns identity-outage recovery through the real runtime and guarded
+    // storage boundary. Closest: the registered-envelope cases below do not use
+    // saved origins or resolve identity. A swallowed lookup failure loses this
+    // event. No production-only seam.
+    it('saved messages retry an identity failure through shared persistence', async () => {
+      const providerAccountId = 'slack_saved_identity';
+      const chatJid = 'sl:CSAVEDIDENTITY';
+      const route: ConversationRoute = {
+        name: 'Saved identity',
+        folder: 'main_agent',
+        agentId: DEFAULT_AGENT_ID,
+        providerAccountId,
+        trigger: '@Main',
+        added_at: MESSAGE_TIMESTAMP,
+        requiresTrigger: false,
+        conversationKind: 'channel',
+      };
+      await runtime.repositories.providerAccounts.saveProviderAccount({
+        id: providerAccountId as never,
+        appId: DEFAULT_APP_ID as never,
+        agentId: DEFAULT_AGENT_ID as never,
+        providerId: 'slack' as never,
+        externalIdentityRef: {
+          kind: 'provider_account',
+          value: providerAccountId,
+        },
+        label: 'Saved identity account',
+        status: 'active',
+        config: {},
+        runtimeSecretRefs: {},
+        createdAt: MESSAGE_TIMESTAMP,
+        updatedAt: MESSAGE_TIMESTAMP,
+      });
+      const identityRepository = new PostgresPersonIdentityRepository(
+        runtime.service.db,
+      );
+      const identity = new PersonIdentityService(identityRepository);
+      const { handlers } = createPersistenceHarness({
+        providerAccountId,
+        conversationRoutes: { [chatJid]: route },
+        resolvePersonIdentity: (input) => identity.resolve(input),
+      });
+      const inbox = new PostgresInboundEventRepository(runtime.service.db);
+      const scope = {
+        appId: DEFAULT_APP_ID,
+        providerId: 'slack',
+        connectionId: 'saved-identity',
+      };
+      expect(
+        (
+          await inbox.save({
+            ...scope,
+            kind: 'message',
+            eventKey: 'identity-retry',
+            rawChannelId: 'CSAVEDIDENTITY',
+            rawThreadId: null,
+            rawMessageId: 'identity-retry',
+            payload: { text: 'Please help' },
+            control: null,
+          })
+        ).outcome,
+      ).toBe('saved');
+      const [event] = await inbox.claimHeads({ scope, limit: 1 });
+      const context: InboundAttemptContext = {
+        origin: {
+          ...scope,
+          eventId: event.id,
+          seq: event.seq,
+          claimToken: event.claimToken,
+          deadlineAt: event.deadlineAt,
+          rawChannelId: event.rawChannelId,
+          rawThreadId: event.rawThreadId,
+        },
+        signal: new AbortController().signal,
+        remainingMs: () =>
+          Math.max(0, Date.parse(event.deadlineAt) - Date.now()),
+      };
+      const value: InboundUnpackedMessage = {
+        chatJid,
+        message: {
+          id: 'identity-retry',
+          chat_jid: chatJid,
+          provider: 'slack',
+          providerAccountId,
+          sender: 'USAVED',
+          sender_name: 'Saved User',
+          content: 'Please help',
+          timestamp: MESSAGE_TIMESTAMP,
+        },
+        destinations: [
+          {
+            providerAccountId,
+            agentId: DEFAULT_AGENT_ID,
+            conversationId: chatJid,
+            threadId: null,
+          },
+        ],
+      };
+      expect(
+        await inbox.cacheUnpacked({
+          ...context.origin,
+          unpacked: { outcome: 'message', value },
+        }),
+      ).toEqual({ outcome: 'applied' });
+      // Fault injection only: the next read fails, then the real identity repository resumes.
+      vi.spyOn(identityRepository, 'resolveIdentity').mockRejectedValueOnce(
+        new Error('Identity storage unavailable'),
+      );
+      await expect(
+        handlers.inboundPersistence.handoff(value, context, inbox),
+      ).rejects.toThrow('Identity storage unavailable');
+      expect(
+        (await inbox.get(event.id, DEFAULT_APP_ID))?.routeReceipts,
+      ).toEqual([]);
+      expect(
+        (
+          await runtime.service.pool.query(
+            'SELECT id FROM messages WHERE provider_account_id=$1',
+            [providerAccountId],
+          )
+        ).rows,
+      ).toEqual([]);
+      expect(
+        await handlers.inboundPersistence.handoff(value, context, inbox),
+      ).toEqual({ outcome: 'applied' });
+      // Receipt replay must not depend on reading the sender again.
+      vi.spyOn(identityRepository, 'resolveIdentity').mockRejectedValueOnce(
+        new Error('Identity storage unavailable'),
+      );
+      expect(
+        await handlers.inboundPersistence.handoff(value, context, inbox),
+      ).toEqual({ outcome: 'applied' });
+      expect(await inbox.settle(context.origin)).toEqual({
+        outcome: 'applied',
+      });
+      const persisted = await runtime.service.pool.query(
+        `SELECT mp.payload_json->>'text' AS content, a.inbound_event_id FROM messages m
+         JOIN message_parts mp ON mp.message_id=m.id AND mp.kind='text'
+         JOIN live_admission_work_items a ON a.message_id=m.id
+         WHERE m.provider_account_id=$1`,
+        [providerAccountId],
+      );
+      expect(persisted.rows).toEqual([
+        { content: 'Please help', inbound_event_id: event.id },
+      ]);
+      expect(
+        (await inbox.get(event.id, DEFAULT_APP_ID))?.routeReceipts,
+      ).toEqual([
+        {
+          ...value.destinations[0],
+          outcome: 'admitted',
+          targetTurnId: null,
+          commandId: null,
+        },
+      ]);
     });
 
     const registeredIngressCases: Array<{
@@ -251,8 +430,6 @@ describe.runIf(hasPostgresIntegrationDatabase)(
           await handleTelegramTextMessage({
             ctx,
             opts: channelOpts,
-            assistantName: 'Main',
-            triggerPattern: /@Main\b/i,
             tryResolveOther: async () => false,
           });
         },
@@ -302,15 +479,26 @@ describe.runIf(hasPostgresIntegrationDatabase)(
             channelOpts,
             sdkClient,
           );
-          await channel.ingestMessage({
-            conversationId: '19:latency@thread.v2',
-            id: 'teams-message-1',
-            text: 'Measure the paired inbound envelope.',
-            from: { id: 'teams-user', name: 'Teams User' },
-            timestamp: MESSAGE_TIMESTAMP,
-            conversationName: 'Teams Latency',
-            conversationType: 'channel',
+          // Measure the same canonical write after the worker reads the saved activity.
+          const unpacked = await channel.inboundCodec.unpack({
+            kind: 'message',
+            receivedAt: MESSAGE_TIMESTAMP,
+            payload: {
+              conversationId: '19:latency@thread.v2',
+              id: 'teams-message-1',
+              text: 'Measure the paired inbound envelope.',
+              from: { id: 'teams-user', name: 'Teams User' },
+              timestamp: MESSAGE_TIMESTAMP,
+              conversationName: 'Teams Latency',
+              conversationType: 'channel',
+            },
           });
+          if (unpacked.outcome !== 'message')
+            throw new Error('Expected a Teams message');
+          await channelOpts.onMessage(
+            unpacked.value.chatJid,
+            unpacked.value.message,
+          );
         },
       },
     ];
@@ -334,7 +522,7 @@ describe.runIf(hasPostgresIntegrationDatabase)(
           requiresTrigger: true,
           conversationKind: 'channel',
         };
-        const { persistenceQueue, channelOpts } = createPersistenceHarness({
+        const { channelOpts } = createPersistenceHarness({
           providerAccountId,
           conversationRoutes: { [conversationJid]: route },
         });
@@ -347,12 +535,11 @@ describe.runIf(hasPostgresIntegrationDatabase)(
         );
 
         // Keep the measurement window open until asynchronous persistence
-        // drains; otherwise this would be a racy sample.
+        // returns; otherwise this would be a racy sample.
         const measurement = await measurePostgresOperations(
           runtime.service.pool,
           async () => {
             await ingest(channelOpts);
-            expect(await persistenceQueue.waitForIdle(5_000)).toBe(true);
           },
         );
         const observedStatements = measurement.counts.postgres_statements;
@@ -413,7 +600,7 @@ describe.runIf(hasPostgresIntegrationDatabase)(
         createdAt: MESSAGE_TIMESTAMP,
         updatedAt: MESSAGE_TIMESTAMP,
       });
-      const { persistenceQueue, channelOpts } = createPersistenceHarness({
+      const { channelOpts } = createPersistenceHarness({
         providerAccountId,
         conversationRoutes: { [conversationJid]: route },
       });
@@ -443,7 +630,6 @@ describe.runIf(hasPostgresIntegrationDatabase)(
               attachments: [],
             }),
           });
-          expect(await persistenceQueue.waitForIdle(5_000)).toBe(true);
         },
       );
 
@@ -522,7 +708,7 @@ describe.runIf(hasPostgresIntegrationDatabase)(
         createdAt: MESSAGE_TIMESTAMP,
         updatedAt: MESSAGE_TIMESTAMP,
       });
-      const { persistenceQueue, channelOpts } = createPersistenceHarness({
+      const { channelOpts } = createPersistenceHarness({
         providerAccountId,
         conversationRoutes: routes,
       });
@@ -550,7 +736,6 @@ describe.runIf(hasPostgresIntegrationDatabase)(
             attachments: [],
           }),
         });
-        expect(await persistenceQueue.waitForIdle(5_000)).toBe(true);
       };
       const positions = async () => {
         // Mirrors listChats' ordering contract (ORDER BY updated_at DESC)
@@ -614,7 +799,7 @@ describe.runIf(hasPostgresIntegrationDatabase)(
         requiresTrigger: false,
         conversationKind: 'channel',
       };
-      const { persistenceQueue, channelOpts } = createPersistenceHarness({
+      const { channelOpts } = createPersistenceHarness({
         providerAccountId,
         conversationRoutes: { [conversationJid]: route },
       });
@@ -643,11 +828,8 @@ describe.runIf(hasPostgresIntegrationDatabase)(
         await handleTelegramTextMessage({
           ctx,
           opts: channelOpts,
-          assistantName: 'Main',
-          triggerPattern: /@Main\b/i,
           tryResolveOther: async () => false,
         });
-        expect(await persistenceQueue.waitForIdle(5_000)).toBe(true);
       };
 
       await ingestTelegramMessage('Original Group Name', 1);
@@ -713,7 +895,7 @@ describe.runIf(hasPostgresIntegrationDatabase)(
         createdAt: MESSAGE_TIMESTAMP,
         updatedAt: MESSAGE_TIMESTAMP,
       });
-      const { persistenceQueue, channelOpts } = createPersistenceHarness({
+      const { channelOpts } = createPersistenceHarness({
         providerAccountId,
         conversationRoutes: { [conversationJid]: route },
         senderAllowlist,
@@ -750,11 +932,8 @@ describe.runIf(hasPostgresIntegrationDatabase)(
       await handleTelegramTextMessage({
         ctx,
         opts: channelOpts,
-        assistantName: 'Main',
-        triggerPattern: /@Main\b/i,
         tryResolveOther: async () => false,
       });
-      expect(await persistenceQueue.waitForIdle(5_000)).toBe(true);
 
       const persistedEnvelope = await runtime.service.pool.query(
         `SELECT m.external_message_id, c.title, c.kind
@@ -795,7 +974,7 @@ describe.runIf(hasPostgresIntegrationDatabase)(
     });
 
     it('persists an unregistered private chat in one conversation write', async () => {
-      const { persistenceQueue, channelOpts } = createPersistenceHarness({
+      const { channelOpts } = createPersistenceHarness({
         providerAccountId: PRIVATE_PROVIDER_ACCOUNT_ID,
         conversationRoutes: {},
       });
@@ -829,11 +1008,8 @@ describe.runIf(hasPostgresIntegrationDatabase)(
         await handleTelegramTextMessage({
           ctx: telegramContext,
           opts: channelOpts,
-          assistantName: 'Main',
-          triggerPattern: /@Main\b/i,
           tryResolveOther: async () => false,
         });
-        expect(await persistenceQueue.waitForIdle(5_000)).toBe(true);
       });
 
       expect(ensureConversation).toHaveBeenCalledTimes(1);
@@ -860,7 +1036,7 @@ describe.runIf(hasPostgresIntegrationDatabase)(
         requiresTrigger: false,
         conversationKind: 'channel',
       };
-      const { persistenceQueue, channelOpts } = createPersistenceHarness({
+      const { channelOpts, handlers } = createPersistenceHarness({
         providerAccountId: 'telegram_first',
         conversationRoutes: { [conversationJid]: route },
       });
@@ -909,7 +1085,21 @@ describe.runIf(hasPostgresIntegrationDatabase)(
       const connectedChannels: Parameters<
         typeof connectProviderAccountChannels
       >[0]['connectedChannels'] = [];
+      const inbox = new PostgresInboundEventRepository(runtime.service.db);
+      const save = vi.spyOn(inbox, 'save');
+      const inbound = createChannelInboundWiring({
+        appId: DEFAULT_APP_ID,
+        accounts: () => runtimeSettings.providerAccounts,
+        providerForJid,
+        repository: () => inbox,
+        processMessage: handlers.inboundPersistence.onMessage,
+        persistence: handlers.inboundPersistence,
+        warn: (_context, message) => {
+          throw new Error(message);
+        },
+      });
       await connectProviderAccountChannels({
+        bindInboundConnection: inbound.bind,
         provider: getProvider('telegram')!,
         appId: DEFAULT_APP_ID,
         runtimeSettings,
@@ -922,17 +1112,17 @@ describe.runIf(hasPostgresIntegrationDatabase)(
         },
         inboundEnabled: true,
         connectedChannels,
-        connectedChannelLeases: [],
+        connectedChannelLeases: new Map(),
         inboundLeasePrefix: 'runtime:provider-inbound',
         logger: { info: () => undefined, warn: () => undefined },
       });
 
       try {
-        const photoHandlers = telegramBots.flatMap(
-          (bot) => bot.handlers.get('message:photo') ?? [],
-        );
-        expect(photoHandlers).toHaveLength(1);
-        await photoHandlers[0]!({
+        // The shared bot now saves photos once and lets the worker fan out.
+        const bots = telegramBots.filter((bot) => bot.middleware);
+        expect(bots).toHaveLength(1);
+        const next = vi.fn(async () => {});
+        const ctx = {
           chat: { id: -100400565, type: 'supergroup', title: route.name },
           from: { id: 400565, first_name: 'Photo User' },
           message: {
@@ -941,12 +1131,26 @@ describe.runIf(hasPostgresIntegrationDatabase)(
             caption: 'Look at this',
             photo: [{ file_id: 'photo_565', width: 800 }],
           },
-          me: { username: 'gantry_shared_bot' },
-        });
+          me: { id: 900565, username: 'gantry_shared_bot' },
+        };
+        await bots[0]!.middleware!(
+          {
+            ...ctx,
+            update: {
+              update_id: 565,
+              message: { ...ctx.message, chat: ctx.chat, from: ctx.from },
+            },
+          },
+          next,
+        );
+        expect(next).not.toHaveBeenCalled();
+        expect(save).toHaveBeenCalledTimes(1);
+        expect(save).toHaveResolvedWith(
+          expect.objectContaining({ outcome: 'saved' }),
+        );
 
         await vi.waitFor(
           async () => {
-            expect(await persistenceQueue.waitForIdle(5_000)).toBe(true);
             expect(
               await runtime.ops.getMessagesSince(conversationJid, '', 10),
             ).toHaveLength(1);
@@ -975,6 +1179,7 @@ describe.runIf(hasPostgresIntegrationDatabase)(
           ],
         });
       } finally {
+        await inbound.drain();
         await Promise.all(
           connectedChannels.map(({ channel }) => channel.disconnect()),
         );

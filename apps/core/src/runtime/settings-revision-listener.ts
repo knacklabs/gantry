@@ -1,3 +1,4 @@
+import type { RuntimeSettings } from '../config/index.js';
 import type { AppId } from '../domain/app/app.js';
 import type {
   SettingsRevision,
@@ -10,10 +11,10 @@ import type {
 } from '../config/settings/desired-state-service.js';
 import type { EffectiveControlRuntimeSettings } from '../application/control-plane/control-plane-storage-model.js';
 import {
+  type SettingsRevisionMirror,
   CURRENT_SETTINGS_READER_VERSION,
   applySettingsRevisionWithMcpFenceRecovery,
 } from '../config/settings/settings-import-service.js';
-import type { SettingsRevisionMirror } from '../config/settings/settings-import-service.js';
 import {
   markSettingsLoaded,
   markSettingsNotLoaded,
@@ -44,6 +45,11 @@ export interface SettingsRevisionListenerDeps {
   /** Reload in-process runtime state after applying a revision. */
   reloadRuntimeState: () => Promise<void>;
   pollIntervalMs?: number;
+  initialSettings?: RuntimeSettings;
+  onSettingsApplied?: (
+    previous: RuntimeSettings,
+    next: RuntimeSettings,
+  ) => Promise<void> | void;
   readerVersion?: number;
   onSkewAlert?: (alert: SettingsRevisionSkewAlert) => void;
   /**
@@ -83,6 +89,7 @@ const DEFAULT_POLL_INTERVAL_MS = 30_000;
 export class SettingsRevisionListener {
   private readonly readerVersion: number;
   private appliedRevision = 0;
+  private previousSettings: RuntimeSettings | undefined;
   private unsubscribe: (() => void) | null = null;
   private pollTimer: ReturnType<typeof setInterval> | null = null;
   private inFlight: Promise<void> | null = null;
@@ -91,6 +98,7 @@ export class SettingsRevisionListener {
 
   constructor(private readonly deps: SettingsRevisionListenerDeps) {
     this.readerVersion = deps.readerVersion ?? CURRENT_SETTINGS_READER_VERSION;
+    this.previousSettings = deps.initialSettings;
   }
 
   start(): void {
@@ -228,6 +236,11 @@ export class SettingsRevisionListener {
         logWarn: this.deps.logWarn,
       },
     });
+    await this.deps.onSettingsApplied?.(
+      this.previousSettings ?? applied.settings,
+      applied.settings,
+    );
+    this.previousSettings = applied.settings;
     const previousRevision = this.appliedRevision;
     if (previousRevision === 0) {
       await this.deps.onFirstRevisionApplied?.(applied.settings);

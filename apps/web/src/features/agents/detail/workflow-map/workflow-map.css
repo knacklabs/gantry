@@ -1,0 +1,121 @@
+.workflow-map-panel [data-slot='card-header'] {
+  min-height: 46px;
+}
+
+.workflow-map-canvas {
+  min-height: 0;
+  background: color-mix(in srgb, var(--surface-muted) 82%, var(--canvas));
+}
+
+.workflow-map-dialog {
+  padding: 16px;
+}
+
+.workflow-map-dialog .workflow-map-canvas {
+  height: auto !important;
+  flex: 1;
+}
+
+.workflow-map-canvas .react-flow {
+  /* A clipped focus target is revealed by panning the graph, not by scrolling
+     the canvas wrapper. */
+  overflow: clip !important;
+  --xy-edge-stroke: var(--border-strong);
+  --xy-edge-stroke-width: 1.5;
+  --xy-controls-button-background-color: var(--surface);
+  --xy-controls-button-background-color-hover: var(--surface-strong);
+  --xy-controls-button-color: var(--text-secondary);
+  --xy-controls-button-color-hover: var(--text);
+  --xy-controls-button-border-color: var(--border);
+  --xy-attribution-background-color: var(--surface-muted);
+}
+
+.workflow-map-canvas .react-flow__viewport {
+  /* Positioned cards and edges determine the transformed overflow. */
+  width: 0;
+  height: 0;
+}
+
+.workflow-map-canvas .workflow-map-node {
+  width: 150px;
+  padding: 8px 10px;
+  pointer-events: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  color: var(--text);
+  box-shadow: var(--shadow-panel);
+}
+
+.workflow-map-canvas .workflow-map-node[data-employee] {
+  width: 165px;
+  gap: 8px;
+  padding: 12px;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-lift);
+}
+
+.workflow-map-canvas .workflow-map-node:hover {
+  background: var(--surface-muted);
+  border-color: var(--border-strong);
+}
+
+.workflow-map-canvas .workflow-map-node[data-employee]:hover {
+  border-color: var(--ink);
+}
+
+.workflow-map-canvas .workflow-map-node:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.workflow-map-canvas .workflow-map-node:active,
+.workflow-map-canvas .react-flow__controls-button:active {
+  background: var(--surface-strong);
+}
+
+.workflow-map-canvas .react-flow__handle {
+  width: 5px;
+  height: 5px;
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-strong);
+}
+
+.workflow-map-canvas .react-flow__controls {
+  overflow: clip;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-panel);
+}
+
+.workflow-map-canvas .react-flow__controls-button {
+  box-sizing: border-box;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 0;
+}
+
+.workflow-map-canvas .react-flow__controls-button svg {
+  width: 12px;
+  height: 12px;
+}
+
+.workflow-map-canvas .react-flow__controls-button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -3px;
+}
+
+.workflow-map-canvas .react-flow__attribution a {
+  color: var(--text-secondary);
+}
+
+@media (pointer: coarse) {
+  .workflow-map-canvas .react-flow__controls-button {
+    width: 44px;
+    height: 44px;
+  }
+}

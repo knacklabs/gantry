@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/web/src/features/auth/auth-pages.tsx\tThe invitation page also reads a cleared link when React repeats its effect.",
+      "kind": "bug",
+      "path": "apps/web/src/features/auth/auth-pages.tsx",
+      "line": 265,
+      "text": "The invitation page also reads a cleared link when React repeats its effect.",
+      "from": "worker",
+      "item": "the-sign-in-screens-use-the-old-gold-acc",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

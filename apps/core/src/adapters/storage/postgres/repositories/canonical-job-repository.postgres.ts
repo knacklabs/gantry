@@ -19,6 +19,7 @@ import * as pgSchema from '../schema/schema.js';
 import {
   type CanonicalJobCoordinationUpdate,
   coordinationColumnUpdate,
+  jobWriteCondition,
   markJobSetupNotified as markJobSetupNotifiedStatement,
   refreshSetupPausedJob as refreshSetupPausedJobStatement,
   resumeSetupPausedJob as resumeSetupPausedJobStatement,
@@ -217,54 +218,64 @@ export class PostgresCanonicalJobRepository {
     coordination: Required<
       Omit<CanonicalJobCoordinationUpdate, 'incrementConsecutiveFailures'>
     >,
-  ): Promise<void> {
+    expected?: CanonicalJobRecord | null,
+  ): Promise<void | false> {
     await this.ensureAgentForRecord(record);
-    await this.db
-      .insert(pgSchema.canonicalJobsPostgres)
-      .values({
-        appId: CANONICAL_APP_ID,
-        createdByActorId: 'runtime',
-        createdBySource: 'runtime',
-        ...record,
-        ...coordination,
-        scheduleJson: jsonb(record.scheduleJson),
-        targetJson: jsonb(record.targetJson),
-        setupState: jsonb(coordination.setupState),
-      })
-      .onConflictDoUpdate({
-        target: pgSchema.canonicalJobsPostgres.id,
-        set: {
-          agentId: record.agentId,
-          name: record.name,
-          prompt: record.prompt,
-          model: record.model,
-          scheduleJson: jsonb(record.scheduleJson),
-          status: record.status,
-          targetJson: jsonb(record.targetJson),
-          silent: record.silent,
-          timeoutMs: record.timeoutMs,
-          maxRetries: record.maxRetries,
-          retryBackoffMs: record.retryBackoffMs,
-          consecutiveFailures: coordination.consecutiveFailures,
-          maxConsecutiveFailures: coordination.maxConsecutiveFailures,
-          pauseReason: coordination.pauseReason,
-          setupState: jsonb(coordination.setupState),
-          nextRunAt: record.nextRunAt,
-          lastRunAt: record.lastRunAt,
-          leaseRunId: record.leaseRunId,
-          leaseExpiresAt: record.leaseExpiresAt,
-          updatedAt: record.updatedAt,
-        },
-      });
+    const jobs = pgSchema.canonicalJobsPostgres;
+    const set = {
+      agentId: record.agentId,
+      name: record.name,
+      prompt: record.prompt,
+      model: record.model,
+      scheduleJson: jsonb(record.scheduleJson),
+      status: record.status,
+      targetJson: jsonb(record.targetJson),
+      silent: record.silent,
+      timeoutMs: record.timeoutMs,
+      maxRetries: record.maxRetries,
+      retryBackoffMs: record.retryBackoffMs,
+      consecutiveFailures: coordination.consecutiveFailures,
+      maxConsecutiveFailures: coordination.maxConsecutiveFailures,
+      pauseReason: coordination.pauseReason,
+      setupState: jsonb(coordination.setupState),
+      nextRunAt: record.nextRunAt,
+      lastRunAt: record.lastRunAt,
+      leaseRunId: record.leaseRunId,
+      leaseExpiresAt: record.leaseExpiresAt,
+      updatedAt: record.updatedAt,
+    };
+    if (expected) {
+      const result = await this.db
+        .update(jobs)
+        .set(set)
+        .where(jobWriteCondition(record.id, expected));
+      return result.rowCount ? undefined : false;
+    }
+    const insert = this.db.insert(jobs).values({
+      appId: CANONICAL_APP_ID,
+      createdByActorId: 'runtime',
+      createdBySource: 'runtime',
+      ...record,
+      ...coordination,
+      scheduleJson: jsonb(record.scheduleJson),
+      targetJson: jsonb(record.targetJson),
+      setupState: jsonb(coordination.setupState),
+    });
+    if (expected === null) {
+      const result = await insert.onConflictDoNothing({ target: jobs.id });
+      return result.rowCount ? undefined : false;
+    }
+    await insert.onConflictDoUpdate({ target: jobs.id, set });
   }
 
   async updateJob(
     id: string,
     record: Omit<JobRecordInput, 'id' | 'createdAt'>,
     coordination: CanonicalJobCoordinationUpdate,
-  ): Promise<void> {
+    expected?: CanonicalJobRecord,
+  ): Promise<void | false> {
     await this.ensureAgentForRecord(record);
-    await this.db
+    const result = await this.db
       .update(pgSchema.canonicalJobsPostgres)
       .set({
         ...record,
@@ -274,7 +285,8 @@ export class PostgresCanonicalJobRepository {
         createdByActorId: 'runtime',
         createdBySource: 'runtime',
       })
-      .where(eq(pgSchema.canonicalJobsPostgres.id, id));
+      .where(jobWriteCondition(id, expected));
+    if (expected && !result.rowCount) return false;
   }
 
   async appendJobAccessRequirement(

@@ -1,0 +1,57 @@
+{
+  "accounting_since": "2026-12-17T10:37:52.775149+00:00",
+  "base": "51c7ff0aaed43e9e7bc440ef4fadedc7026e2f2c",
+  "branch": "fix/the-scheduled-forge-forge-yml-run-fails",
+  "chat": {
+    "approval": null,
+    "claude": null,
+    "conversation": "01a28394-9f21-78f2-a858-39f99c1992bf",
+    "head": null,
+    "start": "89d9e275247aad92510db1f81b970bea5f6d0fe8"
+  },
+  "done_when": "Full test suite (1); full-suite-result of the scheduled forge (forge.yml) workflow pass again on the next scheduled run on main",
+  "fix_kind": "mechanical",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "known": [],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "4b60cbec7fb31f1174669cbf9ad96c7604d7175f764ec7852f6bee69523b3a71",
+    "changed": "77c4ffcfd4f4c3942c1d4b62644e793be0ccbfce0280bf5324e0211559cd4491",
+    "commit": "22c7221d6eceb3b20667ba793137a814e29992bc",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "b1833821-c799-4b71-af07-c37b947ae942",
+    "last_finding_number": 0,
+    "status": "clean"
+  },
+  "round": 1,
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-17T10:37:52.750291+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-17T10:38:03.677954+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-17T10:43:03.516457+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": null,
+    "head": "b5515f1be000d5c7b0ee52c7fcbd29919bece9c1",
+    "keys": {},
+    "round": null
+  },
+  "touch_tracking": true,
+  "why": "The scheduled forge (forge.yml) run fails on main",
+  "worker": "codex"
+}

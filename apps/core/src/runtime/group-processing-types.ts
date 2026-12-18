@@ -1,3 +1,4 @@
+import type { StreamingChunkResult } from '../domain/messages/streaming-chunk-result.js';
 import type { ChildProcess } from 'child_process';
 
 import type {
@@ -17,6 +18,7 @@ import type {
   RuntimeAgentSessionRepository,
   RuntimeMessageRepository,
 } from '../domain/repositories/ops-repo.js';
+import type { ContinuationHandler } from './group-queue-types.js';
 import type { AvailableGroup, spawnAgent } from './agent-spawn.js';
 import type { AgentCredentialBroker } from '../domain/ports/agent-credential-broker.js';
 import type { SkillArtifactStore } from '../domain/ports/skill-artifact-store.js';
@@ -77,9 +79,6 @@ export type GroupProcessOptions = {
   existingRunLeaseToken?: string;
   existingRunLeaseWorkerInstanceId?: string;
   existingRunLeaseFencingVersion?: number;
-  finalRetry?: boolean;
-  retryCount?: number;
-  maxRetries?: number;
   onRunResult?: (result: GroupAgentRunResult) => void;
   onFirstProgress?: (input: {
     jid: string;
@@ -129,7 +128,7 @@ export interface GroupProcessingDeps {
       chatJid: string,
       rawText: string,
       options?: StreamingChunkOptions,
-    ) => Promise<boolean>;
+    ) => Promise<StreamingChunkResult>;
     resetStreaming: (
       chatJid: string,
       options?: { providerAccountId?: string; threadId?: string },
@@ -201,6 +200,7 @@ export interface GroupProcessingDeps {
     notifyIdle: (chatJid: string) => void;
     stopGroup?: (chatJid: string) => boolean;
     isShuttingDown?: () => boolean;
+    getPolicy?: () => { maxRetries: number };
     registerProcess: (
       groupJid: string,
       proc: ChildProcess,
@@ -212,7 +212,7 @@ export interface GroupProcessingDeps {
     ) => void;
     registerContinuationHandler?: (
       groupJid: string,
-      handler: () => void,
+      handler: ContinuationHandler,
     ) => () => void;
   };
   runAgent?: typeof spawnAgent;
@@ -255,7 +255,7 @@ export interface GroupProcessingDeps {
   getRuntimeRepository?: () => GroupProcessingRepository;
   getInputRepository?: () => Pick<
     LiveAdmissionWorkItemRepository,
-    'takeInput' | 'releaseInput' | 'consumeAll'
+    'takeInput' | 'commitInput' | 'releaseInput' | 'consumeAll'
   >;
   getConversationHistoryCoverageRepository?: () =>
     | ConversationHistoryCoverageRepository

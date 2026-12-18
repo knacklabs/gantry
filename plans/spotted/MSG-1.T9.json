@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/core/test/e2e/inbound-stop.postgres.e2e.test.ts\tGate: functional check\tMSG-1/T9",
+      "kind": "bug",
+      "path": "apps/core/test/e2e/inbound-stop.postgres.e2e.test.ts",
+      "line": 51,
+      "text": "Gate: functional check",
+      "from": "blocking",
+      "item": "MSG-1/T9",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

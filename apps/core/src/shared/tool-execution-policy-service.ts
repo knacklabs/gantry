@@ -310,7 +310,7 @@ function evaluateProtectedCapabilityRequest(
     return null;
   }
 
-  if (request.toolName === 'Bash') {
+  if (request.toolName === 'Bash' || request.toolName === 'RunCommand') {
     const command = commandText(request.input);
     if (!command) return null;
     if (isProviderMcpMutationCommand(command)) {

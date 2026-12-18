@@ -25,7 +25,7 @@ export const openApiResponseSchemas: Record<string, JsonSchema> = {
   disableConversationInstall: ref('ConversationInstallDeleteResponse'),
   disableMcpServer: ref('McpServerResponse'),
   disableProviderAccount: ref('ProviderAccountDeleteResponse'),
-  discoverProviderConversations: ref('ConversationListResponse'),
+  discoverProviderConversations: ref('ConversationDiscoveryResponse'),
   enableConversationInstall: ref('ConversationInstall'),
   ensureSession: ref('SessionEnsureResponse'),
   getAgent: ref('Agent'),

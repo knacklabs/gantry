@@ -33,6 +33,7 @@ import { routeScopeActiveLiveTurnAdmissionFromInput } from '@core/app/bootstrap/
 import { GroupQueue } from '@core/runtime/group-queue.js';
 import { createFakeChannelRuntime } from '../harness/fake-channel.js';
 import { agentIdForFolder } from '@core/domain/agent/agent-folder-id.js';
+import { getTriggerPattern } from '@core/config/index.js';
 
 import {
   createPostgresIntegrationRuntime,
@@ -158,6 +159,94 @@ maybeDescribe('live admission work items (Postgres)', () => {
         [item.messageId],
       ),
     ).toEqual([]);
+  });
+
+  it('keeps the bot-mention flag through storage and finds the bot by reply, thread or bot-rooted thread', async () => {
+    const appId = 'app-mention-round-trip';
+    const chatJid = 'tg:mention-round-trip';
+    const save = async (id: string, mentionsBot?: boolean) => {
+      const admitted = await runtime.ops.storeMessageWithLiveAdmission(
+        {
+          id,
+          chat_jid: chatJid,
+          provider: 'telegram',
+          sender: 'user-mention-round-trip',
+          sender_name: 'Mentioner',
+          content: 'hey @team_bot look',
+          timestamp: toIso(nowMs()),
+          is_from_me: false,
+          is_bot_message: false,
+          ...(mentionsBot ? { mentionsBot } : {}),
+        },
+        { appId },
+      );
+      if (!admitted || admitted.outcome === 'overloaded')
+        throw new Error('Expected a saved admission item');
+      return admitted.item;
+    };
+    const mentioned = await save('msg-mentions-bot', true);
+    const plain = await save('msg-plain');
+    const scope = {
+      appId: mentioned.appId,
+      conversationId: mentioned.conversationId,
+      threadId: mentioned.threadId,
+      agentId: mentioned.agentId,
+      providerAccountId: mentioned.providerAccountId,
+    };
+    const read = await runtime.ops.getMessagesByIds(scope, [
+      mentioned.messageId,
+      plain.messageId,
+    ]);
+    expect(read.map(({ id, mentionsBot }) => ({ id, mentionsBot }))).toEqual([
+      { id: 'msg-mentions-bot', mentionsBot: true },
+      { id: 'msg-plain', mentionsBot: undefined },
+    ]);
+
+    const store = (
+      id: string,
+      fromBot: boolean,
+      threadId?: string,
+    ): Promise<void> =>
+      runtime.ops.storeMessage({
+        id,
+        chat_jid: chatJid,
+        provider: 'telegram',
+        providerAccountId: mentioned.providerAccountId ?? undefined,
+        sender: fromBot ? 'gantry' : 'user-mention-round-trip',
+        sender_name: fromBot ? 'Gantry' : 'Mentioner',
+        content: fromBot ? 'Here is the plan.' : 'chatter',
+        timestamp: toIso(nowMs()),
+        is_from_me: fromBot,
+        is_bot_message: fromBot,
+        external_message_id: id,
+        thread_id: threadId,
+        ...(fromBot ? { delivery_status: 'sent' as const } : {}),
+      });
+    // A busy topic: a full history page of people before the bot first replies.
+    for (let index = 0; index < 200; index += 1)
+      await store(`human-topic-${index}`, false, '42');
+    await store('bot-in-topic', true, '42');
+    await store('human-other-topic', false, '43');
+    await store('bot-77', true);
+    await store('bot-thread-root', true);
+    const botSpoke = (where: {
+      threadId?: string;
+      externalMessageId?: string;
+    }) =>
+      runtime.ops.hasSentBotMessage(chatJid, {
+        ...where,
+        providerAccountId: mentioned.providerAccountId,
+      });
+    await expect(botSpoke({ externalMessageId: 'bot-77' })).resolves.toBe(true);
+    await expect(
+      botSpoke({ externalMessageId: 'human-other-topic' }),
+    ).resolves.toBe(false);
+    await expect(botSpoke({ threadId: '42' })).resolves.toBe(true);
+    await expect(botSpoke({ threadId: '43' })).resolves.toBe(false);
+    // A thread opened on the bot's own message, as Discord does.
+    await expect(botSpoke({ threadId: 'bot-thread-root' })).resolves.toBe(true);
+    for (const item of [mentioned, plain])
+      await liveTurns.consumeInputItem({ id: item.id, consumedBy: 'history' });
   });
 
   it('gives each message to one turn in database receive order, including a late arrival', async () => {
@@ -298,6 +387,7 @@ maybeDescribe('live admission work items (Postgres)', () => {
     let mode: 'silent' | 'delivered' | 'success' = 'silent';
     const presented: string[] = [];
     const app = createRuntimeApp({
+      queue: new GroupQueue({ maxRetries: 1 }),
       opsRepository: runtime.ops,
       ensureCredentialBinding: async () => ({ created: false }),
       runAgent: async (_group, input, _onProcess, onOutput) => {
@@ -377,8 +467,10 @@ maybeDescribe('live admission work items (Postgres)', () => {
       }),
     ).toBe(true);
     expect(
-      await liveTurns.hasDeliveredOutputForRun({ runId: 'run:failure-after' }),
-    ).toBe(true);
+      channel.streaming.filter((entry) =>
+        entry.text.includes('The reply reached the user.'),
+      ),
+    ).toHaveLength(2);
     mode = 'success';
     expect(
       await app.processGroupMessages(second.queueJid, {
@@ -391,13 +483,24 @@ maybeDescribe('live admission work items (Postgres)', () => {
     const { rows } = await runtime.service.pool.query<{
       id: string;
       consumed_by: string | null;
-    }>(`SELECT id, consumed_by FROM ${table} WHERE id = ANY($1)`, [
-      [first.id, second.id],
-    ]);
+    }>(
+      `SELECT id, consumed_by, attempt_count, committed_at IS NOT NULL AS committed FROM ${table} WHERE id = ANY($1)`,
+      [[first.id, second.id]],
+    );
     expect(rows).toEqual(
       expect.arrayContaining([
-        { id: first.id, consumed_by: 'turn:run:retry' },
-        { id: second.id, consumed_by: 'turn:run:failure-after' },
+        {
+          id: first.id,
+          consumed_by: 'turn:run:retry',
+          attempt_count: 2,
+          committed: true,
+        },
+        {
+          id: second.id,
+          consumed_by: 'turn:run:failure-after',
+          attempt_count: 1,
+          committed: true,
+        },
       ]),
     );
 
@@ -426,6 +529,26 @@ maybeDescribe('live admission work items (Postgres)', () => {
         limit: 1,
       }),
     ).toMatchObject([{ id: unreadable.item.id }]);
+
+    // A fresh run id must not reset the last-attempt notice.
+    mode = 'silent';
+    const failed = await save('msg:failure-final', 'Try this twice');
+    const attempt = (run: string) =>
+      app.processGroupMessages(failed.queueJid, { existingRunId: run });
+    expect(await attempt('run:first-silent')).toBe(false);
+    expect(channel.outbound).toHaveLength(0);
+    expect(await attempt('run:last-silent')).toBe(true);
+    expect(channel.outbound.map(({ text }) => text)).toEqual([
+      "I couldn't finish your request after several tries. Please send it again.",
+    ]);
+    expect(
+      await liveTurns.takeInput({
+        scope: failed,
+        consumedBy: 'turn:after-notice',
+        limit: 1,
+      }),
+    ).toEqual([]);
+    await app.queue.shutdown(500);
   });
 
   it('answers a question sent just before a session command exactly once', async () => {
@@ -756,6 +879,149 @@ maybeDescribe('live admission work items (Postgres)', () => {
     await app.queue.shutdown(500);
   });
 
+  it('keeps a message saved while a turn is rejecting its batch as history', async () => {
+    const { _setRuntimeStorageForTest } =
+      await import('@core/adapters/storage/postgres/runtime-store.js');
+    _setRuntimeStorageForTest(runtime.storageRuntime);
+    const appId = 'rejected-admission';
+    const chatJid = 'tg:-rejected-admission';
+    const folder = 'rejected_admission';
+    const providerAccountId = 'channel-providerAccount:default:telegram';
+    await runtime.control.ensureAppSession({
+      appId,
+      conversationId: 'rejected-admission',
+      chatJid,
+      workspaceFolder: folder,
+    });
+    const context = await runtime.ops.getAgentTurnContext({
+      appId,
+      agentFolder: folder,
+      executionProviderId: 'anthropic:claude-agent-sdk',
+      conversationJid: chatJid,
+      providerAccountId,
+      threadId: null,
+      hydrateMemory: false,
+    });
+    if (!context) throw new Error('Missing agent session');
+    const save = async (id: string, content: string, replyTo?: string) => {
+      const admitted = await admitDue(
+        {
+          id,
+          chat_jid: chatJid,
+          provider: 'telegram',
+          providerAccountId,
+          sender: 'member',
+          sender_name: 'Member',
+          content,
+          timestamp: toIso(nowMs()),
+          is_from_me: false,
+          is_bot_message: false,
+          external_message_id: id,
+          reply_to_message_id: replyTo,
+        },
+        { appId, agentId: agentIdForFolder(folder), providerAccountId },
+      );
+      if (!admitted || admitted.outcome === 'overloaded')
+        throw new Error('Admission failed');
+      return admitted.item.queueJid;
+    };
+    const turnStates: Array<string | undefined> = [];
+    let lookups = 0;
+    // The policy looks for the bot only after the batch is taken, while the
+    // turn is still claimed; a member's next message lands right then.
+    const ops = new Proxy(runtime.ops, {
+      get(target, property) {
+        if (property === 'hasSentBotMessage')
+          return async (
+            ...args: Parameters<typeof target.hasSentBotMessage>
+          ) => {
+            lookups += 1;
+            if (lookups === 1) {
+              turnStates.push(
+                (
+                  await liveTurns.getActiveLiveTurn({
+                    scope: {
+                      appId,
+                      agentSessionId: context.agentSessionId,
+                      conversationId: chatJid,
+                      threadId: null,
+                    },
+                  })
+                )?.state,
+              );
+              await save('msg-during-rejection', 'lunch anyone?');
+            }
+            return target.hasSentBotMessage(...args);
+          };
+        const value = Reflect.get(target, property, target);
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    });
+    const presented: string[] = [];
+    const app = createRuntimeApp({
+      opsRepository: ops,
+      ensureCredentialBinding: async () => ({ created: false }),
+      runAgent: async (_group, input) => {
+        presented.push(input.prompt);
+        return { status: 'success', result: 'Answered.' };
+      },
+    });
+    app.setChannelRuntime(
+      createFakeChannelRuntime((jid) => jid === chatJid).runtime,
+    );
+    await app.registerGroup(chatJid, {
+      name: 'Rejected admission',
+      folder,
+      providerAccountId,
+      trigger: '@Andy',
+      added_at: toIso(nowMs()),
+      requiresTrigger: true,
+      conversationKind: 'group',
+      agentConfig: { model: 'opus' },
+    });
+    const workerId = 'rejected-admission-worker';
+    await runtime.repositories.workerCoordination.registerWorker({
+      id: workerId,
+      bootNonce: workerId,
+    });
+    const authority = new LiveTurnAuthority({
+      leaseDeps: {
+        liveTurns,
+        coordination: runtime.repositories.workerCoordination,
+        workerInstanceId: workerId,
+      },
+      slotCapacity: () => 1,
+    });
+    const processor = buildLiveAdmissionProcessor({
+      appId,
+      inputRepository: liveTurns,
+      liveTurnAuthority: authority,
+      app,
+      opsRepository: ops,
+      executionAdapter: { id: 'anthropic:claude-agent-sdk' },
+      messageFetchPageSize: 50,
+      timezone: 'UTC',
+      getTriggerPattern,
+      enqueueMessageCheck: () => undefined,
+      warn: () => undefined,
+    });
+
+    const queueJid = await save(
+      'msg-reply-to-person',
+      'agreed with you',
+      'msg-from-a-person',
+    );
+    expect(await processor(queueJid)).toBe(true);
+    expect(turnStates).toEqual(['claimed']);
+    expect(await processor(queueJid)).toBe(true);
+    expect(presented).toEqual([]);
+    expect(
+      await liveTurns.listUnconsumedLiveAdmissionQueueJids({ appId }),
+    ).toEqual([]);
+    await authority.shutdown();
+    await app.queue.shutdown(500);
+  });
+
   it('delivers a follow-up to the next turn when its runner is gone', async () => {
     const appId = 'runner-gone';
     const folder = 'runner_gone';
@@ -915,6 +1181,277 @@ maybeDescribe('live admission work items (Postgres)', () => {
     await app.queue.shutdown(500);
   });
 
+  it('delivers two rounds of concurrent saved input after capacity waits without failure retries or duplicate replies', async () => {
+    const { _setRuntimeStorageForTest } =
+      await import('@core/adapters/storage/postgres/runtime-store.js');
+    _setRuntimeStorageForTest(runtime.storageRuntime);
+    const appId = 'capacity-boundary';
+    const conversations = Array.from({ length: 12 }, (_, index) => ({
+      chatJid: `app:${appId}:waiting-${index}`,
+      conversationId: `waiting-${index}`,
+      marker: `CAPACITY_CONVERSATION_${index}_END`,
+    }));
+    const folder = 'capacity_boundary';
+    const providerAccountId = `control:${appId}`;
+    const concurrency = 3;
+    const queue = new GroupQueue({
+      maxMessageRuns: concurrency,
+      maxRetries: 0,
+      baseRetryMs: 25,
+    });
+    const channel = createFakeChannelRuntime((jid) =>
+      conversations.some(({ chatJid }) => chatJid === jid),
+    );
+    const barrier = () => {
+      let release!: () => void;
+      const promise = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      return { promise, release };
+    };
+    let round = 0;
+    let runnerGate = barrier();
+    let attemptGate = barrier();
+    let activeRunners = 0;
+    let peakRunners = 0;
+    let activeProcessors = 0;
+    let peakProcessors = 0;
+    const prompts: Array<{ round: number; marker: string; prompt: string }> =
+      [];
+    const app = createRuntimeApp({
+      queue,
+      opsRepository: runtime.ops,
+      ensureCredentialBinding: async () => ({ created: false }),
+      runAgent: async (_group, input, _onProcess, onOutput) => {
+        const owners = conversations.filter(({ marker }) =>
+          input.prompt.includes(marker),
+        );
+        expect(owners).toHaveLength(1);
+        const marker = owners[0]!.marker;
+        expect(input.prompt).toContain(`${marker}_ROUND_${round}`);
+        prompts.push({ round, marker, prompt: input.prompt });
+        activeRunners += 1;
+        peakRunners = Math.max(peakRunners, activeRunners);
+        try {
+          await runnerGate.promise;
+          const output = {
+            status: 'success' as const,
+            result: `Capacity returned: ${marker}_ROUND_${round}`,
+          };
+          await onOutput?.(output);
+          return output;
+        } finally {
+          activeRunners -= 1;
+        }
+      },
+    });
+    app.setChannelRuntime(channel.runtime);
+    for (const { chatJid, conversationId } of conversations) {
+      await runtime.control.ensureAppSession({
+        appId,
+        conversationId,
+        chatJid,
+        workspaceFolder: folder,
+      });
+      await app.registerGroup(chatJid, {
+        name: 'Capacity boundary',
+        folder,
+        providerAccountId,
+        trigger: '',
+        added_at: toIso(nowMs()),
+        requiresTrigger: false,
+        conversationKind: 'dm',
+        agentConfig: { model: 'opus' },
+      });
+    }
+    const workerInstanceId = 'capacity-boundary-worker';
+    await runtime.repositories.workerCoordination.registerWorker({
+      id: workerInstanceId,
+      bootNonce: workerInstanceId,
+    });
+    let capacity = 0;
+    const authority = new LiveTurnAuthority({
+      leaseDeps: {
+        liveTurns,
+        coordination: runtime.repositories.workerCoordination,
+        workerInstanceId,
+      },
+      slotCapacity: () => concurrency,
+      hostSlotCapacity: () => capacity,
+    });
+    const processor = buildLiveAdmissionProcessor({
+      appId,
+      app,
+      opsRepository: runtime.ops,
+      inputRepository: liveTurns,
+      liveTurnAuthority: authority,
+      executionAdapter: { id: 'anthropic:claude-agent-sdk' },
+      messageFetchPageSize: 50,
+      timezone: 'UTC',
+      getTriggerPattern,
+      enqueueMessageCheck: (jid) => {
+        queue.enqueueMessageCheck(jid);
+      },
+      warn: () => undefined,
+    });
+    const attempts: Array<{
+      jid: string;
+      result: unknown;
+      capacity: number;
+    }> = [];
+    queue.setProcessMessagesFn(async (jid) => {
+      activeProcessors += 1;
+      peakProcessors = Math.max(peakProcessors, activeProcessors);
+      try {
+        await attemptGate.promise;
+        const hostCapacity = capacity;
+        const result = await processor(jid);
+        attempts.push({
+          jid,
+          result,
+          capacity: hostCapacity,
+        });
+        return result;
+      } finally {
+        activeProcessors -= 1;
+      }
+    });
+    try {
+      for (round = 1; round <= 2; round += 1) {
+        const startedAt = performance.now();
+        capacity = 0;
+        runnerGate = barrier();
+        attemptGate = barrier();
+        const attemptStart = attempts.length;
+        const saved = await Promise.all(
+          conversations.map(async ({ chatJid, marker }) => {
+            const message = {
+              id: `message:capacity-${marker}-${round}`,
+              chat_jid: chatJid,
+              provider: 'app',
+              providerAccountId,
+              sender: 'person',
+              content: `Please answer ${marker}_ROUND_${round}`,
+              timestamp: toIso(nowMs()),
+              is_from_me: false,
+              is_bot_message: false,
+            };
+            const options = { appId, agentId: agentIdForFolder(folder) };
+            const admission = await admitDue(message, options);
+            if (!admission || admission.outcome === 'overloaded')
+              throw new Error('Admission failed');
+            const replay = await runtime.ops.storeMessageWithLiveAdmission(
+              message,
+              options,
+            );
+            expect(replay?.outcome).toBe('replayed');
+            expect(replay?.item.id).toBe(admission.item.id);
+            return admission.item;
+          }),
+        );
+        // Hold real queue processors together before admission, proving overlap.
+        for (const item of saved) queue.enqueueMessageCheck(item.queueJid);
+        await vi.waitFor(() => expect(activeProcessors).toBe(concurrency));
+        attemptGate.release();
+        await vi.waitFor(
+          () => {
+            for (const item of saved) {
+              const waits = attempts
+                .slice(attemptStart)
+                .filter(
+                  ({ jid, result, capacity }) =>
+                    jid === item.queueJid &&
+                    result === 'queued_capacity' &&
+                    capacity === 0,
+                );
+              expect(waits.length).toBeGreaterThanOrEqual(3);
+            }
+          },
+          { timeout: 20_000 },
+        );
+        expect(prompts).toHaveLength((round - 1) * conversations.length);
+        expect(channel.outbound).toHaveLength(
+          (round - 1) * conversations.length,
+        );
+        // No recovery services are started and no new signal restores capacity.
+        capacity = concurrency;
+        await vi.waitFor(() => expect(activeRunners).toBe(concurrency), {
+          timeout: 20_000,
+        });
+        // Duplicate wakeups while real turns are held may request checks, never extra replies.
+        for (const item of saved) {
+          queue.enqueueMessageCheck(item.queueJid);
+          queue.enqueueMessageCheck(item.queueJid);
+        }
+        runnerGate.release();
+        await vi.waitFor(
+          () => {
+            expect(channel.outbound).toHaveLength(round * conversations.length);
+            expect(activeProcessors).toBe(0);
+            for (const item of saved)
+              expect(queue.isGroupActive(item.queueJid)).toBe(false);
+          },
+          { timeout: 20_000 },
+        );
+        for (const { chatJid, marker } of conversations) {
+          expect(
+            channel.outbound.filter(
+              (entry) =>
+                entry.chatJid === chatJid &&
+                entry.text.includes(`${marker}_ROUND_${round}`),
+            ),
+          ).toHaveLength(1);
+          expect(
+            prompts.filter(
+              (entry) => entry.round === round && entry.marker === marker,
+            ),
+          ).toHaveLength(1);
+        }
+        for (const item of saved) {
+          expect(
+            await liveTurns.takeInput({
+              scope: item,
+              consumedBy: 'turn:capacity-next',
+              limit: 1,
+            }),
+          ).toEqual([]);
+        }
+        const { rows } = await runtime.service.pool.query<{
+          id: string;
+          consumed_by: string | null;
+        }>(
+          `SELECT id, consumed_by FROM ${quotePostgresIdentifier(runtime.schemaName)}.live_admission_work_items WHERE id = ANY($1::text[])`,
+          [saved.map(({ id }) => id)],
+        );
+        expect(rows).toHaveLength(conversations.length);
+        expect(rows.every(({ consumed_by }) => consumed_by !== null)).toBe(
+          true,
+        );
+        expect(peakProcessors).toBe(concurrency);
+        expect(peakRunners).toBe(concurrency);
+        process.stdout.write(
+          `${JSON.stringify({
+            message: 'capacity load proof',
+            round,
+            conversations: saved.length,
+            zeroCapacityAttempts: attempts
+              .slice(attemptStart)
+              .filter((entry) => entry.capacity === 0).length,
+            replies: channel.outbound.length,
+            peakProcessors,
+            peakRunners,
+            elapsedMs: Math.round(performance.now() - startedAt),
+          })}\n`,
+        );
+      }
+    } finally {
+      attemptGate.release();
+      runnerGate.release();
+      await queue.shutdown(10_000);
+      await authority.shutdown();
+    }
+  });
+
   it('delivers a follow-up after a replied worker crashes without repeating answered input', async () => {
     const { _setRuntimeStorageForTest } =
       await import('@core/adapters/storage/postgres/runtime-store.js');
@@ -932,6 +1469,9 @@ maybeDescribe('live admission work items (Postgres)', () => {
     const channel = createFakeChannelRuntime((jid) =>
       jid.startsWith(`app:${appId}:`),
     );
+    // Hold the first worker after channel delivery, before it can store a transcript.
+    const transcript = Promise.withResolvers<void>();
+    let interrupted: Promise<boolean> | undefined;
     const makeApp = (runtimeQueue?: GroupQueue) => {
       const runtimeApp = createRuntimeApp({
         queue: runtimeQueue,
@@ -950,6 +1490,14 @@ maybeDescribe('live admission work items (Postgres)', () => {
       runtimeApp.setChannelRuntime({
         ...channel.runtime,
         supportsStreaming: () => true,
+        async sendStreamingChunk(jid, text, options) {
+          await channel.runtime.sendStreamingChunk(jid, text, options);
+          if (
+            jid.endsWith(':answered') &&
+            text.includes('The answer was delivered.')
+          )
+            await transcript.promise;
+        },
       });
       return runtimeApp;
     };
@@ -985,7 +1533,7 @@ maybeDescribe('live admission work items (Postgres)', () => {
       },
       warn: () => undefined,
     });
-    queue.setProcessMessagesFn((jid, context) => processor(jid, context));
+    queue.setProcessMessagesFn((jid) => processor(jid));
     const cases = [
       {
         jid: `app:${appId}:unanswered`,
@@ -994,7 +1542,7 @@ maybeDescribe('live admission work items (Postgres)', () => {
       },
       {
         jid: `app:${appId}:answered`,
-        content: 'answered request',
+        content: 'already handled request',
         answered: true,
       },
       {
@@ -1075,12 +1623,22 @@ maybeDescribe('live admission work items (Postgres)', () => {
       });
       expect(claimed.outcome).toBe('claimed');
       if (scenario.answered) {
-        expect(
-          await beforeApp.processGroupMessages(saved.item.queueJid, {
-            existingRunId: runId,
-          }),
-        ).toBe(true);
-        expect(await liveTurns.hasDeliveredOutputForRun({ runId })).toBe(true);
+        const processing = beforeApp.processGroupMessages(saved.item.queueJid, {
+          existingRunId: runId,
+        });
+        if (!scenario.followUp) {
+          interrupted = processing;
+          await vi.waitFor(
+            () =>
+              expect(channel.streaming).toContainEqual(
+                expect.objectContaining({
+                  chatJid: scenario.jid,
+                  text: expect.stringContaining('The answer was delivered.'),
+                }),
+              ),
+            { timeout: 10000 },
+          );
+        } else expect(await processing).toBe(true);
         if ('followUp' in scenario && scenario.followUp) {
           const followUp = await admitDue(
             {
@@ -1101,15 +1659,9 @@ maybeDescribe('live admission work items (Postgres)', () => {
             throw new Error('Follow-up admission failed');
           const commandId = `command:${scenario.jid}`;
           expect(
-            await liveTurns.takeInput({
-              scope: followUp.item,
-              consumedBy: `turn:${runId}/command:${commandId}`,
-              limit: 1,
-            }),
-          ).toMatchObject([{ id: followUp.item.id }]);
-          expect(
             await liveTurns.appendLiveTurnCommand({
               id: commandId,
+              admissionItemId: followUp.item.id,
               liveTurnId: `turn:${scenario.jid}`,
               commandType: 'continuation',
               idempotencyKey: followUp.item.id,
@@ -1181,7 +1733,7 @@ maybeDescribe('live admission work items (Postgres)', () => {
           ),
         { timeout: 10_000 },
       );
-      expect(delivered[0]).toContain('answered request');
+      expect(delivered[0]).toContain('already handled request');
       expect(delivered).toContainEqual(
         expect.stringContaining('unanswered request'),
       );
@@ -1201,10 +1753,20 @@ maybeDescribe('live admission work items (Postgres)', () => {
           entry.text.includes('The answer was delivered.'),
         ),
       ).toBe(true);
+      expect(
+        delivered.filter((prompt) =>
+          prompt
+            .split('<current_message')
+            .at(-1)
+            ?.includes('already handled request'),
+        ),
+      ).toHaveLength(1);
       handle.stopAdmission();
       handle.stopRecovery();
     } finally {
       vi.useRealTimers();
+      transcript.resolve();
+      await interrupted;
       await queue.shutdown(500);
       await beforeApp.queue.shutdown(500);
     }
@@ -1328,6 +1890,40 @@ maybeDescribe('live admission work items (Postgres)', () => {
           [...batch.map((item) => item.receiveOrder)].sort((a, b) => a! - b!),
         );
       }
+      const claim = {
+        consumedBy: 'concurrent-a',
+        ids: first.map((item) => item.id),
+      };
+      expect(
+        await second.commitInput({
+          ...claim,
+          ids: [claim.ids[0]!, other[0]!.id],
+        }),
+      ).toBe(false);
+      const [committed, released] = await Promise.all([
+        liveTurns.commitInput(claim),
+        second.releaseInput({ consumedBy: claim.consumedBy }),
+      ]);
+      expect(released).toBe(committed ? 0 : first.length);
+      const again = await second.takeInput({
+        scope,
+        consumedBy: 'concurrent-c',
+        limit: 4,
+      });
+      expect(again.map((item) => item.id)).toEqual(committed ? [] : claim.ids);
+      expect(await liveTurns.commitInput(claim)).toBe(false);
+      const competing = {
+        consumedBy: 'concurrent-b',
+        ids: other.map((item) => item.id),
+      };
+      const commits = await Promise.all([
+        liveTurns.commitInput(competing),
+        second.commitInput(competing),
+      ]);
+      expect(commits.sort()).toEqual([false, true]);
+      expect(await liveTurns.releaseInput({ consumedBy: 'concurrent-b' })).toBe(
+        0,
+      );
     } finally {
       await secondService.close();
     }

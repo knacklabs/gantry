@@ -1,10 +1,24 @@
 import { describe, expect, it } from 'vitest';
 
-import { isAgentTurnCompleteMarker } from '@core/runtime/agent-output-callbacks.js';
+import type { RunnerOutputFrame } from '@core/runner/runner-frame.js';
+import {
+  isAgentTurnCompleteMarker,
+  isRunnerCompletionEvidenceFrame,
+} from '@core/runtime/agent-output-callbacks.js';
 import { providerSessionExternalSessionId } from '@core/runtime/agent-output-provider-session.js';
 import type { AgentOutput } from '@core/runtime/agent-spawn-types.js';
 
 describe('agent output callbacks', () => {
+  it('keeps a runner delivery receipt separate from a reply or turn completion', () => {
+    const receipt = {
+      status: 'success',
+      result: null,
+      deliveredCommandIds: ['read'],
+    } satisfies RunnerOutputFrame & AgentOutput;
+    expect(isAgentTurnCompleteMarker(receipt)).toBe(false);
+    expect(isRunnerCompletionEvidenceFrame(receipt)).toBe(false);
+  });
+
   it('treats final empty success events as turn completion markers even with usage', () => {
     const usageOnly = {
       status: 'success',

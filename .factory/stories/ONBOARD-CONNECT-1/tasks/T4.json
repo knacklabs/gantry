@@ -1,0 +1,100 @@
+{
+  "accounting_since": "2026-12-15T19:06:09.394777+00:00",
+  "branch": "task/ONBOARD-CONNECT-1-T4",
+  "chat": {
+    "approval": "975fd5a96d72caf5f23b6b753d6a4a804727d8c914b3bf04f863aefd8653259f",
+    "claude": null,
+    "conversation": "01a27b19-451b-7f63-b46c-22cc968dedf0",
+    "head": null,
+    "start": "1954759fa14ec091a5cb12860a73eec5462f4713"
+  },
+  "human_touches": 0,
+  "known": [
+    {
+      "area": "apps/web/src/features/onboarding/steps/workspace/workspace-screen.tsx",
+      "file": "apps/web/src/features/onboarding/steps/workspace/workspace-screen.tsx",
+      "gain": 4,
+      "harm": 3,
+      "line": 74,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Keep short workspace errors visible when the channel list is long",
+      "work": 2
+    },
+    {
+      "area": "apps/core/test/e2e/onboarding-saved-progress.postgres.e2e.test.ts",
+      "file": "apps/core/test/e2e/onboarding-saved-progress.postgres.e2e.test.ts",
+      "gain": 4,
+      "harm": 3,
+      "line": 324,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Gate: functional check",
+      "work": 1
+    },
+    {
+      "area": "apps/core/test/e2e/onboarding-workspace.postgres.e2e.test.ts",
+      "file": "apps/core/test/e2e/onboarding-workspace.postgres.e2e.test.ts",
+      "gain": 3,
+      "harm": 3,
+      "line": 90,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Standard: Tests check behaviour at the boundary the user touches, never markup",
+      "work": 2
+    }
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "8c018c74bbf70714d01d3d7074725ed5173ca531a0e8547f3e4d47602c2cf9ab",
+    "changed": "9b368ffdc1fd8add2f8feca360dc2bb5ea1a4e89bdbcfd5bb62eb03fdd0c021b",
+    "commit": "f59bcb8a5b618cd32e19648dddb6d12663c4c62d",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "c6e7c543-7a0e-4723-bf19-8549a7b46d7e",
+    "last_finding_number": 3,
+    "status": "clean"
+  },
+  "round": 2,
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-15T19:06:09.371479+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-15T19:06:22.527769+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-15T19:37:38.977436+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-15T19:37:57.271072+00:00",
+      "round": 2,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-15T19:49:44.580520+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": "08c4670b-9242-4203-a4bf-57e8784ff6e3",
+    "head": "53a8da0e45c8d1102fa4d10eaf3ae0185b423311",
+    "keys": {},
+    "round": 1
+  },
+  "touch_tracking": true,
+  "worker": "codex"
+}

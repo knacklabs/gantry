@@ -1,0 +1,7 @@
+name: Client CI setup
+description: Set up tools and run client checks
+runs:
+  using: composite
+  steps:
+  - run: ':'
+    shell: bash

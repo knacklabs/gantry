@@ -1,0 +1,70 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/core/test/e2e/console-local-tables.postgres.e2e.test.ts\tStandard: Tests check behaviour at the boundary the user touches, never markup\tCONSOLE-TABLES-1/T3",
+      "kind": "bug",
+      "path": "apps/core/test/e2e/console-local-tables.postgres.e2e.test.ts",
+      "line": 151,
+      "text": "Standard: Tests check behaviour at the boundary the user touches, never markup",
+      "from": "blocking",
+      "item": "CONSOLE-TABLES-1/T3",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/core/test/e2e/console-local-tables.postgres.e2e.test.ts\tTest: Every table offers page size, previous and next controls, and page numbers using shadcn base Pagination.\tCONSOLE-TABLES-1/T3",
+      "kind": "bug",
+      "path": "apps/core/test/e2e/console-local-tables.postgres.e2e.test.ts",
+      "line": 235,
+      "text": "Test: Every table offers page size, previous and next controls, and page numbers using shadcn base Pagination.",
+      "from": "blocking",
+      "item": "CONSOLE-TABLES-1/T3",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/core/test/e2e/console-local-tables.postgres.e2e.test.ts\tTest: Every table shows a skeleton while loading and a clear empty state when it has no results.\tCONSOLE-TABLES-1/T3",
+      "kind": "bug",
+      "path": "apps/core/test/e2e/console-local-tables.postgres.e2e.test.ts",
+      "line": 22,
+      "text": "Test: Every table shows a skeleton while loading and a clear empty state when it has no results.",
+      "from": "blocking",
+      "item": "CONSOLE-TABLES-1/T3",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/core/test/e2e/console-roster.postgres.e2e.test.ts\tTest: Console tables fill the available viewport height, reserve space for at least ten rows and scroll internally when needed.\tCONSOLE-TABLES-1/T3",
+      "kind": "bug",
+      "path": "apps/core/test/e2e/console-roster.postgres.e2e.test.ts",
+      "line": 148,
+      "text": "Test: Console tables fill the available viewport height, reserve space for at least ten rows and scroll internally when needed.",
+      "from": "blocking",
+      "item": "CONSOLE-TABLES-1/T3",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/web/src/features/auth/authentication-access-route.tsx\tA failed invitations refresh discards successful access grant updates\tCONSOLE-TABLES-1/T3",
+      "kind": "bug",
+      "path": "apps/web/src/features/auth/authentication-access-route.tsx",
+      "line": 96,
+      "text": "A failed invitations refresh discards successful access grant updates",
+      "from": "blocking",
+      "item": "CONSOLE-TABLES-1/T3",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/web/src/features/auth/authentication-access-route.tsx\tGate: functional check\tCONSOLE-TABLES-1/T3",
+      "kind": "bug",
+      "path": "apps/web/src/features/auth/authentication-access-route.tsx",
+      "line": 259,
+      "text": "Gate: functional check",
+      "from": "blocking",
+      "item": "CONSOLE-TABLES-1/T3",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

@@ -32,10 +32,7 @@ export interface MessageLoopDeps {
   appId?: string;
   inputRepository?: Pick<
     LiveAdmissionWorkItemRepository,
-    | 'listUnconsumedLiveAdmissionQueueJids'
-    | 'consumeInputItem'
-    | 'releaseInput'
-    | 'consumeAll'
+    'listUnconsumedLiveAdmissionQueueJids' | 'consumeInputItem' | 'consumeAll'
   >;
   getConversationRoutes: () => Record<string, ConversationRoute>;
   /** The route-trigger pattern turn start parses session commands with. */
@@ -76,6 +73,7 @@ export interface MessageLoopDeps {
     group: ConversationRoute;
     message: NewMessage;
     command: SessionCommand;
+    beforeSideEffect: () => Promise<boolean>;
   }) => Promise<boolean> | boolean;
   opsRepository?: RuntimeMessageRepository &
     Partial<RuntimeConversationRouteRepository>;
@@ -104,32 +102,57 @@ async function resolveConversationRoute(
   );
   if (selectedRoute) return selectedRoute[1];
 
-  for (const routeKey of persistedRouteLookupKeys(
+  const savedRoutes = await deps.opsRepository?.getAllConversationRoutes?.();
+  if (!savedRoutes) return undefined;
+  const persistedEntry = selectConversationRouteEntry(
+    savedRoutes,
     chatJid,
     selectedAgentId,
     threadId,
     providerAccountId,
-  )) {
-    const persistedRoute =
-      await deps.opsRepository?.getConversationRoute?.(routeKey);
+  );
+  if (!persistedEntry) return undefined;
+
+  const persistedRoute = persistedEntry[1];
+  const entriesToCache = [persistedEntry];
+  // Retain thread overrides in the validated scope without rescanning the
+  // entire saved-route projection for each thread.
+  const scopedAgentId = agentIdForFolder(persistedRoute.folder);
+  const threadCandidates = new Map<
+    string,
+    Array<[string, ConversationRoute]>
+  >();
+  for (const entry of Object.entries(savedRoutes)) {
+    const [key, route] = entry;
+    const parsed = parseAgentThreadQueueKey(key);
     if (
-      persistedRoute &&
-      (!selectedAgentId ||
-        agentIdForFolder(persistedRoute.folder) === selectedAgentId)
+      parsed.chatJid !== chatJid ||
+      !parsed.threadId ||
+      agentIdForFolder(route.folder) !== scopedAgentId ||
+      route.providerAccountId !== persistedRoute.providerAccountId
     ) {
-      const persistedKey = parseAgentThreadQueueKey(routeKey);
-      conversationRoutes[routeKey] = persistedRoute;
-      const canonicalRouteKey = makeAgentThreadQueueKey(
-        persistedKey.chatJid,
-        agentIdForFolder(persistedRoute.folder),
-        persistedKey.threadId,
-        persistedKey.providerAccountId,
-      );
-      conversationRoutes[canonicalRouteKey] = persistedRoute;
-      return persistedRoute;
+      continue;
     }
+    const candidates = threadCandidates.get(parsed.threadId);
+    if (candidates) candidates.push(entry);
+    else threadCandidates.set(parsed.threadId, [entry]);
   }
-  return undefined;
+  for (const candidates of threadCandidates.values()) {
+    const threadEntry = preferAgentQualifiedRoute(candidates);
+    if (threadEntry) entriesToCache.push(threadEntry);
+  }
+  for (const [routeKey, route] of entriesToCache) {
+    const parsed = parseAgentThreadQueueKey(routeKey);
+    conversationRoutes[routeKey] = route;
+    const canonicalRouteKey = makeAgentThreadQueueKey(
+      parsed.chatJid,
+      agentIdForFolder(route.folder),
+      parsed.threadId,
+      route.providerAccountId,
+    );
+    conversationRoutes[canonicalRouteKey] = route;
+  }
+  return persistedRoute;
 }
 
 function selectConversationRouteEntry(
@@ -182,42 +205,6 @@ function preferAgentQualifiedRoute(
     fallback ??= entry;
   }
   return fallback;
-}
-
-function persistedRouteLookupKeys(
-  chatJid: string,
-  selectedAgentId?: string | null,
-  threadId?: string | null,
-  providerAccountId?: string | null,
-): string[] {
-  const keys: string[] = [];
-  if (selectedAgentId && normalizeThreadQueueId(threadId)) {
-    keys.push(
-      makeAgentThreadQueueKey(
-        chatJid,
-        selectedAgentId,
-        threadId,
-        providerAccountId,
-      ),
-    );
-  }
-  if (normalizeThreadQueueId(threadId)) {
-    keys.push(
-      makeAgentThreadQueueKey(chatJid, null, threadId, providerAccountId),
-    );
-  }
-  if (selectedAgentId) {
-    keys.push(
-      makeAgentThreadQueueKey(
-        chatJid,
-        selectedAgentId,
-        null,
-        providerAccountId,
-      ),
-    );
-  }
-  keys.push(makeAgentThreadQueueKey(chatJid, null, null, providerAccountId));
-  return [...new Set(keys)];
 }
 
 async function enqueueMessageCheck(
@@ -296,36 +283,53 @@ export async function processLiveAdmissionWorkItem(
         ),
       )
     ) {
-      // Claim before acting: a worker that loses the claim never runs the
+      // Commit before acting: a worker that loses the claim never runs the
       // command, so two workers can't both stop or reset the session.
       const consumedBy = `control:${item.id}`;
-      if (
-        !(await deps.inputRepository?.consumeInputItem({
-          id: item.id,
-          consumedBy,
-        }))
-      ) {
-        return 'completed';
-      }
-      // /stop also cancels the batch waiting before it: those messages
-      // become history and start no turn. Later messages keep theirs.
-      if (command.kind === 'stop' && item.receiveOrder !== null) {
-        await deps.inputRepository?.consumeAll({
-          scope,
-          consumedBy: 'stopped',
-          waitingBefore: item.receiveOrder,
-        });
-      }
-      // Only a clean refusal goes back; a throw may follow a partial effect.
+      const cancelEarlierInput = async () => {
+        if (command.kind === 'stop' && item.receiveOrder !== null) {
+          await deps.inputRepository?.consumeAll({
+            scope,
+            consumedBy: 'stopped',
+            waitingBefore: item.receiveOrder,
+          });
+        }
+      };
+      let commitment: Promise<boolean> | undefined;
+      const beforeSideEffect = () =>
+        (commitment ??= (async () => {
+          if (
+            !(await deps.inputRepository?.consumeInputItem({
+              id: item.id,
+              consumedBy,
+              commit: true,
+            }))
+          )
+            return false;
+          await cancelEarlierInput();
+          return true;
+        })());
+      // A clean refusal follows the normal queue path. A throw may follow a
+      // partial effect and must not retry the control command here.
       const handled = await deps.handleActiveControlCommand({
         chatJid,
         queueJid: item.queueJid,
         group,
         message,
         command,
+        beforeSideEffect,
       });
-      if (handled) return 'completed';
-      await deps.inputRepository?.releaseInput({ consumedBy });
+      if (handled) {
+        if (!commitment)
+          throw new Error(
+            'Active control did not commit its input before handling',
+          );
+        return 'completed';
+      }
+      if (commitment && (await commitment)) return 'completed';
+      // An idle /stop must still cancel earlier input before a full batch
+      // can occupy all ten places and leave the command behind.
+      if (!commitment) await cancelEarlierInput();
     }
   }
   return enqueueMessageCheck(deps, item.queueJid);

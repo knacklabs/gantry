@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   selectedMemoryIpcActions,
   selectedGantryMcpToolNames,
-} from '@agent-runner-src/gantry-mcp-tool-surface.js';
+} from '@core/shared/gantry-mcp-tool-surface.js';
 import {
   GANTRY_CLAUDE_SDK_SKILLS_ENV,
   SDK_NATIVE_SKILL_DISABLE_ENV,
@@ -131,9 +131,19 @@ vi.mock('@anthropic-ai/claude-agent-sdk', () => {
         JSON.stringify({
           type: 'message',
           text: 'follow-up while Claude is still running',
+          commandId: 'steer-active-followup',
+          messages: [{ messageId: 'followup-message', providerRef: null }],
+          renderedText: 'follow-up while Claude is still running',
         }),
       );
-      await delay(700);
+      await vi.waitFor(
+        () => {
+          expect(fs.existsSync(path.join(inputDir, '001-followup.json'))).toBe(
+            false,
+          );
+        },
+        { timeout: 1_500 },
+      );
       yield { type: 'result', subtype: 'success', result: 'ok' };
       const next = await nextWithTimeout(iterator, 1_500);
       if (next && !next.done) {
@@ -322,10 +332,6 @@ async function nextWithTimeout<T>(
     ),
   ]);
   return result === timeout ? null : result;
-}
-
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 const tempRoots: string[] = [];
@@ -848,6 +854,7 @@ describe('Claude Agent SDK boundary integration', () => {
         GANTRY_MEMORY_DEFAULT_SCOPE: 'group',
         GANTRY_BROWSER_PROFILE_NAME: '',
         GANTRY_ADMIN_MCP_TOOLS_JSON: '[]',
+        GANTRY_AGENT_ACCESS_PRESET: 'full',
         GANTRY_NO_PERMISSION_TOOLS: '',
         GANTRY_PERMISSION_LANE: 'interactive',
         GANTRY_CALLABLE_AGENT_MANIFEST_JSON: '[]',
@@ -903,12 +910,9 @@ describe('Claude Agent SDK boundary integration', () => {
       },
       tool_use_id: 'toolu_1',
     });
-    expect(hookDecision).toEqual(
-      expect.objectContaining({
-        continue: false,
-        decision: 'block',
-      }),
-    );
+    // The SDK hook handles memory trust; protected writes are decided by
+    // the host permission gate, shared with the other engine.
+    expect(hookDecision).toEqual({ continue: true });
     expect(call?.streamMessages[0]).toEqual([
       {
         type: 'text',
@@ -1156,7 +1160,7 @@ describe('Claude Agent SDK boundary integration', () => {
     );
   });
 
-  it('passes no-permission authority hiding into the SDK capability projection', async () => {
+  it('keeps recovery proposals and selected admin tools mounted while hiding other authority tools', async () => {
     const env = prepareRuntimeEnv();
     const { runQuery } = await importRunQuery();
 
@@ -1182,10 +1186,13 @@ describe('Claude Agent SDK boundary integration', () => {
         ?.GANTRY_MCP_TOOL_NAMES_JSON ?? '[]',
     );
     expect(projectedGantryToolNames).toContain('send_message');
-    expect(projectedGantryToolNames).not.toEqual(
-      expect.arrayContaining(['request_access']),
+    // The mounted inventory retains birthright recovery and selected admin
+    // tools; it does not supply an SDK auto-approval allowlist.
+    expect(projectedGantryToolNames).toEqual(
+      expect.arrayContaining(['request_access', 'settings_desired_state']),
     );
-    expect(projectedGantryToolNames).not.toContain('settings_desired_state');
+    expect(projectedGantryToolNames).not.toContain('request_settings_update');
+    expect(sdkState.calls[0]?.options.allowedTools).toBeUndefined();
     expect(
       sdkState.calls[0]?.options.mcpServers.gantry?.env
         ?.GANTRY_MCP_TOOL_NAMES_JSON,
@@ -1197,7 +1204,7 @@ describe('Claude Agent SDK boundary integration', () => {
             'mcp__gantry__request_access',
             'mcp__gantry__settings_desired_state',
           ],
-          { excludeAuthorityTools: true },
+          { excludeAuthorityTools: true, keepRecoveryProposals: true },
         ),
       ),
     );
@@ -1325,7 +1332,7 @@ describe('Claude Agent SDK boundary integration', () => {
 
     expect(sdkState.calls[0]?.streamMessages).toEqual([
       'initial prompt',
-      'follow-up while Claude is still running',
+      expect.stringContaining('follow-up while Claude is still running'),
     ]);
   }, 5_000);
 

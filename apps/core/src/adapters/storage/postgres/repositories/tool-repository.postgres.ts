@@ -11,7 +11,7 @@ import type {
 } from '../../../../domain/tools/tools.js';
 import * as pgSchema from '../schema/schema.js';
 import { retryPostgresRead } from '../postgres-read-retry.js';
-import type { CanonicalDb } from './canonical-graph-repository.postgres.js';
+import type { CanonicalExecutor } from './canonical-graph-repository.postgres.js';
 
 function encodeJson(value: unknown): string {
   return JSON.stringify(value ?? null);
@@ -67,7 +67,7 @@ function fromDbJson(value: unknown): Record<string, unknown> {
 }
 
 export class PostgresToolCatalogRepository implements ToolCatalogRepository {
-  constructor(private readonly db: CanonicalDb) {}
+  constructor(private readonly db: CanonicalExecutor) {}
 
   async getTool(id: ToolCatalogItem['id']): Promise<ToolCatalogItem | null> {
     const rows = await retryPostgresRead('tool_catalog.getTool', () =>

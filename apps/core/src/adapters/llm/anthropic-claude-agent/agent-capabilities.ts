@@ -15,9 +15,10 @@ import {
   gantryMcpFullToolName,
   gantryMcpToolNameFromFullName,
   selectedGantryMcpToolNames,
+  selectedAdminMcpToolNames,
   selectedMemoryIpcActions,
-} from '../../../runner/gantry-mcp-tool-surface.js';
-import { applyProviderAffinity } from '../../../runner/mcp/tool-provider-affinity.js';
+} from '../../../shared/gantry-mcp-tool-surface.js';
+import { applyProviderAffinity } from '../../../shared/gantry-tool-provider-affinity.js';
 import {
   isBrowserActionMcpToolRule,
   isCanonicalBrowserCapabilityRule,
@@ -67,6 +68,7 @@ export interface AgentCapabilityContext {
   hideAuthorityTools?: boolean;
   asyncTaskToolsEnabled?: boolean;
   memoryBlock?: string;
+  turnIntentSummary?: string;
   // Locked agents auto-deny permission prompts and never mount authority/admin
   // tools. Default 'full' preserves today's behavior.
   accessPreset?: 'full' | 'locked';
@@ -143,6 +145,7 @@ function gantryMcpAllowedTools(input: {
 }): string[] {
   const selectedNames = new Set(
     selectedGantryMcpToolNames(input.configuredTools ?? [], {
+      accessPreset: input.accessPreset === 'locked' ? 'locked' : 'full',
       excludeAuthorityTools: input.hideAuthorityTools === true,
       // Fixed-image hiding must not strip the birthright recovery proposals
       // (0123); the locked preset routes through the locked base set instead.
@@ -283,7 +286,11 @@ const gantryMcpProvider: AgentCapabilityProvider = {
     const callableAgentManifest = projectedCallableAgentManifest(ctx);
     const registeredToolNames = [
       ...selectedGantryMcpToolNames(ctx.configuredAllowedTools ?? [], {
+        accessPreset: ctx.accessPreset,
+        browserIpcEnabled: Boolean(ctx.browserIpcAuthToken?.trim()),
         excludeAuthorityTools: ctx.hideAuthorityTools === true,
+        keepRecoveryProposals:
+          ctx.hideAuthorityTools === true && ctx.accessPreset !== 'locked',
         asyncTaskToolsEnabled: ctx.asyncTaskToolsEnabled === true,
         memoryReviewerIsControlApprover:
           ctx.memoryReviewerIsControlApprover === true,
@@ -306,6 +313,9 @@ const gantryMcpProvider: AgentCapabilityProvider = {
       ...(ctx.runId ? { GANTRY_JOB_RUN_ID: ctx.runId } : {}),
       ...(ctx.runId ? { GANTRY_RUN_ID: ctx.runId } : {}),
       GANTRY_PERMISSION_LANE: ctx.isScheduledJob ? 'autonomous' : 'interactive',
+      ...(ctx.turnIntentSummary
+        ? { GANTRY_TURN_INTENT_SUMMARY: ctx.turnIntentSummary }
+        : {}),
       ...(ctx.parentTaskId ? { GANTRY_PARENT_TASK_ID: ctx.parentTaskId } : {}),
       ...(ctx.runLeaseToken
         ? { GANTRY_JOB_RUN_LEASE_TOKEN: ctx.runLeaseToken }
@@ -322,6 +332,8 @@ const gantryMcpProvider: AgentCapabilityProvider = {
       GANTRY_MEMORY_REVIEWER_IS_CONTROL_APPROVER:
         ctx.memoryReviewerIsControlApprover ? '1' : '',
       GANTRY_NO_PERMISSION_TOOLS: ctx.hideAuthorityTools ? '1' : '',
+      GANTRY_AGENT_ACCESS_PRESET:
+        ctx.accessPreset === 'locked' ? 'locked' : 'full',
       ...(ctx.asyncTaskToolsEnabled && ctx.memoryBlock
         ? { GANTRY_MEMORY_CONTEXT_BLOCK: ctx.memoryBlock }
         : {}),
@@ -390,6 +402,7 @@ const gantryMcpProvider: AgentCapabilityProvider = {
           command: 'node',
           args: [ctx.mcpServerPath],
           timeout: 300_000,
+          // Gantry delegation and task controls must be discoverable on turn one.
           alwaysLoad: true,
           env,
         },
@@ -412,17 +425,6 @@ function projectedCallableAgentManifest(
 
 function isPublicExternalMcpServerName(name: string): boolean {
   return !isHostPrivateBrowserMcpServerName(name);
-}
-
-function selectedAdminMcpToolNames(
-  configuredTools: readonly string[],
-): string[] {
-  const names = new Set<string>();
-  for (const configuredTool of configuredTools) {
-    const name = adminMcpToolNameFromFullName(configuredTool.trim());
-    if (name) names.add(name);
-  }
-  return [...names].sort();
 }
 
 function isPublicExternalMcpServerConfig(

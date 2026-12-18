@@ -1,0 +1,1 @@
+DROP TABLE "onboarding_reminder_dismissals" CASCADE;

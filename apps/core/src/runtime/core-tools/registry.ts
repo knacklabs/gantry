@@ -1,48 +1,34 @@
+import { permissionInputViews } from '../ipc-tool-input-sanitization.js';
+import { capturePermissionInvocationAction } from '../permission-invocation-id.js';
 import { randomUUID } from 'node:crypto';
+import { notificationPermissionDenied } from '../../application/core-tools/send-notification.js';
+import { SEND_NOTIFICATION_TOOL } from '../../shared/admin-mcp-tools.js';
 
 import type {
   PermissionApprovalDecision,
   PermissionApprovalRequest,
-  PermissionApprovalResult,
   UserQuestionRequest,
 } from '../../domain/types.js';
-import type { RuntimeEventPublishInput } from '../../domain/events/events.js';
 import { RUNTIME_EVENT_TYPES } from '../../domain/events/runtime-event-types.js';
 import {
   ToolExecutionClassifier,
   ToolExecutionPolicyService,
-  type ToolPolicyDecision,
 } from '../../shared/tool-execution-policy-service.js';
-import type { YoloModeSettings } from '../../shared/yolo-mode-policy.js';
 import { readWorkspaceMessageAttachment } from '../../platform/workspace-message-attachment.js';
 import { processMemoryRequest } from '../../memory/memory-ipc.js';
-import {
-  runDurableQuestionInteraction,
-  type DurableInteractionOperations,
-} from '../../application/interactions/durable-interaction-handler.js';
-import {
-  sendCoreMessage,
-  type CoreSendMessageDeps,
-} from '../../application/core-tools/send-message.js';
-import {
-  type CoreTaskLifecycleBackend,
-  type CoreTaskLifecycleName,
-  type CoreTaskLifecycleResult,
-} from '../../application/core-tools/task-lifecycle.js';
+import { runDurableQuestionInteraction } from '../../application/interactions/durable-interaction-handler.js';
+import { sendCoreMessage } from '../../application/core-tools/send-message.js';
+import { type CoreTaskLifecycleName } from '../../application/core-tools/task-lifecycle.js';
 import {
   coreTaskLifecycleMcpResult,
   createCallableAgentToolDefinitions,
   isCallableAgentToolName,
-  type CallableAgentToolManifestEntry,
 } from '../../application/core-tools/callable-agent-tools.js';
-import type {
-  CoreToolInputByName,
-  CoreToolInputSchema,
-  CoreToolSchemas,
-} from './schemas.js';
+import type { CoreToolInputByName, CoreToolInputSchema } from './schemas.js';
 import type {
   CoreToolDefinition,
   CoreToolHandlerContext,
+  CoreToolRegistryDeps,
   McpCompatibleToolError,
   McpCompatibleToolResult,
 } from './contracts.js';
@@ -51,35 +37,21 @@ import {
   CoreToolPermissionDeliveryError,
 } from './core-tool-permission-coordinator.js';
 import { formatPermissionDeniedMessage } from '../../shared/permission-decision-message.js';
+import { permissionTurnIntent } from '../../application/interactions/pending-interaction-permission-envelope.js';
+import { withMountedGantryToolNames } from '../../shared/gantry-mcp-tool-surface.js';
 
 export type {
+  CoreToolRunContext,
   CoreToolDefinition,
   CoreToolHandlerContext,
+  CoreToolRegistryDeps,
   McpCompatibleToolError,
   McpCompatibleToolResult,
 } from './contracts.js';
 
-type CoreToolRule =
-  | {
-      tool: string;
-      action: 'block';
-      reason: string;
-      when?: { arg: string; matches: string };
-    }
-  | {
-      tool: string;
-      action: 'require_prior';
-      prior: string;
-      reason: string;
-    };
-
-interface CoreToolSuccessLedger {
-  recordSuccess(toolName: string): void;
-  hasSuccess(toolName: string): boolean;
-}
-
 export const CORE_TOOL_NAMES = [
   'send_message',
+  SEND_NOTIFICATION_TOOL,
   'ask_user_question',
   'memory_search',
   'memory_save',
@@ -103,108 +75,20 @@ export function inlineCoreToolsMountMcpInventory(): boolean {
   return MCP_INVENTORY_TOOL_NAMES.every((name) => mounted.has(name));
 }
 
-export interface CoreToolRunContext {
-  sourceAgentFolder: string;
-  conversationId: string;
-  appId?: string;
-  agentId?: string;
-  providerAccountId?: string;
-  threadId?: string;
-  runId?: string;
-  jobId?: string;
-  runLeaseToken?: string;
-  runLeaseFencingVersion?: number;
-  isScheduledJob?: boolean;
-  memoryDefaultScope?: 'user' | 'group';
-  memoryUserId?: string;
-  memoryBlock?: string;
-  allowedToolRules?: readonly string[];
-  autonomousAllowedToolRules?: readonly string[];
-  toolRules?: readonly CoreToolRule[];
-  toolSuccessLedger?: CoreToolSuccessLedger;
-  yoloMode?: YoloModeSettings;
-  permissionMode: import('../../shared/permission-mode.js').PermissionMode;
-  accessPreset?: 'full' | 'locked';
-  fixedImageRestricted?: boolean;
-}
-
-export interface CoreToolRegistryDeps extends CoreSendMessageDeps {
-  context: CoreToolRunContext;
-  requestUserAnswer: (request: UserQuestionRequest) => Promise<{
-    requestId: string;
-    answers: Record<string, string | string[]>;
-    answeredBy?: string;
-  }>;
-  requestPermissionApproval?: (
-    request: PermissionApprovalRequest,
-  ) => Promise<PermissionApprovalResult>;
-  publishRuntimeEvent?: (event: RuntimeEventPublishInput) => Promise<void>;
-  emitAgentOutput?: (output: {
-    status: 'success';
-    result: null;
-    interactionBoundary: 'user_interaction';
-  }) => Promise<void> | void;
-  taskLifecycleBackend?: CoreTaskLifecycleBackend;
-  callableAgentManifest?: readonly CallableAgentToolManifestEntry[];
-  dispatchCallableAgent?: (
-    entry: CallableAgentToolManifestEntry,
-    args: Record<string, unknown>,
-  ) => Promise<CoreTaskLifecycleResult>;
-  onPermissionDecision?: (
-    request: PermissionApprovalRequest,
-    decision: PermissionApprovalDecision,
-  ) => Promise<void> | void;
-  onPermissionPromptStarted?: (
-    request: PermissionApprovalRequest,
-  ) => Promise<void> | void;
-  onPermissionPromptFinished?: (
-    request: PermissionApprovalRequest,
-  ) => Promise<void> | void;
-  durability?: DurableInteractionOperations;
-  requestId?: (prefix: string) => string;
-  /** Rechecked immediately before every tool invocation. */
-  executionAdmission?: () => Promise<string | undefined>;
-  evaluateToolPreChecks(input: {
-    toolName: string;
-    toolInput: unknown;
-    memoryBlock: string;
-    yoloMode?: YoloModeSettings;
-    toolRules?: readonly CoreToolRule[];
-    successLedger?: CoreToolSuccessLedger;
-  }): {
-    reason: string;
-    error?: McpCompatibleToolError;
-  } | null;
-  evaluateToolPolicy(input: {
-    classifier: ToolExecutionClassifier;
-    policy: ToolExecutionPolicyService;
-    toolName: string;
-    toolInput: unknown;
-    context: {
-      conversationId: string;
-      threadId?: string;
-      jobId?: string;
-      isScheduledJob?: boolean;
-      yoloMode?: YoloModeSettings;
-    };
-    allowedToolRules: readonly string[];
-    autonomousAllowedToolRules?: readonly string[];
-  }): ToolPolicyDecision;
-  formatMemorySearchResponse(response: {
-    provider?: string;
-    data?: unknown;
-  }): string;
-  formatMemoryWriteResponse(
-    action: string,
-    response: { provider?: string; data?: unknown },
-  ): string;
-  schemas: CoreToolSchemas;
-}
+type CorePreparation =
+  | McpCompatibleToolResult
+  | { execute(): Promise<McpCompatibleToolResult> };
 
 export function createCoreToolRegistry(deps: CoreToolRegistryDeps): {
+  gantryToolAvailability: string;
   tools: readonly CoreToolDefinition[];
   byName: Readonly<Record<string, CoreToolDefinition>>;
   get(name: string): CoreToolDefinition | undefined;
+  prepare(
+    name: string,
+    input: unknown,
+    context?: CoreToolHandlerContext,
+  ): Promise<CorePreparation>;
   execute(
     name: string,
     input: unknown,
@@ -318,11 +202,7 @@ export function createCoreToolRegistry(deps: CoreToolRegistryDeps): {
     ).map(([name, schema]) =>
       define(name, taskDescription(name), schema, async (args) => {
         if (!deps.taskLifecycleBackend) {
-          return errorResult(
-            'Async task runtime is unavailable.',
-            'transient',
-            true,
-          );
+          return errorResult('Async task runtime is unavailable.');
         }
         return coreTaskLifecycleMcpResult(
           await deps.taskLifecycleBackend[name]({ ...args }),
@@ -337,102 +217,172 @@ export function createCoreToolRegistry(deps: CoreToolRegistryDeps): {
         })
       : []),
   ];
+  const sendNotification = deps.sendNotification;
+  if (sendNotification) {
+    definitions.push(
+      define(
+        SEND_NOTIFICATION_TOOL,
+        'Send a new notification to a channel where you are installed. Use its full name or ID. To reply in this conversation, use send_message.',
+        deps.schemas.send_notification,
+        async (args) => {
+          const result = await sendNotification(args);
+          if (!result.ok)
+            return errorResult(result.message, result.category, false);
+          const channel = result.channelName
+            ? `#${result.channelName} (${result.channelId})`
+            : result.channelId;
+          return textResult(
+            `${result.providerLabel} accepted the notification for ${channel} with message reference ${result.messageRef}.`,
+          );
+        },
+      ),
+    );
+  }
   const byName = Object.fromEntries(
     definitions.map((tool) => [tool.name, tool]),
   ) as Record<string, CoreToolDefinition>;
+  const delegationGate = !deps.taskLifecycleBackend
+    ? 'async task executor is unavailable'
+    : deps.context.accessPreset === 'locked'
+      ? 'locked access preset'
+      : deps.context.fixedImageRestricted
+        ? 'tools are hidden for this run'
+        : !deps.context.allowedToolRules?.includes('AgentDelegation')
+          ? 'AgentDelegation has not been granted'
+          : undefined;
+  async function prepare(
+    name: string,
+    input: unknown,
+    context?: CoreToolHandlerContext,
+  ): Promise<CorePreparation> {
+    const tool = byName[name];
+    if (!tool && name === SEND_NOTIFICATION_TOOL) {
+      return errorResult(
+        notificationPermissionDenied.message,
+        'permission',
+        false,
+      );
+    }
+    if (!tool)
+      return errorResult(`Unknown core tool: ${name}`, 'validation', false);
+    const parsed = tool.inputSchema.safeParse(input);
+    if (!parsed.success) {
+      return errorResult(
+        parsed.error.issues[0]?.message ?? 'Invalid tool input.',
+        'validation',
+        false,
+      );
+    }
+    const admissionFailure = await deps.executionAdmission?.();
+    if (admissionFailure) {
+      return errorResult(admissionFailure, 'permission', false);
+    }
+    if (deps.context.toolRules?.length) {
+      const ruleName = isCallableAgentToolName(name) ? 'AgentDelegation' : name;
+      const denial = deps.evaluateToolPreChecks({
+        toolName: ruleName,
+        toolInput: parsed.data,
+        memoryBlock: deps.context.memoryBlock ?? '',
+        yoloMode: deps.context.yoloMode,
+        toolRules: deps.context.toolRules,
+        successLedger: deps.context.toolSuccessLedger,
+      });
+      if (denial) {
+        const error = denial.error ?? {
+          category: 'permission' as const,
+          isRetryable: false,
+          message: denial.reason,
+        };
+        if (deps.publishRuntimeEvent && context?.invocationId) {
+          await deps
+            .publishRuntimeEvent({
+              appId: deps.context.appId as never,
+              agentId: deps.context.agentId as never,
+              runId: deps.context.runId as never,
+              jobId: deps.context.jobId as never,
+              conversationId: deps.context.conversationId as never,
+              threadId: deps.context.threadId as never,
+              eventType: RUNTIME_EVENT_TYPES.TOOL_ACTIVITY,
+              actor: { kind: 'system', source: 'inline-agent' },
+              correlationId: context.invocationId,
+              responseMode: 'none',
+              payload: {
+                phase: 'deny',
+                tool: ruleName,
+                invocationId: context.invocationId,
+                ok: false,
+                reason: error.message,
+                error,
+              },
+            })
+            .catch(() => undefined);
+        }
+        return {
+          content: [{ type: 'text', text: error.message }],
+          isError: true,
+          error,
+        };
+      }
+    }
+    const gate = await gateCoreTool(
+      name,
+      parsed.data,
+      deps,
+      id,
+      tool.description,
+      context?.invocationId,
+    );
+    if (gate.denied) return gate.denied;
+    return {
+      execute: async () => {
+        context?.signal?.throwIfAborted();
+        try {
+          const result = await tool.handler(parsed.data, context);
+          if (!result.isError) {
+            const gateName = coreToolGateName(name);
+            if (!isCallableAgentToolName(name)) {
+              deps.context.toolSuccessLedger?.recordSuccess(name);
+            }
+            if (gateName)
+              deps.context.toolSuccessLedger?.recordSuccess(gateName);
+          }
+          return gate.approvalContext
+            ? withPermissionApprovalContext(result, gate.approvalContext)
+            : result;
+        } catch (error) {
+          const result = errorResult(
+            error instanceof Error ? error.message : String(error),
+            'transient',
+            true,
+          );
+          return gate.approvalContext
+            ? withPermissionApprovalContext(result, gate.approvalContext)
+            : result;
+        }
+      },
+    };
+  }
   return {
+    gantryToolAvailability: [
+      withMountedGantryToolNames(
+        '',
+        new Set(definitions.map(({ name }) => name)),
+      ),
+      'Unavailable: other Gantry tools — not exposed by the inline runtime.',
+      ...(delegationGate
+        ? [
+            `Gated: ${deps.taskLifecycleBackend ? 'delegate_task, task_message' : 'delegate_task, task_get, task_list, task_cancel, task_message'} — ${delegationGate}.`,
+          ]
+        : []),
+      'Available lists exposed tools; execution still passes through Gantry permission checks.',
+    ].join('\n'),
     tools: definitions,
     byName,
     get: (name) => byName[name],
+    prepare,
     execute: async (name, input, context) => {
-      const tool = byName[name];
-      if (!tool)
-        return errorResult(`Unknown core tool: ${name}`, 'validation', false);
-      const parsed = tool.inputSchema.safeParse(input);
-      if (!parsed.success) {
-        return errorResult(
-          parsed.error.issues[0]?.message ?? 'Invalid tool input.',
-          'validation',
-          false,
-        );
-      }
-      const admissionFailure = await deps.executionAdmission?.();
-      if (admissionFailure) {
-        return errorResult(admissionFailure, 'permission', false);
-      }
-      if (deps.context.toolRules?.length) {
-        const ruleName = isCallableAgentToolName(name)
-          ? 'AgentDelegation'
-          : name;
-        const denial = deps.evaluateToolPreChecks({
-          toolName: ruleName,
-          toolInput: parsed.data,
-          memoryBlock: deps.context.memoryBlock ?? '',
-          yoloMode: deps.context.yoloMode,
-          toolRules: deps.context.toolRules,
-          successLedger: deps.context.toolSuccessLedger,
-        });
-        if (denial) {
-          const error = denial.error ?? {
-            category: 'permission' as const,
-            isRetryable: false,
-            message: denial.reason,
-          };
-          if (deps.publishRuntimeEvent && context?.invocationId) {
-            await deps
-              .publishRuntimeEvent({
-                appId: deps.context.appId as never,
-                agentId: deps.context.agentId as never,
-                runId: deps.context.runId as never,
-                jobId: deps.context.jobId as never,
-                conversationId: deps.context.conversationId as never,
-                threadId: deps.context.threadId as never,
-                eventType: RUNTIME_EVENT_TYPES.TOOL_ACTIVITY,
-                actor: { kind: 'system', source: 'inline-agent' },
-                correlationId: context.invocationId,
-                responseMode: 'none',
-                payload: {
-                  phase: 'deny',
-                  tool: ruleName,
-                  invocationId: context.invocationId,
-                  ok: false,
-                  reason: error.message,
-                  error,
-                },
-              })
-              .catch(() => undefined);
-          }
-          return {
-            content: [{ type: 'text', text: error.message }],
-            isError: true,
-            error,
-          };
-        }
-      }
-      const gate = await gateCoreTool(name, parsed.data, deps, id);
-      if (gate?.denied) return gate.denied;
-      try {
-        const result = await tool.handler(parsed.data, context);
-        if (!result.isError) {
-          const gateName = coreToolGateName(name);
-          if (!isCallableAgentToolName(name)) {
-            deps.context.toolSuccessLedger?.recordSuccess(name);
-          }
-          if (gateName) deps.context.toolSuccessLedger?.recordSuccess(gateName);
-        }
-        return gate?.approvalContext
-          ? withPermissionApprovalContext(result, gate.approvalContext)
-          : result;
-      } catch (error) {
-        const result = errorResult(
-          error instanceof Error ? error.message : String(error),
-          'transient',
-          true,
-        );
-        return gate?.approvalContext
-          ? withPermissionApprovalContext(result, gate.approvalContext)
-          : result;
-      }
+      const result = await prepare(name, input, context);
+      return 'execute' in result ? result.execute() : result;
     },
   };
 }
@@ -460,12 +410,13 @@ async function gateCoreTool(
   args: unknown,
   deps: CoreToolRegistryDeps,
   id: (prefix: string) => string,
+  description: string,
+  invocationId?: string,
 ): Promise<{
   denied?: McpCompatibleToolResult;
   approvalContext?: string;
-} | null> {
-  const gateName = coreToolGateName(name);
-  if (!gateName) return null;
+}> {
+  const gateName = coreToolGateName(name) ?? `mcp__gantry__${name}`;
   const precheck = deps.evaluateToolPreChecks({
     toolName: gateName,
     toolInput: args,
@@ -489,9 +440,10 @@ async function gateCoreTool(
     allowedToolRules: deps.context.allowedToolRules ?? [],
     autonomousAllowedToolRules: deps.context.autonomousAllowedToolRules,
   });
-  // Auto classifier omitted: only ineligible AgentDelegation reaches this seam.
   const request: PermissionApprovalRequest = {
     requestId: id('permission'),
+    invocationId,
+    providerAccountId: deps.context.providerAccountId,
     sourceAgentFolder: deps.context.sourceAgentFolder,
     appId: deps.context.appId,
     agentId: deps.context.agentId,
@@ -503,10 +455,11 @@ async function gateCoreTool(
     threadId: deps.context.threadId,
     toolName: gateName,
     displayName: gateName,
-    description: 'Start or steer a delegated Gantry task.',
+    description,
+    ...permissionTurnIntent(deps.context.turnPrompt),
     decisionReason: precheck?.reason ?? decision.reason,
     closestRule: decision.closestRule,
-    toolInput: args as Record<string, unknown>,
+    ...permissionInputViews(gateName, args),
     suggestions: [
       {
         type: 'addRules',
@@ -517,6 +470,10 @@ async function gateCoreTool(
     ],
     decisionOptions: ['allow_once', 'allow_persistent_rule', 'cancel'],
   };
+  capturePermissionInvocationAction(
+    request,
+    gateName === 'AgentDelegation' ? [name, args] : args,
+  );
   let coordinatedDecision: PermissionApprovalDecision;
   try {
     coordinatedDecision = await coordinateCoreToolPermission({

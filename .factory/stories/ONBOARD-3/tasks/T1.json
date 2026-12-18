@@ -1,0 +1,126 @@
+{
+  "accounting_since": "2026-12-16T12:12:18.110098+00:00",
+  "branch": "task/ONBOARD-3-T1",
+  "chat": {
+    "approval": "ed908fd5924eeb89fac97490de049ec8f58857dfac737eadbe177e10fc7b7d22",
+    "claude": null,
+    "conversation": "01a27ec4-b21f-74b0-9776-6aa96df66192",
+    "head": null,
+    "start": "ff3686e6176ecd3aa35ac2d159667ea8145044fa"
+  },
+  "human_touches": 0,
+  "known": [
+    {
+      "area": "apps/core/src/control/server/routes/browser-onboarding-status.ts",
+      "file": "apps/core/src/control/server/routes/browser-onboarding-status.ts",
+      "gain": 4,
+      "harm": 3,
+      "line": 216,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Secondary channels with existing installations disappear from saved assignments",
+      "work": 2
+    },
+    {
+      "area": "apps/core/test/integration/onboarding-workspace.postgres.integration.test.ts",
+      "file": "apps/core/test/integration/onboarding-workspace.postgres.integration.test.ts",
+      "gain": 3,
+      "harm": 3,
+      "line": 1106,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Gate: Same-version joins do not prove that a saved assignment survives",
+      "work": 2
+    },
+    {
+      "area": "apps/core/test/unit/application/onboarding/assignment-service.test.ts",
+      "file": "apps/core/test/unit/application/onboarding/assignment-service.test.ts",
+      "gain": 3,
+      "harm": 3,
+      "line": 70,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Test: Say Hello uses the first selected channel",
+      "work": 1
+    },
+    {
+      "area": "apps/core/test/e2e/onboarding-workspace.postgres.e2e.test.ts",
+      "file": "apps/core/test/e2e/onboarding-workspace.postgres.e2e.test.ts",
+      "gain": 2,
+      "harm": 2,
+      "line": 711,
+      "outcome": "lived with",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Later: T4 owns Continue without joining and navigation to previously reached steps",
+      "work": 3
+    },
+    {
+      "area": "apps/web/src/features/onboarding/steps/assignment/assignment-step.tsx",
+      "file": "apps/web/src/features/onboarding/steps/assignment/assignment-step.tsx",
+      "gain": 2,
+      "harm": 2,
+      "line": 132,
+      "outcome": "lived with",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Later: T3 and T5 own multi-channel submission and restoration in Assign Work",
+      "work": 3
+    }
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "b236b7e876eee2b30f2f580ab0058771a745ce2213eb00597e4ae82457a746ce",
+    "changed": "5257a5c662812802b24bc9d6c9eb2a9abed7e1451867b1cd1ab91093654bc3d3",
+    "commit": "9be6d5f9c5a5e7a6d36c7839020721db018b19f8",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "21eb5699-1ab4-461d-a7c7-8ff373079469",
+    "last_finding_number": 5,
+    "status": "clean"
+  },
+  "round": 2,
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-16T12:12:18.087339+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-16T12:12:28.226928+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-16T12:36:15.290553+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-16T12:36:45.866009+00:00",
+      "round": 2,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-16T12:47:25.376653+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": "d2dd45d9-8527-4063-9861-0cd18b23b10a",
+    "head": "5c7f57810311cb2fb87793ea5a08c315568a54bd",
+    "keys": {},
+    "round": 1
+  },
+  "touch_tracking": true,
+  "worker": "codex"
+}

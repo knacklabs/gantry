@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "key": "bug\tforge.toml\tThe pull request test command runs lint and type checks but no tests.",
+      "kind": "bug",
+      "path": "forge.toml",
+      "line": 8,
+      "text": "The pull request test command runs lint and type checks but no tests.",
+      "from": "worker",
+      "item": "the-generated-nightly-workflow-has-expli",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

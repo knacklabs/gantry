@@ -1,0 +1,63 @@
+{
+  "base": "761645600322e6aeb174bd6a731e3dcb34e77fa9",
+  "branch": "fix/the-sign-in-screens-use-the-old-gold-acc",
+  "chat": {
+    "approval": null,
+    "claude": null,
+    "conversation": "01a26f05-7f81-7122-983c-126739dff176",
+    "head": null,
+    "start": "43c43d7ef287cdd9bd263feaad073a4d670fe08f"
+  },
+  "done_when": "Sign-in and local authorization use shared green theme tokens in light and dark, the Google button shows its label, and a valid link authorizes once even when the effect runs twice; the ten-minute expiry stays unchanged, with light and dark screenshots of both screens in the UI pull request.",
+  "fix_kind": "ui",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "known": [],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "b3b00ca532d4fdb052be4037a361ab7aa5bc8772dbb7c9993ae0ddebe8162dc4",
+    "changed": "df6c7ade4d69904de93fe011663fe9665f0bb151fa1408e3713dafd48dafd30d",
+    "commit": "a416ef46bad42bc6abd63fde3b1bb6fd85c76cf6",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "877d4f78-e6db-4fc7-82e1-86a7641170b6",
+    "last_finding_number": 0,
+    "status": "clean"
+  },
+  "round": 1,
+  "scope": [
+    "apps/web/src/features/auth/auth-card.tsx",
+    "apps/web/src/features/auth/auth-pages.test.tsx",
+    "apps/web/src/features/auth/auth-pages.tsx",
+    "apps/web/src/features/auth/google-sign-in-button.tsx",
+    "apps/web/src/styles.css"
+  ],
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-13T10:47:39.372299+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-13T10:49:19.678770+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-13T10:58:19.011182+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": null,
+    "head": "0c436401b7ec2805c8b611e59296f809bff0bfb3",
+    "keys": {},
+    "round": null
+  },
+  "touch_tracking": true,
+  "why": "The sign-in screens use the old gold accent, the Google button has no visible label, and a repeated effect can mishandle a valid local authorization link.",
+  "worker": "codex"
+}

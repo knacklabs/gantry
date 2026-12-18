@@ -267,11 +267,6 @@ async function completeSkillInstallCommandReview(input: {
         reason: decision.reason,
       });
       input.responder.reject(message, 'permission_denied');
-      await deps.sendMessage(
-        input.targetJid,
-        message,
-        skillInstallMessageOptions(data),
-      );
       return;
     }
     const runApprovedCommand = deps.runApprovedCommand;

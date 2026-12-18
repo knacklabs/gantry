@@ -30,8 +30,13 @@ import { agentIdForFolder } from '@core/domain/agent/agent-folder-id.js';
 import { runtimeSecretNameForAgent } from '@core/domain/provider/provider-runtime-secret-keys.js';
 import {
   SLACK_APP_MANIFEST,
+  SLACK_ASSISTANT_BOT_SCOPES,
   SLACK_FEATURE_BOT_SCOPES,
+  SLACK_PEOPLE_BOT_SCOPES,
   SLACK_REQUIRED_BOT_SCOPES,
+  slackBotScopeFailure,
+  slackBotScopeWarning,
+  slackManifestPermissionGroups,
 } from '@core/cli/slack-install-scopes.js';
 
 const groupsStore = vi.hoisted(() => new Map<string, any>());
@@ -125,17 +130,50 @@ const strongEncryptionKey = Buffer.from(
 ).toString('base64');
 
 describe('Slack install scopes', () => {
-  it('uses one canonical fresh-install manifest with canvas and file scopes', () => {
+  it('uses one canonical fresh-install manifest with people scopes', () => {
     expect(SLACK_APP_MANIFEST.oauth_config.scopes.bot).toEqual([
       ...SLACK_REQUIRED_BOT_SCOPES,
       ...SLACK_FEATURE_BOT_SCOPES,
+      ...SLACK_PEOPLE_BOT_SCOPES,
+      ...SLACK_ASSISTANT_BOT_SCOPES,
     ]);
     expect(SLACK_FEATURE_BOT_SCOPES).toEqual([
+      'channels:join',
       'files:read',
       'files:write',
       'canvases:read',
       'canvases:write',
+      'reactions:write',
     ]);
+    expect(SLACK_PEOPLE_BOT_SCOPES).toEqual(['users:read']);
+    expect(SLACK_ASSISTANT_BOT_SCOPES).toEqual(['assistant:write']);
+  });
+
+  it('shows the people and thinking permission groups in setup', () => {
+    expect(slackManifestPermissionGroups().slice(-2)).toEqual([
+      {
+        title: "People's names and photos",
+        description:
+          'See the names and photos of people in your channels, so you can choose an approver by name.',
+        scopes: ['users:read'],
+      },
+      {
+        title: 'Show when your employee is thinking',
+        description:
+          'Show an "is thinking…" line in Slack while your employee works on a reply.',
+        scopes: ['assistant:write'],
+      },
+    ]);
+  });
+
+  it('keeps an install without the thinking permission working', () => {
+    const withoutAssistant = [
+      ...SLACK_REQUIRED_BOT_SCOPES,
+      ...SLACK_FEATURE_BOT_SCOPES,
+      ...SLACK_PEOPLE_BOT_SCOPES,
+    ].join(',');
+    expect(slackBotScopeFailure(withoutAssistant)).toBeUndefined();
+    expect(slackBotScopeWarning(withoutAssistant)).toContain('assistant:write');
   });
 
   it('detects an upgraded Slack install missing canvas scopes', async () => {
@@ -153,9 +191,12 @@ describe('Slack install scopes', () => {
             {
               headers: {
                 'content-type': 'application/json',
-                'x-oauth-scopes': SLACK_REQUIRED_BOT_SCOPES.filter(
-                  (scope) => !scope.startsWith('canvases:'),
-                ).join(','),
+                'x-oauth-scopes': [
+                  ...SLACK_REQUIRED_BOT_SCOPES,
+                  ...SLACK_FEATURE_BOT_SCOPES.filter(
+                    (scope) => !scope.startsWith('canvases:'),
+                  ),
+                ].join(','),
               },
             },
           ),
@@ -170,44 +211,48 @@ describe('Slack install scopes', () => {
       ok: true,
       warning: expect.stringMatching(/canvases:read, canvases:write/),
     });
+    expect(result.warning).toContain('users:read');
   });
 
-  it('warns without failing when a valid Slack token lacks files:read', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(
-        async () =>
-          new Response(
-            JSON.stringify({
-              ok: true,
-              team: 'Existing workspace',
-              team_id: 'T1',
-              user_id: 'U1',
-            }),
-            {
-              headers: {
-                'content-type': 'application/json',
-                'x-oauth-scopes': [
-                  ...SLACK_REQUIRED_BOT_SCOPES,
-                  ...SLACK_FEATURE_BOT_SCOPES.filter(
-                    (scope) => scope !== 'files:read',
-                  ),
-                ].join(','),
+  it.each(['files:read', 'users:read'])(
+    'warns without failing when a valid Slack token lacks %s',
+    async (missing) => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(
+          async () =>
+            new Response(
+              JSON.stringify({
+                ok: true,
+                team: 'Existing workspace',
+                team_id: 'T1',
+                user_id: 'U1',
+              }),
+              {
+                headers: {
+                  'content-type': 'application/json',
+                  'x-oauth-scopes': SLACK_APP_MANIFEST.oauth_config.scopes.bot
+                    .filter((scope) => scope !== missing)
+                    .join(','),
+                },
               },
-            },
-          ),
-      ),
-    );
+            ),
+        ),
+      );
 
-    await expect(validateSlackBotToken('xoxb-existing')).resolves.toMatchObject(
-      {
+      await expect(
+        validateSlackBotToken('xoxb-existing'),
+      ).resolves.toMatchObject({
         ok: true,
         warning: expect.stringMatching(
-          /files:read.*reinstall.*docs\/operations\/slack-app-install\.md/i,
+          new RegExp(
+            missing + '.*reinstall.*docs/operations/slack-app-install\\.md',
+            'i',
+          ),
         ),
-      },
-    );
-  });
+      });
+    },
+  );
 });
 
 vi.mock('@core/cli/runtime-group-db.js', () => ({
@@ -525,14 +570,17 @@ describe('cli slack helpers', () => {
               id: 'C0123456789',
               name: 'ops-room',
               is_private: false,
+              is_member: true,
               latest: { ts: '1710000001.000100' },
             },
             {
               id: 'G0123456789',
               name: 'leadership',
               is_private: true,
+              is_member: true,
               latest: { ts: '1710000000.000100' },
             },
+            { id: 'C8765432109', name: 'visible-not-joined', is_member: false },
           ],
         }),
         {
@@ -615,7 +663,7 @@ describe('cli slack helpers', () => {
 
     expect(result.ok).toBe(false);
     expect(result.message).toBe(
-      'Slack conversation discovery failed: unknown_error.',
+      'Slack could not complete the request. Retry or invite the bot to the channel.',
     );
     expect(result.message).not.toContain('xoxb-secret-token');
     expect(result.message).not.toContain('Bearer');

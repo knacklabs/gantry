@@ -405,6 +405,7 @@ export async function startRuntimeServices(
           throwOnMissing: true,
           ...(options ? { messageOptions: options } : {}),
         }),
+      sendNotification: channelWiring.sendNotification,
       conversationRoutes: () => app.getConversationRoutes(),
       registerGroup: app.registerGroup,
       syncGroups: (force: boolean) => channelWiring.syncGroups(force),
@@ -569,19 +570,21 @@ export async function startRuntimeServices(
       if (!routed) app.queue.closeStdin(queueJid);
     },
     stopGroup: async (queueJid: string): Promise<boolean> => {
-      if (app.queue.stopGroup(queueJid)) return true;
-      if (!liveTurnAuthority) return false;
+      // A local runner can also own unread follow-ups. Record the stop
+      // before its process exits and settlement releases that input.
+      if (!liveTurnAuthority) return app.queue.stopGroup(queueJid);
       const scope = await liveTurnScopeForQueue({
         ...liveScopeContext,
         queueJid,
       });
-      return liveTurnAuthority.routeStop({
+      const routed = await liveTurnAuthority.routeStop({
         ...(scope ? { scope } : {}),
         aliasJid: queueJid,
         queueJid,
         idempotencyKey: `stop:${randomUUID()}`,
         requestedBy: 'runtime-control',
       });
+      return routed || app.queue.stopGroup(queueJid);
     },
   };
   wireJobPermissionActions(channelWiring, app, jobPermissionDurability);
@@ -643,6 +646,7 @@ export async function startRuntimeServices(
     group,
     command,
     message,
+    beforeSideEffect,
   }: Parameters<ActiveControlCommandHandler>[0]): Promise<boolean> {
     if (
       command.kind !== 'stop' &&
@@ -680,6 +684,7 @@ export async function startRuntimeServices(
         executionAdapter: resolved.executionAdapter ?? app.executionAdapter,
         queueJid,
         message,
+        beforeSideEffect,
         sendQueuedReceipt: () =>
           sendActiveCompactionQueuedReceipt({
             sendMessage: (text, options) =>
@@ -707,19 +712,16 @@ export async function startRuntimeServices(
         threadId,
         message,
         stopGroup: liveMessageQueue.stopGroup,
+        beforeSideEffect,
       });
     }
-    const stopped = await liveMessageQueue.stopGroup(queueJid);
-    if (!stopped) {
-      return false;
-    }
+    if ((await beforeSideEffect?.()) === false) return false;
+    if (!(await liveMessageQueue.stopGroup(queueJid)))
+      return !!beforeSideEffect;
     await sendActiveControlReceipt({
       sendMessage: (text, options) =>
         channelWiring.sendMessage(chatJid, text, options),
-      text:
-        command.kind === 'stop'
-          ? 'Stopping current run.'
-          : 'Started a fresh session.',
+      text: 'Stopping current run.',
       threadId,
       providerAccountId: group.providerAccountId,
     });
@@ -1131,6 +1133,8 @@ export async function startRuntimeServices(
     opsRepository: resolved.opsRepository,
   };
   activeLiveExecutionServices = startLiveExecutionServices({
+    recoverInboundMessages: channelWiring.recoverInboundMessages,
+    requestPermissionApproval: channelWiring.requestPermissionApproval,
     appId: channelWiring.getRuntimeAppId(),
     processRole,
     app,

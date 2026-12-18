@@ -38,6 +38,7 @@ import {
 import { abortedRunnerOutput } from './agent-spawn-process-abort.js';
 import {
   formatScheduledJobIdleStallError,
+  inlineHeartbeat,
   readScheduledJobHeartbeat,
   scheduledJobIdleTimeoutMs,
   type ScheduledJobHeartbeatPayload,
@@ -48,6 +49,8 @@ import {
 } from './group-queue-types.js';
 import { activeRunStopWasRequested } from './group-queue-stop.js';
 import type { RunnerControlContinuationInput } from './runner-control-port.js';
+import type { SteeringCloseReason } from './runner-control-port.js';
+import { retirePermissionInvocationBindings } from './permission-invocation-id.js';
 
 export const INLINE_AGENT_LOOP_NOT_AVAILABLE =
   'INLINE_AGENT_LOOP_NOT_AVAILABLE';
@@ -55,20 +58,20 @@ export const INLINE_JOB_HEARTBEAT_INTERVAL_MS = 15_000;
 
 interface InlineControlSubscriber {
   onContinuation(input: RunnerControlContinuationInput): void;
-  onClose(): void;
+  onClose(signal: { reason: SteeringCloseReason }): void;
 }
 
 export class InMemoryInlineRunnerControlPort implements ContinuationRunnerControlPort {
   private readonly subscribers = new Set<InlineControlSubscriber>();
   private pendingContinuations: RunnerControlContinuationInput[] = [];
-  private closeRequested = false;
+  private closeRequested?: { reason: SteeringCloseReason };
 
   subscribe(subscriber: InlineControlSubscriber): () => void {
     this.subscribers.add(subscriber);
     for (const continuation of this.pendingContinuations.splice(0)) {
       subscriber.onContinuation(continuation);
     }
-    if (this.closeRequested) subscriber.onClose();
+    if (this.closeRequested) subscriber.onClose(this.closeRequested);
     return () => this.subscribers.delete(subscriber);
   }
 
@@ -82,9 +85,12 @@ export class InMemoryInlineRunnerControlPort implements ContinuationRunnerContro
     }
   }
 
-  writeCloseSignal(): void {
-    this.closeRequested = true;
-    for (const subscriber of this.subscribers) subscriber.onClose();
+  writeCloseSignal(
+    input?: Parameters<ContinuationRunnerControlPort['writeCloseSignal']>[0],
+  ): void {
+    this.closeRequested = { reason: input?.reason ?? 'end' };
+    for (const subscriber of this.subscribers)
+      subscriber.onClose(this.closeRequested);
   }
 }
 
@@ -495,6 +501,10 @@ async function executeInlineRun(input: {
     return outputWithProviderSession(first.output, providerSessionId);
   } finally {
     active = false;
+    retirePermissionInvocationBindings({
+      sourceAgentFolder: input.group.folder,
+      runKey: input.options.correlationRunId ?? input.input.runId,
+    });
     clearTimeout(timeout);
     if (heartbeatTimer) clearInterval(heartbeatTimer);
   }
@@ -648,46 +658,6 @@ function intersectInlineMcpToolScopes(
     }
   }
   return [...patterns].map((pattern) => `${prefix}${pattern}`);
-}
-
-function inlineHeartbeat(
-  input: AgentInput,
-  lastActivityAtMs: number,
-  activity: {
-    lastTool?: string;
-    pendingPermissionToolNames: readonly string[];
-    totalToolCalls: number;
-  },
-): AgentOutput {
-  const emittedAtMs = currentTimeMs();
-  return {
-    status: 'success',
-    result: null,
-    runtimeEventOnly: true,
-    runtimeEvents: [
-      {
-        appId: input.appId,
-        agentId: input.agentId,
-        runId: input.runId,
-        jobId: input.jobId,
-        conversationId: input.chatJid,
-        threadId: input.threadId,
-        eventType: RUNTIME_EVENT_TYPES.JOB_HEARTBEAT,
-        actor: 'runner',
-        responseMode: 'none',
-        payload: {
-          ...(activity.lastTool ? { lastTool: activity.lastTool } : {}),
-          lastActivityAt: new Date(lastActivityAtMs).toISOString(),
-          lastActivityAgoMs: Math.max(0, emittedAtMs - lastActivityAtMs),
-          pendingPermissionRequests: activity.pendingPermissionToolNames.length,
-          pendingPermissionToolNames: [
-            ...new Set(activity.pendingPermissionToolNames),
-          ],
-          totalToolCalls: activity.totalToolCalls,
-        },
-      },
-    ],
-  };
 }
 
 function inlineFailure(prefix: string, error: unknown): AgentOutput {

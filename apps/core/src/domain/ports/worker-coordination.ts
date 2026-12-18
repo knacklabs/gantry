@@ -1,4 +1,9 @@
 import type {
+  InboundAttemptContext,
+  InboundQuestionReply,
+  InboundQuestionReplyResult,
+} from './inbound-events.js';
+import type {
   PermissionCallbackClaim,
   PermissionCallbackClaimReference,
   PermissionCallbackScope,
@@ -129,7 +134,6 @@ export type PermissionPromptSettlementState =
   | 'open'
   | 'claimed'
   | 'settled'
-  | 'review_each_expired'
   | 'superseded'
   | 'expired'
   | 'cancelled';
@@ -142,7 +146,7 @@ export interface PermissionPrompt {
   setupFingerprint: string | null;
   sourceAgentFolder: string;
   interactionId: string;
-  matchKind: 'individual' | 'batch';
+  matchKind: 'individual';
   memberCount: number;
   envelope: PermissionRecoveryEnvelope;
   fullView: Record<string, unknown> | null;
@@ -307,7 +311,36 @@ export interface RunnerControlEventRepository {
   pruneRunnerControlNonces(input: { now?: string }): Promise<number>;
 }
 
+export interface TelegramQuestionBinding {
+  interactionId: string;
+  providerAccountId: string;
+  rawChannelId: string;
+  rawThreadId: string | null;
+  alias: string;
+  questionIndex: number;
+  promptMessageId: string | null;
+}
+
+export type TelegramQuestionEffect = {
+  binding: TelegramQuestionBinding;
+  requestId: string;
+  sourceAgentFolder: string;
+  selected?: string | string[];
+  answers?: Record<string, string | string[]>;
+  liveTurnCommand?: LiveTurnCommandAppendInput;
+  refusal?: 'empty' | 'unauthorized';
+};
+
 export interface PendingInteractionRepository {
+  applyTelegramQuestionReply(input: {
+    reply: InboundQuestionReply;
+    context: InboundAttemptContext;
+    update: (interaction: PendingInteraction) => Promise<{
+      payload: Record<string, unknown>;
+      effect: TelegramQuestionEffect;
+    }>;
+  }): Promise<InboundQuestionReplyResult & { effect?: TelegramQuestionEffect }>;
+
   /**
    * Durable interaction record, created before any provider prompt renders.
    * Idempotent on idempotencyKey: a duplicate create returns the existing row.
@@ -342,6 +375,7 @@ export interface PendingInteractionRepository {
     now?: string;
   }): Promise<boolean>;
   updatePendingInteractionPayload(input: {
+    interactionId?: string;
     idempotencyKey: string;
     update: (
       payload: Record<string, unknown>,
@@ -354,7 +388,7 @@ export interface PendingInteractionRepository {
     interactionId: string;
     jobId?: string | null;
     setupFingerprint?: string | null;
-    matchKind: 'individual' | 'batch';
+    matchKind: 'individual';
     members: Array<{
       idempotencyKey: string;
       requestId: string;
@@ -378,10 +412,6 @@ export interface PendingInteractionRepository {
   settlePendingPermissionCallback(input: {
     claim: PermissionCallbackClaimReference;
   }): Promise<boolean>;
-  expirePendingPermissionReviewEach(input: {
-    claim: PermissionCallbackClaimReference;
-    now?: string;
-  }): Promise<PermissionPromptGroup | null>;
   findPendingPermissionPrompt(input: {
     scope: PermissionCallbackScope;
     now?: string;
@@ -397,6 +427,7 @@ export interface PendingInteractionRepository {
     appId: string;
     provider: string;
     conversationId: string;
+    providerAlias?: string;
     externalMessageId: string;
     threadId?: string | null;
     now?: string;
