@@ -26,6 +26,8 @@ LIVE-2 is a reshape plus targeted fixes, not a pile of point-patches.
 
 1. **Slack typing = declared absence.** Slack bots cannot set the native typing
    indicator; Slack liveness is reactions + the progress card. No emulation.
+   Amended by decision 2032 (SLACK-LIVE-1): Slack now declares `typing: expiring`
+   and shows the thread status "is thinking…".
 2. **Typing resumes after stall recovery.** Typing stays off while stalled (truthful),
    and resumes the moment real progress/output resumes. The invariant "typing never
    shows DURING a stall" stands.

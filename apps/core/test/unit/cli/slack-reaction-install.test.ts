@@ -6,6 +6,7 @@ import * as prompts from '@clack/prompts';
 import { runSlackStep } from '@core/cli/setup-flow-slack-step.js';
 import { restoreDraft } from '@core/cli/setup-flow-state.js';
 import {
+  SLACK_ASSISTANT_BOT_SCOPES,
   SLACK_FEATURE_BOT_SCOPES,
   SLACK_PEOPLE_BOT_SCOPES,
   SLACK_REQUIRED_BOT_SCOPES,
@@ -53,6 +54,7 @@ describe('Slack optional permissions', () => {
         (scope) => scope !== 'reactions:write',
       ),
       ...SLACK_PEOPLE_BOT_SCOPES,
+      ...SLACK_ASSISTANT_BOT_SCOPES,
     ].join(',');
     expect(
       slackInstallScopes.validateHeader(

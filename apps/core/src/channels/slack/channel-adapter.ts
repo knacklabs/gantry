@@ -7,7 +7,14 @@ import type {
   ContentCanvasAction,
   ContentCanvasResult,
 } from '../../shared/content-canvas.js';
-import type { MessageSendOptions } from '../../domain/types.js';
+import type { LiveUxOperationOptions } from '../../domain/channel-live-ux.js';
+import type { StreamingChunkResult } from '../../domain/messages/streaming-chunk-result.js';
+import type {
+  MessageDeliveryResult,
+  MessageSendOptions,
+  StreamingChunkOptions,
+} from '../../domain/types.js';
+import { slackThreadTsFromThreadId } from './thread-ts.js';
 import {
   prepareSlackPermissionCardSend,
   slackPermissionApproverIds,
@@ -16,6 +23,56 @@ import {
 export class SlackChannel extends SlackChannelDelivery {
   name = 'slack';
   readonly liveUx = SLACK_LIVE_UX_CAPABILITY;
+
+  /** Shows "is thinking…" in the reply thread, or clears it. */
+  async setTyping(
+    jid: string,
+    isTyping: boolean,
+    options: LiveUxOperationOptions = {},
+  ): Promise<void> {
+    const channelId = this.parseJid(jid)?.channelId;
+    // A direct message outside a thread has no thread to show the line in, and
+    // Slack would open a new one for it.
+    const threadTs = slackThreadTsFromThreadId(options.threadId);
+    if (!this.app || !channelId || !threadTs) return;
+    if (isTyping) await this.threadStatus.thinking(channelId, threadTs);
+    else await this.threadStatus.clear(channelId, threadTs);
+  }
+
+  async sendMessage(
+    jid: string,
+    text: string,
+    options: MessageSendOptions = {},
+  ): Promise<MessageDeliveryResult | void> {
+    const result = await super.sendMessage(jid, text, options);
+    if (!options.replaceMessageId && !options.requireProviderReceipt)
+      this.markReplyPosted(jid, options);
+    return result;
+  }
+
+  async sendStreamingChunk(
+    jid: string,
+    text: string,
+    options: StreamingChunkOptions = {},
+  ): Promise<StreamingChunkResult> {
+    const result = await super.sendStreamingChunk(jid, text, options);
+    if (result) this.markReplyPosted(jid, options);
+    return result;
+  }
+
+  /** Slack clears the thread status itself once the app posts into the thread. */
+  private markReplyPosted(
+    jid: string,
+    options: {
+      threadId?: string;
+      replyTo?: { providerRef?: string | null };
+    },
+  ): void {
+    const channelId = this.parseJid(jid)?.channelId;
+    if (!channelId) return;
+    for (const ref of [options.threadId, options.replyTo?.providerRef])
+      this.threadStatus.replyPosted(channelId, slackThreadTsFromThreadId(ref));
+  }
 
   preparePermissionCardSend(
     jid: string,

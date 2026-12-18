@@ -907,15 +907,167 @@ describe('Slack channel', () => {
     }
   });
 
-  it('does not expose Slack as typing-capable', () => {
+  it('shows the thinking status in the reply thread and clears it at the end', async () => {
+    vi.useFakeTimers();
     const channel = new SlackChannel(
       'xoxb-token',
       'xapp-token',
-      createOpts() as any,
+      createOptsWithApproverHook(['U_APPROVER']) as any,
     );
+    await channel.connect();
+    const apiCall = vi.mocked(appRef.current.client.apiCall);
+    apiCall.mockResolvedValue({ ok: true });
+    const jid = 'sl:C1234567890';
+    const thread = '1710000000.000111';
+    const status = (text: string, threadTs = thread) => [
+      'assistant.threads.setStatus',
+      { channel_id: 'C1234567890', thread_ts: threadTs, status: text },
+    ];
 
-    expect(channel.liveUx.typing).toBe('none');
-    expect('setTyping' in channel).toBe(false);
+    expect(channel.liveUx.typing).toBe('expiring');
+    await channel.setTyping(jid, true, { threadId: thread });
+    expect(apiCall.mock.calls).toEqual([status('is thinking…')]);
+
+    await channel.setTyping(jid, true, { threadId: thread });
+    expect(apiCall).toHaveBeenCalledTimes(1);
+
+    await channel.sendProgressUpdate(jid, 'Gathering context...', {
+      threadId: thread,
+    });
+    expect(apiCall).toHaveBeenCalledTimes(2);
+    expect(apiCall).toHaveBeenLastCalledWith(...status('Gathering context...'));
+    await vi.advanceTimersByTimeAsync(30_000);
+    await channel.setTyping(jid, true, { threadId: thread });
+    expect(apiCall).toHaveBeenCalledTimes(3);
+    expect(apiCall).toHaveBeenLastCalledWith(...status('Gathering context...'));
+
+    await channel.sendMessage(jid, 'Here is the plan.', { threadId: thread });
+    await vi.advanceTimersByTimeAsync(30_000);
+    await channel.setTyping(jid, true, { threadId: thread });
+    await channel.setTyping(jid, false, { threadId: thread });
+    expect(apiCall).toHaveBeenCalledTimes(3);
+
+    const second = '1710000000.000222';
+    await channel.setTyping(jid, true, { threadId: second });
+    await channel.setTyping(jid, false, { threadId: second });
+    expect(apiCall.mock.calls.slice(3)).toEqual([
+      status('is thinking…', second),
+      status('', second),
+    ]);
+
+    apiCall.mockClear();
+    await channel.setTyping(jid, true);
+    await channel.setTyping(jid, false);
+    expect(apiCall).not.toHaveBeenCalled();
+  });
+
+  it('keeps a terminal progress status when the turn ends', async () => {
+    const channel = new SlackChannel(
+      'xoxb-token',
+      'xapp-token',
+      createOptsWithApproverHook(['U_APPROVER']) as any,
+    );
+    await channel.connect();
+    const apiCall = vi.mocked(appRef.current.client.apiCall);
+    apiCall.mockResolvedValue({ ok: true });
+    const jid = 'sl:C1234567890';
+    const threadId = '1710000000.000111';
+
+    await channel.setTyping(jid, true, { threadId });
+    await channel.sendProgressUpdate(jid, 'I hit an issue.', {
+      done: true,
+      threadId,
+    });
+    await channel.setTyping(jid, true, { threadId });
+    await channel.setTyping(jid, false, { threadId });
+
+    expect(
+      apiCall.mock.calls.map(([, input]) => (input as any).status),
+    ).toEqual(['is thinking…', 'I hit an issue.']);
+  });
+
+  it('skips the thinking status quietly for 10 minutes after Slack refuses it', async () => {
+    vi.useFakeTimers();
+    const platformError = (code: string) =>
+      Object.assign(new Error(`An API error occurred: ${code}`), {
+        code: 'slack_webapi_platform_error',
+        data: { ok: false, error: code },
+      });
+    const jid = 'sl:C1234567890';
+    const threads = ['1710000000.000111', '1710000000.000222'];
+    const connect = async () => {
+      vi.mocked(logger.warn).mockClear();
+      const channel = new SlackChannel(
+        'xoxb-token',
+        'xapp-token',
+        createOptsWithApproverHook(['U_APPROVER']) as any,
+      );
+      await channel.connect();
+      return { channel, apiCall: vi.mocked(appRef.current.client.apiCall) };
+    };
+    const refusals: Array<(code: string) => Promise<unknown>> = [
+      (code) => Promise.reject(platformError(code)),
+      (code) => Promise.resolve({ ok: false, error: code }),
+    ];
+
+    for (const refuse of refusals) {
+      const { channel, apiCall } = await connect();
+      apiCall.mockImplementation(async () => refuse('missing_scope') as any);
+      for (let attempt = 0; attempt < 5; attempt += 1)
+        for (const threadId of threads)
+          await expect(
+            channel.setTyping(jid, true, { threadId }),
+          ).resolves.toBeUndefined();
+      await channel.setTyping(jid, false, { threadId: threads[0] });
+      expect(apiCall).toHaveBeenCalledTimes(1);
+      expect(logger.warn).toHaveBeenCalledTimes(1);
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          channelId: 'C1234567890',
+          threadTs: threads[0],
+          slackError: 'missing_scope',
+        }),
+        expect.any(String),
+      );
+
+      // While the refusal holds, progress falls back to chat with no Slack call.
+      expect(
+        await channel.sendProgressUpdate(jid, 'Gathering context...', {
+          threadId: threads[0],
+        }),
+      ).toBe(true);
+      expect(apiCall).toHaveBeenCalledTimes(1);
+      expect(appRef.current.client.chat.postMessage).toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(10 * 60_000 + 1);
+      await channel.setTyping(jid, true, { threadId: threads[0] });
+      expect(apiCall).toHaveBeenCalledTimes(2);
+      await channel.disconnect();
+    }
+
+    // A refusal about one channel type leaves other channels alone.
+    const { channel, apiCall } = await connect();
+    apiCall.mockImplementation(async (_method, input: any) => {
+      if (input.channel_id === 'C1234567890')
+        throw platformError('method_not_supported_for_channel_type');
+      return { ok: true };
+    });
+    await channel.setTyping(jid, true, { threadId: threads[0] });
+    await channel.setTyping(jid, true, { threadId: threads[1] });
+    await channel.setTyping('sl:D1234567890', true, { threadId: threads[0] });
+    expect(apiCall).toHaveBeenCalledTimes(2);
+
+    // A transient failure is never latched: the dispatcher retries it.
+    const retried = await connect();
+    retried.apiCall.mockRejectedValue(platformError('ratelimited'));
+    await expect(
+      retried.channel.setTyping(jid, true, { threadId: threads[0] }),
+    ).rejects.toThrow('ratelimited');
+    await expect(
+      retried.channel.setTyping(jid, true, { threadId: threads[0] }),
+    ).rejects.toThrow('ratelimited');
+    expect(retried.apiCall).toHaveBeenCalledTimes(2);
+    expect(logger.warn).not.toHaveBeenCalled();
   });
 
   it('distrusts Slack history on socket close and successful reconnect without delivery middleware', async () => {
@@ -5839,14 +5991,9 @@ describe('Slack channel', () => {
       threadId: '1710000000.000111',
     });
 
-    expect(appRef.current.client.apiCall).toHaveBeenLastCalledWith(
-      'assistant.threads.setStatus',
-      {
-        channel_id: 'C1234567890',
-        thread_ts: '1710000000.000111',
-        status: 'I hit an issue.',
-      },
-    );
+    // Slack refused the first status, so the refusal holds and the terminal
+    // text goes straight to the chat progress message with no second Slack call.
+    expect(appRef.current.client.apiCall).toHaveBeenCalledTimes(1);
     expect(appRef.current.client.chat.postMessage).not.toHaveBeenCalled();
     expect(appRef.current.client.chat.update).toHaveBeenCalledWith({
       channel: 'C1234567890',

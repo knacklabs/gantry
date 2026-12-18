@@ -508,6 +508,10 @@ it('provides a credential-free Create manifest URL for the saved employee before
     'North America Customer Support Lead',
   );
   expect(manifest.features.bot_user.display_name).toBe(employeeName);
+  expect(manifest.features.agent_view.agent_description).toEqual(
+    expect.any(String),
+  );
+  expect(manifest.oauth_config.scopes.bot).toContain('assistant:write');
   expect(manifest.features.app_home).toMatchObject({
     messages_tab_enabled: true,
     messages_tab_read_only_enabled: false,

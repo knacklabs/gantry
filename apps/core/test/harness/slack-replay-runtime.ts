@@ -37,6 +37,10 @@ import { createPostgresIntegrationRuntime } from './postgres-integration-runtime
 let socket: EventEmitter;
 let userLookupGate: Promise<void> | undefined;
 let userLookupReached: (() => void) | undefined;
+let slackApiCalls: SlackApiCall[] = [];
+let slackApiCallHandler:
+  | ((call: SlackApiCall) => Promise<unknown> | unknown)
+  | undefined;
 vi.mock('@slack/bolt', () => ({
   SocketModeReceiver: class {
     client = new EventEmitter().on('slack_event', () => {});
@@ -65,15 +69,31 @@ vi.mock('@slack/bolt', () => ({
         },
       },
       conversations: { info: async () => ({ channel: { name: 'ops' } }) },
+      // Records generic Slack Web API calls, such as the thread status line.
+      apiCall: async (method: string, args: Record<string, unknown>) => {
+        const call = { method, args };
+        slackApiCalls.push(call);
+        return (await slackApiCallHandler?.(call)) ?? { ok: true };
+      },
     };
   },
 }));
 
 export const root = '1700000000.001234';
 
+export type SlackApiCall = { method: string; args: Record<string, unknown> };
+
 export interface SlackReplayRuntimeOptions {
   /** Record Slack reaction calls and add reactions the way production does. */
   recordReactions?: boolean;
+  /**
+   * Route runtime typing to the real Slack adapter through the live-UX
+   * dispatcher, record `apiCall`s, and register a DM route `D1`. Implies
+   * `recordReactions`.
+   */
+  liveUx?: boolean;
+  /** Runs inside the agent turn before it replies. */
+  beforeReply?: () => Promise<void>;
   /** Hold every agent turn for this long (real time) before it replies. */
   turnHoldMs?: number;
 }
@@ -85,11 +105,17 @@ export type SlackReactionCall = {
   name: string | null;
 };
 
+export type SlackReplayRuntime = Awaited<
+  ReturnType<typeof createSlackReplayRuntime>
+>;
+
 export async function createSlackReplayRuntime(
   mode: 'shared' | 'restart' | 'policy' = 'shared',
   existing?: Awaited<ReturnType<typeof createPostgresIntegrationRuntime>>,
   options: SlackReplayRuntimeOptions = {},
 ) {
+  slackApiCalls = [];
+  slackApiCallHandler = undefined;
   const db =
     existing ??
     (await createPostgresIntegrationRuntime({
@@ -107,17 +133,14 @@ export async function createSlackReplayRuntime(
       calls.push({ account: group.providerAccountId, prompt: input.prompt });
       if (options.turnHoldMs)
         await new Promise((resolve) => setTimeout(resolve, options.turnHoldMs));
+      await options.beforeReply?.();
       const output = { status: 'success' as const, result: 'Delivered' };
       await onOutput?.(output);
       return output;
     },
   });
-  const { runtime } = createFakeChannelRuntime(() => true);
-  app.setChannelRuntime({
-    ...runtime,
-    sendStreamingChunk: async (...args) =>
-      (await runtime.sendStreamingChunk(...args)) ?? false,
-  });
+  const recordReactions = Boolean(options.recordReactions || options.liveUx);
+  const { runtime: fakeRuntime } = createFakeChannelRuntime(() => true);
   const connectedChannels: BoundProviderAccountChannel[] = [];
   const reactions: SlackReactionCall[] = [];
   const arrivals: Promise<void>[] = [];
@@ -136,8 +159,17 @@ export async function createSlackReplayRuntime(
     canStreamToJid: () => true,
     logger,
   });
-  const addReaction = options.recordReactions ? liveUx.addReaction : undefined;
-  if (options.recordReactions)
+  // With `liveUx`, runtime typing reaches the real Slack adapter.
+  const runtime = {
+    ...fakeRuntime,
+    sendStreamingChunk: async (
+      ...args: Parameters<typeof fakeRuntime.sendStreamingChunk>
+    ) => (await fakeRuntime.sendStreamingChunk(...args)) ?? false,
+    ...(options.liveUx ? { setTyping: liveUx.setTyping } : {}),
+  };
+  app.setChannelRuntime(runtime);
+  const addReaction = recordReactions ? liveUx.addReaction : undefined;
+  if (recordReactions)
     vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
       const params = new URLSearchParams(init.body as URLSearchParams);
       reactions.push({
@@ -181,7 +213,7 @@ export async function createSlackReplayRuntime(
       await wiring.shutdown();
       await app.queue.shutdown(0);
       if (mode === 'policy') fs.writeFileSync(RUNTIME_SETTINGS_PATH, settings);
-      if (options.recordReactions) vi.unstubAllGlobals();
+      if (recordReactions) vi.unstubAllGlobals();
       userLookupGate = undefined;
     }
   };
@@ -254,6 +286,7 @@ agents:
       if (mode === 'restart' && id === 'first')
         routes.push(['D1', null], ['C1', root]);
       if (mode === 'policy') routes.push(['C2', null]);
+      if (mode === 'policy' && options.liveUx) routes.push(['D1', null]);
       for (const [channel, thread] of routes)
         await app.registerGroup(
           makeAgentThreadQueueKey(
@@ -269,7 +302,8 @@ agents:
             providerAccountId: id,
             trigger: '@Main',
             added_at: now,
-            requiresTrigger: mode === 'policy',
+            // A direct message never needs a mention.
+            requiresTrigger: mode === 'policy' && channel !== 'D1',
             conversationKind: channel === 'D1' ? 'dm' : 'channel',
           },
         );
@@ -319,6 +353,12 @@ agents:
       stop,
       socket,
       reactions,
+      /** Every generic Slack Web API call the app made, in order. */
+      apiCalls: slackApiCalls,
+      /** Answer generic Slack Web API calls; a throw reaches the adapter. */
+      onApiCall(handler: (call: SlackApiCall) => Promise<unknown> | unknown) {
+        slackApiCallHandler = handler;
+      },
       /** Wait for every early arrival receipt started so far. */
       async settleArrivals() {
         await new Promise((resolve) => setImmediate(resolve));
