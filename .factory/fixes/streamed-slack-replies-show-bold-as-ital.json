@@ -7,17 +7,34 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
+  "land": {
+    "rounds": 0,
+    "stop": null
+  },
+  "round": 1,
   "scope": [
     "apps/core/src/channels/register-builtins.ts",
     "apps/core/test/unit/runtime/prompt-profile.test.ts"
   ],
-  "status": "started",
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-18T12:07:38.824323+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-18T12:07:57.994201+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
+  "stuck": {
+    "close": null,
+    "head": "2c9a1b6d4c5f67982a86feb401ba1c8a296c6db2",
+    "keys": {},
+    "round": null
+  },
   "touch_tracking": true,
-  "why": "Streamed Slack replies show bold as italic because the model is told Slack renders mrkdwn, so it writes single-asterisk bold, which standard Markdown reads as italic."
+  "why": "Streamed Slack replies show bold as italic because the model is told Slack renders mrkdwn, so it writes single-asterisk bold, which standard Markdown reads as italic.",
+  "worker": "claude"
 }
