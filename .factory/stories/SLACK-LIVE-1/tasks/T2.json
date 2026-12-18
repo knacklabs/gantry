@@ -2,7 +2,12 @@
   "accounting_since": "2026-12-18T04:27:35.013305+00:00",
   "branch": "task/SLACK-LIVE-1-T2",
   "human_touches": 0,
-  "status": "started",
+  "land": {
+    "rounds": 0,
+    "stop": null
+  },
+  "round": 1,
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-18T03:49:58.922959+00:00",
@@ -15,7 +20,19 @@
     {
       "at": "2026-12-18T04:27:34.989825+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-18T04:27:44.802217+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
-  "touch_tracking": true
+  "stuck": {
+    "close": null,
+    "head": "40a7826eef53ed86b2273d284c3e5dd367813fa7",
+    "keys": {},
+    "round": null
+  },
+  "touch_tracking": true,
+  "worker": "claude"
 }
