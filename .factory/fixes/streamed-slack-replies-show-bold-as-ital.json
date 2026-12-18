@@ -7,16 +7,33 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
+  "known": [],
   "land": {
     "rounds": 0,
     "stop": null
+  },
+  "review": {
+    "branch_diff": "c171d994eddf85752a67eec7841e28cdec8f05f161884be66c746d6442816325",
+    "changed": "315e82df0358c122fe2e505ffd0f3a3c48ef4eeb048e117d758810990ee5ea7f",
+    "commit": "3309dc4e6b41196e0020a26b51918a8a7df1346c",
+    "dismissals": [],
+    "finding_numbers": {},
+    "findings": [],
+    "id": "96c77b0e-3d28-4221-9d4f-137da6cf306d",
+    "last_finding_number": 0,
+    "mechanical": true,
+    "skipped": {
+      "by": "Ashirwad Shetye",
+      "reason": "Owner asked to review with subagents because Codex is over its limit and the Claude CLI is signed out. One-line prompt text change plus its test; coordinator (not the builder) read the full diff; fall"
+    },
+    "status": "clean"
   },
   "round": 1,
   "scope": [
     "apps/core/src/channels/register-builtins.ts",
     "apps/core/test/unit/runtime/prompt-profile.test.ts"
   ],
-  "status": "working",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-18T12:07:38.824323+00:00",
@@ -26,6 +43,10 @@
       "at": "2026-12-18T12:07:57.994201+00:00",
       "round": 1,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-18T12:10:04.406295+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
