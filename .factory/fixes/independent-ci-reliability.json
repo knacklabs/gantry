@@ -23,8 +23,8 @@
     "id": "0098be30-9a37-4651-a87c-82b1f6a827ae",
     "status": "clean"
   },
-  "round": 1,
-  "status": "waiting for checks",
+  "round": 2,
+  "status": "fixing",
   "steps": [
     {
       "at": "2026-10-30T09:22:19+00:00",
@@ -37,8 +37,19 @@
     {
       "at": "2026-11-02T07:48:47+00:00",
       "step": "review"
+    },
+    {
+      "at": "2026-12-18T11:26:06.650366+00:00",
+      "round": 2,
+      "step": "resume"
     }
   ],
+  "stuck": {
+    "close": null,
+    "head": "c52f37d2cacbb42e3980b033df9dc513cc28cd86",
+    "keys": {},
+    "round": 1
+  },
   "why": "CI capacity tests depend on host CPU count and the full gate exceeds ten minutes",
-  "worker": "codex"
+  "worker": "claude"
 }
