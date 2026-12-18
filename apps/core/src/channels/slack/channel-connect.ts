@@ -28,6 +28,7 @@ export async function connectSlackApp(input: {
 }): Promise<{
   app: App;
   botUserId: string | null;
+  teamId: string | null;
   deactivateInbound: () => Promise<void>;
 }> {
   const receiver = new SocketModeReceiver({ appToken: input.appToken });
@@ -122,13 +123,16 @@ export async function connectSlackApp(input: {
     await app.start();
   }
   let botUserId: string | null = null;
+  let teamId: string | null = null;
   try {
     const auth = (await app.client.auth.test()) as {
       user_id?: string;
       user?: string;
       team?: string;
+      team_id?: string;
     };
     botUserId = auth.user_id || auth.user || null;
+    teamId = auth.team_id || null;
     logger.info(
       {
         team: auth.team,
@@ -151,6 +155,7 @@ export async function connectSlackApp(input: {
   return {
     app,
     botUserId,
+    teamId,
     deactivateInbound: async () => {
       clearImmediate(initial);
       await deactivateInbound(true);

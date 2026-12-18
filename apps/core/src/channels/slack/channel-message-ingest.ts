@@ -12,6 +12,7 @@ import {
 import { nowIso } from '../../shared/time/datetime.js';
 import { agentIdForFolder } from '../../domain/agent/agent-folder-id.js';
 import type { SlackMessageLike } from './channel-state.js';
+import type { SlackThreadAskers } from './thread-askers.js';
 import type {
   InboundArrival,
   InboundEventCodec,
@@ -275,6 +276,8 @@ interface SlackMessageInput {
   event: SlackMessageLike;
   opts: SlackIngestOpts;
   botUserId: string | null;
+  /** Notes the person whose message a reply in this thread answers. */
+  recordAsker?: SlackThreadAskers['record'];
   resolveChannelName: (channelId: string) => Promise<string>;
   resolveUserName: (userId?: string) => Promise<string>;
   isLikelyGroupConversation: (channelId: string) => boolean;
@@ -377,6 +380,14 @@ export async function decodeSlackMessage(
   const content = normalize(text);
   if (!content) return;
   input.signal?.throwIfAborted();
+  // Only people whose message the employee will answer can be streamed to.
+  if (event.user && event.user !== input.botUserId)
+    input.recordAsker?.({
+      channelId: event.channel,
+      threadTs: event.thread_ts ?? event.ts,
+      userId: event.user,
+      teamId: event.user_team ?? event.team,
+    });
   const threadId = event.thread_ts;
   return {
     id: event.ts,
