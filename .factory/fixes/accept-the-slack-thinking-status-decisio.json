@@ -7,13 +7,26 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
-  "status": "started",
+  "round": 1,
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-18T06:26:23.378283+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-18T06:27:43.653487+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
+  "stuck": {
+    "close": null,
+    "head": "28b3eb1969e3110ea1e040c47ba2a60b2f8da565",
+    "keys": {},
+    "round": null
+  },
   "touch_tracking": true,
-  "why": "Accept the slack-thinking-status decision the owner approved with SLACK-LIVE-1"
+  "why": "Accept the slack-thinking-status decision the owner approved with SLACK-LIVE-1",
+  "worker": "claude"
 }
