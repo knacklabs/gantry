@@ -1057,17 +1057,65 @@ describe('Slack channel', () => {
     await channel.setTyping('sl:D1234567890', true, { threadId: threads[0] });
     expect(apiCall).toHaveBeenCalledTimes(2);
 
-    // A transient failure is never latched: the dispatcher retries it.
+    // A transient failure is never latched: the dispatcher retries it, and
+    // Slack is asked again once the short backoff ends.
     const retried = await connect();
     retried.apiCall.mockRejectedValue(platformError('ratelimited'));
     await expect(
       retried.channel.setTyping(jid, true, { threadId: threads[0] }),
     ).rejects.toThrow('ratelimited');
+    await vi.advanceTimersByTimeAsync(30_000);
     await expect(
       retried.channel.setTyping(jid, true, { threadId: threads[0] }),
     ).rejects.toThrow('ratelimited');
     expect(retried.apiCall).toHaveBeenCalledTimes(2);
     expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it('asks Slack rarely for the thinking status during a transient outage', async () => {
+    vi.useFakeTimers();
+    const channel = new SlackChannel(
+      'xoxb-token',
+      'xapp-token',
+      createOptsWithApproverHook(['U_APPROVER']) as any,
+    );
+    await channel.connect();
+    const apiCall = vi.mocked(appRef.current.client.apiCall);
+    apiCall.mockRejectedValue(new Error('socket hang up'));
+    const options = { threadId: '1710000000.000111' };
+
+    // A four-second heartbeat for two minutes.
+    let rejected = 0;
+    for (let tick = 0; tick < 30; tick += 1) {
+      await channel.setTyping('sl:C1234567890', true, options).catch(() => {
+        rejected += 1;
+      });
+      await vi.advanceTimersByTimeAsync(4_000);
+    }
+
+    expect(apiCall.mock.calls.length).toBeLessThanOrEqual(4);
+    expect(rejected).toBe(apiCall.mock.calls.length);
+  });
+
+  it('keeps the thinking line off after the final reply and Done progress', async () => {
+    const channel = new SlackChannel(
+      'xoxb-token',
+      'xapp-token',
+      createOptsWithApproverHook(['U_APPROVER']) as any,
+    );
+    await channel.connect();
+    const apiCall = vi.mocked(appRef.current.client.apiCall);
+    apiCall.mockResolvedValue({ ok: true });
+    const jid = 'sl:C1234567890';
+    const threadId = '1710000000.000111';
+
+    await channel.setTyping(jid, true, { threadId });
+    await channel.sendMessage(jid, 'Here is the plan.', { threadId });
+    await channel.sendProgressUpdate(jid, 'Done.', { done: true, threadId });
+    apiCall.mockClear();
+    await channel.setTyping(jid, true, { threadId });
+
+    expect(apiCall).not.toHaveBeenCalled();
   });
 
   it('distrusts Slack history on socket close and successful reconnect without delivery middleware', async () => {

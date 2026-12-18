@@ -17,6 +17,8 @@ export const SLACK_THINKING_STATUS = 'is thinking…';
 /** Slack drops a status after about two minutes; refresh well inside that. */
 const THINKING_REFRESH_MS = 30_000;
 const REFUSAL_LATCH_MS = 10 * 60_000;
+/** After a transient failure, the heartbeat waits this long before asking again. */
+const TRANSIENT_BACKOFF_MS = 30_000;
 const SET_STATUS_METHOD = 'assistant.threads.setStatus';
 const REFUSED_MESSAGE =
   'Slack thread status refused; skipping it for 10 minutes';
@@ -89,6 +91,7 @@ export function createSlackThreadStatus(deps: {
 }): SlackThreadStatus {
   const entries = new Map<string, ThreadStatusEntry>();
   const channelLatches = new Map<string, number>();
+  const transientBackoffUntil = new Map<string, number>();
   let accountLatchUntil = 0;
   const entryKey = (channelId: string, threadTs: string) =>
     `${channelId}:${threadTs}`;
@@ -164,7 +167,9 @@ export function createSlackThreadStatus(deps: {
   return {
     async thinking(channelId, threadTs) {
       if (isLatched(channelId)) return;
-      const entry = entries.get(entryKey(channelId, threadTs));
+      const key = entryKey(channelId, threadTs);
+      if ((transientBackoffUntil.get(key) ?? 0) > nowMs()) return;
+      const entry = entries.get(key);
       if (entry?.replied) return;
       const text = entry?.progressText ?? SLACK_THINKING_STATUS;
       if (
@@ -173,12 +178,21 @@ export function createSlackThreadStatus(deps: {
         nowMs() - entry.sentAt < THINKING_REFRESH_MS
       )
         return;
-      const { code } = await write(channelId, threadTs, text);
+      let code: string | undefined;
+      try {
+        ({ code } = await write(channelId, threadTs, text));
+      } catch (err) {
+        // The caller warns and retries once; the heartbeat then stays quiet
+        // until the backoff ends.
+        transientBackoffUntil.set(key, nowMs() + TRANSIENT_BACKOFF_MS);
+        throw err;
+      }
+      transientBackoffUntil.delete(key);
       if (code) {
         latch({ channelId, threadTs, code }, REFUSED_MESSAGE);
         return;
       }
-      entries.set(entryKey(channelId, threadTs), {
+      entries.set(key, {
         text,
         sentAt: nowMs(),
         progressText: entry?.progressText,
@@ -188,6 +202,7 @@ export function createSlackThreadStatus(deps: {
 
     async clear(channelId, threadTs) {
       const key = entryKey(channelId, threadTs);
+      transientBackoffUntil.delete(key);
       const entry = entries.get(key);
       if (!entry || entry.replied || isLatched(channelId)) {
         entries.delete(key);
@@ -203,7 +218,8 @@ export function createSlackThreadStatus(deps: {
       const fields = { channelId, threadTs, statusText: text, ...logFields };
       try {
         if (!text && entries.get(key)?.replied) {
-          entries.delete(key);
+          // Slack already cleared the line. Keep the replied guard so the
+          // heartbeat cannot bring "is thinking…" back; clear() drops it.
         } else {
           const { code } = text
             ? await write(channelId, threadTs, text)
