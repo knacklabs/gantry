@@ -7,6 +7,12 @@ import {
   IPC_INTERACTION_BOUNDARY_DIR,
 } from './runtime-env.js';
 
+import {
+  drainIpcInput as drainMessages,
+  readCloseReason,
+  type RunnerIpcInputMessage,
+} from '../../../../runner/runner-ipc-input.js';
+
 export function prepareInteractiveIpcInputDir(): void {
   fs.mkdirSync(IPC_INPUT_DIR, { recursive: true });
   try {
@@ -16,51 +22,12 @@ export function prepareInteractiveIpcInputDir(): void {
   }
 }
 
-export function shouldClose(): boolean {
-  if (fs.existsSync(IPC_INPUT_CLOSE_SENTINEL)) {
-    try {
-      fs.unlinkSync(IPC_INPUT_CLOSE_SENTINEL);
-    } catch {
-      /* ignore */
-    }
-    return true;
-  }
-  return false;
+export function shouldClose() {
+  return readCloseReason(IPC_INPUT_DIR);
 }
 
-export function drainIpcInput(): string[] {
-  try {
-    fs.mkdirSync(IPC_INPUT_DIR, { recursive: true });
-    const files = fs
-      .readdirSync(IPC_INPUT_DIR)
-      .filter((f) => f.endsWith('.json'))
-      .sort();
-
-    const messages: string[] = [];
-    for (const file of files) {
-      const filePath = path.join(IPC_INPUT_DIR, file);
-      try {
-        const data = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
-        fs.unlinkSync(filePath);
-        if (data.type === 'message' && data.text) {
-          messages.push(data.text);
-        }
-      } catch (err) {
-        log(
-          `Failed to process input file ${file}: ${err instanceof Error ? err.message : String(err)}`,
-        );
-        try {
-          fs.unlinkSync(filePath);
-        } catch {
-          /* ignore */
-        }
-      }
-    }
-    return messages;
-  } catch (err) {
-    log(`IPC drain error: ${err instanceof Error ? err.message : String(err)}`);
-    return [];
-  }
+export function drainIpcInput(): RunnerIpcInputMessage[] {
+  return drainMessages(log, IPC_INPUT_DIR);
 }
 
 export function drainInteractionBoundaries(): number {

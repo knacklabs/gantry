@@ -25,6 +25,7 @@ export { recordSuccessfulToolUse } from './query-tool-success-ledger.js';
 interface RunQueryOptions {
   enableIpcFollowups?: boolean;
   persistSdkSession?: boolean;
+  initialCommandIds?: string[];
 }
 
 export async function runQuery(
@@ -52,6 +53,7 @@ export async function runQuery(
     queryEffort,
     enableIpcFollowups: options.enableIpcFollowups ?? true,
     persistSdkSession: options.persistSdkSession ?? true,
+    initialCommandIds: options.initialCommandIds,
   });
   const sdkQuery = prepareSdkQuery(context);
   try {

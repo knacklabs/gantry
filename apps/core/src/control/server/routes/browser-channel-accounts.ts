@@ -3,17 +3,15 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 
 import { getRuntimeStorage } from '../../../adapters/storage/postgres/runtime-store.js';
 import { CapabilitySecretService } from '../../../application/capability-secrets/capability-secret-service.js';
+import { ConversationControlService } from '../../../application/conversations/conversation-control-use-cases.js';
 import { ConversationAdministrationService } from '../../../application/provider-conversations/conversation-administration-service.js';
 import {
   ConversationInstallControlService,
-  DiscoverProviderConversationsService,
   ProviderAccountControlService,
 } from '../../../application/provider-conversations/provider-conversation-control-use-cases.js';
 import type { ConsoleRole } from '../../../application/auth/auth-foundations.js';
 import { isRecentlyReauthenticated } from '../../../application/auth/auth-foundations.js';
-import { createRepositoryRuntimeSecretProvider } from '../../../adapters/credentials/repository-runtime-secret-provider.js';
 import { BuiltInControlChannelProviderCatalog } from '../../../channels/control-provider-catalog.js';
-import { RuntimeSecretConversationDiscovery } from '../../../channels/control-provider-catalog.js';
 import type { AgentId } from '../../../domain/agent/agent.js';
 import type { AppId } from '../../../domain/app/app.js';
 import type { ConversationId } from '../../../domain/conversation/conversation.js';
@@ -24,6 +22,15 @@ import type {
   ProviderId,
 } from '../../../domain/provider/provider.js';
 import { nowIso } from '../app-identity.js';
+import {
+  discoverBrowserConversations,
+  joinBrowserConversation,
+} from './browser-channel-conversation-discovery.js';
+import {
+  browserConversationToResponse,
+  browserMessageToResponse,
+  parseIncludeInactive,
+} from './provider-conversation-mappers.js';
 import { browserRoleAllowsScope } from '../browser-scope-policy.js';
 import type { ControlRouteContext } from '../handler-context.js';
 import {
@@ -51,11 +58,15 @@ type BrowserChannelAccountSettings = {
 
 const CHANNEL_PROVIDERS_PATH = '/ui/api/channel-providers';
 const CHANNEL_ACCOUNTS_PATH = '/ui/api/channel-accounts';
+const CONVERSATION_MESSAGES_PATH =
+  /^\/ui\/api\/conversations\/([^/]+)\/messages$/;
 const CONVERSATIONS_PATH = '/ui/api/conversations';
 const AGENT_INSTALLS_PATH =
   /^\/ui\/api\/agents\/([^/]+)\/conversation-installs$/;
 const ACCOUNT_DISCOVERY_PATH =
   /^\/ui\/api\/channel-accounts\/([^/]+)\/discover-conversations$/;
+const ACCOUNT_CONVERSATION_JOIN_PATH =
+  /^\/ui\/api\/channel-accounts\/([^/]+)\/conversations\/([^/]+)\/join$/;
 const AGENT_INSTALL_PATH =
   /^\/ui\/api\/agents\/([^/]+)\/conversation-installs\/([^/]+)$/;
 const CONVERSATION_APPROVERS_PATH =
@@ -80,8 +91,10 @@ export function isBrowserChannelAccountsPath(pathname: string): boolean {
     pathname === CHANNEL_PROVIDERS_PATH ||
     pathname === CHANNEL_ACCOUNTS_PATH ||
     pathname === CONVERSATIONS_PATH ||
+    CONVERSATION_MESSAGES_PATH.test(pathname) ||
     AGENT_INSTALLS_PATH.test(pathname) ||
     ACCOUNT_DISCOVERY_PATH.test(pathname) ||
+    ACCOUNT_CONVERSATION_JOIN_PATH.test(pathname) ||
     AGENT_INSTALL_PATH.test(pathname) ||
     CONVERSATION_APPROVERS_PATH.test(pathname) ||
     CONVERSATION_MEMBERS_PATH.test(pathname)
@@ -99,21 +112,28 @@ export async function handleBrowserChannelAccountRoutes(
   const canCreate = pathname === CHANNEL_ACCOUNTS_PATH && req.method === 'POST';
   const canDiscover =
     ACCOUNT_DISCOVERY_PATH.test(pathname) && req.method === 'POST';
+  const joinMatch = pathname.match(ACCOUNT_CONVERSATION_JOIN_PATH);
+  const canJoin = Boolean(joinMatch) && req.method === 'POST';
   const canInstall = AGENT_INSTALL_PATH.test(pathname) && req.method === 'PUT';
   const approversMatch = pathname.match(CONVERSATION_APPROVERS_PATH);
   const canUpdateApprovers =
     Boolean(approversMatch) &&
     req.method === (approversMatch?.[2] ? 'POST' : 'PUT');
   if (
-    req.method !== 'GET' &&
+    (req.method !== 'GET' || Boolean(joinMatch)) &&
     !canCreate &&
     !canDiscover &&
+    !canJoin &&
     !canInstall &&
     !canUpdateApprovers
   ) {
     res.setHeader(
       'Allow',
-      pathname === CHANNEL_ACCOUNTS_PATH ? 'GET, POST' : 'GET',
+      joinMatch
+        ? 'POST'
+        : pathname === CHANNEL_ACCOUNTS_PATH
+          ? 'GET, POST'
+          : 'GET',
     );
     sendError(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed.');
     return true;
@@ -121,14 +141,25 @@ export async function handleBrowserChannelAccountRoutes(
   if (canCreate) {
     return await createBrowserChannelAccount(req, res, ctx, settings);
   }
-  if (canDiscover) {
-    return await discoverBrowserConversations(
+  if (canDiscover || canJoin) {
+    const session = await requireChannelAccountAdministrator(
       req,
       res,
-      ctx,
-      pathname,
       settings,
     );
+    if (!session) return true;
+    const match = joinMatch ?? pathname.match(ACCOUNT_DISCOVERY_PATH)!;
+    const appId = session.appId as AppId;
+    const accountId = decodeURIComponent(match[1]!) as ProviderAccountId;
+    if (canJoin)
+      await joinBrowserConversation(
+        res,
+        appId,
+        accountId,
+        decodeURIComponent(match[2]!) as ConversationId,
+      );
+    else await discoverBrowserConversations(req, res, appId, accountId);
+    return true;
   }
   if (canInstall) {
     return await installBrowserConversation(req, res, ctx, pathname, settings);
@@ -153,11 +184,14 @@ export async function handleBrowserChannelAccountRoutes(
     AGENT_INSTALLS_PATH.test(pathname) ||
     AGENT_INSTALL_PATH.test(pathname) ||
     CONVERSATION_MEMBERS_PATH.test(pathname);
-  const requiredScope = needsAgentAdministration
-    ? 'agents:admin'
-    : pathname === CONVERSATIONS_PATH
-      ? 'conversations:read'
-      : 'providers:read';
+  const messagesMatch = pathname.match(CONVERSATION_MESSAGES_PATH);
+  const requiredScope = messagesMatch
+    ? 'messages:read'
+    : needsAgentAdministration
+      ? 'agents:admin'
+      : pathname === CONVERSATIONS_PATH
+        ? 'conversations:read'
+        : 'providers:read';
   if (!browserRoleAllowsScope(role, requiredScope)) {
     sendError(
       res,
@@ -206,20 +240,33 @@ export async function handleBrowserChannelAccountRoutes(
     });
     return true;
   }
+  const history = new ConversationControlService(storage.repositories);
   if (pathname === CONVERSATIONS_PATH) {
-    const conversations =
-      await storage.repositories.conversations.listConversations({ appId });
-    sendJson(res, 200, {
-      conversations: conversations.map((conversation) => ({
-        id: conversation.id,
-        providerAccountId: conversation.providerAccountId,
-        kind: conversation.kind,
-        title: conversation.title ?? null,
-        status: conversation.status,
-        createdAt: conversation.createdAt,
-        updatedAt: conversation.updatedAt,
-      })),
+    const includeInactive = parseIncludeInactive(req.url);
+    if (!includeInactive.success) {
+      sendError(res, 400, 'INVALID_REQUEST', 'Use true or false.');
+      return true;
+    }
+    const conversations = await history.list({
+      appId,
+      includeInactive: includeInactive.data === 'true',
     });
+    sendJson(res, 200, {
+      conversations: conversations.map(browserConversationToResponse),
+    });
+    return true;
+  }
+  if (messagesMatch) {
+    try {
+      const messages = await history.listRecentMessages({
+        appId,
+        conversationId: decodeURIComponent(messagesMatch[1]!) as ConversationId,
+        limit: 50,
+      });
+      sendJson(res, 200, { messages: messages.map(browserMessageToResponse) });
+    } catch (error) {
+      if (!sendApplicationError(res, error)) throw error;
+    }
     return true;
   }
   const approverSummaryMatch = pathname.match(CONVERSATION_APPROVERS_PATH);
@@ -243,7 +290,7 @@ export async function handleBrowserChannelAccountRoutes(
     const conversationId = decodeURIComponent(
       membersMatch[1]!,
     ) as ConversationId;
-    await sendBrowserConversationMembers(res, appId, conversationId);
+    await sendBrowserConversationMembers(req, res, appId, conversationId);
     return true;
   }
   const match = pathname.match(AGENT_INSTALLS_PATH);
@@ -404,51 +451,6 @@ async function createBrowserChannelAccount(
         createdAt: updated.createdAt,
         updatedAt: updated.updatedAt,
       },
-    });
-  } catch (error) {
-    if (!sendApplicationError(res, error)) throw error;
-  }
-  return true;
-}
-
-async function discoverBrowserConversations(
-  req: IncomingMessage,
-  res: ServerResponse,
-  _ctx: ControlRouteContext,
-  pathname: string,
-  settings: BrowserChannelAccountSettings,
-): Promise<boolean> {
-  const session = await requireChannelAccountAdministrator(req, res, settings);
-  if (!session) return true;
-  const match = pathname.match(ACCOUNT_DISCOVERY_PATH);
-  if (!match) return true;
-  const appId = session.appId as AppId;
-  const storage = getRuntimeStorage();
-  const providerAccountId = decodeURIComponent(match[1]!) as ProviderAccountId;
-  try {
-    const discovery = new DiscoverProviderConversationsService({
-      providerAccounts: storage.repositories.providerAccounts,
-      conversations: storage.repositories.conversations,
-      discovery: new RuntimeSecretConversationDiscovery(
-        createRepositoryRuntimeSecretProvider({
-          appId,
-          repository: storage.repositories.capabilitySecrets,
-        }),
-      ),
-      ids: { generate: randomUUID },
-      clock: { now: nowIso },
-    });
-    const conversations = await discovery.execute({ appId, providerAccountId });
-    sendJson(res, 200, {
-      conversations: conversations.map((conversation) => ({
-        id: conversation.id,
-        providerAccountId: conversation.providerAccountId,
-        kind: conversation.kind,
-        title: conversation.title ?? null,
-        status: conversation.status,
-        createdAt: conversation.createdAt,
-        updatedAt: conversation.updatedAt,
-      })),
     });
   } catch (error) {
     if (!sendApplicationError(res, error)) throw error;

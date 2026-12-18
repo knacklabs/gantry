@@ -131,9 +131,19 @@ vi.mock('@anthropic-ai/claude-agent-sdk', () => {
         JSON.stringify({
           type: 'message',
           text: 'follow-up while Claude is still running',
+          commandId: 'steer-active-followup',
+          messages: [{ messageId: 'followup-message', providerRef: null }],
+          renderedText: 'follow-up while Claude is still running',
         }),
       );
-      await delay(700);
+      await vi.waitFor(
+        () => {
+          expect(fs.existsSync(path.join(inputDir, '001-followup.json'))).toBe(
+            false,
+          );
+        },
+        { timeout: 1_500 },
+      );
       yield { type: 'result', subtype: 'success', result: 'ok' };
       const next = await nextWithTimeout(iterator, 1_500);
       if (next && !next.done) {
@@ -322,10 +332,6 @@ async function nextWithTimeout<T>(
     ),
   ]);
   return result === timeout ? null : result;
-}
-
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 const tempRoots: string[] = [];
@@ -904,12 +910,9 @@ describe('Claude Agent SDK boundary integration', () => {
       },
       tool_use_id: 'toolu_1',
     });
-    expect(hookDecision).toEqual(
-      expect.objectContaining({
-        continue: false,
-        decision: 'block',
-      }),
-    );
+    // The SDK hook handles memory trust; protected writes are decided by
+    // the host permission gate, shared with the other engine.
+    expect(hookDecision).toEqual({ continue: true });
     expect(call?.streamMessages[0]).toEqual([
       {
         type: 'text',
@@ -1329,7 +1332,7 @@ describe('Claude Agent SDK boundary integration', () => {
 
     expect(sdkState.calls[0]?.streamMessages).toEqual([
       'initial prompt',
-      'follow-up while Claude is still running',
+      expect.stringContaining('follow-up while Claude is still running'),
     ]);
   }, 5_000);
 

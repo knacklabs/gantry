@@ -1,4 +1,4 @@
-import type { NewMessage } from '../domain/types.js';
+import type { ChannelLiveUxCapability, NewMessage } from '../domain/types.js';
 
 type ReactionTarget = {
   messageRef: string;
@@ -6,7 +6,7 @@ type ReactionTarget = {
   messageIndex: number;
 };
 
-function findLatestReactionTarget(
+export function latestReactionTarget(
   messages: readonly NewMessage[] | undefined,
 ): ReactionTarget | undefined {
   if (!messages) return undefined;
@@ -24,15 +24,12 @@ function findLatestReactionTarget(
   return undefined;
 }
 
-export function latestReactionTarget(
-  messages: readonly NewMessage[] | undefined,
-): ReactionTarget | undefined {
-  return findLatestReactionTarget(messages);
-}
-
 export async function acknowledgeContinuationReceipt(input: {
   jid: string;
-  messages: readonly NewMessage[] | undefined;
+  message: NewMessage;
+  turnId: string;
+  onError: (error: unknown) => void;
+  messageReceived?: ChannelLiveUxCapability['messageReceived'];
   options?: { providerAccountId?: string; threadId?: string };
   addReaction?: (
     jid: string,
@@ -41,23 +38,21 @@ export async function acknowledgeContinuationReceipt(input: {
     options?: { providerAccountId?: string; threadId?: string },
   ) => Promise<void>;
 }): Promise<void> {
-  if (!input.addReaction || !input.messages) return;
-  const target = findLatestReactionTarget(input.messages);
+  const received = input.messageReceived?.(
+    input.jid,
+    input.message.id,
+    input.turnId,
+    input.options,
+  );
+  if (received) return received;
+  if (!input.addReaction) return;
+  const target = latestReactionTarget([input.message]);
   if (!target) return;
-  const { threadId: inheritedThreadId, ...baseOptions } = input.options ?? {};
-  // The caller's thread still describes a threadless terminal row. It becomes
-  // unsafe only when the scan skipped that row to select an earlier message.
-  const threadId =
-    target.threadId ??
-    (target.messageIndex === input.messages.length - 1
-      ? inheritedThreadId
-      : undefined);
-  const options =
-    input.options || threadId
-      ? {
-          ...baseOptions,
-          ...(threadId ? { threadId } : {}),
-        }
-      : undefined;
-  await input.addReaction(input.jid, target.messageRef, 'seen', options);
+  const options = target.threadId
+    ? { ...input.options, threadId: target.threadId }
+    : input.options;
+  // A slow provider must not hold up the next input check.
+  void input
+    .addReaction(input.jid, target.messageRef, 'seen', options)
+    .catch(input.onError);
 }

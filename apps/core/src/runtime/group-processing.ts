@@ -1,6 +1,6 @@
 import * as config from '../config/index.js';
 import { logger } from '../infrastructure/logging/logger.js';
-import type { NewMessage } from '../domain/types.js';
+import type { NewMessage, ProgressUpdateOptions } from '../domain/types.js';
 import { persistBotMessage } from '../application/messages/bot-message-persistence.js';
 import * as agentOutputCallbacks from './agent-output-callbacks.js';
 import * as progress from './progress-updates.js';
@@ -18,9 +18,12 @@ import { resolveGroupProcessingRouteContext } from './command-override-route-key
 import { memoryScopeForConversationKind } from './group-run-context.js';
 import {
   createGroupTurnChannelActions,
+  createGroupTurnInputActions,
   createGroupTurnProgressSenders,
-  finalRetryNotice,
+  groupRetryStatus,
   handleFailure,
+  liveTurnFenceForProcess,
+  sendFinalRetryFailureNotice,
   resetGroupStreamingForTurn,
   resolveGroupTurnFinalProgressState,
   shouldSendTurnFinalProgress,
@@ -93,16 +96,16 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
     };
     const inputConsumer = `turn:${options.existingRunId ?? randomUUID()}`;
     let outputSentToUser = false;
-    const releaseTurnInput = () =>
-      inputRepository.releaseInput({
-        consumedBy: inputConsumer,
-        includeFollowUps: true,
-      });
+    const inputFence = liveTurnFenceForProcess(options);
+    const inputActions = createGroupTurnInputActions({
+      repository: inputRepository,
+      consumer: inputConsumer,
+      fence: inputFence,
+    });
     const settleFailedInput = () =>
       handleFailure({
-        outputSentToUser,
         groupName: group.name,
-        releaseInput: releaseTurnInput,
+        releaseInput: inputActions.release,
         logger,
       });
     try {
@@ -114,17 +117,26 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
         lastReceiveOrder,
         activeThreadId,
         latestMessageReactionTarget,
+        inputIds,
+        attemptCount: takenAttemptCount,
       } = await takeGroupTurnInput({
         repository: inputRepository,
-        messages: opsRepository,
         scope: inputScope,
         consumer: inputConsumer,
         maxMessages: config.MAX_MESSAGES_PER_PROMPT,
         triggerPattern: config.getTriggerPattern(group.trigger),
         chatJid,
         threadId,
+        ...(inputFence ? { fence: inputFence } : {}),
       });
+      const commitTurnInput = () => inputActions.commit(inputIds);
       if (missedMessages.length === 0) return true;
+      const retryStatus = groupRetryStatus(
+        takenAttemptCount,
+        deps.queue.getPolicy?.().maxRetries ??
+          config.getRuntimeQueueConfig().maxRetries,
+      );
+      const { finalRetry } = retryStatus;
       const latestMessage = missedMessages[missedMessages.length - 1];
       let streamGeneration = (streamingGenerationCounter += 1);
       let progressGeneration = streamGeneration;
@@ -141,6 +153,7 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
         groupName: group.name,
         providerAccountId: group.providerAccountId,
         activeThreadId,
+        beforeSend: commitTurnInput,
         streamGeneration: () => streamGeneration,
         progressGeneration: () => progressGeneration,
       });
@@ -200,6 +213,13 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
               waitingBefore: lastReceiveOrder,
             });
           },
+          beforeCommand: commitTurnInput,
+          sendCommandNotice: (text) =>
+            sendMessageToChannel(
+              text,
+              { ...buildMessageOptions(), hostNotice: true },
+              () => inputActions.commitCommand(inputIds),
+            ),
           runAgent,
           processOptions: options,
           commandOverrideRouteKey: routeContext.commandOverrideRouteKey,
@@ -229,11 +249,11 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
           getMemorySettings: () => config.getRuntimeSettingsForConfig().memory,
         }),
       });
-      // A refused command's notice doesn't answer the batch it hands on.
-      if (!cmdResult.handled) outputSentToUser = false;
       if (cmdResult.handled) {
-        // success=false means nothing was answered: the batch is retried.
-        if (!cmdResult.success) await releaseTurnInput();
+        // Failed commands may have sent a notice; releaseInput only returns
+        // input that no visible send or side effect committed.
+        if (!cmdResult.success) await inputActions.release();
+        else await commitTurnInput();
         if (hasMore) deps.queue.enqueueMessageCheck(queueJid);
         return (sendProgressToChannel.retire(), cmdResult.success);
       }
@@ -249,6 +269,7 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
           messageRepository: opsRepository,
         }))
       ) {
+        await commitTurnInput();
         if (hasMore) deps.queue.enqueueMessageCheck(queueJid);
         sendProgressToChannel.retire();
         return true;
@@ -342,20 +363,24 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
         const sendTrackedDoneProgress = async (
           state: progress.FinalProgressState,
           generation = progressGeneration,
+          extraOptions?: Pick<ProgressUpdateOptions, 'replaceOnly'>,
         ) => {
-          await sendDoneProgress(state, generation);
+          await sendDoneProgress(state, generation, extraOptions);
           if (supportsProgress) {
             sentAnyTurnDoneProgress = true;
             sentTurnDoneProgressGeneration = generation;
           }
         };
-        const startUserVisibleTurn = async () => {
-          liveness.resetStallEpoch();
+        const startNextStreamingMessage = () => {
           progressGeneration =
             streamGeneration =
             streamingGenerationCounter +=
               1;
           activeGenerationHasOutput = false;
+        };
+        let preserveStream = false;
+        const startUserVisibleTurn = () => {
+          startNextStreamingMessage();
           sentAnyTurnDoneProgress = false;
           sentTurnDoneProgressGeneration = null;
           liveness.resume();
@@ -369,8 +394,9 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
           sendProgressToChannel,
         });
         const unregisterContinuationHandler =
-          deps.queue.registerContinuationHandler?.(queueJid, () => {
-            void startUserVisibleTurn();
+          deps.queue.registerContinuationHandler?.(queueJid, (wasIdle) => {
+            if (wasIdle) startUserVisibleTurn();
+            else preserveStream = true;
           });
         cancelTurnUiTimers = async () => {
           clearBackgroundDemoteTimer();
@@ -403,13 +429,6 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
           chatJid,
           channelAccount,
         );
-        const startNextStreamingMessage = () => {
-          progressGeneration =
-            streamGeneration =
-            streamingGenerationCounter +=
-              1;
-          activeGenerationHasOutput = false;
-        };
         const startNextContentStream = () => {
           streamGeneration = streamingGenerationCounter += 1;
           activeGenerationHasOutput = false;
@@ -490,6 +509,7 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
           buildMessageOptions,
           sendMessageToChannel,
           applyDeliverySettlement,
+          beforeVisibleDelivery: commitTurnInput,
           onVisibleDeliveryStart: () => liveness.beginVisibleDelivery(),
           onVisibleDeliveryFinish: (delivered) =>
             liveness.finishVisibleDelivery(delivered),
@@ -521,6 +541,7 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
               is_bot_message: true,
               thread_id: activeThreadId,
               providerAccountId: group.providerAccountId,
+              runId: options.existingRunId,
               delivery_status: deliveryStatus,
               // Only claim a delivery time when something was actually delivered.
               delivered_at: deliveryStatus === 'failed' ? undefined : timestamp,
@@ -567,7 +588,9 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
                 : JSON.stringify(result.result);
             sawRawOutput = true;
             pendingIdleBoundary = true;
-            await outputBuffer.appendRawOutput(raw);
+            await outputBuffer.appendRawOutput(raw, {
+              newTextSegment: !preserveStream && result.newTextSegment === true,
+            });
             resetIdleTimer();
           }
           if (result.interactionBoundary) {
@@ -581,17 +604,17 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
             resetIdleTimer();
           }
           if (isTurnCompleteMarker) {
+            preserveStream = false;
             const markerGeneration = progressGeneration;
             const markerActiveGenerationHasOutput = activeGenerationHasOutput;
             const markerSentAnyTurnDoneProgress = sentAnyTurnDoneProgress;
             const markerDoneGeneration = sentTurnDoneProgressGeneration;
             await finalizeStreamingOutput('success-marker');
-            if (result.continuedByFollowup) {
-              startNextContentStream();
-              resetIdleTimer();
-              return;
-            }
-            if (progressGeneration === markerGeneration)
+            outputBuffer.setReplyTarget(result.followupReplyTarget);
+            if (
+              !result.continuedByFollowup &&
+              progressGeneration === markerGeneration
+            )
               liveness.pauseForTurnComplete();
             const markerProgressState = resolveGroupTurnFinalProgressState({
               output: 'success',
@@ -617,7 +640,12 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
               );
             }
             if (progressGeneration === markerGeneration) {
-              startNextStreamingMessage();
+              if (result.continuedByFollowup) {
+                startUserVisibleTurn();
+              } else {
+                startNextStreamingMessage();
+                notifyTurnIdle();
+              }
             }
             resetIdleTimer();
           }
@@ -696,15 +724,13 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
         let resultOk = true;
         if (output === 'error' || hadError) {
           awaitingResponseReceipt = false;
-          // Provider infrastructure is exhausted only after the queue has burned
-          // every retry; earlier failures keep the rollback-and-retry path.
+          // Earlier attempts leave unanswered input available for retry.
           const failoverExhausted =
-            options.finalRetry === true &&
+            finalRetry &&
             (isFailoverEligibleError(lastAgentError) ||
               isMissingProviderSessionError(lastAgentError));
-          // The last retry keeps its input only once a reply or this notice reached the user.
           const sendFinalNotice =
-            options.finalRetry === true &&
+            finalRetry &&
             !outputSentToUser &&
             (failoverExhausted || !deps.queue.isShuttingDown?.());
           if (sendFinalNotice) {
@@ -712,20 +738,13 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
               { group: group.name, error: lastAgentError },
               'Final retry failed; notifying user',
             );
-            const noticeOptions = buildMessageOptions();
-            const noticeSettlement = await settleDeliveryAttempt(
-              () =>
-                sendMessageToChannel(
-                  finalRetryNotice(failoverExhausted),
-                  noticeOptions,
-                ),
-              { scope: 'runtime-final-retry-failed', target: chatJid },
-            ).catch((err) => {
-              logger.error(
-                { err, group: group.name },
-                'Failed to send final retry failure notice',
-              );
-              return 'not_delivered' as const;
+            const noticeSettlement = await sendFinalRetryFailureNotice({
+              failoverExhausted,
+              groupName: group.name,
+              chatJid,
+              buildMessageOptions,
+              sendMessage: sendMessageToChannel,
+              log: logger,
             });
             applyDeliverySettlement(noticeSettlement, {
               streamed: false,
@@ -734,6 +753,7 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
           }
           resultOk = await settleFailedInput();
         } else {
+          await commitTurnInput();
           await persistTurnAssistantTranscript({
             supportsStreamingChunks,
             persistedAnyGeneration,
@@ -749,6 +769,7 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
                   ...message,
                   id: `streamed-outbound:${options.existingRunId ?? randomUUID()}:${randomUUID()}`,
                   providerAccountId: group.providerAccountId,
+                  runId: options.existingRunId,
                 },
                 outputBuffer.receiptsSnapshot(),
               ),
@@ -761,7 +782,7 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
             sawRawOutput,
             groupName: group.name,
             warn: (metadata, message) => logger.warn(metadata, message),
-            buildMessageOptions,
+            buildMessageOptions: outputBuffer.buildFallbackOptions,
             sendMessageToChannel: async (text, options) =>
               settleDeliveryAttempt(() => sendMessageToChannel(text, options), {
                 scope: 'runtime-final-output-fallback',
@@ -786,7 +807,7 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
           sawDeliveryIncomplete,
           sawTerminalDeliveryFailure,
           outputSentToUser,
-          options,
+          retryStatus,
           awaitingResponseReceipt,
           sentAnyTurnDoneProgress,
           activeGenerationHasOutput,

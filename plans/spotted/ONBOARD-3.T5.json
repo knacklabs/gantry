@@ -1,0 +1,48 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/core/test/e2e/onboarding-assignment.postgres.e2e.test.ts\tTest: 5. A \"Same for all channels\" switch copies one channel's settings to the others.\tONBOARD-3/T5",
+      "kind": "bug",
+      "path": "apps/core/test/e2e/onboarding-assignment.postgres.e2e.test.ts",
+      "line": 745,
+      "text": "Test: 5. A \"Same for all channels\" switch copies one channel's settings to the others.",
+      "from": "blocking",
+      "item": "ONBOARD-3/T5",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/core/test/e2e/onboarding-assignment.postgres.e2e.test.ts\tTest: 6. Coming back to step 3 shows them with their settings\tONBOARD-3/T5",
+      "kind": "bug",
+      "path": "apps/core/test/e2e/onboarding-assignment.postgres.e2e.test.ts",
+      "line": 854,
+      "text": "Test: 6. Coming back to step 3 shows them with their settings",
+      "from": "blocking",
+      "item": "ONBOARD-3/T5",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/web/src/features/onboarding/steps/assignment/channel-settings-list.tsx\tLabel the channel that Say Hello will actually use\tONBOARD-3/T5",
+      "kind": "bug",
+      "path": "apps/web/src/features/onboarding/steps/assignment/channel-settings-list.tsx",
+      "line": 94,
+      "text": "Label the channel that Say Hello will actually use",
+      "from": "blocking",
+      "item": "ONBOARD-3/T5",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/web/src/features/onboarding/steps/assignment/member-fields.tsx\tShow the assigned approver even when their member page has not loaded\tONBOARD-3/T5",
+      "kind": "bug",
+      "path": "apps/web/src/features/onboarding/steps/assignment/member-fields.tsx",
+      "line": 133,
+      "text": "Show the assigned approver even when their member page has not loaded",
+      "from": "blocking",
+      "item": "ONBOARD-3/T5",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

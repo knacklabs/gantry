@@ -50,6 +50,7 @@ export async function handleActiveNewSessionCommand(input: {
   threadId?: string;
   message: NewMessage;
   stopGroup?: (queueJid: string) => boolean | Promise<boolean>;
+  beforeSideEffect?: () => Promise<boolean | void>;
 }): Promise<boolean> {
   const {
     app,
@@ -108,8 +109,11 @@ export async function handleActiveNewSessionCommand(input: {
       'Failed to capture active session boundary for /new; continuing with reset',
     );
   }
+  const beforeSideEffectResult = await input.beforeSideEffect?.();
+  if (beforeSideEffectResult === false) return false;
+  const admittedBeforeEffect = input.beforeSideEffect !== undefined;
   if (!(await (input.stopGroup?.(queueJid) ?? app.queue.stopGroup(queueJid))))
-    return false;
+    return admittedBeforeEffect;
   try {
     await app.clearSessionForChatJid(queueJid, threadId, {
       memoryUserId,

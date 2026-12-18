@@ -147,7 +147,7 @@ export const permissionPromptsPostgres = pgTable(
     setupFingerprint: text('setup_fingerprint'),
     sourceAgentFolder: text('source_agent_folder').notNull(),
     interactionId: text('interaction_id').notNull(),
-    // match_kind is application-constrained to: individual | batch.
+    // match_kind is application-constrained to: individual.
     matchKind: text('match_kind').notNull(),
     memberCount: integer('member_count').notNull(),
     renderedDecisionOptionsJson: jsonb(
@@ -175,8 +175,7 @@ export const permissionPromptsPostgres = pgTable(
       mode: 'string',
     }),
     // settlement_state is application-constrained to:
-    // open | claimed | settled | review_each_expired | superseded |
-    // expired | cancelled.
+    // open | claimed | settled | superseded | expired | cancelled.
     settlementState: text('settlement_state').notNull().default('open'),
     settledAt: timestamp('settled_at', {
       withTimezone: true,

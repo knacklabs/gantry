@@ -1,0 +1,37 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/core/src/channels/telegram/callback-handlers.ts\tGate: functional check\tMSG-1/T11",
+      "kind": "bug",
+      "path": "apps/core/src/channels/telegram/callback-handlers.ts",
+      "line": 390,
+      "text": "Gate: functional check",
+      "from": "blocking",
+      "item": "MSG-1/T11",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/core/test/e2e/inbound-question-reply.postgres.e2e.test.ts\tGate: answers a Telegram question once across restart and settlement replay\tMSG-1/T11",
+      "kind": "bug",
+      "path": "apps/core/test/e2e/inbound-question-reply.postgres.e2e.test.ts",
+      "line": 78,
+      "text": "Gate: answers a Telegram question once across restart and settlement replay",
+      "from": "blocking",
+      "item": "MSG-1/T11",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/core/test/harness/postgres-integration-runtime.ts\tThe storage fixture lacks both wakeup sources and browser profile snapshots required for a standalone type check.",
+      "kind": "bug",
+      "path": "apps/core/test/harness/postgres-integration-runtime.ts",
+      "line": 101,
+      "text": "The storage fixture lacks both wakeup sources and browser profile snapshots required for a standalone type check.",
+      "from": "worker",
+      "item": "MSG-1/T11",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

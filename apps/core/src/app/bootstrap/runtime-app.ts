@@ -512,8 +512,11 @@ export function createRuntimeApp(
       enqueueMessageCheck: (chatJid) => queue.enqueueMessageCheck(chatJid),
       closeStdin: (chatJid) => queue.closeStdin(chatJid),
       notifyIdle: (chatJid) => queue.notifyIdle(chatJid),
+      registerContinuationHandler: (chatJid, handler) =>
+        queue.registerContinuationHandler(chatJid, handler),
       stopGroup: (chatJid) => queue.stopGroup(chatJid),
       isShuttingDown: () => queue.isShuttingDown(),
+      getPolicy: () => queue.getPolicy(),
       registerProcess: (
         groupJid,
         proc,

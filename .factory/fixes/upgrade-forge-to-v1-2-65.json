@@ -1,0 +1,32 @@
+{
+  "accounting_since": "2026-12-17T08:36:12.057844+00:00",
+  "base": "0814b4de8f7a3e7d5a5c556c06b07587ad066daa",
+  "branch": "fix/upgrade-forge-to-v1-2-65",
+  "done_when": "This repo pins and runs Forge v1.2.65.",
+  "kind": "fix",
+  "known": [],
+  "review": {
+    "branch_diff": "4f353162c6a5c1f4573c090fd17cf63ca8ec01253ac835c81adf8adf3a77e26a",
+    "changed": "bbff2e520912827c8566ea33aa827eb3fbd30a5afde79630cfae9c66751e9528",
+    "commit": "0d1543ada46f8306b579dff69abc5e1018d74004",
+    "dismissals": [],
+    "finding_numbers": {},
+    "findings": [],
+    "id": "fb7bc8bd-e49c-4ef8-b132-8019b12ba99b",
+    "last_finding_number": 0,
+    "mechanical": true,
+    "status": "clean"
+  },
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-17T08:36:12.033110+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-17T08:38:36.158963+00:00",
+      "step": "review"
+    }
+  ],
+  "why": "Upgrade Forge to v1.2.65."
+}

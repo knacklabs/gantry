@@ -98,7 +98,7 @@ export function ProviderRow({
         ) : (
           <span
             aria-hidden="true"
-            className="inline-grid size-9 shrink-0 place-items-center rounded-md bg-surface-muted font-mono text-xs font-semibold text-text"
+            className="inline-grid size-9 shrink-0 place-items-center rounded-md bg-surface-muted font-mono text-xs font-medium text-text"
           >
             {provider.label.slice(0, 2).toUpperCase()}
           </span>
@@ -299,7 +299,7 @@ export function ProviderDialog({
   return (
     <>
       <Dialog open={Boolean(provider)} onOpenChange={onOpenChange}>
-        <DialogContent>
+        <DialogContent size="form">
           <DialogHeader>
             <DialogTitle>
               {provider?.health === 'ready'
@@ -316,7 +316,7 @@ export function ProviderDialog({
           </DialogHeader>
           {provider ? (
             <form
-              className="grid gap-4"
+              className="grid grid-cols-1 gap-4"
               key={`${provider.providerId}:${selectedModeId}`}
               onSubmit={submit}
             >
@@ -358,7 +358,7 @@ export function ProviderDialog({
                   ) : null}
                   {mode.fields.map((field) => (
                     <label
-                      className="grid gap-1.5 text-sm font-medium"
+                      className="grid content-start gap-1.5 text-sm font-medium"
                       key={field.name}
                     >
                       <span>
@@ -390,7 +390,7 @@ export function ProviderDialog({
               {provider.health === 'ready' ? (
                 <div className="grid gap-2 rounded-md border border-danger/40 bg-danger/5 p-3">
                   <div>
-                    <p className="m-0 text-sm font-semibold text-danger">
+                    <p className="m-0 text-sm font-medium text-danger">
                       Danger zone
                     </p>
                     <p className="m-0 text-sm text-text-secondary">
@@ -479,7 +479,7 @@ export function ProviderDialog({
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-2">
-            <label className="grid gap-1.5 text-sm font-medium">
+            <label className="grid content-start gap-1.5 text-sm font-medium">
               Type {provider?.label} to confirm
               <Input
                 onChange={(event) => setRemovalConfirmation(event.target.value)}

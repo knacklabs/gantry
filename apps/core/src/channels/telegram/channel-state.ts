@@ -14,10 +14,7 @@ import {
   MessageSendOptions,
 } from '../../domain/types.js';
 import { PartialMessageDeliveryError } from '../../domain/messages/partial-delivery.js';
-import { AsyncTaskQueue } from '../../app/bootstrap/async-task-queue.js';
 import {
-  TELEGRAM_MEDIA_DOWNLOAD_CONCURRENCY,
-  TELEGRAM_MEDIA_DOWNLOAD_QUEUE_MAX,
   TELEGRAM_GROUP_EDIT_INTERVAL_MS,
   TelegramContext,
   ActiveGroupStreamState,
@@ -25,6 +22,7 @@ import {
   PendingUserQuestionState,
   TelegramUserQuestionCallbackTarget,
   formatTelegramStreamingText,
+  telegramReplyParameters,
   sendTelegramMessageWithResult,
   editTelegramMessage,
   sanitizeTelegramErrorMessage,
@@ -79,11 +77,6 @@ export abstract class TelegramChannelState implements ChannelAdapter {
   protected activeProgressMessages = new Map<string, ActiveProgressState>();
   protected sealedProgressGenerationByKey = new Map<string, number>();
   private progressStateLoaded = false;
-  protected mediaIngestionQueue = new AsyncTaskQueue(
-    TELEGRAM_MEDIA_DOWNLOAD_CONCURRENCY,
-    TELEGRAM_MEDIA_DOWNLOAD_QUEUE_MAX,
-    TELEGRAM_MEDIA_DOWNLOAD_QUEUE_MAX,
-  );
   dropPendingInteraction(
     kind: 'permission' | 'question',
     request: PermissionApprovalRequest | UserQuestionRequest,
@@ -256,6 +249,7 @@ export abstract class TelegramChannelState implements ChannelAdapter {
     if (!state) {
       state = {
         chatId: numericId,
+        replyTo: options.replyTo,
         threadId: Number.isFinite(parsedThreadId) ? parsedThreadId : undefined,
         generation: options.generation,
         rawBuffer: '',
@@ -361,9 +355,13 @@ export abstract class TelegramChannelState implements ChannelAdapter {
     try {
       if (shouldFlush) {
         if (!state.messageId) {
-          const sendOptions = state.threadId
-            ? { message_thread_id: state.threadId }
-            : {};
+          const replyParameters = telegramReplyParameters(
+            state.replyTo?.providerRef,
+          );
+          const sendOptions = {
+            ...(state.threadId ? { message_thread_id: state.threadId } : {}),
+            ...(replyParameters ? { reply_parameters: replyParameters } : {}),
+          };
           if (options.done) {
             const messageId = await this.withTelegramGroupRateLimitRetry(
               jid,
@@ -504,6 +502,7 @@ export abstract class TelegramChannelState implements ChannelAdapter {
         }
         if (isCurrentState()) {
           const sent = await this.sendMessage(jid, renderedBuffer, {
+            replyTo: state.replyTo,
             threadId: options.threadId,
           });
           sentIds.push(

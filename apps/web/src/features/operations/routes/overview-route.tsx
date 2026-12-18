@@ -1,208 +1,139 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import {
-  AlertTriangle,
-  ArrowRight,
-  CheckCircle2,
-  CircleDotDashed,
-} from 'lucide-react';
+import { ArrowRight, MessagesSquare } from 'lucide-react';
 
-import { useConnectionGate } from '../../../ui/compositions/connection-gate';
 import { MetricTile } from '../../../ui/compositions/metric-tile';
+import { PageContainer } from '../../../ui/compositions/page-container';
 import { PageHeader } from '../../../ui/compositions/page-header';
+import { PageState } from '../../../ui/compositions/page-state';
 import { Panel } from '../../../ui/compositions/panel';
-import { Badge } from '../../../ui/primitives/badge';
-import { Button } from '../../../ui/primitives/button';
+import { AgentDetailReadState } from '../../agents/detail/agent-detail-read-state';
 import {
-  conversations,
-  overviewMetrics,
-  setupBlockers,
-} from '../operations-preview';
-import {
-  diagnosticPreviewQuery,
-  interactionPreviewQuery,
+  conversationsQuery,
+  diagnosticsQuery,
   modelProviderQuery,
+  questionCountLabel,
+  questionsQuery,
 } from '../operations-queries';
+import { RuntimeHealth } from './diagnostics-route';
 
 export function OverviewRoute() {
-  const { data: providers = [] } = useQuery(modelProviderQuery);
-  const { data: interactions } = useQuery(interactionPreviewQuery);
-  const { data: diagnostics } = useQuery(diagnosticPreviewQuery);
-  const { requestConnection } = useConnectionGate();
-  const healthyChecks = diagnostics.filter(
-    (check) => check.status === 'passing',
-  ).length;
+  const providers = useQuery(modelProviderQuery);
+  const questions = useQuery(questionsQuery);
+  const conversations = useQuery(conversationsQuery);
+  const diagnostics = useQuery(diagnosticsQuery);
 
   return (
-    <div className="mx-auto grid w-full max-w-[1240px] gap-6">
+    <PageContainer>
       <PageHeader
-        eyebrow="Operations"
+        eyebrow="Today"
         title="Overview"
-        description="Readiness, activity, and the items that need owner attention."
+        description="What needs your attention right now."
       />
 
       <section
-        aria-label="Operational metrics"
-        className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
+        aria-label="Workspace activity"
+        className="grid gap-4 md:grid-cols-3"
       >
-        {overviewMetrics.map((metric) => (
-          <MetricTile key={metric.label} {...metric} />
-        ))}
+        {conversations.isSuccess ? (
+          <MetricTile
+            label={<span className="text-text-secondary">Conversations</span>}
+            value={conversations.data.length}
+            detail={`${conversations.data.filter((item) => item.status === 'active').length} active`}
+          />
+        ) : (
+          <AgentDetailReadState label="conversations" query={conversations} />
+        )}
+        {providers.isSuccess ? (
+          <MetricTile
+            label={<span className="text-text-secondary">Model providers</span>}
+            value={providers.data.length}
+            detail={`${providers.data.filter((item) => item.health === 'ready').length} ready`}
+          />
+        ) : (
+          <AgentDetailReadState label="provider accounts" query={providers} />
+        )}
+        {questions.isSuccess ? (
+          <MetricTile
+            label={
+              <span className="text-text-secondary">Waiting questions</span>
+            }
+            value={questions.data.questions.length}
+            detail={questionCountLabel(questions.data.questions.length)}
+          />
+        ) : (
+          <AgentDetailReadState label="questions" query={questions} />
+        )}
       </section>
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(320px,.85fr)]">
-        <Panel
-          title="Setup blockers"
-          description="Resolve these before expecting every route to work."
-          action={
-            <Badge variant="attention">{setupBlockers.length} blockers</Badge>
-          }
-        >
-          <div className="divide-y divide-border">
-            {setupBlockers.map((blocker) => (
-              <div
-                className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center"
-                key={blocker.id}
-              >
-                <div className="flex min-w-0 flex-1 gap-3">
-                  <span className="mt-0.5 text-danger">
-                    <AlertTriangle size={17} aria-hidden="true" />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="m-0 text-[13px] font-semibold text-text">
-                      {blocker.title}
-                    </p>
-                    <p className="mt-1 mb-0 text-xs leading-5 text-text-secondary">
-                      {blocker.detail}
-                    </p>
-                  </div>
-                </div>
-                <Button
-                  variant="secondary"
-                  onClick={() => requestConnection(blocker.action)}
-                >
-                  {blocker.action}
-                </Button>
-              </div>
-            ))}
-          </div>
-        </Panel>
-
-        <Panel
-          title="System health"
-          description="Latest checks represented by this preview snapshot."
-          action={
-            <Badge
-              variant={
-                healthyChecks === diagnostics.length ? 'success' : 'attention'
-              }
-            >
-              {healthyChecks}/{diagnostics.length} passing
-            </Badge>
-          }
-        >
-          <div className="divide-y divide-border">
-            <HealthRow
-              label="Runtime and storage"
-              detail="Core process and projection are current"
-              healthy
-            />
-            <HealthRow
-              label="Provider accounts"
-              detail={`${providers.filter((item) => item.health === 'ready').length} ready · ${providers.length} total`}
-              healthy={false}
-            />
-            <HealthRow
-              label="Waiting interactions"
-              detail={`${interactions.length} decisions need review`}
-              healthy={false}
-            />
-          </div>
+      <Panel
+        title="System health"
+        action={
           <Link
-            className="flex min-h-11 items-center justify-between border-t border-border px-4 text-[13px] font-semibold text-text no-underline hover:bg-surface-muted"
+            className="flex min-h-11 items-center justify-between gap-2 text-ui font-medium text-text no-underline hover:bg-surface-muted"
             search={{ status: 'all' }}
             to="/diagnostics"
           >
             View diagnostics
             <ArrowRight size={16} aria-hidden="true" />
           </Link>
-        </Panel>
-      </div>
-
-      <Panel
-        title="Recent conversations"
-        description="The channels and direct conversations with the latest activity."
-        action={
-          <Link
-            className="text-xs font-semibold text-text no-underline hover:underline"
-            search={{
-              q: '',
-              status: 'all',
-              page: 1,
-              sort: 'activity',
-              desc: false,
-            }}
-            to="/conversations"
-          >
-            View all
-          </Link>
         }
       >
-        <div className="divide-y divide-border">
-          {conversations.slice(0, 4).map((conversation) => (
-            <Link
-              className="grid min-h-16 grid-cols-[minmax(0,1fr)_auto] items-center gap-4 px-4 text-text no-underline hover:bg-surface-muted"
-              key={conversation.id}
-              params={{ conversationId: conversation.id }}
-              to="/conversations/$conversationId"
-            >
-              <span className="min-w-0">
-                <span className="block truncate text-[13px] font-semibold">
-                  {conversation.name}
-                </span>
-                <span className="mt-1 block truncate text-xs text-text-secondary">
-                  {conversation.provider} · {conversation.agent}
-                </span>
-              </span>
-              <span className="text-xs text-text-muted">
-                {conversation.activity}
-              </span>
-            </Link>
-          ))}
-        </div>
+        <RuntimeHealth query={diagnostics} />
       </Panel>
-    </div>
-  );
-}
 
-function HealthRow({
-  label,
-  detail,
-  healthy,
-}: {
-  label: string;
-  detail: string;
-  healthy: boolean;
-}) {
-  return (
-    <div className="flex min-h-16 items-center gap-3 px-4 py-3">
-      <span
-        className={healthy ? 'text-status-success' : 'text-status-attention'}
-      >
-        {healthy ? (
-          <CheckCircle2 size={17} aria-hidden="true" />
-        ) : (
-          <CircleDotDashed size={17} aria-hidden="true" />
-        )}
-      </span>
-      <span className="min-w-0">
-        <span className="block text-[13px] font-semibold text-text">
-          {label}
-        </span>
-        <span className="mt-0.5 block text-xs text-text-secondary">
-          {detail}
-        </span>
-      </span>
-    </div>
+      {conversations.isSuccess && (
+        <Panel
+          title="Recent conversations"
+          action={
+            <Link
+              className="inline-flex min-h-11 items-center text-meta font-medium text-text no-underline hover:underline"
+              search={{
+                q: '',
+                status: 'all',
+                page: 1,
+                sort: 'updated',
+                desc: true,
+              }}
+              to="/conversations"
+            >
+              View all
+            </Link>
+          }
+        >
+          <div className="divide-y divide-border">
+            {conversations.data.length ? (
+              conversations.data.slice(0, 4).map((conversation) => (
+                <Link
+                  className="grid min-h-16 gap-1 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-4 px-4 text-text no-underline hover:bg-surface-muted"
+                  key={conversation.id}
+                  params={{ conversationId: conversation.id }}
+                  to="/conversations/$conversationId"
+                >
+                  <span className="min-w-0">
+                    <span className="block wrap-anywhere text-ui font-medium">
+                      {conversation.title || 'Untitled conversation'}
+                    </span>
+                    <span className="mt-1 block wrap-anywhere text-meta text-text-secondary">
+                      {conversation.kind} · {conversation.status}
+                    </span>
+                  </span>
+                  <span className="text-meta text-text-secondary tabular-nums">
+                    {new Date(conversation.updatedAt).toLocaleString()}
+                  </span>
+                </Link>
+              ))
+            ) : (
+              <PageState
+                kind="empty"
+                title="No conversations yet"
+                description="Connect a channel to see conversations here."
+                icon={<MessagesSquare aria-hidden="true" />}
+              />
+            )}
+          </div>
+        </Panel>
+      )}
+    </PageContainer>
   );
 }

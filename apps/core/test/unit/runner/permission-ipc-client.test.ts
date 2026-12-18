@@ -64,84 +64,97 @@ describe('requestPermissionApprovalViaIpc', () => {
     fs.rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it('writes a signed permission-request file the host can turn into a durable interaction', async () => {
-    const keys = createIpcResponseSigningKeyPair();
-    const decision = requestPermissionApprovalViaIpc(
-      runtimeEnv({ ipcResponseVerifyKey: keys.publicKeyPem }),
-      {
-        agentFolder: 'main_agent',
-        toolName: 'mcp__notion__search',
-        toolInput: { query: 'roadmap' },
-        decisionReason: 'no selected capability rule matched',
-      },
-    );
+  it.each([
+    { source: 'engine', identity: { invocationId: 'tool-call-1' } },
+    { source: 'SDK', identity: { toolUseID: 'tool-call-1' } },
+  ])(
+    'writes a signed permission request carrying the $source invocation id',
+    async ({ identity }) => {
+      const keys = createIpcResponseSigningKeyPair();
+      const decision = requestPermissionApprovalViaIpc(
+        runtimeEnv({ ipcResponseVerifyKey: keys.publicKeyPem }),
+        {
+          agentFolder: 'main_agent',
+          toolName: 'mcp__notion__search',
+          ...identity,
+          toolInput: { query: 'roadmap' },
+          decisionReason: 'no selected capability rule matched',
+        },
+      );
 
-    const requestDir = path.join(
-      tempDir,
-      'ipc',
-      'main_agent',
-      'permission-requests',
-    );
-    const files = await waitForFiles(requestDir, 1);
-    expect(files).toHaveLength(1);
-    const request = JSON.parse(
-      fs.readFileSync(path.join(requestDir, files[0]), 'utf-8'),
-    ) as {
-      requestId: string;
-      toolName: string;
-      sourceAgentFolder: string;
-      senderId?: string;
-      signature?: string;
-      expiresAt?: string;
-      authExpiresAt?: string;
-      context?: { responseKeyId?: string };
-      toolInput?: { query?: string };
-      permissionLane?: string;
-      unattended?: boolean;
-    };
-    // Host-required fields for durable pending_interactions creation:
-    expect(request.requestId).toMatch(/^perm-/);
-    expect(request.toolName).toBe('mcp__notion__search');
-    expect(request.sourceAgentFolder).toBe('main_agent');
-    expect(request.senderId).toBe('operator-1');
-    expect(request.toolInput?.query).toBe('roadmap');
-    expect(request.context?.responseKeyId).toBe('key-id');
-    expect(request.permissionLane).toBe('interactive');
-    expect(request.unattended).toBe(false);
-    // Signed so the host can verify it came from the trusted runner.
-    expect(typeof request.signature).toBe('string');
-    expect(request.expiresAt).toBeUndefined();
-    expect(request.authExpiresAt).toEqual(expect.any(String));
+      const requestDir = path.join(
+        tempDir,
+        'ipc',
+        'main_agent',
+        'permission-requests',
+      );
+      const files = await waitForFiles(requestDir, 1);
+      expect(files).toHaveLength(1);
+      const request = JSON.parse(
+        fs.readFileSync(path.join(requestDir, files[0]), 'utf-8'),
+      ) as {
+        requestId: string;
+        toolName: string;
+        invocationId: string;
+        toolUseID: string;
+        sourceAgentFolder: string;
+        senderId?: string;
+        signature?: string;
+        expiresAt?: string;
+        authExpiresAt?: string;
+        context?: { responseKeyId?: string };
+        toolInput?: { query?: string };
+        permissionLane?: string;
+        unattended?: boolean;
+      };
+      // Host-required fields for durable pending_interactions creation:
+      expect(request.requestId).toMatch(/^perm-/);
+      expect(request.toolName).toBe('mcp__notion__search');
+      expect(request.invocationId).toBe('tool-call-1');
+      expect(request.toolUseID).toBe(
+        'toolUseID' in identity ? identity.toolUseID : undefined,
+      );
+      expect(request.sourceAgentFolder).toBe('main_agent');
+      expect(request.senderId).toBe('operator-1');
+      expect(request.toolInput?.query).toBe('roadmap');
+      expect(request.context?.responseKeyId).toBe('key-id');
+      expect(request.permissionLane).toBe('interactive');
+      expect(request.unattended).toBe(false);
+      // Signed so the host can verify it came from the trusted runner.
+      expect(typeof request.signature).toBe('string');
+      expect(request.expiresAt).toEqual(expect.any(String));
+      expect(request.authExpiresAt).toEqual(expect.any(String));
 
-    // Resolve the request so the in-flight poll terminates cleanly.
-    const responseDir = path.join(
-      tempDir,
-      'ipc',
-      'main_agent',
-      'permission-responses',
-    );
-    fs.mkdirSync(responseDir, { recursive: true });
-    const replayedResponsePayload = {
-      requestId: request.requestId,
-      responseNonce: 'nonce-from-another-request',
-      approved: false,
-    };
-    fs.writeFileSync(
-      path.join(responseDir, `${request.requestId}.json`),
-      JSON.stringify({
-        ...replayedResponsePayload,
-        signature: signIpcResponsePayload(
-          keys.privateKeyPem,
-          replayedResponsePayload,
-        ),
-      }),
-    );
-    const result = await decision;
-    expect(result).toEqual({
-      approved: false,
-      reason: 'Malformed permission response',
-    });
-  });
+      // Resolve the request so the in-flight poll terminates cleanly.
+      const responseDir = path.join(
+        tempDir,
+        'ipc',
+        'main_agent',
+        'permission-responses',
+      );
+      fs.mkdirSync(responseDir, { recursive: true });
+      const replayedResponsePayload = {
+        requestId: request.requestId,
+        responseNonce: 'nonce-from-another-request',
+        approved: false,
+      };
+      fs.writeFileSync(
+        path.join(responseDir, `${request.requestId}.json`),
+        JSON.stringify({
+          ...replayedResponsePayload,
+          signature: signIpcResponsePayload(
+            keys.privateKeyPem,
+            replayedResponsePayload,
+          ),
+        }),
+      );
+      const result = await decision;
+      expect(result).toEqual({
+        approved: false,
+        reason: 'Malformed permission response',
+      });
+    },
+  );
 
   it('waits without a deadline for interactive approval at the no-timeout sentinel', async () => {
     const keys = createIpcResponseSigningKeyPair();

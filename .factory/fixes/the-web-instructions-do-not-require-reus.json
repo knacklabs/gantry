@@ -1,0 +1,56 @@
+{
+  "base": "b444dfb84a8e02fcad2a2e3a76a27bdc6ab41ce9",
+  "branch": "fix/the-web-instructions-do-not-require-reus",
+  "chat": {
+    "approval": null,
+    "claude": null,
+    "conversation": "01a26e71-e6a5-7401-b0c0-44a1782d002a",
+    "head": null,
+    "start": "50a561cae8b1d144aca0b48addc410843b105aea"
+  },
+  "done_when": "apps/web/AGENTS.md requires reuse or extension of existing primitives and compositions, shared components for patterns used by two or more screens, and no copied markup or styling between screens.",
+  "fix_kind": "mechanical",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "known": [],
+  "review": {
+    "blocking_level": "P0",
+    "branch_diff": "f0552513809e91824b1997c12dc2de16741383ea5fee7fda3467dfbd4b33d0bd",
+    "changed": "8c53314bc3de467af47ceab20b49eddaa5bd5e80561cced78a279b74aa7d4730",
+    "commit": "da7bd8338d7731183635153b45965f8d6ebc699e",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "27d2ce77-5c4a-44ce-ae83-88ff7c86546e",
+    "last_finding_number": 0,
+    "status": "clean"
+  },
+  "round": 1,
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-13T08:06:13.237767+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-13T08:08:06.575036+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-13T08:09:47.439103+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": null,
+    "head": "02bee670fa22524430e07f5b83deeebdffa09586",
+    "keys": {},
+    "round": null
+  },
+  "touch_tracking": true,
+  "why": "The web instructions do not require reusable components, so shared markup and styling can be copied across screens.",
+  "worker": "codex"
+}

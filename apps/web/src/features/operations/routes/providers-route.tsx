@@ -3,10 +3,15 @@ import { rootRoute } from '../../../app/root-route';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useMemo, useState } from 'react';
 
-import { PageHeader } from '../../../ui/compositions/page-header';
+import { PageContainer } from '../../../ui/compositions/page-container';
+import {
+  ConsoleSearchSlot,
+  PageHeader,
+} from '../../../ui/compositions/page-header';
+import { PageState } from '../../../ui/compositions/page-state';
 import { Panel } from '../../../ui/compositions/panel';
 import { SelectField } from '../../../ui/compositions/select-field';
-import { TextField } from '../../../ui/compositions/text-field';
+import { SearchField } from '../../../ui/compositions/search-field';
 import { ProviderDialog, ProviderRow } from './provider-dialogs';
 import { type ModelProvider, modelProviderQuery } from '../operations-queries';
 
@@ -35,54 +40,55 @@ export function ProvidersRoute() {
   );
 
   return (
-    <div className="mx-auto grid w-full max-w-[1120px] gap-6">
+    <PageContainer>
       <PageHeader
-        eyebrow="Configure"
+        action={
+          <div className="sm:w-48 sm:justify-self-end">
+            <SelectField
+              label="Status"
+              value={search.status}
+              options={[
+                { label: 'All statuses', value: 'all' },
+                { label: 'Configured', value: 'ready' },
+                { label: 'Not configured', value: 'attention' },
+                { label: 'Disabled', value: 'disabled' },
+              ]}
+              onValueChange={(status) =>
+                void navigate({ search: { ...search, status, page: 1 } })
+              }
+            />
+          </div>
+        }
+        eyebrow="Workspace"
         title="Model providers"
-        description="Credentials and readiness for the models Gantry can use."
+        description="Model keys and which ones are ready."
       />
 
-      <div className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_190px]">
-        <div>
-          <TextField
-            id="provider-search"
-            label="Search providers"
-            name="q"
-            onChange={(event) =>
-              void navigate({
-                replace: true,
-                search: { ...search, page: 1, q: event.target.value },
-              })
-            }
-            placeholder="Provider or workload"
-            value={search.q}
-          />
-        </div>
-        <SelectField
-          label="Status"
-          value={search.status}
-          options={[
-            { label: 'All statuses', value: 'all' },
-            { label: 'Configured', value: 'ready' },
-            { label: 'Not configured', value: 'attention' },
-            { label: 'Disabled', value: 'disabled' },
-          ]}
-          onValueChange={(status) =>
-            void navigate({ search: { ...search, status, page: 1 } })
+      <ConsoleSearchSlot>
+        <SearchField
+          id="provider-search"
+          label="Search providers"
+          name="q"
+          onChange={(q) =>
+            void navigate({
+              replace: true,
+              search: { ...search, page: 1, q },
+            })
           }
+          placeholder="Provider or workload"
+          value={search.q}
         />
-      </div>
-
+      </ConsoleSearchSlot>
       <Panel>
-        {query.isLoading ? (
-          <p className="p-4 text-sm text-text-muted">Loading providers…</p>
+        {query.isPending ? (
+          <PageState kind="loading" title="Loading providers" />
         ) : null}
         {query.isError ? (
           <p className="p-4 text-sm text-danger">
             Model providers could not be loaded.
           </p>
         ) : null}
-        {!query.isLoading && !query.isError ? (
+        {query.data ? (
           <ul className="m-0 grid list-none divide-y divide-border p-0">
             {visible.map((provider) => (
               <ProviderRow
@@ -105,6 +111,6 @@ export function ProvidersRoute() {
         provider={editing}
         onOpenChange={(open) => !open && setEditing(null)}
       />
-    </div>
+    </PageContainer>
   );
 }

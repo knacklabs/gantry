@@ -1,0 +1,128 @@
+{
+  "accounting_since": "2026-12-16T09:53:07.249700+00:00",
+  "base": "700459b21e16bd8c1be8a3c4744e299be46ad693",
+  "branch": "task/ONBOARD-CHANNEL-SEARCH-T2",
+  "chat": {
+    "approval": "5b879e3fcf95383eb1ca75991ae62993dedbf79bd0fe27e4f5ee6bc07b48d281",
+    "claude": null,
+    "conversation": "01a27e45-4593-7f31-8acd-7670c69f8eeb",
+    "head": null,
+    "start": "f67ddb3100ddf24206f0208d600a34a0f7ccfad0"
+  },
+  "human_touches": 0,
+  "known": [
+    {
+      "area": "apps/web/src/features/onboarding/steps/workspace/workspace-channels.tsx",
+      "file": "apps/web/src/features/onboarding/steps/workspace/workspace-channels.tsx",
+      "gain": 4,
+      "harm": 3,
+      "line": 116,
+      "outcome": "follow-up",
+      "reason": "Not done names no owner-approved Done-when item; builder details are guidance.",
+      "round": 1,
+      "security": false,
+      "title": "Not done: The table first loads 20 channels and loads 10 more as the person scrolls near the end, showing skeleton rows while loading",
+      "work": 2
+    },
+    {
+      "area": "apps/web/src/features/onboarding/steps/workspace/workspace-channels.tsx",
+      "file": "apps/web/src/features/onboarding/steps/workspace/workspace-channels.tsx",
+      "gain": 4,
+      "harm": 3,
+      "line": 64,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Show an offline state when channel discovery pauses",
+      "work": 2
+    },
+    {
+      "area": "apps/core/test/e2e/onboarding-workspace.postgres.e2e.test.ts",
+      "file": "apps/core/test/e2e/onboarding-workspace.postgres.e2e.test.ts",
+      "gain": 4,
+      "harm": 3,
+      "line": 239,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Test: The table first loads 20 channels and loads 10 more as the person scrolls near the end, showing skeleton rows while loading",
+      "work": 2
+    },
+    {
+      "area": "apps/core/test/e2e/onboarding-workspace.postgres.e2e.test.ts",
+      "file": "apps/core/test/e2e/onboarding-workspace.postgres.e2e.test.ts",
+      "gain": 3,
+      "harm": 3,
+      "line": 179,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Test: The channel table stays ten rows tall as channels load, with rows scrolling inside it.",
+      "work": 2
+    },
+    {
+      "area": "apps/web/src/features/onboarding/steps/workspace/workspace-channels.tsx",
+      "file": "apps/web/src/features/onboarding/steps/workspace/workspace-channels.tsx",
+      "gain": 2,
+      "harm": 2,
+      "line": 128,
+      "outcome": "lived with",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Follow-up: Avoid reporting no matches when earlier search pages contain results",
+      "work": 1
+    }
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "f070d2f8ce42009081903467d652c4ec27c7684739ccf26b5a4e8c9ba49f2f0c",
+    "changed": "519869920b5f8f6bcfbfc27b2ffdd710806ae9881b64e8b6019dbe126bbd756f",
+    "commit": "7a90829f751464f25ac030af1cf4b4106cc5e88a",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "a05a8b86-9413-4e6d-bf84-ddbb33182dea",
+    "last_finding_number": 5,
+    "status": "clean"
+  },
+  "round": 2,
+  "stacked_on": "ONBOARD-CHANNEL-SEARCH/T1",
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-16T09:53:07.225556+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-16T09:53:17.359038+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-16T10:53:50.014438+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-16T10:54:09.083970+00:00",
+      "round": 2,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-16T11:10:24.358562+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": "ff0f63f6-f3c7-4ba5-a91c-e115e9c3f823",
+    "head": "20d0a7d70238f145561794462c24948322eb48f0",
+    "keys": {},
+    "round": 1
+  },
+  "touch_tracking": true,
+  "worker": "codex"
+}

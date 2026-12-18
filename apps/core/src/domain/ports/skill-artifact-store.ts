@@ -16,6 +16,7 @@ export interface StoredSkillArtifact {
 }
 
 export interface SkillArtifactStore {
+  deleteSkillArtifacts(appId: string, skillId: string): Promise<void>;
   putSkillArtifact(input: {
     appId: string;
     skillId: string;

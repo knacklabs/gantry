@@ -90,6 +90,17 @@ export async function createAppChannel(
   const liveUx: NonNullable<ChannelAdapter['liveUx']> = {
     typing: hasLiveUxBindingGeneration ? 'explicit' : 'none',
     reactions: 'none',
+    async messageReceived(jid, messageId, turnId, options) {
+      await emitSessionEvent(
+        jid,
+        RUNTIME_EVENT_TYPES.SESSION_MESSAGE_RECEIVED,
+        {
+          messageId,
+          turnId,
+          threadId: options?.threadId ?? null,
+        },
+      );
+    },
     canonicalTarget: (target) => ({
       key: `typing\n${target.jid}\n${target.threadId ?? ''}`,
     }),

@@ -29,10 +29,10 @@ export async function sendModelAccessAuthFailureNotice(input: {
 }): Promise<DeliverySettlement> {
   return settleDeliveryAttempt(
     () =>
-      input.sendMessageToChannel(
-        MODEL_ACCESS_AUTH_FAILURE_MESSAGE,
-        input.messageOptions,
-      ),
+      input.sendMessageToChannel(MODEL_ACCESS_AUTH_FAILURE_MESSAGE, {
+        ...input.messageOptions,
+        hostNotice: true,
+      }),
     { scope: 'runtime-nonretryable-model-auth-error', target: input.chatJid },
   ).catch((err) => {
     input.warn(

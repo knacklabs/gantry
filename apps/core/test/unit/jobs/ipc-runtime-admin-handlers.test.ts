@@ -256,11 +256,7 @@ describe('runtime admin IPC handlers', () => {
         toolName: 'service_restart',
       }),
     );
-    expect(sendMessage).toHaveBeenCalledWith(
-      'tg:100',
-      expect.stringContaining('Rejected service restart'),
-      undefined,
-    );
+    expect(sendMessage).not.toHaveBeenCalled();
     expect(startService).not.toHaveBeenCalled();
   });
 
@@ -636,6 +632,8 @@ describe('runtime admin IPC handlers', () => {
       sources: { skills: [], mcpServers: [], tools: [] },
       capabilities: [],
       accessPreset: 'full',
+      // Explicitly set to ask: an unset mode is already auto.
+      permissionMode: 'ask',
     };
     saveRuntimeSettings(runtimeHome, initial);
     const expectedRevision = getRuntimeSettingsRevision(runtimeHome);
@@ -894,6 +892,8 @@ describe('runtime admin IPC handlers', () => {
       sources: { skills: [], mcpServers: [], tools: [] },
       capabilities: [],
       accessPreset: 'full',
+      // Explicitly set to ask: an unset mode is already auto.
+      permissionMode: 'ask',
     };
     initial.providers.telegram.enabled = true;
     initial.providerAccounts.telegram_default = {

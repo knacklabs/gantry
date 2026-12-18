@@ -512,7 +512,6 @@ function makeCompactionTask(
     threadId: null,
     parentRunId: null,
     parentJobId: null,
-    parentJobRunId: null,
     kind: 'session_compaction',
     status: 'queued',
     admissionClass: 'task',
@@ -1614,7 +1613,16 @@ describe('handleSessionCommand', () => {
   });
 
   it('handles authorized /model and persists override', async () => {
-    const deps = makeDeps({ updateModelStatusSelection: vi.fn() });
+    const order: string[] = [];
+    const deps = makeDeps({
+      beforeCommand: async () => {
+        order.push('commit');
+      },
+      setGroupModelOverride: vi.fn(async () => {
+        order.push('effect');
+      }),
+      updateModelStatusSelection: vi.fn(),
+    });
     const result = await handleSessionCommand({
       missedMessages: [makeMsg('/model opus')],
       groupName: 'test',
@@ -1625,6 +1633,7 @@ describe('handleSessionCommand', () => {
 
     expect(result).toEqual({ handled: true, success: true });
     expect(deps.runAgent).not.toHaveBeenCalled();
+    expect(order).toEqual(['commit', 'effect']);
     expect(deps.setGroupModelOverride).toHaveBeenCalledWith('opus');
     expect(deps.updateModelStatusSelection).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -1930,6 +1939,12 @@ describe('handleSessionCommand', () => {
       deps,
     });
     expect(result).toEqual({ handled: true, success: true });
+    expect(deps.sendMessage).toHaveBeenCalledWith('partial output', {
+      hostNotice: false,
+    });
+    expect(deps.sendMessage).toHaveBeenCalledWith('something went wrong', {
+      hostNotice: true,
+    });
     expect(deps.sendMessage).toHaveBeenCalledWith(
       expect.stringContaining('Failed to process'),
     );

@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/core/test/e2e/onboarding-console-reminder.postgres.e2e.test.ts\tThe reminder test looks for a workspace heading that the employee name has replaced.",
+      "kind": "bug",
+      "path": "apps/core/test/e2e/onboarding-console-reminder.postgres.e2e.test.ts",
+      "line": 332,
+      "text": "The reminder test looks for a workspace heading that the employee name has replaced.",
+      "from": "worker",
+      "item": "ONBOARD-CONNECT-1/T2",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

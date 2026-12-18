@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 
 const DEFAULT_BROWSER_PROFILE_NAME = 'gantry';
 
-function compactSegment(value: string): string {
+export function compactSegment(value: string): string {
   const compact = value
     .trim()
     .toLowerCase()

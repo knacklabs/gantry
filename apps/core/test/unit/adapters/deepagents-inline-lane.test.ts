@@ -1,3 +1,4 @@
+import { engineCases, inlineEngineHost } from './engine-permission-cases.js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { hashSkillBundle } from '@core/shared/skill-artifact-helpers.js';
@@ -237,6 +238,46 @@ beforeEach(() => {
 });
 
 describe('DeepAgents inline lane', () => {
+  it.each(engineCases)(
+    'permission decision $mode job=$job $action',
+    async (scenario) => {
+      const { input, verify } = inlineEngineHost(scenario, laneInput());
+      let outcome: string | undefined;
+      deep.streamEvents.mockImplementation(() => ({
+        async *[Symbol.asyncIterator]() {
+          const name =
+            scenario.action === 'remote' ? scenario.name : 'send_message';
+          const tool = deep.createAgent.mock.calls[0][0].tools.find(
+            (tool) => tool.name === name,
+          );
+          const result = await tool.invoke({
+            type: 'tool_call',
+            name,
+            id: scenario.invocationId,
+            args: scenario.args,
+          });
+          outcome = result.content;
+          yield streamEvent('done');
+        },
+      }));
+      const lane = createDeepAgentsInlineAgentLoopLane({
+        databaseUrl: 'postgres://gantry:test@localhost:5432/gantry',
+        schema: 'gantry_deepagents',
+      });
+      await expect(lane(input)).resolves.toMatchObject({ status: 'success' });
+      expect(remote.invoke).not.toHaveBeenCalled();
+      expect(outcome).toContain(
+        scenario.action === 'remote'
+          ? 'Denied by the owner.'
+          : scenario.action === 'removed route'
+            ? 'Reconnect this conversation'
+            : scenario.job
+              ? 'Scheduled job message suppressed.'
+              : 'Message sent.',
+      );
+      verify();
+    },
+  );
   it('consumes the compiled capability catalog in the system prompt', async () => {
     deep.streamEvents.mockImplementation(() => ({
       async *[Symbol.asyncIterator]() {
@@ -759,11 +800,13 @@ Always mention the migration impact.
   it('returns a terminal error when structured output violates the schema', async () => {
     deep.streamEvents.mockImplementation(() => ({
       async *[Symbol.asyncIterator]() {
-        throw Object.assign(
-          new Error('Failed to parse structured output: answer is required'),
-          {
-            errors: ['answer is required'],
-          },
+        yield Promise.reject(
+          Object.assign(
+            new Error('Failed to parse structured output: answer is required'),
+            {
+              errors: ['answer is required'],
+            },
+          ),
         );
       },
     }));
@@ -831,10 +874,13 @@ Always mention the migration impact.
       '<gantry_approved_skill_context>approved skill</gantry_approved_skill_context>',
     ].join('\n\n');
     let releaseFirst: (() => void) | undefined;
+    const startSecond = Promise.withResolvers<void>();
     deep.streamEvents.mockImplementation((_input, options) => {
       const turn = deep.streamEvents.mock.calls.length;
       return {
         async *[Symbol.asyncIterator]() {
+          if (turn === 2) await startSecond.promise;
+          yield { event: 'on_chat_model_start', data: {} };
           yield streamEvent(turn === 1 ? 'first' : 'second');
           if (turn === 1) {
             await new Promise<void>((resolve) => {
@@ -858,13 +904,26 @@ Always mention the migration impact.
       ),
     );
 
+    const commit = Promise.withResolvers<void>();
+    const commitInput = vi.fn(() => commit.promise);
     input.controlPort.writeContinuationInput({
       workspaceFolder: 'main_agent',
       text: 'follow up',
+      commandId: 'follow-up',
+      commitInput,
       sequence: 2,
     });
     releaseFirst?.();
 
+    await vi.waitFor(() => expect(deep.streamEvents).toHaveBeenCalledTimes(2));
+    expect(commitInput).not.toHaveBeenCalled();
+    startSecond.resolve();
+    await vi.waitFor(() => expect(commitInput).toHaveBeenCalledOnce());
+    // The claim commits when the second model starts. Its output waits for the commit.
+    expect(input.emitOutput).not.toHaveBeenCalledWith(
+      expect.objectContaining({ result: 'second' }),
+    );
+    commit.resolve();
     await expect(result).resolves.toMatchObject({
       status: 'success',
       result: null,
@@ -920,6 +979,9 @@ Always mention the migration impact.
     ]);
     expect(followupMessages.map((message) => message.content)).not.toContain(
       preparedMemoryContext,
+    );
+    expect(input.emitOutput).toHaveBeenCalledWith(
+      expect.objectContaining({ result: 'second' }),
     );
     expect(input.emitOutput).toHaveBeenCalledWith(
       expect.objectContaining({ continuedByFollowup: true }),
@@ -1462,6 +1524,16 @@ Always mention the migration impact.
       newSessionId: expect.any(String),
     });
     expect(remote.Client.instances).toHaveLength(0);
+    expect(deep.createAgent).not.toHaveBeenCalled();
+    expect(checkpoint.Saver.instances[0]?.end).toHaveBeenCalledOnce();
+
+    // A failed model setup is still a startup error, not a cancelled run.
+    const startupError = new Error('model setup failed');
+    model.build.mockRejectedValueOnce(startupError);
+    await expect(lane(laneInput())).rejects.toBe(startupError);
+    expect(deep.createAgent).not.toHaveBeenCalled();
+    expect(remote.Client.instances).toHaveLength(0);
+    expect(checkpoint.Saver.instances[1]?.end).toHaveBeenCalledOnce();
   });
 
   it('filters remote MCP tools with reviewed wildcard scopes', async () => {

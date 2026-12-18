@@ -85,7 +85,7 @@ describe('live UX dispatcher', () => {
       canonicalTarget: expect.any(Function),
     });
     expect(slack.liveUx).toMatchObject({
-      typing: 'none',
+      typing: 'expiring',
       reactions: { removal: 'exact' },
       canonicalTarget: expect.any(Function),
     });
@@ -100,7 +100,7 @@ describe('live UX dispatcher', () => {
       canonicalTarget: expect.any(Function),
     });
     expect(teams.liveUx).toMatchObject({
-      typing: 'none',
+      typing: 'expiring',
       reactions: 'none',
       canonicalTarget: expect.any(Function),
     });
@@ -190,6 +190,43 @@ describe('live UX dispatcher', () => {
     expect(delivered.sort()).toEqual(['topic-a', 'topic-b']);
   });
 
+  it('keeps concurrent Slack thread typing in separate lanes', async () => {
+    let releaseFirst: (() => void) | undefined;
+    const delivered: string[] = [];
+    const setTyping = vi.fn(
+      async (_jid: string, _isTyping: boolean, options) => {
+        if (options?.threadId === '1710000000.000111') {
+          await new Promise<void>((resolve) => {
+            releaseFirst = resolve;
+          });
+        }
+        delivered.push(options?.threadId ?? '');
+      },
+    );
+    const slack = new SlackChannel('bot', 'app', {} as never);
+    const adapter = channel('slack', { liveUx: slack.liveUx, setTyping });
+    const liveUx = createLiveUxDispatcher({
+      findBinding: () => binding(adapter),
+      logger: { warn: vi.fn() },
+    });
+
+    const first = liveUx.setTyping('sl:C1', true, {
+      threadId: '1710000000.000111',
+    });
+    await vi.waitFor(() => expect(setTyping).toHaveBeenCalledOnce());
+    const second = liveUx.setTyping('sl:C1', true, {
+      threadId: '1710000000.000222',
+    });
+    await vi.waitFor(() => expect(setTyping).toHaveBeenCalledTimes(2));
+
+    releaseFirst?.();
+    await Promise.all([first, second]);
+    expect(delivered.sort()).toEqual([
+      '1710000000.000111',
+      '1710000000.000222',
+    ]);
+  });
+
   it('keeps two-account liveness isolated when both accounts own the same route', async () => {
     const accountOne = new StatefulLivenessProvider();
     const accountTwo = new StatefulLivenessProvider();
@@ -212,7 +249,7 @@ describe('live UX dispatcher', () => {
       liveUx.addReaction('sl:C1', 'message-1', 'seen', {
         providerAccountId: 'account-one',
       }),
-      liveUx.addReaction('sl:C1', 'message-2', 'running', {
+      liveUx.addReaction('sl:C1', 'message-2', 'done', {
         providerAccountId: 'account-two',
       }),
     ]);
@@ -223,7 +260,7 @@ describe('live UX dispatcher', () => {
     );
     expect(accountOne.reactionSet('sl:C1', 'message-2')).toEqual(new Set());
     expect(accountTwo.reactionSet('sl:C1', 'message-2')).toEqual(
-      new Set(['running']),
+      new Set(['done']),
     );
     expect(warn).toHaveBeenCalledWith(
       expect.objectContaining({ operation: 'reaction.add', jid: 'sl:C1' }),
@@ -557,8 +594,8 @@ describe('live UX dispatcher', () => {
       await vi.waitFor(() => expect(wait).toHaveBeenCalledOnce());
       const superseding =
         rateLimitedOperation === 'add'
-          ? liveUx.removeReaction('tg:42', '10', 'running')
-          : liveUx.addReaction('tg:42', '10', 'running');
+          ? liveUx.removeReaction('tg:42', '10', 'done')
+          : liveUx.addReaction('tg:42', '10', 'done');
       expect(addReaction).toHaveBeenCalledTimes(
         rateLimitedOperation === 'add' ? 1 : 0,
       );

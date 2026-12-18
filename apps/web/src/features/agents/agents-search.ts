@@ -1,4 +1,7 @@
 import { z } from 'zod';
+import { auditPageSizeSchema } from '../runtime/components/audit-pagination';
+
+import { tablePageSizes } from '../../ui/compositions/table-pager';
 
 export const agentListSearchSchema = z.object({
   tab: z.enum(['agents', 'roles']).catch('agents'),
@@ -9,24 +12,34 @@ export const agentListSearchSchema = z.object({
   pageSize: z.coerce
     .number()
     .int()
-    .refine((value) => [25, 50, 100].includes(value))
-    .catch(25),
+    .refine((value) => tablePageSizes.some((size) => size === value))
+    .catch(tablePageSizes[0]),
   role: z.string().catch('all'),
   sort: z.enum(['name', 'status', 'updatedAt']).catch('name'),
   desc: z.coerce.boolean().catch(false),
 });
 
+const agentDetailTabSchema = z.enum([
+  'overview',
+  'conversations',
+  'jobs',
+  'access',
+  'audit',
+  'approvals',
+  'usage',
+  'settings',
+]);
+
+export type AgentDetailTab = z.infer<typeof agentDetailTabSchema>;
+
 export const agentDetailSearchSchema = z.object({
-  tab: z
-    .enum([
-      'overview',
-      'conversations',
-      'instructions',
-      'access',
-      'audit',
-      'approvals',
-      'usage',
-      'settings',
-    ])
-    .catch('overview'),
+  pageSize: auditPageSizeSchema,
+  tab: agentDetailTabSchema.catch('overview'),
+  auditPage: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(42_949_673)
+    .optional()
+    .catch(undefined),
 });

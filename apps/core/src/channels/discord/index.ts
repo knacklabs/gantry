@@ -30,6 +30,7 @@ import { noticeManualGroupInstall } from '../group-install-bootstrap.js';
 import {
   formatDiscordAgentTodo,
   discordJobNotificationEmbed,
+  discordReplyReference,
   postDiscordMessageParts,
   splitDiscordText,
 } from './delivery.js';
@@ -46,23 +47,18 @@ import {
 import { CHANNEL_STREAM_UPDATE_INTERVAL_MS } from '../channel-provider.js';
 import { getProviderRuntimeSecret } from '../provider-runtime-secrets.js';
 import { nowMs as currentTimeMs } from '../../shared/time/datetime.js';
-import { findConversationRoutesForChat } from '../../shared/thread-queue-key.js';
-import type { DiscordMessageCreate, WebSocketFactory } from './types.js';
+import type { WebSocketFactory } from './types.js';
 import {
-  discordMessageAttachments,
-  discordMessageContent,
   hydrateDiscordConversationContext,
-  isDiscordDurableIngressMessage,
   resolveDiscordConversationContext,
   type DiscordConversationContextCache,
 } from './conversation-context.js';
-import { deliverLiveDiscordMessage } from './live-attachment-capture.js';
+import { createDiscordInboundCodec } from './inbound-codec.js';
 import { DiscordInteractionHandler } from './interactions.js';
 import {
   createDiscordMessageMutations,
   discordHeaders,
   requestDiscordJson,
-  userName,
 } from './http-helpers.js';
 import { DiscordLiveUxOperations } from './live-ux.js';
 import { DiscordMessageChannelCache } from './message-channel-cache.js';
@@ -71,7 +67,6 @@ import {
   StreamGenerationFence,
   StreamResetEpochs,
 } from '../stream-reset-epochs.js';
-import { resolveInboundConversationIdentity } from '../inbound-conversation-identity.js';
 import { singleMessageDeliveryResult } from '../job-permission-card-settlement.js';
 import { routeDiscordGatewayDispatch } from './gateway-dispatch.js';
 import * as discordExtractedHelpers from './extracted-helpers.js';
@@ -82,6 +77,7 @@ export class DiscordChannel implements ChannelAdapter {
   readonly reportsHistoryCoverageInboundLiveness = true;
   name = 'discord';
   readonly liveUx;
+  readonly inboundCodec;
   private gateway: DiscordGatewayConnection | null = null;
   private botUserId = '';
   private readonly knownGuildIds = new Set<string>();
@@ -92,6 +88,7 @@ export class DiscordChannel implements ChannelAdapter {
     {
       channelId: string;
       messageId?: string;
+      replyMessageId?: string | null;
       rawBuffer: string;
       lastFlushAt: number;
     }
@@ -121,6 +118,16 @@ export class DiscordChannel implements ChannelAdapter {
     private readonly opts: ChannelOpts,
     private readonly createWebSocket: WebSocketFactory = websocketFactory,
   ) {
+    this.inboundCodec = createDiscordInboundCodec(
+      opts,
+      () => this.botUserId || applicationId,
+      (channelId, signal) =>
+        this.resolveConversationContext(channelId, {
+          failClosed: true,
+          signal,
+        }),
+      this.messageChannelIds,
+    );
     this.liveUxOperations = new DiscordLiveUxOperations({
       botToken,
       reactionKeys: this.reactionKeys,
@@ -141,7 +148,7 @@ export class DiscordChannel implements ChannelAdapter {
       postMessage: (channelId, body) => this.postMessage(channelId, body),
       sendMessage: (jid, text, options) => this.sendMessage(jid, text, options),
       resolveInteractionConversationContext: (channelId) =>
-        this.resolveInteractionConversationContext(channelId),
+        this.resolveConversationContext(channelId),
     });
   }
 
@@ -206,6 +213,7 @@ export class DiscordChannel implements ChannelAdapter {
       return singleMessageDeliveryResult(options.replaceMessageId);
     }
     return postDiscordMessageParts({
+      replyMessageId: options.replyTo?.providerRef,
       channelId,
       parts,
       components,
@@ -320,7 +328,12 @@ export class DiscordChannel implements ChannelAdapter {
     const streamEpoch = this.streamResetEpochs.current(key);
     let state = this.activeStreams.get(key);
     if (!state) {
-      state = { channelId, rawBuffer: '', lastFlushAt: 0 };
+      state = {
+        channelId,
+        replyMessageId: options.replyTo?.providerRef,
+        rawBuffer: '',
+        lastFlushAt: 0,
+      };
       this.activeStreams.set(key, state);
     }
     const stream = state;
@@ -355,7 +368,10 @@ export class DiscordChannel implements ChannelAdapter {
           body,
         );
       } else {
-        const posted = await this.postMessage(state.channelId, body);
+        const posted = await this.postMessage(state.channelId, {
+          ...body,
+          ...discordReplyReference(state.replyMessageId),
+        });
         state.messageId = posted.id;
       }
       if (!this.streamResetEpochs.isCurrent(key, streamEpoch)) return receipt();
@@ -577,7 +593,6 @@ export class DiscordChannel implements ChannelAdapter {
   }) {
     await routeDiscordGatewayDispatch(payload, {
       cache: this.channelContextCache,
-      conversationRoutes: this.opts.conversationRoutes?.() ?? {},
       providerAccountIds:
         this.opts.inboundProviderAccountIds ??
         (this.opts.providerAccountId ? [this.opts.providerAccountId] : []),
@@ -589,7 +604,8 @@ export class DiscordChannel implements ChannelAdapter {
           if (guild.id) this.knownGuildIds.add(guild.id);
         }
       },
-      onMessageCreate: (message) => this.handleMessageCreate(message),
+      opts: this.opts,
+      codec: this.inboundCodec,
       onInteraction: (interaction) =>
         this.interactions.handleInteraction(interaction),
       onMessageAttachmentsDeleted: this.opts.onMessageAttachmentsDeleted,
@@ -631,65 +647,13 @@ export class DiscordChannel implements ChannelAdapter {
     });
   }
 
-  private async handleMessageCreate(message: DiscordMessageCreate) {
-    if (!isDiscordDurableIngressMessage(message)) return;
-    const author = message.author || message.member?.user;
-    if (author?.bot || author?.id === this.botUserId) return;
-    const context = await this.resolveInteractionConversationContext(
-      message.channel_id,
-    );
-    const attachments = discordMessageAttachments(
-      message,
-      context.conversationJid,
-    );
-    this.messageChannelIds.remember(
-      context.conversationJid,
-      message.id,
-      message.channel_id,
-    );
-    const matchingRoutes = findConversationRoutesForChat(
-      this.opts.conversationRoutes?.() ?? {},
-      context.conversationJid,
-      context.threadId,
-      this.opts.providerAccountId,
-    );
-    const identity = resolveInboundConversationIdentity({
-      hasRegisteredRoute: matchingRoutes.length > 0,
-      name: matchingRoutes[0]?.[1].name,
-      isGroup: true,
-    });
-    const inboundMessage = {
-      id: message.id,
-      chat_jid: context.conversationJid,
-      ...identity.messageIdentity,
-      provider: 'discord',
-      sender: author?.id || 'unknown',
-      sender_name: message.member?.nick || userName(author),
-      content: discordMessageContent(message),
-      timestamp: message.timestamp || new Date().toISOString(),
-      is_from_me: false,
-      is_bot_message: false,
-      thread_id: context.threadId,
-      external_message_id: message.id,
-      reply_to_message_id: message.referenced_message?.id,
-      reply_to_message_content: message.referenced_message?.content,
-      reply_to_sender_name: userName(message.referenced_message?.author, ''),
-      ...(attachments.length > 0 ? { attachments } : {}),
-    };
-    await deliverLiveDiscordMessage({
-      opts: this.opts,
-      message,
-      conversationJid: context.conversationJid,
-      inboundMessage,
-      attachments,
-      metadataName: identity.messageIdentity.name,
-      needsStandaloneMetadataWrite: identity.needsStandaloneMetadataWrite,
-    });
-  }
-
-  private resolveInteractionConversationContext(channelId: string) {
+  private resolveConversationContext(
+    channelId: string,
+    options?: { failClosed: true; signal: AbortSignal },
+  ) {
     return resolveDiscordConversationContext({
       channelId,
+      ...options,
       botToken: this.botToken,
       cache: this.channelContextCache,
       headers: discordHeaders,

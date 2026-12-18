@@ -30,10 +30,20 @@ export async function tryNativeStreamStart(input: {
       channel: input.channelId,
       thread_ts: input.threadId,
       markdown_text: input.text,
-    })) as { ok?: boolean; ts?: string; stream_ts?: string };
-    if (!result.ok) return undefined;
+    })) as { ok?: boolean; error?: string; ts?: string; stream_ts?: string };
+    if (!result.ok) {
+      logger.warn(
+        { channelId: input.channelId, slackError: result.error },
+        'Slack native stream start refused',
+      );
+      return undefined;
+    }
     return result.stream_ts || result.ts;
-  } catch {
+  } catch (err) {
+    logger.warn(
+      { channelId: input.channelId, err },
+      'Slack native stream start failed',
+    );
     return undefined;
   }
 }
@@ -149,7 +159,11 @@ export async function tryNativeStreamStop(input: {
       ts: input.streamTs,
     })) as { ok?: boolean };
     return result.ok === true;
-  } catch {
+  } catch (err) {
+    logger.warn(
+      { channelId: input.channelId, streamTs: input.streamTs, err },
+      'Slack native stream stop failed',
+    );
     return false;
   }
 }

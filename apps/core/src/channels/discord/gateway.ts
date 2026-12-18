@@ -51,6 +51,8 @@ export class DiscordGatewayConnection {
   private heartbeat: ReturnType<typeof setInterval> | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private sequence: number | null = null;
+  // Discord can skip sequence numbers. Only the received prefix is resumable.
+  private pending: { sequence: number; complete: boolean }[] = [];
   private sessionId = '';
   private shuttingDown = false;
   private reconnectAttempts = 0;
@@ -67,7 +69,7 @@ export class DiscordGatewayConnection {
       interactionCallbacksEnabled: boolean;
       onReconnect?: () => void;
       onInboundStateChange?: (active: boolean) => void;
-      onDispatchFailure?: () => void;
+      onHistoryGap?: () => void;
       onDispatch: (payload: DiscordGatewayPayload) => Promise<void>;
     },
   ) {}
@@ -83,6 +85,7 @@ export class DiscordGatewayConnection {
 
   disconnect(): void {
     this.shuttingDown = true;
+    this.pending = [];
     this.clearReconnect();
     this.clearHeartbeat();
     this.connected = false;
@@ -112,9 +115,10 @@ export class DiscordGatewayConnection {
     );
     this.reconnectDistrusted = false;
     this.connected = true;
+    const socket = this.socket;
     this.socket.onmessage = (event) => {
+      if (this.socket !== socket) return;
       void this.handle(event.data).catch((err) => {
-        if (this.input.inboundEnabled) this.input.onDispatchFailure?.();
         logger.warn({ err }, 'Discord gateway message handling failed');
       });
     };
@@ -122,6 +126,8 @@ export class DiscordGatewayConnection {
       logger.warn({ event }, 'Discord gateway socket error');
     };
     this.socket.onclose = () => {
+      if (this.socket !== socket) return;
+      this.pending = [];
       this.clearHeartbeat();
       this.connected = false;
       this.setInboundActive(false);
@@ -133,7 +139,6 @@ export class DiscordGatewayConnection {
 
   private async handle(raw: unknown): Promise<void> {
     const payload = JSON.parse(String(raw)) as DiscordGatewayPayload;
-    if (typeof payload.s === 'number') this.sequence = payload.s;
     if (payload.op === 10) {
       const hello = payload.d as { heartbeat_interval?: number };
       this.startHeartbeat(hello.heartbeat_interval ?? 45_000);
@@ -157,7 +162,13 @@ export class DiscordGatewayConnection {
       return;
     }
     if (payload.op === 11 || payload.op !== 0) return;
+    if (this.pending.length >= 1024) {
+      this.reconnectNow();
+      return;
+    }
     if (payload.t === 'READY') {
+      this.pending = [];
+      this.sequence = null;
       this.sessionId =
         (payload.d as { session_id?: string } | undefined)?.session_id ||
         this.sessionId;
@@ -179,21 +190,33 @@ export class DiscordGatewayConnection {
       this.reconnectNeedsRefence = false;
       this.input.onReconnect?.();
     }
-    if (
-      !this.input.inboundEnabled &&
-      (payload.t === 'MESSAGE_CREATE' ||
-        payload.t === 'MESSAGE_DELETE' ||
-        payload.t === 'MESSAGE_DELETE_BULK')
-    ) {
-      return;
+    const ledger = this.pending;
+    const entry =
+      typeof payload.s === 'number'
+        ? { sequence: payload.s, complete: false }
+        : undefined;
+    if (entry) ledger.push(entry);
+    const disabled =
+      (!this.input.inboundEnabled &&
+        (payload.t === 'MESSAGE_CREATE' ||
+          payload.t === 'MESSAGE_DELETE' ||
+          payload.t === 'MESSAGE_DELETE_BULK')) ||
+      (!this.input.interactionCallbacksEnabled &&
+        payload.t === 'INTERACTION_CREATE');
+    if (!disabled) {
+      try {
+        await this.input.onDispatch(payload);
+      } catch (error) {
+        // Saved messages retry through the inbox. Keep history recovery for
+        // failures on the remaining direct dispatch paths.
+        if (this.input.inboundEnabled && payload.t !== 'MESSAGE_CREATE')
+          this.input.onHistoryGap?.();
+        throw error;
+      }
     }
-    if (
-      !this.input.interactionCallbacksEnabled &&
-      payload.t === 'INTERACTION_CREATE'
-    ) {
-      return;
-    }
-    await this.input.onDispatch(payload);
+    if (!entry || ledger !== this.pending) return;
+    entry.complete = true;
+    while (ledger[0]?.complete) this.sequence = ledger.shift()!.sequence;
   }
 
   private startHeartbeat(intervalMs: number): void {
@@ -231,6 +254,7 @@ export class DiscordGatewayConnection {
   }
 
   private reconnectNow(): void {
+    this.pending = [];
     this.clearReconnect();
     this.clearHeartbeat();
     this.distrustReconnectTransition();

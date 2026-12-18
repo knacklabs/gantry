@@ -1,0 +1,37 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/core/test/e2e/console-loading.postgres.e2e.test.ts\tTest: Console tables fill the available viewport height, reserve space for at least ten rows and scroll internally when needed.\tCONSOLE-TABLES-1/T4",
+      "kind": "bug",
+      "path": "apps/core/test/e2e/console-loading.postgres.e2e.test.ts",
+      "line": 165,
+      "text": "Test: Console tables fill the available viewport height, reserve space for at least ten rows and scroll internally when needed.",
+      "from": "blocking",
+      "item": "CONSOLE-TABLES-1/T4",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/core/test/e2e/console-loading.postgres.e2e.test.ts\tTest: Every table shows a skeleton while loading and a clear empty state when it has no results.\tCONSOLE-TABLES-1/T4",
+      "kind": "bug",
+      "path": "apps/core/test/e2e/console-loading.postgres.e2e.test.ts",
+      "line": 160,
+      "text": "Test: Every table shows a skeleton while loading and a clear empty state when it has no results.",
+      "from": "blocking",
+      "item": "CONSOLE-TABLES-1/T4",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/core/test/e2e/console-mcp-attachments.postgres.e2e.test.ts\tTest: Every table offers page size, previous and next controls, and page numbers using shadcn base Pagination.\tCONSOLE-TABLES-1/T4",
+      "kind": "bug",
+      "path": "apps/core/test/e2e/console-mcp-attachments.postgres.e2e.test.ts",
+      "line": 391,
+      "text": "Test: Every table offers page size, previous and next controls, and page numbers using shadcn base Pagination.",
+      "from": "blocking",
+      "item": "CONSOLE-TABLES-1/T4",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

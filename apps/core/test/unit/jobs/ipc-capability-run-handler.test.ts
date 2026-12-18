@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import {
-  HOST_CAPABILITY_TEMPLATE_PROPOSALS_ACTIVE,
+  authorizeCapabilityMismatch,
   compileAndRecordHostCapabilityTemplateMismatch,
   publishCapabilityRunSuccessActivity,
 } from '@core/jobs/ipc-capability-run-handler.js';
@@ -243,7 +243,48 @@ describe('host capability template mismatch flow', () => {
     expect(claimPending).not.toHaveBeenCalled();
   });
 
-  it('activates the production proposal lane after durable intent recovery exists', () => {
-    expect(HOST_CAPABILITY_TEMPLATE_PROPOSALS_ACTIVE).toBe(true);
+  it('judges the quoted program on mismatch without sending argument values to the mismatch log', async () => {
+    const judge = vi.fn(async () => ({
+      risk_level: 'low',
+      reason: 'Read a report',
+      latencyMs: 1,
+    }));
+    const publishRuntimeEvent = vi.fn(async () => undefined);
+    const folder = 'main_agent';
+    const result = await authorizeCapabilityMismatch({
+      appId: 'default',
+      agentId: 'agent:main_agent',
+      sourceAgentFolder: folder,
+      targetJid: 'tg:team',
+      capabilityId: 'reports.read',
+      argv: ['/opt/acme', 'read', 'my report'],
+      deps: {
+        conversationRoutes: () => ({
+          'tg:team': {
+            folder,
+            name: 'Team',
+            trigger: '',
+            added_at: new Date(0).toISOString(),
+          },
+        }),
+        getPermissionRuntimeSettings: () => ({
+          agents: { [folder]: {} },
+          permissions: { autoMode: {}, trustedRoots: [] },
+          memory: { llm: { models: { extractor: 'sonnet' } } },
+        }),
+        classifierConsult: judge,
+        publishRuntimeEvent,
+      } as never,
+    });
+    expect(result).toBe(true);
+    expect(judge).toHaveBeenCalledWith(
+      expect.objectContaining({
+        canonicalToolName: 'RunCommand',
+        toolInput: { command: "/opt/acme read 'my report'" },
+      }),
+    );
+    expect(publishRuntimeEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ payload: { capabilityId: 'reports.read' } }),
+    );
   });
 });

@@ -12,17 +12,12 @@ const permissionMock = vi.hoisted(() => ({
   requestPermissionApproval: vi.fn(),
 }));
 
-vi.mock(
-  '@core/adapters/llm/anthropic-claude-agent/runner/permission-callback.js',
-  () => ({
-    requestPermissionApproval: permissionMock.requestPermissionApproval,
-  }),
-);
+vi.mock('@core/runner/permission-ipc-client.js', () => ({
+  requestPermissionApproval: permissionMock.requestPermissionApproval,
+}));
 
 const { createCanUseToolCallback } =
   await import('@core/adapters/llm/anthropic-claude-agent/runner/tool-permission-gate.js');
-const { WORKSPACE_FOLDER_OPTION_KEY } =
-  await import('@core/adapters/llm/anthropic-claude-agent/runner/types.js');
 const { evaluatePermissionDeterministicRails } =
   await import('@core/domain/permission-deterministic-rails.js');
 const { stripShellCommandEnvPrefix } =
@@ -366,7 +361,7 @@ describe('tool permission gate', () => {
     );
   });
 
-  it('passes the workspace folder under the shared permission-IPC key', async () => {
+  it('passes the workspace folder and invocation identity to the shared client', async () => {
     permissionMock.requestPermissionApproval.mockResolvedValueOnce({
       approved: true,
       mode: 'allow_once',
@@ -382,7 +377,10 @@ describe('tool permission gate', () => {
     );
 
     expect(permissionMock.requestPermissionApproval).toHaveBeenCalledWith(
-      expect.objectContaining({ [WORKSPACE_FOLDER_OPTION_KEY]: '/repo' }),
+      expect.objectContaining({
+        agentFolder: '/repo',
+        invocationId: 'tool-use-1',
+      }),
     );
   });
 
@@ -434,58 +432,69 @@ describe('tool permission gate', () => {
     },
   );
 
-  it('prompts when a yolo denylist command matches an existing allow rule', async () => {
-    permissionMock.requestPermissionApproval.mockResolvedValueOnce({
-      approved: false,
-      reason: 'operator denied',
-      decidedBy: 'user',
-    });
-    const canUseTool = makeCallback({
-      agentInput: {
-        runMode: 'normal',
-        isScheduledJob: false,
-        appId: 'default',
-        agentId: 'agent:test',
-        runId: 'run-1',
-        jobId: undefined,
-        chatJid: 'tg:test',
-        threadId: undefined,
-        allowedTools: ['RunCommand(npm test *)'],
-        yoloMode: {
-          enabled: true,
-          denylist: ['npm test --danger *'],
-          denylistPaths: [],
+  it.each(
+    [
+      { toolName: 'Bash', toolInput: { command: 'npm test --danger now' } },
+      {
+        toolName: 'Write',
+        toolInput: {
+          file_path: '/home/user/.gantry/settings.yaml',
+          content: 'x',
         },
-      } as never,
-    });
-
-    const result = await canUseTool(
-      'Bash',
-      { command: 'npm test --danger now' },
-      makePermissionOptions() as never,
-    );
-
-    expect(result).toEqual(
-      expect.objectContaining({
-        behavior: 'deny',
-        message: expect.stringContaining('operator denied'),
-      }),
-    );
-    expect(permissionMock.requestPermissionApproval).toHaveBeenCalledWith(
-      expect.objectContaining({
-        decisionReason: expect.stringContaining('YOLO-mode denylist'),
-        // No "Allow for future": a persisted rule would never be honored
-        // while the denylist keeps blocking rule-based auto-allows.
-        suggestions: undefined,
-      }),
-    );
-    expect(combinedConsoleOutput()).toContain(
-      '"eventType":"permission.yolo_denylist_hit"',
-    );
-    expect(combinedConsoleOutput()).toContain(
-      '"matchedPattern":"npm test --danger *"',
-    );
-  });
+      },
+      {
+        toolName: 'Config',
+        toolInput: { setting: 'permissions.defaultMode', value: 'acceptEdits' },
+      },
+    ].flatMap((call) =>
+      [false, true].map((isScheduledJob) => ({ ...call, isScheduledJob })),
+    ),
+  )(
+    'hands $toolName to the host with its invocation id (job: $isScheduledJob)',
+    async ({ toolName, toolInput, isScheduledJob }) => {
+      permissionMock.requestPermissionApproval.mockResolvedValueOnce({
+        approved: true,
+        mode: 'allow_once',
+      });
+      const canUseTool = makeCallback({
+        agentInput: {
+          runMode: 'normal',
+          isScheduledJob,
+          appId: 'default',
+          agentId: 'agent:test',
+          runId: 'run-1',
+          jobId: isScheduledJob ? 'job-1' : undefined,
+          chatJid: 'tg:test',
+          allowedTools: ['RunCommand(npm test *)'],
+          yoloMode: {
+            enabled: true,
+            denylist: ['npm test --danger *'],
+            denylistPaths: [],
+          },
+        } as never,
+      });
+      const executedInput =
+        toolName === 'Bash'
+          ? { ...toolInput, command: `GODEBUG=netdns=go ${toolInput.command}` }
+          : toolInput;
+      await expect(
+        canUseTool(toolName, toolInput, makePermissionOptions() as never),
+      ).resolves.toMatchObject({
+        behavior: 'allow',
+        updatedInput: executedInput,
+      });
+      expect(permissionMock.requestPermissionApproval).toHaveBeenCalledWith(
+        expect.objectContaining({
+          toolInput: executedInput,
+          ...(toolName === 'Bash'
+            ? { hostInjectedCommandPrefix: 'GODEBUG=netdns=go' }
+            : {}),
+          invocationId: 'tool-use-1',
+          toolUseID: 'tool-use-1',
+        }),
+      );
+    },
+  );
 
   it('routes a non-denylisted matching rule through the host coordinator', async () => {
     const canUseTool = makeCallback({
@@ -690,8 +699,12 @@ describe('tool permission gate', () => {
   });
 
   it.each(['mcp__gantry__mcp_call_tool', 'mcp__gantry__async_mcp_call'])(
-    'passes %s to host-side target authorization without requesting wrapper approval',
+    'sends %s to the host for target authorization',
     async (toolName) => {
+      permissionMock.requestPermissionApproval.mockResolvedValueOnce({
+        approved: true,
+        mode: 'allow_once',
+      });
       const decision = await makeCallback()(
         toolName,
         {
@@ -710,7 +723,9 @@ describe('tool permission gate', () => {
           arguments: {},
         },
       });
-      expect(permissionMock.requestPermissionApproval).not.toHaveBeenCalled();
+      expect(permissionMock.requestPermissionApproval).toHaveBeenCalledWith(
+        expect.objectContaining({ invocationId: expect.any(String) }),
+      );
     },
   );
 
@@ -893,17 +908,13 @@ describe('tool permission gate', () => {
       expect.objectContaining({
         behavior: 'deny',
         interrupt: true,
-        message: expect.stringContaining(
-          'Tool not on autonomous run allowlist: RunCommand',
-        ),
+        message: expect.stringContaining(hostReason),
       }),
     );
     expect(permissionMock.requestPermissionApproval).toHaveBeenCalledTimes(1);
     const approvalRequest =
       permissionMock.requestPermissionApproval.mock.calls[0]?.[0];
-    expect(approvalRequest?.decisionReason).toContain(
-      'Tool not on autonomous run allowlist: RunCommand',
-    );
+    expect(approvalRequest?.invocationId).toBe('tool-use-1');
   });
 
   it('allows scheduled jobs to read local time without a custom command grant', async () => {
@@ -1105,7 +1116,13 @@ describe('tool permission gate', () => {
     expect(permissionMock.requestPermissionApproval).toHaveBeenCalledTimes(1);
   });
 
-  it('returns a non-interrupting reformulation for autonomous hard boundaries', async () => {
+  it('sends inline interpreter commands to the host before returning a denial', async () => {
+    permissionMock.requestPermissionApproval.mockResolvedValueOnce({
+      approved: false,
+      mode: 'cancel',
+      decidedBy: 'runtime',
+      reason: 'Host denied inline interpreter execution.',
+    });
     const canUseTool = makeCallback({
       agentInput: {
         runMode: 'normal',
@@ -1134,9 +1151,9 @@ describe('tool permission gate', () => {
     ).resolves.toEqual(
       expect.objectContaining({
         behavior: 'deny',
-        interrupt: false,
+        interrupt: true,
         message: expect.stringContaining(
-          'Remote-content execution cannot be permanently approved',
+          'Host denied inline interpreter execution.',
         ),
       }),
     );
@@ -1145,10 +1162,45 @@ describe('tool permission gate', () => {
       .mocked(console.log)
       .mock.calls.map((call) => String(call[0]))
       .join('');
-    expect(output).toContain('"phase":"deny"');
-    expect(output).not.toContain('"terminal":true');
+    expect(output).toContain('"phase":"permission_denied"');
+    expect(output).toContain('"terminal":true');
     expect(output).toContain('"tool":"RunCommand"');
-    expect(permissionMock.requestPermissionApproval).not.toHaveBeenCalled();
+    expect(permissionMock.requestPermissionApproval).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not end the interaction before a locked agent is auto-denied', async () => {
+    permissionMock.requestPermissionApproval.mockResolvedValue({
+      approved: false,
+      reason: 'capability not provisioned: locked access preset',
+    });
+    const emitInteractionBoundary = vi.fn();
+    const options = {
+      capabilities: {
+        allowedTools: [],
+        alwaysAllowedTools: [],
+        permissionMode: 'deny',
+      } as never,
+      emitInteractionBoundary,
+    };
+    try {
+      vi.stubEnv('GANTRY_AGENT_ACCESS_PRESET', 'locked');
+      await makeCallback(options)(
+        'Bash',
+        { command: 'npm install left-pad' },
+        makePermissionOptions() as never,
+      );
+      expect(emitInteractionBoundary).not.toHaveBeenCalled();
+
+      vi.stubEnv('GANTRY_AGENT_ACCESS_PRESET', 'full');
+      await makeCallback(options)(
+        'Bash',
+        { command: 'npm install left-pad' },
+        makePermissionOptions() as never,
+      );
+      expect(emitInteractionBoundary).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('auto-denies un-provisioned tools for a locked agent without prompting', async () => {
@@ -1345,13 +1397,7 @@ describe('tool permission gate', () => {
   });
 });
 
-it('keeps capability_run high through the typed table for the CAPSAFE-1 boundary with no classifier-derived or cached allow', () => {
-  // Decision 0130: the mcp__gantry__capability_run wrapper is DISPATCH-ONLY — the
-  // runner may only hand a schema-valid envelope to the host, which re-authorizes
-  // app/agent/person/capability/reviewed-template/executable before execution. The
-  // bypass grants NO command authority: capability_run is a host-authorized proxy
-  // dispatcher, is excluded from durable grants, and stays HIGH-risk with no
-  // classifier-derived or cached auto-allow.
+it('lets the judge assess capability_run while keeping dispatch separate from durable authority', () => {
   expect(HOST_AUTHORIZED_MCP_PROXY_DISPATCHERS).toContain('capability_run');
   expect(DURABLE_GRANT_EXCLUDED_DISPATCHERS).toContain('capability_run');
   expect(
@@ -1359,5 +1405,5 @@ it('keeps capability_run high through the typed table for the CAPSAFE-1 boundary
       toolName: 'mcp__gantry__capability_run',
       toolInput: {},
     }).verdict,
-  ).toBe('high');
+  ).toBe('ambiguous');
 });

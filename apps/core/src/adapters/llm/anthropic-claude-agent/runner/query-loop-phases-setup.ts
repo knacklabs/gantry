@@ -12,17 +12,16 @@ import { evaluateDeclarativeToolRules, RunScopedToolSuccessLedger } from '../../
 // prettier-ignore
 import { canonicalGantryToolRuleName, gantryOwnedToolActivityFamily } from '../../../../shared/gantry-tool-facades.js';
 import type { ToolActivityFamily } from '../../../../domain/events/tool-activity.js';
-import { MessageStream } from './message-stream.js';
+import { canSteer, MessageStream } from './message-stream.js';
 // prettier-ignore
 import { drainInteractionBoundaries, drainIpcInput, shouldClose } from './ipc-input.js';
-import { SteeringDeliveryGate } from './steering-delivery-gate.js';
 import { log } from './logging.js';
 import { writeOutput } from './output.js';
 // prettier-ignore
 import { normalizeFilesystemSandboxPaths, readLocalCliCredentialDirectories } from './filesystem-sandbox.js';
 import { createSafetyPreToolUseHook } from './protected-capability-hook.js';
 // prettier-ignore
-import { allowedOuterSandboxClaudeExecutable, discoverAdditionalDirectories, IPC_INPUT_DIR, IPC_INTERACTION_BOUNDARY_DIR, RUNTIME_SIGNAL_FALLBACK_POLL_MS, resolveClaudeCodeExecutableFromPath, WORKSPACE_GROUP_DIR } from './runtime-env.js';
+import { allowedOuterSandboxClaudeExecutable, discoverAdditionalDirectories, IPC_INPUT_DIR, IPC_INTERACTION_BOUNDARY_DIR, RUNTIME_SIGNAL_FALLBACK_POLL_MS, resolveClaudeCodeExecutableFromPath, TURN_INTENT_SUMMARY, WORKSPACE_GROUP_DIR } from './runtime-env.js';
 // prettier-ignore
 import { buildRunnerSystemPrompt, readMemoryContextBlock } from './system-prompt.js';
 import { completeGantryToolNames } from '../../../../shared/gantry-mcp-tool-surface.js';
@@ -53,6 +52,7 @@ type QueryLoopInput = Pick<
   | 'queryEffort'
   | 'enableIpcFollowups'
   | 'persistSdkSession'
+  | 'initialCommandIds'
 >;
 
 export interface QueryLoopContext {
@@ -65,6 +65,7 @@ export interface QueryLoopContext {
   queryEffort: EffortLevel | undefined;
   enableIpcFollowups: boolean;
   persistSdkSession: boolean;
+  initialCommandIds?: string[];
   elapsedMs: () => number;
   stream: MessageStream;
   queryRunId: string;
@@ -81,7 +82,6 @@ export interface QueryLoopContext {
   scheduledOneShot: boolean | undefined;
   ipcPolling: boolean;
   closedDuringQuery: boolean;
-  steeringGate: SteeringDeliveryGate;
   runtimeSignalPump: RuntimeSignalPump;
   lastAssistantUuid: string | undefined;
   messageCount: number;
@@ -91,6 +91,7 @@ export interface QueryLoopContext {
   sawStructuredTextSinceLastResult: boolean;
   visibleTextSinceLastResult: string;
   pendingStructuredToPartialBoundary: boolean;
+  toolUseSinceLastText: boolean;
   nudgedScheduledRunToFinish: boolean;
   primeToolAttempts: AgentRunnerToolAttemptOutput[];
   heartbeat: ReturnType<typeof startJobHeartbeat>;
@@ -142,30 +143,29 @@ function emitInteractionBoundary(context: QueryLoopContext): void {
   writeOutput({ status: 'success', result: null, newSessionId: context.newSessionId, interactionBoundary: 'user_interaction' });
 }
 
-function processRuntimeSignalsDuringQuery(context: QueryLoopContext): boolean {
+export function processRuntimeSignalsDuringQuery(
+  context: QueryLoopContext,
+): boolean {
   if (!context.ipcPolling) return false;
   const interactionBoundaries = drainInteractionBoundaries();
   for (let i = 0; i < interactionBoundaries; i += 1) {
     emitInteractionBoundary(context);
   }
-  if (shouldClose()) {
+  const reason = shouldClose();
+  if (reason) {
     log('Close sentinel detected during query, ending stream');
     context.closedDuringQuery = true;
-    context.steeringGate.close();
-    context.stream.end();
+    context.stream.end(reason);
+    if (reason === 'stop') {
+      void context.sdkQuery?.interrupt().catch((error: unknown) => {
+        log(`SDK interrupt failed: ${String(error)}`);
+      });
+    }
     context.ipcPolling = false;
     return false;
   }
-  if (context.enableIpcFollowups) {
-    const messages = drainIpcInput();
-    for (const text of messages) {
-      const delivery = context.steeringGate.accept(text);
-      if (delivery === 'buffered') {
-        log(
-          `Buffering IPC message until query turn boundary (${text.length} chars)`,
-        );
-      }
-    }
+  if (context.enableIpcFollowups && canSteer(context.agentInput)) {
+    for (const message of drainIpcInput()) context.stream.accept(message);
   }
   return true;
 }
@@ -176,19 +176,17 @@ export function createQueryLoopContext(
   const { agentInput, enableIpcFollowups } = input;
   const queryStartMs = currentTimeMs();
   const elapsedMs = () => Math.max(0, currentTimeMs() - queryStartMs);
-  const stream = new MessageStream();
+  const stream = new MessageStream((deliveredCommandIds) => {
+    writeOutput({ status: 'success', result: null, deliveredCommandIds });
+  });
   const memoryBlock = readMemoryContextBlock(agentInput);
   const toolSuccessLedger = agentInput.toolRules?.length
     ? new RunScopedToolSuccessLedger()
     : undefined;
   const permissionApprovalContext = createPermissionApprovalContextChannel();
   const scheduledOneShot = agentInput.isScheduledJob && !enableIpcFollowups;
-  stream.pushInitialPrompt(input.prompt, memoryBlock);
+  stream.pushInitialPrompt(input.prompt, memoryBlock, input.initialCommandIds);
   if (!enableIpcFollowups && !agentInput.isScheduledJob) stream.end();
-  const steeringGate = new SteeringDeliveryGate((text) => {
-    log(`Piping IPC message at turn boundary (${text.length} chars)`);
-    stream.pushContent(text);
-  });
   const contextRef: { current?: QueryLoopContext } = {};
   // prettier-ignore
   const runtimeSignalPump = startRuntimeSignalPump({
@@ -221,7 +219,6 @@ export function createQueryLoopContext(
     scheduledOneShot,
     ipcPolling: true,
     closedDuringQuery: false,
-    steeringGate,
     runtimeSignalPump,
     lastAssistantUuid: undefined,
     messageCount: 0,
@@ -231,6 +228,7 @@ export function createQueryLoopContext(
     sawStructuredTextSinceLastResult: false,
     visibleTextSinceLastResult: '',
     pendingStructuredToPartialBoundary: false,
+    toolUseSinceLastText: false,
     nudgedScheduledRunToFinish: false,
     primeToolAttempts: [],
     heartbeat,
@@ -364,7 +362,7 @@ export function prepareSdkQuery(context: QueryLoopContext): Query {
     attachedMcpSourceIds: agentInput.attachedMcpSourceIds, semanticCapabilities: agentInput.semanticCapabilities,
     hideAuthorityTools: agentInput.hideAuthorityTools === true,
     asyncTaskToolsEnabled: process.env.GANTRY_ASYNC_TASK_TOOLS_ENABLED === '1',
-    memoryBlock: context.memoryBlock,
+    memoryBlock: context.memoryBlock, turnIntentSummary: TURN_INTENT_SUMMARY,
     accessPreset: process.env.GANTRY_AGENT_ACCESS_PRESET === 'locked' ? 'locked' : 'full',
     ipcDir: process.env.GANTRY_IPC_DIR, ipcAuthToken: process.env.GANTRY_IPC_AUTH_TOKEN,
     attachmentIpcAuthToken: process.env.GANTRY_ATTACHMENT_IPC_AUTH_TOKEN,
@@ -383,6 +381,9 @@ export function prepareSdkQuery(context: QueryLoopContext): Query {
       capabilities.gantryOwnedTools,
       capabilities.availableTools,
     ),
+    'env' in capabilities.mcpServers.gantry
+      ? (capabilities.mcpServers.gantry.env ?? {})
+      : {},
   );
   for (const toolName of capabilities.gantryOwnedTools) {
     const family = gantryOwnedToolActivityFamily(toolName);
@@ -477,6 +478,15 @@ export function prepareSdkQuery(context: QueryLoopContext): Query {
             timeout: 5,
           },
         ],
+        PostToolBatch: [
+          {
+            hooks: [
+              context.stream.postToolBatch(() =>
+                processRuntimeSignalsDuringQuery(context),
+              ),
+            ],
+          },
+        ],
         PostToolUse: [{ hooks: [postToolUseHook] }],
         PostToolUseFailure: [{ hooks: [postToolUseHook] }],
       },
@@ -515,7 +525,7 @@ export function closeQueryLoop(context: QueryLoopContext): void {
   context.ipcPolling = false;
   context.runtimeSignalPump.stop();
   context.heartbeat.stop();
-  context.steeringGate.close();
+  context.stream.end();
 }
 
 export function finishQueryLoop(context: QueryLoopContext) {

@@ -24,6 +24,10 @@ export function canAccessSchedulerJob(
     : [];
   if (executionConversationJid) {
     if (executionConversationJid !== originConversationJid) return false;
+    const executionProviderAccountId = job.execution_context?.providerAccountId;
+    if (executionProviderAccountId) {
+      return executionProviderAccountId === originProviderAccountId;
+    }
     if (!originProviderAccountId) return true;
     return notificationRoutes.some(
       (route) =>
@@ -53,6 +57,27 @@ export function assertSchedulerJobAccess(
       'Job does not belong to this source group or conversation.',
     );
   }
+}
+
+export function assertSchedulerJobUnchanged(
+  expected: Job | undefined,
+  current: Job | undefined,
+  access: SchedulerJobAccess,
+): void {
+  if (current) assertSchedulerJobAccess(current, access);
+  if (
+    !!current !== !!expected ||
+    current?.created_at !== expected?.created_at
+  ) {
+    throw schedulerJobWriteConflict();
+  }
+}
+
+export function schedulerJobWriteConflict(): ApplicationError {
+  return new ApplicationError(
+    'CONFLICT',
+    'The job changed before it could be saved. Request the change again.',
+  );
 }
 
 export function validateSchedulerUpdate(

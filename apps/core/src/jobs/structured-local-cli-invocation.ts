@@ -51,6 +51,7 @@ export async function runStructuredLocalCliCapability(input: {
   personId?: string | null;
   capabilityId: string;
   args: string[];
+  authorizeMismatch?: (argv: string[]) => Promise<boolean>;
   cwd: string;
   env: NodeJS.ProcessEnv;
   runnerSandboxProvider: RunnerSandboxProvider;
@@ -100,6 +101,7 @@ export async function runStructuredLocalCliCapability(input: {
     };
   } catch (error) {
     if (error instanceof StructuredLocalCliInvocationError) throw error;
+    // eslint-disable-next-line preserve-caught-error -- The sandbox error can contain credentials. Only expose the sanitized message.
     throw new Error(
       sanitizeOutboundLlmText(
         error instanceof Error ? error.message : 'Capability execution failed.',
@@ -115,6 +117,7 @@ async function resolveGrantedLocalCliInvocation(input: {
   personId?: string | null;
   capabilityId: string;
   args: string[];
+  authorizeMismatch?: (argv: string[]) => Promise<boolean>;
   cwd: string;
 }): Promise<ResolvedLocalCliInvocation> {
   validateStructuredArgs(input.args);
@@ -136,6 +139,7 @@ async function resolveGrantedLocalCliInvocation(input: {
     );
   }
 
+  let candidate: { executable: string; hash?: string } | undefined;
   for (const binding of capability.implementationBindings) {
     if (binding.kind !== 'local_cli') continue;
     const executable = binding.executablePath?.trim();
@@ -148,7 +152,10 @@ async function resolveGrantedLocalCliInvocation(input: {
         argv,
       }),
     );
-    if (!reviewed) continue;
+    if (!reviewed) {
+      candidate ??= { executable, hash: binding.executableHash };
+      continue;
+    }
     const verifiedExecutable = await verifyImmutableExecutable(
       executable,
       binding.executableHash,
@@ -159,6 +166,25 @@ async function resolveGrantedLocalCliInvocation(input: {
       executable: verifiedExecutable,
       argv: [...input.args],
     };
+  }
+
+  if (candidate && input.authorizeMismatch) {
+    const { executable, hash } = candidate;
+    const verified = await verifyImmutableExecutable(
+      executable,
+      hash,
+      input.cwd,
+    );
+    const argv = [...input.args];
+    if (!(await input.authorizeMismatch([verified, ...argv]))) {
+      throw new StructuredLocalCliInvocationError(
+        'permission_denied',
+        'Command denied. Check the arguments before trying again.',
+      );
+    }
+    // A person may have taken time to answer. Launch only the same pinned file.
+    await verifyImmutableExecutable(verified, hash, input.cwd);
+    return { capability, executable: verified, argv };
   }
 
   // Teach the shape IN THE TOOL'S OWN VOCABULARY: args arrays without the

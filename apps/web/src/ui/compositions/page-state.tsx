@@ -26,20 +26,25 @@ export function PageState({
   title,
 }: {
   action?: ReactNode;
-  description: string;
-  icon: ReactNode;
-  kind: PageStateKind;
   title: string;
-}) {
+} & (
+  | { kind: 'loading'; description?: string; icon?: ReactNode }
+  | {
+      kind: Exclude<PageStateKind, 'loading'>;
+      description: string;
+      icon: ReactNode;
+    }
+)) {
   if (kind === 'loading') {
     return (
       <div
+        role="status"
         aria-busy="true"
         aria-label={title}
         className="grid min-h-36 gap-3 rounded-lg border border-border bg-surface p-6"
       >
         <Skeleton className="h-10 w-10" />
-        <Skeleton className="h-4 w-48" />
+        <span className="text-sm text-text">{title}</span>
         <Skeleton className="h-3 w-full max-w-md" />
       </div>
     );

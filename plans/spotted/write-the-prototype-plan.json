@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "key": "bug\tdocs/decisions/2030-app-constitution.md\tNot done: The owner approved the prototype plan\twrite-the-prototype-plan",
+      "kind": "bug",
+      "path": "docs/decisions/2030-app-constitution.md",
+      "line": 17,
+      "text": "Not done: The owner approved the prototype plan",
+      "from": "blocking",
+      "item": "write-the-prototype-plan",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

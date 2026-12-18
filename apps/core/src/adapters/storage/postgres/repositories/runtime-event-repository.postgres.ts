@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import {
   and,
   asc,
+  desc,
   eq,
   gt,
   gte,
@@ -379,8 +380,16 @@ export class PostgresRuntimeEventRepository implements RuntimeEventRepository {
       .select()
       .from(pgSchema.runtimeEventsPostgres)
       .where(and(...conditions))
-      .orderBy(asc(pgSchema.runtimeEventsPostgres.eventId))
-      .limit(filter.limit ?? 100);
+      .orderBy(
+        ...(filter.auditPage === undefined
+          ? [asc(pgSchema.runtimeEventsPostgres.eventId)]
+          : [
+              desc(pgSchema.runtimeEventsPostgres.createdAt),
+              desc(pgSchema.runtimeEventsPostgres.eventId),
+            ]),
+      )
+      .limit(filter.limit ?? (filter.auditPage === undefined ? 100 : 50))
+      .offset(filter.auditPage === undefined ? 0 : (filter.auditPage - 1) * 50);
     return rows.map((row) => this.eventFromRow(row));
   }
 

@@ -33,6 +33,7 @@ export type ActiveControlCommandHandler = (args: {
   group: ActiveControlRoute;
   message: NewMessage;
   command: SessionCommand;
+  beforeSideEffect?: () => Promise<boolean | void>;
 }) => Promise<boolean> | boolean;
 /** The route-trigger pattern turn start parses session commands with. */
 type TriggerPatternFor = (trigger?: string) => RegExp;
@@ -49,6 +50,7 @@ export async function handleActiveCompactRouteMessage(input: {
   queueJid: string;
   handleActiveControlCommand?: ActiveControlCommandHandler;
   getTriggerPattern: TriggerPatternFor;
+  beforeSideEffect?: () => Promise<boolean | void>;
 }): Promise<boolean> {
   if (!isActiveCompactRouteMessage(input)) return false;
   return input.handleActiveControlCommand!({
@@ -60,6 +62,7 @@ export async function handleActiveCompactRouteMessage(input: {
       input.message.content,
       input.getTriggerPattern(input.route.trigger),
     )!,
+    beforeSideEffect: input.beforeSideEffect,
   });
 }
 
@@ -119,8 +122,15 @@ export function createActiveCompactRouteHandlers(input: {
   return {
     isActiveControlMessage: (message: NewMessage) =>
       isActiveCompactRouteMessage({ ...input, message }),
-    handleActiveControlMessage: (message: NewMessage) =>
-      handleActiveCompactRouteMessage({ ...input, message }),
+    handleActiveControlMessage: (
+      message: NewMessage,
+      beforeSideEffect: () => Promise<boolean>,
+    ) =>
+      handleActiveCompactRouteMessage({
+        ...input,
+        message,
+        beforeSideEffect,
+      }),
     senderMayTrigger: (message: NewMessage) =>
       senderMayTrigger(input.route, input.chatJid, message),
   };
@@ -132,6 +142,7 @@ export async function queueActiveCompaction(input: {
   enqueueMessageCheck: () => void;
   sendQueuedReceipt: () => Promise<void>;
   receiptDedupeKey?: string;
+  beforeSideEffect?: () => Promise<boolean | void>;
 }): Promise<boolean> {
   const hasActiveTurn =
     input.hasActiveTurn || (await input.findActiveLiveTurn());
@@ -141,6 +152,7 @@ export async function queueActiveCompaction(input: {
     }
     return false;
   }
+  if ((await input.beforeSideEffect?.()) === false) return false;
   if (
     input.receiptDedupeKey &&
     activeCompactReceipts.has(input.receiptDedupeKey)
@@ -174,6 +186,7 @@ export function queueActiveCompactionForRuntime(input: {
   queueJid: string;
   message?: Pick<NewMessage, 'id' | 'timestamp'>;
   sendQueuedReceipt: () => Promise<void>;
+  beforeSideEffect?: () => Promise<boolean | void>;
 }): Promise<boolean> {
   const messageKey = input.message?.id || input.message?.timestamp;
   return queueActiveCompaction({
@@ -188,6 +201,7 @@ export function queueActiveCompactionForRuntime(input: {
     enqueueMessageCheck: () =>
       input.app.queue.enqueueMessageCheck(input.queueJid),
     sendQueuedReceipt: input.sendQueuedReceipt,
+    beforeSideEffect: input.beforeSideEffect,
     receiptDedupeKey: messageKey
       ? `${input.queueJid}:${messageKey}`
       : undefined,

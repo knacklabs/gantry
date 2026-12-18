@@ -1,0 +1,69 @@
+{
+  "accounting_since": "2026-12-18T07:41:55.607462+00:00",
+  "base": "8282f7c79c803045398d5fe52cd73a5f8a11c2d2",
+  "branch": "fix/slack-keeps-the-is-thinking-line-after-t",
+  "done_when": "When the employee replies in a Slack thread and the turn ends, the thread status line is cleared, and a late heartbeat does not show it again.",
+  "fix_kind": "backend",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "known": [],
+  "land": {
+    "rounds": 0,
+    "stop": null
+  },
+  "review": {
+    "branch_diff": "c5b30db01c6a39ee6c2f958a0d1f4a52d7753d342cf8f088bea4b6bdd9a9c390",
+    "changed": "a6c7bef8b1580371dba7111681e359297a3cfdd1053b1c9f444e6f8257a72692",
+    "commit": "a6f3e13cf7930c31a5bcb65cf0be959bb9020c18",
+    "dismissals": [],
+    "finding_numbers": {},
+    "findings": [],
+    "id": "121726e6-9c31-4bf9-abf9-67c84b2557e0",
+    "last_finding_number": 0,
+    "mechanical": true,
+    "skipped": {
+      "by": "Ashirwad Shetye",
+      "reason": "Owner asked to review with subagents because Codex is over its limit and the Claude CLI is signed out. An independent subagent reviewed: two blocking findings fixed in 692af7e94 with unit tests."
+    },
+    "status": "clean"
+  },
+  "round": 1,
+  "scope": [
+    "apps/core/src/channels/slack/thread-progress-status.ts",
+    "apps/core/test/unit/channels/slack.test.ts"
+  ],
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-18T07:41:55.584191+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-18T07:42:09.559214+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-18T07:47:44.620223+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-18T08:01:43.524783+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-18T08:12:39.461203+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": null,
+    "head": "edbf53e668c882eed489b12b8b2059796dbada58",
+    "keys": {},
+    "round": null
+  },
+  "touch_tracking": true,
+  "why": "Slack keeps the \"is thinking\u2026\" line after the employee replies in a channel thread, because the end-of-turn clear is skipped once a reply was posted.",
+  "worker": "claude"
+}

@@ -1,0 +1,71 @@
+{
+  "branch": "task/FULLTEST-1-T4",
+  "chat": {
+    "approval": "b6b2673dec35b43e1882e3a946022f918f6a65b96b3c6d20fad80860570162ae",
+    "claude": null,
+    "conversation": "01a27117-5968-7dc3-b325-55eb3de99224",
+    "head": null,
+    "start": "b10114aabdae236dbf6fa2ea4ca230ccc633d518"
+  },
+  "human_touches": 1,
+  "known": [],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "6874cf34531370999abb65350146e8227b30875795a2128273ab0e0b66555bc2",
+    "changed": "51b32b3981690494165b9df59a323cd4446dac8f68d018d3603b879e9cd49370",
+    "commit": "d19c295821f817ad990cbd82b019b767bc554ea6",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {
+      "1": 1
+    },
+    "findings": [
+      {
+        "body": "Check: link the first scheduled Forge run on main that contains T4's merge, and confirm the full job and the forge-full-suite status both succeed.\nOwner: kl-ashirwad",
+        "file": "plans/FULLTEST-1.read.md",
+        "follow_up": "Pending after merge",
+        "line": 1,
+        "plan_pending": true,
+        "priority": "P2",
+        "title": "After merge: Plan check 1"
+      }
+    ],
+    "id": "77d14bdf-67ac-4625-8789-479d4c0c4fce",
+    "last_finding_number": 1,
+    "status": "clean"
+  },
+  "round": 2,
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-13T20:26:05.186940+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-13T20:28:04.078410+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-13T21:35:37.179975+00:00",
+      "round": 2,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-13T21:39:48.041748+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": null,
+    "head": "63757a2eab9ea7a565094b26429838ffe278315c",
+    "keys": {},
+    "round": null
+  },
+  "touch_ids": [
+    "d4a714cd16d74a07aeab8384"
+  ],
+  "touch_tracking": true,
+  "touches": 1,
+  "worker": "codex"
+}

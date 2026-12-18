@@ -229,7 +229,12 @@ describe('prepareFleetSettings', () => {
       }),
     );
     expect(importMock.importWorkstationSettings).not.toHaveBeenCalled();
-    expect(lease.tryAcquire).toHaveBeenCalledWith('settings-projector:default');
+    expect(lease.tryAcquire).toHaveBeenCalledWith(
+      'settings-projector:default',
+      {
+        dedicatedConnection: true,
+      },
+    );
     expect(loadState.markSettingsLoaded).toHaveBeenCalledOnce();
   });
 

@@ -226,7 +226,7 @@ export function startCapabilityTemplateAmendmentReview(input: {
   >;
   providerAccountId?: string;
 }): void {
-  // Infrastructure failures (card delivery, recovery, receipts) must NEVER
+  // Infrastructure failures (card delivery, recovery) must NEVER
   // write a durable denial: 'denied' is a human decision and terminally
   // dedupes the pair. The proposal stays pending; the next mismatch claim
   // re-dispatches the card and the durable-interaction layer dedupes actual
@@ -331,11 +331,6 @@ async function completeCapabilityTemplateAmendmentReview(input: {
       decisionReason: decision.reason ?? 'Denied by approver.',
       now: decidedAt,
     });
-    await input.deps.sendMessage(
-      proposal.conversationJid,
-      `Denied the fix for ${input.review.displayName}. Nothing changed.`,
-      amendmentRouteOptions(proposal, proposal.providerAccountId ?? undefined),
-    );
     return;
   }
   if (!approver) {
@@ -365,20 +360,8 @@ async function completeCapabilityTemplateAmendmentReview(input: {
       decisionReason: 'Capability definition changed before approval.',
       now: decidedAt,
     });
-    await input.deps.sendMessage(
-      proposal.conversationJid,
-      `The fix for ${input.review.displayName} was not applied because its reviewed setup changed. Nothing changed.`,
-      amendmentRouteOptions(proposal, proposal.providerAccountId ?? undefined),
-    );
     return;
   }
-  if (amended.status === 'not_pending') return;
-
-  await input.deps.sendMessage(
-    proposal.conversationJid,
-    `Approved the fix for ${input.review.displayName}. Paused jobs will resume automatically when their setup is ready.`,
-    amendmentRouteOptions(proposal, proposal.providerAccountId ?? undefined),
-  );
 }
 
 function capabilityTemplateCardBody(input: {
@@ -419,16 +402,4 @@ function capabilityTemplateTechnicalDiff(
     '',
     `Observed argv: ${JSON.stringify(proposal.observedArgv)}`,
   ].join('\n');
-}
-
-function amendmentRouteOptions(
-  proposal: import('../domain/ports/capability-template-amendments.js').CapabilityTemplateAmendmentProposal,
-  providerAccountId?: string,
-): { threadId?: string; providerAccountId?: string } | undefined {
-  return proposal.threadId || providerAccountId
-    ? {
-        ...(proposal.threadId ? { threadId: proposal.threadId } : {}),
-        ...(providerAccountId ? { providerAccountId } : {}),
-      }
-    : undefined;
 }

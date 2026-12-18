@@ -1,10 +1,25 @@
 import { z } from 'zod';
+import { auditPageSizeSchema } from './components/audit-pagination';
+
+export const jobStatuses = [
+  'active',
+  'paused',
+  'running',
+  'cancelled',
+  'completed',
+  'dead_lettered',
+] as const;
+export type JobStatus = (typeof jobStatuses)[number];
+
+export function jobStatusLabel(status: JobStatus) {
+  return status === 'dead_lettered' ? 'Stopped after failures' : status;
+}
 
 export const jobSearchSchema = z.object({
   q: z.string().catch(''),
-  status: z.enum(['all', 'enabled', 'paused', 'blocked']).catch('all'),
+  status: z.enum(['all', ...jobStatuses]).catch('all'),
   page: z.coerce.number().int().min(1).catch(1),
-  sort: z.enum(['name', 'status', 'agent', 'nextRun']).catch('name'),
+  sort: z.enum(['name', 'status', 'next_run']).catch('next_run'),
   desc: z.coerce.boolean().catch(false),
 });
 
@@ -13,15 +28,10 @@ export const jobDetailSearchSchema = z.object({
 });
 
 export const modelSearchSchema = z.object({
-  family: z.enum(['all', 'Anthropic', 'OpenAI', 'OpenRouter']).catch('all'),
+  family: z.string().min(1).catch('all'),
 });
 
 export const activitySearchSchema = z.object({
-  q: z.string().catch(''),
-  type: z
-    .enum(['all', 'agent', 'job', 'permission', 'provider', 'settings'])
-    .catch('all'),
-  outcome: z.enum(['all', 'success', 'attention', 'failed']).catch('all'),
-  page: z.coerce.number().int().min(1).catch(1),
-  selected: z.string().optional().catch(undefined),
+  pageSize: auditPageSizeSchema,
+  page: z.coerce.number().int().min(1).max(42_949_673).catch(1),
 });

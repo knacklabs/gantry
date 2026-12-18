@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/web/package.json\tThe web app pins Zod 4.4.3 but the lockfile only supplies 4.6.7.",
+      "kind": "bug",
+      "path": "apps/web/package.json",
+      "line": 34,
+      "text": "The web app pins Zod 4.4.3 but the lockfile only supplies 4.6.7.",
+      "from": "worker",
+      "item": "uneven-spacing-widely-tracked-uppercase",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

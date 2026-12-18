@@ -1,0 +1,100 @@
+{
+  "accounting_since": "2026-12-17T10:11:37.140883+00:00",
+  "branch": "task/SLACK-PEOPLE-1-T1",
+  "chat": {
+    "approval": "2bce1d037ca1f3adc4269f11b3e4ae798553b8d000788d11baf040a91aaf0542",
+    "claude": null,
+    "conversation": "01a2837c-8ef1-79c3-8b89-4896d2752a5e",
+    "head": null,
+    "start": "18aa860768ba25cbecca3b2d458796f2e4b561b1"
+  },
+  "human_touches": 0,
+  "known": [
+    {
+      "area": "apps/core/src/channels/slack/people-directory.ts",
+      "file": "apps/core/src/channels/slack/people-directory.ts",
+      "gain": 4,
+      "harm": 3,
+      "line": 19,
+      "outcome": "follow-up",
+      "reason": "Not done names no owner-approved Done-when item; builder details are guidance.",
+      "round": 1,
+      "security": false,
+      "title": "Not done: Bots, including the employee\u2019s own bot, do not appear in either people list.",
+      "work": 2
+    },
+    {
+      "area": "apps/core/src/channels/slack/people-directory.ts",
+      "file": "apps/core/src/channels/slack/people-directory.ts",
+      "gain": 3,
+      "harm": 3,
+      "line": 163,
+      "outcome": "follow-up",
+      "reason": "Not done names no owner-approved Done-when item; builder details are guidance.",
+      "round": 1,
+      "security": false,
+      "title": "Not done: On a Slack app without the Users permission, only the employee\u2019s own bot is hidden until the permission is added.",
+      "work": 2
+    },
+    {
+      "area": "apps/core/test/e2e/onboarding-assignment.postgres.e2e.test.ts",
+      "file": "apps/core/test/e2e/onboarding-assignment.postgres.e2e.test.ts",
+      "gain": 3,
+      "harm": 3,
+      "line": 740,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Gate: functional check",
+      "work": 2
+    }
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "915addbf19c5d36c809b9461b156fb6db98d64e9972c6a08ece838ad0355d36c",
+    "changed": "726ad4a2731bbae6ad1d16d9f9102c034a4320e85e7d1573f599afaadac923fa",
+    "commit": "ea9525e31a9bfa55e059726a3e4e756a2f8d6404",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "4544c033-e7f8-40da-bdce-bdb3166bf8bb",
+    "last_finding_number": 3,
+    "status": "clean"
+  },
+  "round": 2,
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-17T10:11:37.117959+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-17T10:11:46.877337+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-17T10:23:39.786246+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-17T10:23:58.069257+00:00",
+      "round": 2,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-17T10:27:51.227788+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": "cbc56a33-fb98-4264-bda4-0087875ef386",
+    "head": "7fafa9a8e26cea24f4f83cd3aafb3e4d50e66957",
+    "keys": {},
+    "round": 1
+  },
+  "touch_tracking": true,
+  "worker": "codex"
+}

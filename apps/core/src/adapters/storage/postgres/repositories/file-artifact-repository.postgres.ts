@@ -59,6 +59,10 @@ export class PostgresFileArtifactStore implements FileArtifactStore {
     private readonly bytes: LocalFileArtifactBytes,
   ) {}
 
+  removeBytes(storageRef: string): Promise<void> {
+    return this.bytes.removeBytes(storageRef);
+  }
+
   async writeFileArtifact(input: FileArtifactWriteInput) {
     const virtualScope = normalizeFileArtifactScope(input.virtualScope);
     const virtualPath = normalizeFileArtifactPath(input.virtualPath);
