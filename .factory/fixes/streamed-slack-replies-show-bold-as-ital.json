@@ -1,0 +1,23 @@
+{
+  "accounting_since": "2026-12-18T12:07:38.847065+00:00",
+  "base": "105ad8eabad23a581d78fd6888b619191ae7ed73",
+  "branch": "fix/streamed-slack-replies-show-bold-as-ital",
+  "done_when": "A Slack reply that the model writes with **bold** and [text](url) streams with real bold and clickable links, and the fallback post path still converts them to mrkdwn.",
+  "fix_kind": "backend",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "scope": [
+    "apps/core/src/channels/register-builtins.ts",
+    "apps/core/test/unit/runtime/prompt-profile.test.ts"
+  ],
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-18T12:07:38.824323+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true,
+  "why": "Streamed Slack replies show bold as italic because the model is told Slack renders mrkdwn, so it writes single-asterisk bold, which standard Markdown reads as italic."
+}
