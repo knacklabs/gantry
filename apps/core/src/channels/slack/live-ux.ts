@@ -3,7 +3,6 @@ import { slackRateLimitRetryDelayMs } from './channel-retry-delay.js';
 
 export function slackReactionName(emoji: string): string {
   if (emoji === 'seen') return 'eyes';
-  if (emoji === 'running') return 'hourglass_flowing_sand';
   return emoji.replace(/^:+|:+$/g, '');
 }
 

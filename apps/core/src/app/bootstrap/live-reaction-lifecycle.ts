@@ -1,35 +1,22 @@
-const REACTION_FLIP_DELAY_MS = 5_000;
+import { parseAgentThreadQueueKey } from '../../shared/thread-queue-key.js';
 
 type ReactionTarget = { jid: string; messageRef: string; threadId?: string };
 type ReactionOptions =
   | { providerAccountId?: string; threadId?: string }
   | undefined;
+type AddReaction = (
+  jid: string,
+  messageRef: string,
+  emoji: string,
+  options?: ReactionOptions,
+) => Promise<void>;
 
+/** The seen reaction stays on the message through the reply. */
 export function createLiveReactionLifecycle(input: {
-  addReaction?: (
-    jid: string,
-    messageRef: string,
-    emoji: string,
-    options?: ReactionOptions,
-  ) => Promise<void>;
-  removeReaction?: (
-    jid: string,
-    messageRef: string,
-    emoji: string,
-    options?: ReactionOptions,
-  ) => Promise<void>;
-  removalMode?: 'exact' | 'all';
+  addReaction?: AddReaction;
   options?: ReactionOptions;
 }) {
   let target: ReactionTarget | null = null;
-  let settled = false;
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  let transition = Promise.resolve();
-
-  const enqueue = (run: () => Promise<void>) => {
-    transition = transition.then(run).catch(() => undefined);
-    return transition;
-  };
   const optionsFor = (current: ReactionTarget): ReactionOptions => {
     const { threadId: _inheritedThreadId, ...baseOptions } =
       input.options ?? {};
@@ -40,37 +27,6 @@ export function createLiveReactionLifecycle(input: {
         }
       : undefined;
   };
-  const restoreSeen = async () => {
-    if (settled) {
-      await transition;
-      return;
-    }
-    settled = true;
-    if (timer) clearTimeout(timer);
-    timer = null;
-    if (!target) return;
-    const current = target;
-    await enqueue(async () => {
-      if (input.removalMode === 'exact') {
-        await input
-          .removeReaction?.(
-            current.jid,
-            current.messageRef,
-            'running',
-            optionsFor(current),
-          )
-          .catch(() => undefined);
-      }
-      await input
-        .addReaction?.(
-          current.jid,
-          current.messageRef,
-          'seen',
-          optionsFor(current),
-        )
-        .catch(() => undefined);
-    });
-  };
 
   return {
     onFirstProgress: async (next: ReactionTarget) => {
@@ -79,36 +35,31 @@ export function createLiveReactionLifecycle(input: {
       await input
         .addReaction?.(next.jid, next.messageRef, 'seen', optionsFor(next))
         .catch(() => undefined);
-      if (settled || !input.removalMode) return;
-      timer = setTimeout(() => {
-        timer = null;
-        void enqueue(async () => {
-          if (settled || !target) return;
-          const current = target;
-          if (input.removalMode === 'exact') {
-            await input
-              .removeReaction?.(
-                current.jid,
-                current.messageRef,
-                'seen',
-                optionsFor(current),
-              )
-              .catch(() => undefined);
-          }
-          if (settled) return;
-          await input
-            .addReaction?.(
-              current.jid,
-              current.messageRef,
-              'running',
-              optionsFor(current),
-            )
-            .catch(() => undefined);
-        });
-      }, REACTION_FLIP_DELAY_MS);
-      timer.unref?.();
     },
-    onFirstVisibleOutput: restoreSeen,
-    onTerminal: restoreSeen,
   };
+}
+
+/**
+ * The reaction setup for one queued turn: the account and thread of its queue
+ * key, and the lifecycle hook that carries them. Production and tests use it.
+ */
+export function createQueueReactionLifecycle(input: {
+  queueJid: string;
+  addReaction?: AddReaction;
+}) {
+  const { providerAccountId, threadId } = parseAgentThreadQueueKey(
+    input.queueJid,
+  );
+  const account =
+    providerAccountId || threadId
+      ? {
+          ...(providerAccountId ? { providerAccountId } : {}),
+          ...(threadId ? { threadId } : {}),
+        }
+      : undefined;
+  const lifecycle = createLiveReactionLifecycle({
+    addReaction: input.addReaction,
+    options: account,
+  });
+  return { account, onFirstProgress: lifecycle.onFirstProgress };
 }

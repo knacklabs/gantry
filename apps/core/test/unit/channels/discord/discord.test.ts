@@ -2115,9 +2115,7 @@ describe('DiscordChannel', () => {
     await channel.disconnect();
   });
 
-  it('completes a plain-channel reaction flip after the cache TTL', async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(0);
+  it('adds the seen reaction in a plain channel through the lifecycle', async () => {
     const fetchMock = vi
       .spyOn(globalThis, 'fetch')
       .mockImplementation(async () => jsonResponse({}));
@@ -2128,17 +2126,12 @@ describe('DiscordChannel', () => {
     messageChannelIds.remember('dc:channel-1', 'message-1', 'channel-1');
     const lifecycle = createLiveReactionLifecycle({
       addReaction: channel.addReaction.bind(channel),
-      removeReaction: channel.removeReaction.bind(channel),
-      removalMode: 'exact',
     });
 
     await lifecycle.onFirstProgress({
       jid: 'dc:channel-1',
       messageRef: 'message-1',
     });
-    vi.setSystemTime(11 * 60 * 1000);
-    await vi.advanceTimersByTimeAsync(5_000);
-    await lifecycle.onTerminal();
 
     expect(
       fetchMock.mock.calls.map(([url, init]) => [
@@ -2150,28 +2143,10 @@ describe('DiscordChannel', () => {
         'https://discord.com/api/v10/channels/channel-1/messages/message-1/reactions/%F0%9F%91%80/@me',
         'PUT',
       ],
-      [
-        'https://discord.com/api/v10/channels/channel-1/messages/message-1/reactions/%F0%9F%91%80/@me',
-        'DELETE',
-      ],
-      [
-        'https://discord.com/api/v10/channels/channel-1/messages/message-1/reactions/%E2%8F%B3/@me',
-        'PUT',
-      ],
-      [
-        'https://discord.com/api/v10/channels/channel-1/messages/message-1/reactions/%E2%8F%B3/@me',
-        'DELETE',
-      ],
-      [
-        'https://discord.com/api/v10/channels/channel-1/messages/message-1/reactions/%F0%9F%91%80/@me',
-        'PUT',
-      ],
     ]);
   });
 
-  it('keeps a thread reaction flip in its thread after the cache TTL', async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(0);
+  it('keeps the seen reaction of a thread message in its thread', async () => {
     const fetchMock = vi
       .spyOn(globalThis, 'fetch')
       .mockImplementation(async () => jsonResponse({}));
@@ -2182,8 +2157,6 @@ describe('DiscordChannel', () => {
     messageChannelIds.remember('dc:parent-1', 'message-1', 'thread-1');
     const lifecycle = createLiveReactionLifecycle({
       addReaction: channel.addReaction.bind(channel),
-      removeReaction: channel.removeReaction.bind(channel),
-      removalMode: 'exact',
       options: { threadId: 'thread-1' },
     });
 
@@ -2191,21 +2164,11 @@ describe('DiscordChannel', () => {
       jid: 'dc:parent-1',
       messageRef: 'message-1',
     });
-    vi.setSystemTime(11 * 60 * 1000);
-    await vi.advanceTimersByTimeAsync(5_000);
-    await lifecycle.onTerminal();
 
-    expect(fetchMock).toHaveBeenCalledTimes(5);
-    expect(
-      fetchMock.mock.calls.every(([url]) =>
-        String(url).includes('/channels/thread-1/'),
-      ),
-    ).toBe(true);
-    expect(
-      fetchMock.mock.calls.some(([url]) =>
-        String(url).includes('/channels/parent-1/'),
-      ),
-    ).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain(
+      '/channels/thread-1/',
+    );
   });
 
   it('hydrates Discord attachment-only messages with provider metadata only', async () => {

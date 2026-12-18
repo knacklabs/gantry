@@ -993,14 +993,14 @@ describe('TelegramChannel', () => {
     const channel = new TelegramChannel('token', createTestOpts());
     await channel.connect({ inbound: false });
 
-    await channel.addReaction('tg:100200300', '987', 'running');
-    await channel.addReaction('tg:100200300', '987', 'running');
+    await channel.addReaction('tg:100200300', '987', '🔥');
+    await channel.addReaction('tg:100200300', '987', '🔥');
 
     expect(botRef.current.api.setMessageReaction).toHaveBeenCalledTimes(1);
     expect(botRef.current.api.setMessageReaction).toHaveBeenCalledWith(
       '100200300',
       987,
-      [{ type: 'emoji', emoji: '⏳' }],
+      [{ type: 'emoji', emoji: '🔥' }],
       { is_big: false },
       undefined,
     );
@@ -1011,7 +1011,7 @@ describe('TelegramChannel', () => {
     await channel.connect({ inbound: false });
 
     await channel.addReaction('tg:100200300', '987', 'seen');
-    await channel.addReaction('tg:100200300', '987', 'running');
+    await channel.addReaction('tg:100200300', '987', '🔥');
     await channel.addReaction('tg:100200300', '987', 'seen');
 
     expect(botRef.current.api.setMessageReaction).toHaveBeenCalledTimes(3);
@@ -1022,10 +1022,10 @@ describe('TelegramChannel', () => {
     await channel.connect({ inbound: false });
 
     await channel.addReaction('tg:100200300', '987', 'seen');
-    await channel.addReaction('tg:100200300', '987', 'running');
+    await channel.addReaction('tg:100200300', '987', '🔥');
     await channel.removeReaction('tg:100200300', '987', 'seen');
     await channel.addReaction('tg:100200300', '987', 'seen');
-    await channel.addReaction('tg:100200300', '987', 'running');
+    await channel.addReaction('tg:100200300', '987', '🔥');
 
     expect(botRef.current.api.setMessageReaction).toHaveBeenCalledWith(
       '100200300',

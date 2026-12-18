@@ -284,3 +284,16 @@ export type InboundEventSaver = (
 ) => Promise<InboundSaveResult>;
 export type InboundHeldDeleteGuard = InboundEventRepository['markHeldDeleted'];
 export type InboundStopRecorder = InboundEventRepository['recordStop'];
+
+/** A saved message that may get an early "seen" reaction, before it is decoded. */
+export interface InboundArrival {
+  provider: string;
+  chatJid: string;
+  messageRef: string;
+  threadId?: string;
+  sender: string;
+  /** The text the trigger rule reads, with a leading bot mention normalized. */
+  content: string;
+  hasAttachments: boolean;
+  providerAccountIds: string[];
+}

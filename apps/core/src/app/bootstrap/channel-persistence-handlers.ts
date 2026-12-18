@@ -2,6 +2,7 @@ import type {
   RuntimeChatMetadataRepository,
   RuntimeMessageRepository,
 } from '../../domain/repositories/ops-repo.js';
+import type { ArrivalReceiptDeps } from '../../runtime/arrival-receipt.js';
 import { createInboundPersistence } from '../../runtime/inbound-persistence.js';
 import type { RuntimeApp } from './runtime-app.js';
 import type { ChannelWiringDeps } from './channel-wiring-types.js';
@@ -18,6 +19,7 @@ interface ChannelPersistenceHandlerDeps {
   resolved: ChannelWiringDeps;
   ops: () => ChannelPersistenceRepository;
   runtimeSettings: () => BrainHarvestRuntimeSettings;
+  addReaction: ArrivalReceiptDeps['addReaction'];
 }
 
 export function createChannelPersistenceHandlers({
@@ -25,6 +27,7 @@ export function createChannelPersistenceHandlers({
   resolved,
   ops,
   runtimeSettings,
+  addReaction,
 }: ChannelPersistenceHandlerDeps) {
   const inboundPersistence = createInboundPersistence({
     appId: resolved.appId,
@@ -33,6 +36,7 @@ export function createChannelPersistenceHandlers({
     getTriggerPattern: resolved.getTriggerPattern,
     logger: resolved.logger,
     resolvePersonIdentity: resolved.resolvePersonIdentity,
+    addReaction,
     harvest: (message) =>
       resolved.brainHarvestTap?.harvest({
         appId: resolved.appId,
@@ -48,6 +52,7 @@ export function createChannelPersistenceHandlers({
     materializeProviderAttachment:
       createRuntimeProviderAttachmentMaterializer(app),
     inboundPersistence,
+    acknowledgeArrival: inboundPersistence.acknowledgeArrival,
     ensureMessageRoute: inboundPersistence.ensureMessageRoute,
     onChatMetadata: async (
       chatJid: string,

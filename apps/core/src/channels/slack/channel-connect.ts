@@ -1,6 +1,9 @@
 import { App, SocketModeReceiver } from '@slack/bolt';
 
-import type { InboundEventCodec } from '../../domain/ports/inbound-events.js';
+import type {
+  InboundSaveableEvent,
+  InboundEventCodec,
+} from '../../domain/ports/inbound-events.js';
 import type { ChannelOpts } from '../channel-provider.js';
 import { historyCoverageInboundCallbacks } from '../conversation-history-coverage-lifecycle.js';
 import { logger } from '../../infrastructure/logging/logger.js';
@@ -20,6 +23,8 @@ export async function connectSlackApp(input: {
   codec: InboundEventCodec;
   interactionCallbacksEnabled: boolean;
   registerBoltHandlers: (app: App) => void;
+  /** Runs once per newly saved event, after the ack. Never awaited. */
+  onSaved?: (event: InboundSaveableEvent) => unknown;
 }): Promise<{
   app: App;
   botUserId: string | null;
@@ -101,6 +106,14 @@ export async function connectSlackApp(input: {
           if (result.outcome !== 'saved' && result.outcome !== 'duplicate')
             throw new Error('Slack inbox rejected the event');
           await envelope.ack();
+          if (result.outcome === 'saved') {
+            // A retried or paired event was already handled once, so only a
+            // new save starts it. It must never delay the ack or a retry.
+            const saved = classified.event;
+            void (async () => input.onSaved?.(saved))().catch((err) =>
+              logger.debug({ err }, 'Slack arrival receipt failed'),
+            );
+          }
         } catch {
           logger.warn('Slack receipt failed. Slack can retry this event.');
         }

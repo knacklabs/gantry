@@ -5,6 +5,7 @@ vi.mock('@core/platform/sender-allowlist.js', () => ({
   loadSenderAllowlist: vi.fn(() => ({})),
   loadSenderControlAllowlist: vi.fn(() => ({})),
   isSenderAllowed: vi.fn(() => true),
+  isTriggerAllowed: vi.fn(() => true),
   isSenderControlAllowed: vi.fn(() => true),
   shouldLogDenied: vi.fn(() => false),
 }));
@@ -47,7 +48,10 @@ vi.mock('@core/adapters/storage/postgres/runtime-store.js', () => ({
 }));
 
 import { RuntimeSettings } from '@core/config/settings/runtime-settings.js';
-import { ChannelAdapter } from '@core/channels/channel-provider.js';
+import {
+  ChannelAdapter,
+  type ChannelOpts,
+} from '@core/channels/channel-provider.js';
 import { Provider } from '@core/channels/provider-registry.js';
 import { createChannelPersistenceHandlers } from '@core/app/bootstrap/channel-persistence-handlers.js';
 import { hydrateChannelConversationContext } from '@core/app/bootstrap/channel-wiring-conversation-context.js';
@@ -2201,6 +2205,56 @@ describe('createChannelWiring', () => {
     });
     expect(beta.renderAgentTodo).toHaveBeenCalledOnce();
     expect(beta.renderRichInteraction).toHaveBeenCalledOnce();
+  });
+
+  it('gives channels an arrival receipt that reacts through the bound channel', async () => {
+    const app = makeApp({
+      'sl:D1': {
+        name: 'Main',
+        folder: 'main',
+        trigger: '@Main',
+        added_at: '2026-01-01T00:00:00.000Z',
+        providerAccountId: 'slack_default',
+        requiresTrigger: false,
+      },
+    });
+    const addReaction = vi.fn(async () => undefined);
+    const channel = makeChannel({
+      name: 'slack',
+      ownsJid: vi.fn((jid: string) => jid.startsWith('sl:')),
+      liveUx: {
+        typing: 'none' as const,
+        reactions: { removal: 'exact' as const },
+      },
+      addReaction,
+    });
+    let acknowledgeArrival: ChannelOpts['acknowledgeArrival'];
+    const wiring = createChannelWiring(app, {
+      getTriggerPattern,
+      providerIds: [
+        makeProvider('slack', (opts) => {
+          acknowledgeArrival = opts.acknowledgeArrival;
+          return channel;
+        }),
+      ],
+    });
+    await wiring.connectEnabledChannels(
+      makeRuntimeSettings({ telegram: false, slack: true }),
+    );
+
+    await acknowledgeArrival?.({
+      provider: 'slack',
+      chatJid: 'sl:D1',
+      messageRef: '100.1',
+      sender: 'U1',
+      content: 'hello',
+      hasAttachments: false,
+      providerAccountIds: ['slack_default'],
+    });
+
+    expect(addReaction).toHaveBeenCalledWith('sl:D1', '100.1', 'seen', {
+      signal: expect.any(AbortSignal),
+    });
   });
 
   it('routes IPC user questions through the run route Provider Account', async () => {

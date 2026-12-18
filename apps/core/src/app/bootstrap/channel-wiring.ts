@@ -229,12 +229,8 @@ export function createChannelWiring(
     messageActionRouter,
     logger: resolved.logger,
   });
-  const persistenceHandlers = createChannelPersistenceHandlers({
-    app,
-    resolved,
-    ops,
-    runtimeSettings: () => currentRuntimeSettings,
-  });
+  // prettier-ignore
+  const persistenceHandlers = createChannelPersistenceHandlers({ app, resolved, ops, runtimeSettings: () => currentRuntimeSettings, addReaction: liveUx.addReaction });
   const durableInbound = createChannelInboundWiring({
     appId: resolved.appId,
     accounts: () => currentRuntimeSettings.providerAccounts,

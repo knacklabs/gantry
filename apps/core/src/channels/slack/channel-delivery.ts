@@ -43,6 +43,7 @@ import type { AgentTodoRender } from '../../domain/ports/task-lifecycle.js';
 import { nowMs as currentTimeMs } from '../../shared/time/datetime.js';
 import { renderSlackAgentTodo } from './agent-todo-delivery.js';
 import { connectSlackApp } from './channel-connect.js';
+import { acknowledgeSlackArrival } from './channel-message-ingest.js';
 import {
   requestSlackPermissionApproval,
   slackPermissionApproverIds,
@@ -83,6 +84,7 @@ export abstract class SlackChannelDelivery extends SlackChannelInteractions {
         this.app = app;
         this.registerBoltHandlers({ inbound: inboundEnabled });
       },
+      onSaved: (event) => acknowledgeSlackArrival(event, this.slackReaders()),
     });
     this.app = connected.app;
     this.botUserId = connected.botUserId;

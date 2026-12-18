@@ -12,7 +12,7 @@ import type {
   AgentTodoRender,
 } from '../../domain/ports/task-lifecycle.js';
 import type { GroupMessageRunResult } from '../../runtime/group-queue-types.js';
-import { createLiveReactionLifecycle } from './live-reaction-lifecycle.js';
+import { createQueueReactionLifecycle } from './live-reaction-lifecycle.js';
 import type { GroupProcessOptions } from '../../runtime/group-processing-types.js';
 import type { RunLease } from '../../domain/ports/worker-coordination.js';
 import type { RuntimeLease } from '../../domain/ports/runtime-lease.js';
@@ -202,18 +202,9 @@ export function buildLiveAdmissionProcessor(input: {
     }
     const { chatJid, threadId, providerAccountId } =
       parseAgentThreadQueueKey(queueJid);
-    const account =
-      providerAccountId || threadId
-        ? {
-            ...(providerAccountId ? { providerAccountId } : {}),
-            ...(threadId ? { threadId } : {}),
-          }
-        : undefined;
-    const reactionLifecycle = createLiveReactionLifecycle({
+    const { account, onFirstProgress } = createQueueReactionLifecycle({
+      queueJid,
       addReaction: input.addReaction,
-      removeReaction: input.removeReaction,
-      removalMode: input.reactionRemovalMode?.(chatJid, account),
-      options: account,
     });
     const finalizeTodo = (
       status: AgentTodoCardStatus,
@@ -325,9 +316,7 @@ export function buildLiveAdmissionProcessor(input: {
         onRunResult: (result) => {
           liveRunResult = result;
         },
-        onFirstProgress: reactionLifecycle.onFirstProgress,
-        onFirstVisibleOutput: reactionLifecycle.onFirstVisibleOutput,
-        onTurnTerminal: reactionLifecycle.onTerminal,
+        onFirstProgress,
       });
       const terminalSuccess =
         success && (liveRunResult === 'success' || liveRunResult === null);
