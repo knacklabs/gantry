@@ -1,6 +1,17 @@
 {
   "base": "ca1a63abce51dc864aca7debad53d3794aba95fa",
   "branch": "fix/delegated-follow-up-test-readiness",
+  "chat": {
+    "approval": null,
+    "claude": {
+      "id": "b6641cbe-ecfb-48f6-bc2e-107e7e4b15a8",
+      "rounds": 0,
+      "start": "437e90ea51f3dc5463128db74af15f2d9f22d55d"
+    },
+    "conversation": null,
+    "head": null,
+    "start": null
+  },
   "done_when": "The existing delegated parent wake-up test waits for actual queue readiness within a bounded timeout, keeps all answer, routing, and receipt assertions, passes against real Postgres, and leaves production batching unchanged",
   "flagged": [],
   "kind": "fix",
