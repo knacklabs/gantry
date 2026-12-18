@@ -18,9 +18,26 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
+  "known": [],
   "land": {
     "rounds": 0,
     "stop": null
+  },
+  "review": {
+    "branch_diff": "ba38962e9cf8383e1ddfda4f2bc21bcf5c8957f6bf83ff6b17f912b64a5f0cee",
+    "changed": "0c006cf4791a12fe364f2b98bd984da2d03a68d78dad36556ba272bbd7ace89a",
+    "commit": "d05094be9475f936663a323bd060a60eb3d1c14d",
+    "dismissals": [],
+    "finding_numbers": {},
+    "findings": [],
+    "id": "0a6263eb-640c-45d0-b8ec-5185ecabbad4",
+    "last_finding_number": 0,
+    "mechanical": true,
+    "skipped": {
+      "by": "Ashirwad Shetye",
+      "reason": "Owner asked to review with subagents because Codex is over its limit and the Claude CLI is signed out. An independent subagent reviewed: ready; its prompt-wording risk was fixed in d05094be9."
+    },
+    "status": "clean"
   },
   "round": 2,
   "scope": [
@@ -34,7 +51,7 @@
     "apps/core/test/unit/messaging/formatting.test.ts",
     "apps/core/test/unit/runner/gantry-agent-system-prompt.test.ts"
   ],
-  "status": "working",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-18T08:41:00.850288+00:00",
@@ -49,6 +66,10 @@
       "at": "2026-12-18T08:54:43.451100+00:00",
       "round": 2,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-18T08:56:24.492714+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
