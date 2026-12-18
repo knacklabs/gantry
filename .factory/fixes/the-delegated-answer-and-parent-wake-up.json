@@ -12,7 +12,8 @@
     "status": "clean",
     "tree": "89f51a27fd5a86b08f2cb8883e6167928cca38188adcaf5ab79a369fa63cd4fa"
   },
-  "status": "waiting for checks",
+  "round": 1,
+  "status": "fixing",
   "steps": [
     {
       "at": "2026-10-08T09:43:14+00:00",
@@ -21,7 +22,19 @@
     {
       "at": "2026-10-08T09:55:20+00:00",
       "step": "review"
+    },
+    {
+      "at": "2026-12-18T11:26:06.763649+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
-  "why": "The delegated answer and parent wake-up test fails on main after later merges"
+  "stuck": {
+    "close": null,
+    "head": "b845ecc56060fb9f37d21a33ec33ac744f267703",
+    "keys": {},
+    "round": null
+  },
+  "why": "The delegated answer and parent wake-up test fails on main after later merges",
+  "worker": "claude"
 }
