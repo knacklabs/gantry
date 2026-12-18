@@ -1,6 +1,17 @@
 {
   "base": "e25a1e43cb189d6e05dadb01069797d367f33bf5",
   "branch": "fix/the-sdk-still-branches-on-typing-events",
+  "chat": {
+    "approval": null,
+    "claude": {
+      "id": "4f9d3a19-aa1c-43c8-9b77-8a955395e786",
+      "rounds": 0,
+      "start": "ae421c4b4a4d226160e646cd4cf5b4899d1d5afa"
+    },
+    "conversation": null,
+    "head": null,
+    "start": null
+  },
   "done_when": "packages/sdk/src/session-events.ts always expects orderedEnvelope on typing events, the old branch is deleted, and the tests that pinned it are updated",
   "kind": "fix",
   "land": {
