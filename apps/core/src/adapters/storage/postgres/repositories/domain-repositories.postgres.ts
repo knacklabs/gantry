@@ -82,6 +82,7 @@ import {
   CANONICAL_APP_ID,
   jsonb,
   type CanonicalDb,
+  type CanonicalExecutor,
 } from './canonical-graph-repository.postgres.js';
 import {
   hasSameServiceAlias,
@@ -154,6 +155,8 @@ import { PostgresPermissionPromotionRepository } from './permission-promotion-re
 import { PostgresPermissionDecisionMemoryRepository } from './permission-decision-memory-repository.postgres.js';
 import { PostgresGroupJoinOnboardingRepository } from './group-join-onboarding-repository.postgres.js';
 import { PostgresMessageAttachmentRepository } from './message-attachment-repository.postgres.js';
+import { PostgresInboundEventRepository } from './inbound-event-repository.postgres.js';
+import type { InboundEventRepository } from '../../../../domain/ports/inbound-events.js';
 import { PostgresConversationHistoryCoverageRepository } from './conversation-history-coverage-repository.postgres.js';
 import { PostgresCapabilityTemplateAmendmentRepository } from './capability-template-amendment-repository.postgres.js';
 import { deletionMarkerTimestampForMessage } from './message-attachment-deletion-markers.postgres.js';
@@ -162,6 +165,7 @@ import {
   resolveConversationApproverPrincipal,
 } from './conversation-approver-identities.postgres.js';
 export interface PostgresDomainRepositoryBundle {
+  inboundEvents: InboundEventRepository;
   apps: AppRepository;
   agents: AgentRepository;
   agentConfigs: AgentConfigRepository;
@@ -405,7 +409,7 @@ export class PostgresAppRepository implements AppRepository {
   }
 }
 export class PostgresAgentConfigRepository implements AgentConfigRepository {
-  constructor(private readonly db: CanonicalDb) {}
+  constructor(private readonly db: CanonicalExecutor) {}
   async getConfigVersion(
     id: AgentConfigVersion['id'],
   ): Promise<AgentConfigVersion | null> {
@@ -851,6 +855,7 @@ export class PostgresConversationRepository implements ConversationRepository {
   constructor(private readonly db: CanonicalDb) {}
   async listConversations(input: {
     appId: Conversation['appId'];
+    includeInactive?: boolean;
     providerAccountId?: ProviderAccount['id'];
   }): Promise<Conversation[]> {
     const rows = await this.db
@@ -859,7 +864,9 @@ export class PostgresConversationRepository implements ConversationRepository {
       .where(
         and(
           eq(pgSchema.conversationsPostgres.appId, input.appId),
-          eq(pgSchema.conversationsPostgres.status, 'active'),
+          input.includeInactive
+            ? undefined
+            : eq(pgSchema.conversationsPostgres.status, 'active'),
           input.providerAccountId
             ? eq(
                 pgSchema.conversationsPostgres.providerAccountId,
@@ -884,6 +891,7 @@ export class PostgresConversationRepository implements ConversationRepository {
     providerId: ProviderId;
     providerAccountId: ProviderAccount['id'];
     externalConversationId: string;
+    includeInactive?: boolean;
   }): Promise<Conversation | null> {
     const c = pgSchema.conversationsPostgres;
     const ci = pgSchema.providerAccountsPostgres;
@@ -894,7 +902,7 @@ export class PostgresConversationRepository implements ConversationRepository {
       .where(
         and(
           eq(c.appId, input.appId),
-          eq(c.status, 'active'),
+          input.includeInactive ? undefined : eq(c.status, 'active'),
           eq(ci.providerId, input.providerId),
           eq(c.providerAccountId, input.providerAccountId),
           jsonTextEquals(
@@ -1009,7 +1017,13 @@ export class PostgresConversationRepository implements ConversationRepository {
           target: conversations.id,
           set: {
             providerAccountId: conversation.providerAccountId,
-            externalRefJson: encodeJsonOrNull(conversation.externalRef),
+            // Merge, so transport-owned keys (service URL, tenant id, ...)
+            // written by the channel survive a settings reconcile re-save.
+            ...(conversation.externalRef === undefined
+              ? {}
+              : {
+                  externalRefJson: sql`(COALESCE(${conversations.externalRefJson}::jsonb, '{}'::jsonb) || ${encodeJson(conversation.externalRef)}::jsonb)::text`,
+                }),
             kind: conversation.kind,
             title: conversation.title ?? null,
             status: conversation.status,
@@ -1428,6 +1442,21 @@ export class PostgresMessageRepository implements MessageRepository {
     after?: string;
     limit?: number;
   }): Promise<Message[]> {
+    return this.listMessagePage(input, false);
+  }
+  async listRecentMessages(input: {
+    appId?: AppId;
+    conversationId: Conversation['id'];
+    threadId?: ConversationThread['id'];
+    after?: string;
+    limit?: number;
+  }): Promise<Message[]> {
+    return this.listMessagePage(input, true);
+  }
+  private async listMessagePage(
+    input: Parameters<MessageRepository['listRecentMessages']>[0],
+    latest: boolean,
+  ): Promise<Message[]> {
     const m = pgSchema.messagesPostgres;
     let afterFilter: SQL | undefined;
     if (input.after) {
@@ -1450,12 +1479,17 @@ export class PostgresMessageRepository implements MessageRepository {
       .where(
         and(
           eq(m.conversationId, input.conversationId),
+          input.appId ? eq(m.appId, input.appId) : undefined,
           input.threadId ? eq(m.threadId, input.threadId) : undefined,
           afterFilter,
         ),
       )
-      .orderBy(asc(m.createdAt), asc(m.id))
+      .orderBy(
+        latest ? desc(m.createdAt) : asc(m.createdAt),
+        latest ? desc(m.id) : asc(m.id),
+      )
       .limit(input.limit ?? 100);
+    if (latest) rows.reverse();
     if (rows.length === 0) return [];
     const ids = rows.map((row) => row.id);
     const parts = await this.db
@@ -1493,85 +1527,6 @@ export class PostgresMessageRepository implements MessageRepository {
       attachmentsByMessageId.set(attachment.messageId, existing);
     }
     return rows.map((row) =>
-      this.messageFromRows(
-        row,
-        partsByMessageId.get(row.id) ?? [],
-        attachmentsByMessageId.get(row.id) ?? [],
-      ),
-    );
-  }
-  async listRecentMessages(input: {
-    conversationId: Conversation['id'];
-    threadId?: ConversationThread['id'];
-    after?: string;
-    limit?: number;
-  }): Promise<Message[]> {
-    const m = pgSchema.messagesPostgres;
-    let afterFilter: SQL | undefined;
-    if (input.after) {
-      const afterRows = await this.db
-        .select({ createdAt: m.createdAt, id: m.id })
-        .from(m)
-        .where(eq(m.id, input.after))
-        .limit(1);
-      const after = afterRows[0];
-      if (after) {
-        afterFilter = or(
-          gt(m.createdAt, after.createdAt),
-          and(eq(m.createdAt, after.createdAt), gt(m.id, after.id)),
-        );
-      }
-    }
-    const rows = await this.db
-      .select()
-      .from(m)
-      .where(
-        and(
-          eq(m.conversationId, input.conversationId),
-          input.threadId ? eq(m.threadId, input.threadId) : undefined,
-          afterFilter,
-        ),
-      )
-      .orderBy(desc(m.createdAt), desc(m.id))
-      .limit(input.limit ?? 100);
-    const orderedRows = [...rows].reverse();
-    if (orderedRows.length === 0) return [];
-    const ids = orderedRows.map((row) => row.id);
-    const parts = await this.db
-      .select()
-      .from(pgSchema.messagePartsPostgres)
-      .where(inArray(pgSchema.messagePartsPostgres.messageId, ids))
-      .orderBy(
-        asc(pgSchema.messagePartsPostgres.messageId),
-        asc(pgSchema.messagePartsPostgres.ordinal),
-      );
-    const attachments = await this.db
-      .select()
-      .from(pgSchema.messageAttachmentsPostgres)
-      .where(inArray(pgSchema.messageAttachmentsPostgres.messageId, ids))
-      .orderBy(
-        asc(pgSchema.messageAttachmentsPostgres.messageId),
-        asc(pgSchema.messageAttachmentsPostgres.id),
-      );
-    const partsByMessageId = new Map<
-      string,
-      Array<typeof pgSchema.messagePartsPostgres.$inferSelect>
-    >();
-    for (const part of parts) {
-      const existing = partsByMessageId.get(part.messageId) ?? [];
-      existing.push(part);
-      partsByMessageId.set(part.messageId, existing);
-    }
-    const attachmentsByMessageId = new Map<
-      string,
-      Array<typeof pgSchema.messageAttachmentsPostgres.$inferSelect>
-    >();
-    for (const attachment of attachments) {
-      const existing = attachmentsByMessageId.get(attachment.messageId) ?? [];
-      existing.push(attachment);
-      attachmentsByMessageId.set(attachment.messageId, existing);
-    }
-    return orderedRows.map((row) =>
       this.messageFromRows(
         row,
         partsByMessageId.get(row.id) ?? [],
@@ -2019,6 +1974,7 @@ export function createPostgresDomainRepositories(
   );
   return {
     apps: new PostgresAppRepository(db),
+    inboundEvents: new PostgresInboundEventRepository(db),
     agents: new PostgresAgentRepository(db),
     agentConfigs: new PostgresAgentConfigRepository(db),
     customRoles: new PostgresCustomRoleRepository(db),

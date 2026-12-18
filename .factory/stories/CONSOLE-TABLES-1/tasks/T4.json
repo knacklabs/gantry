@@ -1,0 +1,115 @@
+{
+  "accounting_since": "2026-12-16T12:12:49.501306+00:00",
+  "base": "5d8de27d1fe59b0936f400db38ad2d1df060cf46",
+  "branch": "task/CONSOLE-TABLES-1-T4",
+  "chat": {
+    "approval": "634d7dfc439dc176ce447256af5c756109ec89b04793f5330dc5f5b4a4c9fa1c",
+    "claude": null,
+    "conversation": "01a27ec5-2d6c-7ff2-b2b5-aa6e624ce720",
+    "head": null,
+    "start": "5e167ac0df7337a35a5b67c4b309c5064bb340b7"
+  },
+  "human_touches": 0,
+  "known": [
+    {
+      "area": "apps/core/test/e2e/console-loading.postgres.e2e.test.ts",
+      "file": "apps/core/test/e2e/console-loading.postgres.e2e.test.ts",
+      "gain": 4,
+      "harm": 3,
+      "line": 165,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Test: Console tables fill the available viewport height, reserve space for at least ten rows and scroll internally when needed.",
+      "work": 2
+    },
+    {
+      "area": "apps/core/test/e2e/console-loading.postgres.e2e.test.ts",
+      "file": "apps/core/test/e2e/console-loading.postgres.e2e.test.ts",
+      "gain": 3,
+      "harm": 3,
+      "line": 160,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Test: Every table shows a skeleton while loading and a clear empty state when it has no results.",
+      "work": 2
+    },
+    {
+      "area": "apps/core/test/e2e/console-mcp-attachments.postgres.e2e.test.ts",
+      "file": "apps/core/test/e2e/console-mcp-attachments.postgres.e2e.test.ts",
+      "gain": 3,
+      "harm": 3,
+      "line": 391,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Test: Every table offers page size, previous and next controls, and page numbers using shadcn base Pagination.",
+      "work": 2
+    },
+    {
+      "area": "apps/core/test/e2e/console-mcp-attachments.postgres.e2e.test.ts",
+      "file": "apps/core/test/e2e/console-mcp-attachments.postgres.e2e.test.ts",
+      "gain": 3,
+      "harm": 2,
+      "line": 231,
+      "outcome": "follow-up",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Standard: Tests check behaviour at the boundary the user touches, never markup",
+      "work": 2
+    }
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "c3d53e10dc33378dd6b0a053b43e827024a2bbf4892df911cc7e8ea4a93f1ec2",
+    "changed": "f809684b3a5e9b2b26ab93d5fa4f63d774a914c853d15b82fd29136cfe92ce73",
+    "commit": "7584327e1f4172a1956f7a1bd8c85eda476d1ed7",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "fb9510a2-fb29-44dd-aadd-17414d26728f",
+    "last_finding_number": 4,
+    "status": "clean"
+  },
+  "round": 2,
+  "stacked_on": "CONSOLE-TABLES-1/T2",
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-16T12:12:49.477590+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-16T12:13:00.177900+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-16T12:30:26.997823+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-16T12:30:58.201451+00:00",
+      "round": 2,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-16T12:40:19.167780+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": "58e2a9eb-6be6-47f8-a221-1da5802c399e",
+    "head": "c755894163c7a657b7ae4d624ad5dbd0839b2370",
+    "keys": {},
+    "round": 1
+  },
+  "touch_tracking": true,
+  "worker": "codex"
+}

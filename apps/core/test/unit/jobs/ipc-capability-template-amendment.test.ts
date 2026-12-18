@@ -5,10 +5,6 @@ import type { CapabilityTemplateAmendmentRepository } from '@core/domain/ports/c
 
 describe('capability template amendment approval', () => {
   it('records the resolved human principal with an approved amendment', async () => {
-    let finish!: () => void;
-    const completed = new Promise<void>((resolve) => {
-      finish = resolve;
-    });
     const amendSemanticCapabilityCommandTemplates = vi.fn(async () => ({
       status: 'amended' as const,
       historyId: 'history:one',
@@ -36,7 +32,7 @@ describe('capability template amendment approval', () => {
           personId: 'person:owner',
           aliasId: 'alias:owner',
         })),
-        sendMessage: vi.fn(async () => finish()),
+        sendMessage: vi.fn(),
       } as never,
       repository,
       review: {
@@ -65,16 +61,17 @@ describe('capability template amendment approval', () => {
       },
     });
 
-    await completed;
-    expect(amendSemanticCapabilityCommandTemplates).toHaveBeenCalledWith(
-      expect.objectContaining({
-        approvedBy: 'U123',
-        approvedByPrincipal: {
-          kind: 'human',
-          personId: 'person:owner',
-          aliasId: 'alias:owner',
-        },
-      }),
+    await vi.waitFor(() =>
+      expect(amendSemanticCapabilityCommandTemplates).toHaveBeenCalledWith(
+        expect.objectContaining({
+          approvedBy: 'U123',
+          approvedByPrincipal: {
+            kind: 'human',
+            personId: 'person:owner',
+            aliasId: 'alias:owner',
+          },
+        }),
+      ),
     );
   });
 });

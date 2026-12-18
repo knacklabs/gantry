@@ -1,0 +1,37 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/core/src/adapters/storage/postgres/repositories/employee-archive-repository.postgres.ts\tDisputed keep 9: Archived Slack attachments lose the workspace needed for deletion\tEMPLOYEE-DELETE/A1",
+      "kind": "bug",
+      "path": "apps/core/src/adapters/storage/postgres/repositories/employee-archive-repository.postgres.ts",
+      "line": 95,
+      "text": "Disputed keep 9: Archived Slack attachments lose the workspace needed for deletion",
+      "from": "blocking",
+      "item": "EMPLOYEE-DELETE/A1",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/core/test/integration/employee-archive.postgres.integration.test.ts\tTest: In Archives a person can view what was kept for each deleted employee and permanently delete any part of it or all of it.\tEMPLOYEE-DELETE/A1",
+      "kind": "bug",
+      "path": "apps/core/test/integration/employee-archive.postgres.integration.test.ts",
+      "line": 322,
+      "text": "Test: In Archives a person can view what was kept for each deleted employee and permanently delete any part of it or all of it.",
+      "from": "blocking",
+      "item": "EMPLOYEE-DELETE/A1",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tpackage-lock.json\tnpm ci refuses the existing lock because it lacks a required zod entry. Local installation used npm install with the lock unchanged.",
+      "kind": "bug",
+      "path": "package-lock.json",
+      "line": 1,
+      "text": "npm ci refuses the existing lock because it lacks a required zod entry. Local installation used npm install with the lock unchanged.",
+      "from": "worker",
+      "item": "EMPLOYEE-DELETE/A1",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

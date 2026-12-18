@@ -478,7 +478,11 @@ async function handleBrowserToolAction(
     // read-and-clears this flag to decide whether to snapshot. The job path uses
     // its own browserActivityCount diagnostic instead.
     if (request.action !== 'status' && profileTouched) {
-      markBrowserProfileActivity(profileName, context.turnQueueKey ?? '');
+      markBrowserProfileActivity(
+        profileName,
+        context.turnQueueKey ?? '',
+        context.sourceAgentFolder,
+      );
     }
     console.info('Browser tool action audit', {
       sourceAgentFolder: context.sourceAgentFolder,

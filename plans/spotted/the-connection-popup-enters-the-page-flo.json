@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "key": "improve\tapps/web/src/ui/compositions/connection-gate.tsx\tThe small Pending label has low contrast on the white popup.",
+      "kind": "improve",
+      "path": "apps/web/src/ui/compositions/connection-gate.tsx",
+      "line": 49,
+      "text": "The small Pending label has low contrast on the white popup.",
+      "from": "worker",
+      "item": "the-connection-popup-enters-the-page-flo",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

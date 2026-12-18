@@ -1,6 +1,7 @@
 export interface BrowserProfileSnapshot {
   profileName: string;
   appId: string | null;
+  agentFolder?: string | null;
   contentHash: string;
   storageRef: string;
   sizeBytes: number;
@@ -21,6 +22,7 @@ export interface BrowserProfileSnapshot {
 export interface UpsertBrowserProfileSnapshotInput {
   profileName: string;
   appId?: string | null;
+  agentFolder?: string | null;
   contentHash: string;
   storageRef: string;
   sizeBytes: number;

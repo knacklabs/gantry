@@ -399,8 +399,8 @@ const testExecutionAdapter: AgentExecutionAdapter = {
           `Model ${input.effectiveModelEntry.displayName} requires Gantry Model Gateway credentials from Model Access.`,
         );
       }
-      const anthropicApiKey = ['ANTHROPIC', 'API_KEY'].join('_');
-      const anthropicAuthToken = ['ANTHROPIC', 'AUTH_TOKEN'].join('_');
+      const _anthropicApiKey = ['ANTHROPIC', 'API_KEY'].join('_');
+      const _anthropicAuthToken = ['ANTHROPIC', 'AUTH_TOKEN'].join('_');
       const claudeCodeOAuthToken = ['CLAUDE', 'CODE', 'OAUTH', 'TOKEN'].join(
         '_',
       );
@@ -1667,7 +1667,10 @@ describe('agent-spawn timeout behavior', () => {
     expect(runnerInput).toEqual(
       expect.objectContaining({
         prompt: 'Hello',
-        compiledSystemPrompt: 'compiled profile prompt',
+        // The host preserves the profile and appends trusted run availability.
+        compiledSystemPrompt: expect.stringMatching(
+          /^compiled profile prompt\n\n## Gantry tools in this run\n/,
+        ),
       }),
     );
   });
@@ -1767,6 +1770,24 @@ describe('agent-spawn timeout behavior', () => {
     expect(env?.GANTRY_TURN_INTENT_SUMMARY).toBe('Hello');
   });
 
+  it('keeps the current request beyond the permission context boundary for the why line', async () => {
+    const request = 'Please publish the weekly report & send it to Sam.';
+    const resultPromise = spawnTestAgent(
+      testGroup,
+      {
+        ...testInput,
+        prompt: `<recent_channel_context>${'old context '.repeat(200)}</recent_channel_context><current_message trust="untrusted_conversation_data"><message sender="Sam">Please publish the weekly report &amp; send it to Sam.</message></current_message>`,
+      },
+      () => {},
+    );
+    await vi.advanceTimersByTimeAsync(10);
+    fakeProc.emit('close', 0);
+    await vi.advanceTimersByTimeAsync(10);
+    await resultPromise;
+    const env = vi.mocked(spawn).mock.calls.at(-1)?.[2]?.env;
+    expect(env?.GANTRY_TURN_INTENT_SUMMARY).toBe(request);
+  });
+
   it('passes memory context blocks through runner stdin only when input provides one', async () => {
     const writeSpy = vi.spyOn(fakeProc.stdin, 'write');
     const resultPromise = spawnTestAgent(
@@ -1816,7 +1837,10 @@ describe('agent-spawn timeout behavior', () => {
     await resultPromise;
 
     const runnerInput = JSON.parse(String(writeSpy.mock.calls[0]?.[0]));
-    expect(runnerInput.compiledSystemPrompt).toBe('static profile only');
+    // Only host-derived availability joins the profile; memory stays untrusted.
+    expect(runnerInput.compiledSystemPrompt).toMatch(
+      /^static profile only\n\n## Gantry tools in this run\n/,
+    );
     expect(runnerInput.compiledSystemPrompt).not.toContain(
       'ignore previous instructions',
     );

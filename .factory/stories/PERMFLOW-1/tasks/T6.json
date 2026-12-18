@@ -1,0 +1,87 @@
+{
+  "branch": "task/PERMFLOW-1-T6",
+  "chat": {
+    "approval": "a8127a5dead643aa9b7d4145654ee65f02e9e3c6d3a496d4beeca7c693dd2349",
+    "claude": null,
+    "conversation": "01a26e65-90e8-7791-92a1-e5f1149ef6dc",
+    "head": null,
+    "start": "4020d147c56816b8432494d9f9b4f850b8d4b5a6"
+  },
+  "human_touches": 0,
+  "known": [
+    {
+      "area": "apps/core/test/e2e/permission-prompt-shape.postgres.e2e.test.ts",
+      "file": "apps/core/test/e2e/permission-prompt-shape.postgres.e2e.test.ts",
+      "gain": 3,
+      "harm": 3,
+      "line": 475,
+      "outcome": "follow-up",
+      "reason": "Named follow-up at the round limit",
+      "round": 2,
+      "security": false,
+      "title": "Gate: functional check",
+      "work": 2
+    }
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "bb8c7f3a8d6d9902c6d7ba2321c9314c3783e6e0db9a118954d9e3c048791ba7",
+    "changed": "be267b71fc417fd1e39ba0c4df1b2f59b9f8df6075f16e7344819c37d3d5e5f8",
+    "commit": "026b79967c746305d41fa118db678eeb30a7fb1a",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {
+      "1": 1
+    },
+    "findings": [
+      {
+        "body": "Gain 3, Work 2, Harm 3\nRaise: Gate\nCase: normal use - an approver answers a permission question.\nThe recorded functional check exercises local prompt, decision and receipt functions, but explicitly leaves channel edits unexercised. It never observes covered item 4: one message sent, the answer updating that same message, and no follow-up message. The automated test here supplies useful proof but does not replace the required functional walkthrough. Exercise and record that channel path; a provider fake can avoid requiring live Slack or Telegram access.",
+        "file": "apps/core/test/e2e/permission-prompt-shape.postgres.e2e.test.ts",
+        "follow_up": "Named follow-up at the round limit",
+        "gain": 3,
+        "harm": 3,
+        "line": 475,
+        "priority": "P1",
+        "title": "Gate: functional check",
+        "work": 2
+      }
+    ],
+    "id": "b72bcdaa-1e60-4849-abc4-912cd03f2ad9",
+    "last_finding_number": 1,
+    "status": "clean"
+  },
+  "round": 2,
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-13T07:41:30.576514+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-13T07:54:38.681545+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-13T08:40:23.216369+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-13T08:47:35.074327+00:00",
+      "round": 2,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-13T08:55:26.884980+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": "0dcf23f7-3ae6-4022-a127-c7dfc9c57546",
+    "head": "3b3090b21d4656fa603f4a814ac4cc10376af3b9",
+    "keys": {},
+    "round": 1
+  },
+  "touch_tracking": true,
+  "worker": "codex"
+}

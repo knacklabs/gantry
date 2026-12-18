@@ -8,9 +8,9 @@ import {
   isSessionCommandAllowed,
   type SessionCommand,
 } from '../../session/session-commands.js';
-import { buildTriggerPattern } from '../../shared/trigger-pattern.js';
 import type { ExecutionProviderId } from '../../domain/sessions/sessions.js';
 import type { LiveTurnAuthority } from '../../runtime/live-turn-authority.js';
+import { senderMayTrigger } from '../../runtime/group-trigger-policy.js';
 import {
   liveTurnScopeForQueue,
   type LiveTurnScopeRepository,
@@ -19,18 +19,24 @@ import { controlAckMessageOptions } from './runtime-services-active-new.js';
 
 const activeCompactReceipts = new Set<string>();
 
-type ActiveCompactHandler = (args: {
+export type ActiveControlRoute = {
+  folder: string;
+  trigger?: string;
+  requiresTrigger?: boolean;
+  conversationKind?: 'dm' | 'channel';
+  providerAccountId?: string;
+  agentConfig?: { model?: string };
+};
+export type ActiveControlCommandHandler = (args: {
   chatJid: string;
   queueJid: string;
-  group: {
-    folder: string;
-    trigger?: string;
-    conversationKind?: 'dm' | 'channel';
-    providerAccountId?: string;
-  };
+  group: ActiveControlRoute;
   message: NewMessage;
   command: SessionCommand;
+  beforeSideEffect?: () => Promise<boolean | void>;
 }) => Promise<boolean> | boolean;
+/** The route-trigger pattern turn start parses session commands with. */
+type TriggerPatternFor = (trigger?: string) => RegExp;
 
 export async function handleActiveCompactRouteMessage(input: {
   message: NewMessage;
@@ -42,7 +48,9 @@ export async function handleActiveCompactRouteMessage(input: {
   };
   chatJid: string;
   queueJid: string;
-  handleActiveControlCommand?: ActiveCompactHandler;
+  handleActiveControlCommand?: ActiveControlCommandHandler;
+  getTriggerPattern: TriggerPatternFor;
+  beforeSideEffect?: () => Promise<boolean | void>;
 }): Promise<boolean> {
   if (!isActiveCompactRouteMessage(input)) return false;
   return input.handleActiveControlCommand!({
@@ -52,8 +60,9 @@ export async function handleActiveCompactRouteMessage(input: {
     message: input.message,
     command: extractSessionCommand(
       input.message.content,
-      buildTriggerPattern(input.route.trigger ?? ''),
+      input.getTriggerPattern(input.route.trigger),
     )!,
+    beforeSideEffect: input.beforeSideEffect,
   });
 }
 
@@ -64,14 +73,20 @@ export function isActiveCompactRouteMessage(input: {
     trigger?: string;
   };
   chatJid: string;
-  handleActiveControlCommand?: ActiveCompactHandler;
+  handleActiveControlCommand?: ActiveControlCommandHandler;
+  getTriggerPattern: TriggerPatternFor;
 }): boolean {
   const { message, route } = input;
   const command = extractSessionCommand(
     message.content,
-    buildTriggerPattern(route.trigger ?? ''),
+    input.getTriggerPattern(route.trigger),
   );
-  if (command?.kind !== 'compact' || !input.handleActiveControlCommand) {
+  if (
+    (command?.kind !== 'compact' &&
+      command?.kind !== 'stop' &&
+      command?.kind !== 'new') ||
+    !input.handleActiveControlCommand
+  ) {
     return false;
   }
   const controlAllowlistCfg = loadSenderControlAllowlist();
@@ -95,18 +110,29 @@ export function createActiveCompactRouteHandlers(input: {
   route: {
     folder: string;
     trigger?: string;
+    requiresTrigger?: boolean;
     conversationKind?: 'dm' | 'channel';
     providerAccountId?: string;
   };
   chatJid: string;
   queueJid: string;
-  handleActiveControlCommand?: ActiveCompactHandler;
+  handleActiveControlCommand?: ActiveControlCommandHandler;
+  getTriggerPattern: TriggerPatternFor;
 }) {
   return {
     isActiveControlMessage: (message: NewMessage) =>
       isActiveCompactRouteMessage({ ...input, message }),
-    handleActiveControlMessage: (message: NewMessage) =>
-      handleActiveCompactRouteMessage({ ...input, message }),
+    handleActiveControlMessage: (
+      message: NewMessage,
+      beforeSideEffect: () => Promise<boolean>,
+    ) =>
+      handleActiveCompactRouteMessage({
+        ...input,
+        message,
+        beforeSideEffect,
+      }),
+    senderMayTrigger: (message: NewMessage) =>
+      senderMayTrigger(input.route, input.chatJid, message),
   };
 }
 
@@ -116,6 +142,7 @@ export async function queueActiveCompaction(input: {
   enqueueMessageCheck: () => void;
   sendQueuedReceipt: () => Promise<void>;
   receiptDedupeKey?: string;
+  beforeSideEffect?: () => Promise<boolean | void>;
 }): Promise<boolean> {
   const hasActiveTurn =
     input.hasActiveTurn || (await input.findActiveLiveTurn());
@@ -125,6 +152,7 @@ export async function queueActiveCompaction(input: {
     }
     return false;
   }
+  if ((await input.beforeSideEffect?.()) === false) return false;
   if (
     input.receiptDedupeKey &&
     activeCompactReceipts.has(input.receiptDedupeKey)
@@ -158,6 +186,7 @@ export function queueActiveCompactionForRuntime(input: {
   queueJid: string;
   message?: Pick<NewMessage, 'id' | 'timestamp'>;
   sendQueuedReceipt: () => Promise<void>;
+  beforeSideEffect?: () => Promise<boolean | void>;
 }): Promise<boolean> {
   const messageKey = input.message?.id || input.message?.timestamp;
   return queueActiveCompaction({
@@ -172,6 +201,7 @@ export function queueActiveCompactionForRuntime(input: {
     enqueueMessageCheck: () =>
       input.app.queue.enqueueMessageCheck(input.queueJid),
     sendQueuedReceipt: input.sendQueuedReceipt,
+    beforeSideEffect: input.beforeSideEffect,
     receiptDedupeKey: messageKey
       ? `${input.queueJid}:${messageKey}`
       : undefined,

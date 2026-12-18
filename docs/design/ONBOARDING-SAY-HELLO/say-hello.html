@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<!-- impeccable-disable marquee -- the owner asked for the v2 Say Hello waiting sweep exactly; it marks that Gantry is waiting for the Slack message, stops once it arrives, and is static under reduced motion -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ONBOARDING-SAY-HELLO · Step 4, Say Hello</title>
+<style>
+:root{
+  --canvas:#f2f1ee;--surface:#ffffff;--surface-muted:#f9f8f6;--surface-strong:#edebe7;
+  --text:#1b1a18;--text-secondary:#555350;--text-muted:#6b6863;
+  --border:#e6e4df;--border-strong:#d4d1cb;
+  --ink:#1b1a18;--ink-on:#f7f6f4;
+  --status-success:#5d7f58;
+  /* Step 4 uses the requested branch's green, not the onboarding amber. */
+  --hello-accent:#1c5c46;
+  --focus-ring:#2f6b55;
+  --shadow-panel:0 1px 2px rgb(27 26 24 / 5%);
+  --ease-gantry:cubic-bezier(0.2,0.7,0.2,1);
+  --font-sans:'DM Sans',system-ui,sans-serif;
+  --font-mono:'DM Mono',ui-monospace,monospace;
+  --font-display:'Schibsted Grotesk','DM Sans',system-ui,sans-serif;
+}
+[data-theme=dark]{
+  --canvas:#131211;--surface:#1d1c1a;--surface-muted:#242220;--surface-strong:#2b2926;
+  --text:#f0eeea;--text-secondary:#b5b1aa;--text-muted:#a39f98;
+  --border:#2c2a27;--border-strong:#3b3833;
+  --ink:#f0eeea;--ink-on:#1b1a18;
+  --status-success:#84a87e;
+  --hello-accent:#5fae8c;
+  --focus-ring:#6fbb99;
+  --shadow-panel:0 1px 2px rgb(0 0 0 / 40%);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--canvas);color:var(--text);font:13px/1.5 var(--font-sans)}
+button{font:inherit;color:inherit;cursor:pointer}
+svg{flex:none}
+
+.board{height:100vh;overflow:hidden;padding:26px 36px;display:flex;flex-direction:column;gap:16px}
+.board-head{display:flex;align-items:flex-start;justify-content:space-between;gap:24px}
+.board-head h1{margin:0;font-family:var(--font-display);font-weight:700;font-size:24px;letter-spacing:-0.03em}
+.board-head p{margin:4px 0 0;color:var(--text-secondary);max-width:900px}
+.theme-btn{flex:none;height:32px;padding:0 12px;border:1px solid var(--border-strong);border-radius:8px;background:var(--surface);font-size:12px}
+.boards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px;min-height:0;flex:1}
+.art{display:flex;flex-direction:column;gap:8px;min-height:0}
+.art-label{font-family:var(--font-mono);font-size:12px;color:var(--text-muted)}
+.frame{flex:1;display:grid;place-items:center;min-height:0;border:1px dashed var(--border-strong);border-radius:14px;padding:24px 28px}
+
+/* Step 4 content, as on the requested branch. */
+.hello-step{display:grid;width:min(100%,560px);gap:16px;animation:rise .42s var(--ease-gantry) both}
+.heading{display:grid;justify-items:center;gap:5px;text-align:center}
+.heading h2{margin:0;font-family:var(--font-display);font-size:34px;font-weight:700;letter-spacing:-0.038em;line-height:1.05}
+.heading p{max-width:46ch;margin:0;color:var(--text-secondary);font-size:14.5px;line-height:1.6}
+.card{display:grid;gap:12px;justify-items:center;width:100%;overflow:hidden;border:1px solid var(--border);border-radius:16px;background:var(--surface);box-shadow:var(--shadow-panel);padding:22px 18px;text-align:center}
+.ping{display:flex;width:min(100%,430px);min-width:0;align-items:center;gap:9px;border:1px dashed var(--border-strong);border-radius:10px;background:var(--surface-muted);padding:7px 9px 7px 13px;text-align:left}
+/* Today's code is longer than the branch's, so the message wraps instead of being cut. */
+.ping code{min-width:0;flex:1;overflow-wrap:anywhere;color:var(--text);font-family:var(--font-mono);font-size:12.5px;line-height:1.5}
+.copy{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 10px;border:1px solid var(--border);border-radius:9px;background:var(--surface);font-size:12.8px;font-weight:500;white-space:nowrap}
+.copy svg{width:14px;height:14px}
+.mark{display:grid;grid-template-columns:repeat(3,13px);grid-template-rows:repeat(3,13px);gap:3px}
+.mark i{border-radius:2px;background:var(--surface-strong)}
+.mark i:nth-child(3),.mark i:nth-child(5),.mark i:nth-child(7){background:var(--ink)}
+.mark i:nth-child(9){background:var(--hello-accent)}
+.sweep{width:min(100%,230px);height:3px;overflow:hidden;border-radius:999px;background:var(--surface-strong)}
+.sweep i{display:block;width:40%;height:100%;border-radius:inherit;background:var(--hello-accent);animation:sweep 1.9s ease-in-out infinite}
+.status{display:inline-flex;align-items:center;gap:6px;margin:0;font-size:13px}
+.status svg{width:16px;height:16px;color:var(--status-success)}
+.actions{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:6px;border-top:1px solid var(--border);padding-top:18px}
+.btn{display:inline-flex;min-height:40px;align-items:center;justify-content:center;gap:8px;border-radius:9px;padding:0 18px;font-size:13px;font-weight:500;text-decoration:none}
+.btn svg{width:15px;height:15px}
+.btn.secondary{border:1px solid var(--border-strong);background:var(--surface);color:var(--text-secondary)}
+.btn.primary{border:1px solid var(--ink);background:var(--ink);color:var(--ink-on)}
+.btn:disabled{cursor:not-allowed;opacity:.5}
+
+@keyframes sweep{from{transform:translateX(-110%)}to{transform:translateX(280%)}}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.hello-step,.sweep i{animation:none}}
+</style>
+</head>
+<body>
+<main class="board" aria-labelledby="board-title">
+  <header class="board-head">
+    <div>
+      <h1 id="board-title">Say Hello · step 4 from the requested design</h1>
+      <p>The Slack message is ready when the step opens. People copy it, send it in the channel chosen in step 3, and wait here. The green bar moves until the reply arrives and setup finishes, then the status reads "Ready" and the console opens.</p>
+    </div>
+    <button class="theme-btn" type="button" onclick="document.documentElement.dataset.theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'">Toggle theme</button>
+  </header>
+
+  <div class="boards">
+    <section class="art" aria-labelledby="art-a">
+      <span class="art-label" id="art-a">A · Waiting for the Slack message</span>
+      <div class="frame">
+        <section class="hello-step" aria-labelledby="title-a">
+          <header class="heading">
+            <h2 id="title-a">Ping Alex</h2>
+            <p>Open the selected Slack conversation and send this exact message from the approver account. Gantry waits here until it lands.</p>
+          </header>
+          <article class="card">
+            <div class="ping">
+              <code>@Alex are you there? · GANTRY-7F3A9C21E04B6D85A1C3F09E27B4D6A8</code>
+              <button class="copy" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>Copy</button>
+            </div>
+            <span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+            <span class="sweep" aria-hidden="true"><i></i></span>
+            <p class="status" role="status">Waiting for your Slack message</p>
+          </article>
+          <footer class="actions">
+            <button class="btn secondary" type="button">Back</button>
+            <button class="btn primary" type="button" disabled>Open the console<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
+          </footer>
+        </section>
+      </div>
+    </section>
+
+    <section class="art" aria-labelledby="art-b">
+      <span class="art-label" id="art-b">B · Reply arrived and setup finished</span>
+      <div class="frame">
+        <section class="hello-step" aria-labelledby="title-b">
+          <header class="heading">
+            <h2 id="title-b">Ping Alex</h2>
+            <p>Open the selected Slack conversation and send this exact message from the approver account. Gantry waits here until it lands.</p>
+          </header>
+          <article class="card">
+            <div class="ping">
+              <code>@Alex are you there? · GANTRY-7F3A9C21E04B6D85A1C3F09E27B4D6A8</code>
+              <button class="copy" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>Copy</button>
+            </div>
+            <span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+            <p class="status" role="status"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Ready</p>
+          </article>
+          <footer class="actions">
+            <button class="btn secondary" type="button">Back</button>
+            <a class="btn primary" href="#">Open the console<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a>
+          </footer>
+        </section>
+      </div>
+    </section>
+  </div>
+</main>
+</body>
+</html>

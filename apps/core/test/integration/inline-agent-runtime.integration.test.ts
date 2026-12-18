@@ -190,6 +190,7 @@ import { createPostgresIntegrationRuntime } from '../harness/postgres-integratio
 import { hasPostgresIntegrationDatabase } from '../harness/postgres-integration-runtime.js';
 import { startTestControlServer } from '../harness/control-http-server.js';
 import { createFakeChannelRuntime } from '../harness/fake-channel.js';
+import { getTriggerPattern } from '@core/config/index.js';
 
 const group: ConversationRoute = {
   name: 'Inline integration agent',
@@ -284,6 +285,8 @@ function scriptedCoreTools(events: string[]) {
         decidedBy: 'integration-approver',
       },
     })),
+    // The conversation route exists and no safety judge is wired.
+    permissionGate: { routeRefusal: () => undefined },
     publishRuntimeEvent: vi.fn(async (event) => {
       events.push(event.eventType);
     }),
@@ -1027,7 +1030,10 @@ maybeDescribe('inline session turns through the control API', () => {
     | undefined;
   const mcpCalls: Array<Record<string, unknown>> = [];
   const gatewayCalls: string[] = [];
-  const liveTurnIds: string[] = [];
+  let admissionLoop:
+    | import('@core/runtime/live-admission-work-loop.js').LiveAdmissionWorkLoopHandle
+    | undefined;
+  let shutdownQueue: (() => Promise<void>) | undefined;
   const runIds: string[] = [];
   const workerId = 'worker:inline-stage-2d-itest';
   let channelEffects: ReturnType<typeof createFakeChannelRuntime>;
@@ -1079,6 +1085,7 @@ maybeDescribe('inline session turns through the control API', () => {
       ops: {} as never,
       repositories: {} as never,
       runtimeEvents: getRuntimeEventExchange(),
+      getTriggerPattern,
       now: () => '2026-07-10T00:00:00.000Z' as never,
       createId: () => 'inline-stage-2d-event',
       stableHash: (input) => createHash('sha256').update(input).digest('hex'),
@@ -1131,7 +1138,7 @@ maybeDescribe('inline session turns through the control API', () => {
       ]),
       runnerSandboxProvider: new DirectRunnerSandboxProvider(),
       publishRuntimeEvent: (event) =>
-        runtime.runtimeEvents.publish(event as never),
+        getRuntimeEventExchange().publish(event as never),
       runAgent: ((runGroup, input, onProcess, onOutput, options) =>
         runInlineAgent(
           runGroup,
@@ -1178,6 +1185,7 @@ maybeDescribe('inline session turns through the control API', () => {
     wireInlineAgentLoopTools({
       app,
       channelWiring: {
+        getRuntimeAppId: () => 'default',
         sendMessage: channelEffects.runtime.sendMessage,
         requestPermissionApproval: async (request) => ({
           kind: 'decision' as const,
@@ -1206,49 +1214,68 @@ maybeDescribe('inline session turns through the control API', () => {
       getMcpServerRepository: () =>
         ({ appendAuditEvent: vi.fn(async () => undefined) }) as never,
       publishRuntimeEvent: (event) =>
-        runtime.runtimeEvents.publish(event as never),
+        getRuntimeEventExchange().publish(event as never),
       warn: vi.fn(),
     });
 
-    queue.setProcessMessagesFn(async (queueJid, processOptions) => {
-      const route = app.getConversationRoutes()[queueJid];
-      if (!route) return true;
-      const turnContext = await runtime.ops.getAgentTurnContext({
-        appId: 'app-inline-itest',
-        agentFolder: route.folder,
-        executionProviderId: 'anthropic:claude-agent-sdk' as never,
-        conversationJid: queueJid,
-      });
-      const runId = await runtime.ops.createSessionAgentRun({
-        agentSessionId: turnContext.agentSessionId,
-        executionProviderId: 'anthropic:claude-agent-sdk' as never,
-        cause: 'message',
-      });
-      if (!runId) throw new Error('Failed to create the integration run.');
-      runIds.push(runId);
-      const liveTurnId = `live-turn:inline-itest:${liveTurnIds.length + 1}`;
-      liveTurnIds.push(liveTurnId);
-      await runtime.repositories.liveTurns.claimLiveTurn({
-        id: liveTurnId,
-        scope: {
-          appId: 'app-inline-itest',
-          agentSessionId: turnContext.agentSessionId,
-          conversationId: queueJid,
-          threadId: null,
+    const { buildLiveAdmissionProcessor } =
+      await import('@core/app/bootstrap/live-execution.js');
+    const { LiveTurnAuthority } =
+      await import('@core/runtime/live-turn-authority.js');
+    const processor = buildLiveAdmissionProcessor({
+      appId: 'default',
+      inputRepository: runtime.repositories.liveTurns,
+      liveTurnAuthority: new LiveTurnAuthority({
+        leaseDeps: {
+          liveTurns: runtime.repositories.liveTurns,
+          coordination: runtime.repositories.workerCoordination,
+          workerInstanceId: workerId,
         },
-        workerInstanceId: workerId,
-        runId,
-      });
-      const completed = await app.processGroupMessages(queueJid, {
-        ...processOptions,
-        existingRunId: runId,
-      });
-      await runtime.repositories.liveTurns.transitionLiveTurnState({
-        id: liveTurnId,
-        toState: completed ? 'completed' : 'failed',
-        fromStates: ['claimed', 'running'],
-      });
-      return completed;
+        slotCapacity: () => 1,
+      }),
+      app,
+      opsRepository: {
+        getAgentTurnContext: (input) => runtime.ops.getAgentTurnContext(input),
+        completeSessionAgentRun: (input) =>
+          runtime.ops.completeSessionAgentRun(input),
+        createSessionAgentRun: async (input) => {
+          const runId = await runtime.ops.createSessionAgentRun(input);
+          if (runId) runIds.push(runId);
+          return runId;
+        },
+      },
+      executionAdapter,
+      messageFetchPageSize: 50,
+      timezone: 'UTC',
+      enqueueMessageCheck: (queueJid) => queue.enqueueMessageCheck(queueJid),
+      warn: vi.fn(),
+      getTriggerPattern,
+    });
+    shutdownQueue = () => queue.shutdown(0);
+    const { startLiveAdmissionWorkLoop } =
+      await import('@core/runtime/live-admission-work-loop.js');
+    admissionLoop = startLiveAdmissionWorkLoop({
+      appId: 'default',
+      liveAdmissions: runtime.repositories.liveTurns,
+      workerInstanceId: workerId,
+      beforePoll: () => app.loadState(),
+      messageLoopDeps: {
+        appId: 'default',
+        inputRepository: runtime.repositories.liveTurns,
+        getConversationRoutes: app.getConversationRoutes,
+        getTriggerPattern,
+        hasChannel: () => true,
+        setTyping: channelEffects.runtime.setTyping,
+        sendProgressUpdate: channelEffects.runtime.sendProgressUpdate,
+        queue: {
+          sendMessage: queue.sendMessage.bind(queue),
+          closeStdin: queue.closeStdin.bind(queue),
+          enqueueMessageCheck: async (queueJid) =>
+            (await processor(queueJid)) === true,
+        },
+        opsRepository: runtime.ops,
+      },
+      warn: vi.fn(),
     });
 
     controlServer = await startTestControlServer({
@@ -1257,12 +1284,15 @@ maybeDescribe('inline session turns through the control API', () => {
       scopes: ['sessions:read', 'sessions:write'],
       runtimeApp: app,
       liveExecution: false,
-      liveTurnsEnabled: false,
+      liveTurnsEnabled: true,
     });
   }, 60_000);
 
   afterAll(async () => {
     await controlServer?.close();
+    await admissionLoop?.stop();
+    await admissionLoop?.done;
+    await shutdownQueue?.();
     await close(mcpServer);
     await close(gatewayServer);
     await runtime?.cleanup();
@@ -1313,6 +1343,7 @@ maybeDescribe('inline session turns through the control API', () => {
         },
       );
       expect(response.status).toBe(202);
+      admissionLoop!.trigger();
       await vi.waitFor(
         async () => {
           const runId = runIds[runIndex];
@@ -1449,11 +1480,6 @@ maybeDescribe('inline session turns through the control API', () => {
       },
       { timeout: 20_000, interval: 50 },
     );
-    for (const liveTurnId of liveTurnIds) {
-      await expect(
-        runtime.repositories.liveTurns.getLiveTurnById(liveTurnId),
-      ).resolves.toMatchObject({ state: 'completed' });
-    }
   }, 60_000);
 
   it('persists child runs for inline and worker delegation targets', async () => {

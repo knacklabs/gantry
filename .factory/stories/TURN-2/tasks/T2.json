@@ -1,0 +1,73 @@
+{
+  "branch": "task/TURN-2-T2",
+  "chat": {
+    "approval": "a930c0de53d2dba1e5b8491aba7b6ccf1fa14b9964d6ec3a25956b1f0782d558",
+    "claude": null,
+    "conversation": "01a26f0c-1953-7071-a860-626df349df99",
+    "head": null,
+    "start": "a8ed1ec9acbb717b9c3b66ac13b0b7c5f1e93ab7"
+  },
+  "human_touches": 0,
+  "known": [
+    {
+      "area": "apps/core/test/agent-e2e/scenarios/haiku-turn.agent-e2e.test.ts",
+      "file": "apps/core/test/agent-e2e/scenarios/haiku-turn.agent-e2e.test.ts",
+      "gain": 4,
+      "harm": 3,
+      "line": 278,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Gate: functional check",
+      "work": 2
+    }
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "b30164a976531682a29edffce0e7674a2ab07daa6641a8fe1c9b0f31b4884d6f",
+    "changed": "f819f59e75bd95683d70a28219e4b6e977bed3df2e4d2097a0595a6b359284cd",
+    "commit": "777f2d1bc26a2f45aafaf95c4da292676b363dba",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "5f12fd17-b8fc-4e97-b5a8-231ea2f94187",
+    "last_finding_number": 1,
+    "status": "clean"
+  },
+  "round": 2,
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-13T10:51:49.397068+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-13T10:56:31.721082+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-13T11:15:28.026613+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-13T11:15:45.072668+00:00",
+      "round": 2,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-13T11:31:54.058036+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": "0c226ae9-8b44-4adb-8dc8-f0f6da6341b2",
+    "head": "d3d334d678009ac36512c01006c7d511221e0beb",
+    "keys": {},
+    "round": 1
+  },
+  "touch_tracking": true,
+  "worker": "codex"
+}

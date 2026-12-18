@@ -59,11 +59,15 @@ export function AgentSetupCatalog({
   return (
     <>
       {kind === 'sources' ? (
-        <div className="flex gap-[5px]" role="tablist" aria-label="Source type">
+        <div
+          className="flex flex-wrap gap-1"
+          role="tablist"
+          aria-label="Source type"
+        >
           <Button
             aria-selected={sourceTab === 'skills'}
             role="tab"
-            className={`h-[34px] min-w-[140px] justify-between gap-[7px] rounded-md px-3 text-[12.5px] ${
+            className={`h-[34px] min-w-[140px] justify-between gap-2 rounded-md px-3 text-[12.5px] ${
               sourceTab === 'skills'
                 ? '!border !border-text bg-surface-strong text-text hover:bg-surface-strong'
                 : ''
@@ -73,14 +77,14 @@ export function AgentSetupCatalog({
             onClick={() => onSourceTabChange('skills')}
           >
             <span>Skills</span>
-            <Badge className="h-[22px] border-border-strong bg-surface-muted px-2 font-mono text-[9.5px] font-semibold text-text-secondary">
+            <Badge className="h-[22px] border-border-strong bg-surface-muted px-2 font-mono text-[9.5px] font-medium text-text-secondary">
               {selected.filter((id) => id.startsWith('skill:')).length} selected
             </Badge>
           </Button>
           <Button
             aria-selected={sourceTab === 'mcp'}
             role="tab"
-            className={`h-[34px] min-w-[140px] justify-between gap-[7px] rounded-md px-3 text-[12.5px] ${
+            className={`h-[34px] min-w-[140px] justify-between gap-2 rounded-md px-3 text-[12.5px] ${
               sourceTab === 'mcp'
                 ? '!border !border-text bg-surface-strong text-text hover:bg-surface-strong'
                 : ''
@@ -90,7 +94,7 @@ export function AgentSetupCatalog({
             onClick={() => onSourceTabChange('mcp')}
           >
             <span>MCP servers</span>
-            <Badge className="h-[22px] border-border-strong bg-surface-muted px-2 font-mono text-[9.5px] font-semibold text-text-secondary">
+            <Badge className="h-[22px] border-border-strong bg-surface-muted px-2 font-mono text-[9.5px] font-medium text-text-secondary">
               {selected.filter((id) => id.startsWith('mcp:')).length} selected
             </Badge>
           </Button>
@@ -98,7 +102,7 @@ export function AgentSetupCatalog({
       ) : (
         <>
           <AgentDrawer
-            bodyClassName="grid min-h-0 flex-1 content-start gap-[18px] overflow-y-auto p-5"
+            bodyClassName="grid min-h-0 flex-1 content-start gap-5 overflow-y-auto p-5"
             description="A connected source is not automatic permission."
             eyebrow="Step 3 help"
             footer={
@@ -112,7 +116,7 @@ export function AgentSetupCatalog({
           >
             <div
               aria-label="Sources expose tools, capabilities authorize actions, and runtime gates remain in force"
-              className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1fr)] items-stretch gap-[7px]"
+              className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1fr)] items-stretch gap-2"
             >
               <AccessStage
                 description="Expose reviewed tools and information to the AI employee."
@@ -130,10 +134,10 @@ export function AgentSetupCatalog({
               />
             </div>
             <section>
-              <h3 className="mb-[13px] text-[12px] font-semibold text-text">
+              <h3 className="mb-3 text-[12px] font-medium text-text">
                 The practical rules
               </h3>
-              <div className="grid gap-[13px]">
+              <div className="grid gap-3">
                 <AccessRule
                   mark="S"
                   description="A source can be available while all of its actions remain unavailable to this AI employee."
@@ -157,7 +161,7 @@ export function AgentSetupCatalog({
               </div>
             </section>
             <section>
-              <h3 className="mb-2 text-[12px] font-semibold text-text">
+              <h3 className="mb-2 text-[12px] font-medium text-text">
                 Current setup
               </h3>
               <div className="grid gap-2 rounded-md border border-border bg-surface-muted p-3">
@@ -171,8 +175,8 @@ export function AgentSetupCatalog({
                 />
               </div>
             </section>
-            <div className="rounded-md border border-status-attention/50 bg-status-attention-soft px-[11px] py-[10px] text-[10.5px] leading-[1.5] text-text">
-              <strong>No changes happen here.</strong>
+            <div className="rounded-md border border-status-attention/50 bg-status-attention-soft p-3 text-[10.5px] leading-[1.5] text-text">
+              <strong className="font-medium">No changes happen here.</strong>
               <br />
               This drawer only explains the access model. Close it to continue
               choosing capabilities.
@@ -209,7 +213,7 @@ export function AgentSetupCatalog({
           }
         >
           {kind === 'sources' ? (
-            <div className="sticky top-0 z-10 grid grid-cols-[32px_1.2fr_1.4fr_.8fr] gap-3 border-b border-border bg-surface-muted px-3 py-2 font-mono text-[10px] font-semibold tracking-wide text-text-secondary uppercase">
+            <div className="sticky top-0 z-10 grid grid-cols-[32px_1.2fr_1.4fr_.8fr] gap-3 border-b border-border bg-surface-muted px-3 py-2 font-mono text-[10px] font-medium tracking-wide text-text-secondary">
               <span />
               <span>{sourceTab === 'skills' ? 'Skill' : 'MCP server'}</span>
               <span>
@@ -231,10 +235,8 @@ export function AgentSetupCatalog({
                 checked={selected.includes(item.id)}
                 onCheckedChange={() => onToggle(item.id)}
               />
-              <span
-                className={kind === 'sources' ? 'grid gap-0.5' : 'grid gap-1'}
-              >
-                <strong className="text-sm">{item.label}</strong>
+              <span className="grid gap-1">
+                <strong className="font-medium text-sm">{item.label}</strong>
                 <span className="text-xs text-text-secondary">
                   {item.group.toLowerCase()} · reviewed inventory
                 </span>
@@ -248,8 +250,8 @@ export function AgentSetupCatalog({
                 <span
                   className={
                     item.status === 'disabled'
-                      ? 'rounded-full border border-status-attention/40 bg-status-attention-soft px-2 py-1 text-center text-[11px] font-semibold text-status-attention'
-                      : 'rounded-full border border-status-success/40 bg-status-success-soft px-2 py-1 text-center text-[11px] font-semibold text-status-success'
+                      ? 'rounded-full border border-status-attention/40 bg-status-attention-soft px-2 py-1 text-center text-[11px] font-medium text-status-attention'
+                      : 'rounded-full border border-status-success/40 bg-status-success-soft px-2 py-1 text-center text-[11px] font-medium text-status-success'
                   }
                 >
                   {item.status === 'installed'
@@ -269,14 +271,14 @@ export function AgentSetupCatalog({
         </p>
       ) : null}
       {kind === 'sources' ? (
-        <div className="flex items-center justify-between gap-3 rounded-lg border border-status-attention/40 bg-status-attention-soft p-3 text-sm">
-          <span>
-            <strong>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-status-attention/40 bg-status-attention-soft p-3 text-sm">
+          <span className="flex-1 basis-52">
+            <strong className="font-medium">
               {selected.filter((id) => id.startsWith('skill:')).length} skills ·{' '}
               {selected.filter((id) => id.startsWith('mcp:')).length} MCP
               servers selected
             </strong>
-            <span className="mt-0.5 block text-text-secondary">
+            <span className="mt-1 block text-text-secondary">
               Selections are saved independently and become available next run.
             </span>
           </span>
@@ -293,10 +295,12 @@ export function AgentSetupCatalog({
         </div>
       ) : null}
       {kind === 'capabilities' ? (
-        <div className="flex items-center justify-between gap-3 rounded-lg border border-status-attention/40 bg-status-attention-soft p-3 text-sm">
-          <span>
-            <strong>{selected.length} capabilities selected</strong>
-            <span className="mt-0.5 block text-text-secondary">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-status-attention/40 bg-status-attention-soft p-3 text-sm">
+          <span className="flex-1 basis-52">
+            <strong className="font-medium">
+              {selected.length} capabilities selected
+            </strong>
+            <span className="mt-1 block text-text-secondary">
               Connected sources provide tools. Allowed capabilities authorize
               actions.
             </span>
@@ -345,8 +349,8 @@ function AccessStage({
   title: string;
 }) {
   return (
-    <div className="min-w-0 rounded-md border border-border bg-surface-muted px-[9px] py-[11px]">
-      <strong className="mb-[5px] block text-[11.5px] text-text">
+    <div className="min-w-0 rounded-md border border-border bg-surface-muted px-2 py-3">
+      <strong className="font-medium mb-1 block text-[11.5px] text-text">
         {title}
       </strong>
       <span className="block text-[10px] leading-[1.4] text-text-secondary">
@@ -366,12 +370,12 @@ function AccessRule({
   title: string;
 }) {
   return (
-    <div className="grid grid-cols-[22px_minmax(0,1fr)] gap-[9px]">
-      <span className="grid size-[22px] place-items-center rounded-full bg-surface-strong font-mono text-[10px] font-bold text-text-secondary">
+    <div className="grid grid-cols-[22px_minmax(0,1fr)] gap-2">
+      <span className="grid size-[22px] place-items-center rounded-full bg-surface-strong font-mono text-[10px] font-medium text-text-secondary">
         {mark}
       </span>
       <div>
-        <strong className="mb-[3px] block text-[12px] text-text">
+        <strong className="font-medium mb-1 block text-[12px] text-text">
           {title}
         </strong>
         <p className="m-0 text-[11px] leading-[1.5] text-text-secondary">
@@ -386,7 +390,7 @@ function AccessSummary({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex min-h-7 items-center justify-between gap-3 border-t border-border py-1 text-[10.5px] first:border-t-0 first:pt-0 last:pb-0">
       <span>{label}</span>
-      <strong className="text-text">{value}</strong>
+      <strong className="font-medium text-text">{value}</strong>
     </div>
   );
 }

@@ -13,7 +13,7 @@ import {
 import type {
   LiveAdmissionWorkItem,
   LiveAdmissionClaimInput,
-  LiveAdmissionInputScope,
+  LiveAdmissionWorkItemRepository,
   LiveAdmissionWorkItemEnqueueResult,
   LiveTurn,
   LiveTurnAgentRunCompletion,
@@ -32,22 +32,29 @@ import {
 } from '../../../../domain/ports/live-turns.js';
 import { nowIso as currentIso } from '../../../../shared/time/datetime.js';
 import * as pgSchema from '../schema/schema.js';
-import type { CanonicalDb } from './canonical-graph-repository.postgres.js';
+import type { InboundStopScope } from '../../../../domain/ports/inbound-events.js';
+import type {
+  CanonicalDb,
+  CanonicalExecutor,
+} from './canonical-graph-repository.postgres.js';
 import { activeRunLeaseFence } from './run-lease-fence.postgres.js';
 import {
   claimLiveAdmissionWorkItems,
   consumeAll,
+  consumeInputItem,
   deleteExpiredTerminalLiveAdmissionWorkItems,
   deferLiveAdmissionWorkItem,
   enqueueLiveAdmissionWorkItem,
+  listUnconsumedLiveAdmissionQueueJids,
+  nextLiveAdmissionDueAt,
   renewLiveAdmissionWorkItemClaim,
-  releaseInput,
   settleLiveAdmissionWorkItem,
-  takeInput,
 } from './live-admission-work-item-repository.postgres.js';
+import { takeInput, commitInput, releaseInput } from './live-input.postgres.js';
 import { getOldestWaitingLiveAdmission as queryOldestWaitingLiveAdmission } from './live-waiting-admission-query.postgres.js';
 import {
   appendLiveTurnCommand as appendLiveTurnCommandRow,
+  settleLiveTurnCommand,
   toLiveTurnCommand,
 } from './live-turn-command-row.postgres.js';
 import {
@@ -55,44 +62,9 @@ import {
   settleRunLeaseTx,
 } from './worker-coordination-lease.postgres.js';
 
-type LiveTurnRow = typeof pgSchema.liveTurnsPostgres.$inferSelect;
-type EnqueueLiveAdmissionWorkItemInput = Parameters<
-  LiveTurnCoordinationRepository['enqueueLiveAdmissionWorkItem']
->[0];
-type RenewLiveAdmissionWorkItemClaimInput = Parameters<
-  LiveTurnCoordinationRepository['renewLiveAdmissionWorkItemClaim']
->[0];
+import { toLiveTurn, type LiveTurnRow } from './live-turn-row.postgres.js';
 
 const TERMINAL_STATES = [...LIVE_TURN_TERMINAL_STATES];
-
-function toLiveTurn(row: LiveTurnRow): LiveTurn {
-  return {
-    id: row.id,
-    scopeKey: row.scopeKey,
-    appId: row.appId,
-    agentSessionId: row.agentSessionId,
-    conversationId: row.conversationId,
-    threadId: row.threadId,
-    runId: row.runId,
-    state: row.state as LiveTurnState,
-    pendingMessage: (row.pendingMessageJson ?? null) as Record<
-      string,
-      unknown
-    > | null,
-    stopAliasJids: Array.isArray(row.stopAliasJidsJson)
-      ? (row.stopAliasJidsJson as string[])
-      : [],
-    requiredContinuationUserId: row.requiredContinuationUserId,
-    retryCount: row.retryCount,
-    nextCommandSeq: row.nextCommandSeq,
-    workerInstanceId: row.workerInstanceId,
-    leaseToken: row.leaseToken,
-    fencingVersion: row.fencingVersion,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
-    endedAt: row.endedAt,
-  };
-}
 
 export class PostgresLiveTurnRepository implements LiveTurnCoordinationRepository {
   constructor(
@@ -101,27 +73,42 @@ export class PostgresLiveTurnRepository implements LiveTurnCoordinationRepositor
     private readonly maxLiveAdmissionBacklog = 100,
   ) {}
 
-  async takeInput(input: {
-    scope: LiveAdmissionInputScope;
-    consumedBy: string;
-    limit: number;
-  }): Promise<LiveAdmissionWorkItem[]> {
+  async takeInput(
+    input: Parameters<typeof takeInput>[1],
+  ): Promise<LiveAdmissionWorkItem[]> {
     return takeInput(this.db, input);
   }
 
-  async releaseInput(input: { consumedBy: string }): Promise<number> {
+  async listUnconsumedLiveAdmissionQueueJids(input: {
+    appId: string;
+  }): Promise<string[]> {
+    return listUnconsumedLiveAdmissionQueueJids(this.db, input);
+  }
+
+  async consumeInputItem(
+    input: Parameters<typeof consumeInputItem>[1],
+  ): Promise<boolean> {
+    return consumeInputItem(this.db, input);
+  }
+
+  async releaseInput(
+    input: Parameters<LiveAdmissionWorkItemRepository['releaseInput']>[0],
+  ): Promise<number> {
     return releaseInput(this.db, input);
   }
 
-  async consumeAll(input: {
-    scope: LiveAdmissionInputScope;
-    consumedBy: string;
-  }): Promise<number> {
+  commitInput(input: Parameters<typeof commitInput>[1]) {
+    return commitInput(this.db, input);
+  }
+
+  async consumeAll(input: Parameters<typeof consumeAll>[1]): Promise<number> {
     return consumeAll(this.db, input);
   }
 
   async enqueueLiveAdmissionWorkItem(
-    input: EnqueueLiveAdmissionWorkItemInput,
+    input: Parameters<
+      LiveTurnCoordinationRepository['enqueueLiveAdmissionWorkItem']
+    >[0],
   ): Promise<LiveAdmissionWorkItemEnqueueResult> {
     return enqueueLiveAdmissionWorkItem(
       this.db,
@@ -136,8 +123,14 @@ export class PostgresLiveTurnRepository implements LiveTurnCoordinationRepositor
     return claimLiveAdmissionWorkItems(this.db, input);
   }
 
+  async nextLiveAdmissionDueAt(input: {
+    appId: string;
+  }): Promise<string | null> {
+    return nextLiveAdmissionDueAt(this.db, input);
+  }
+
   async renewLiveAdmissionWorkItemClaim(
-    input: RenewLiveAdmissionWorkItemClaimInput,
+    input: Parameters<typeof renewLiveAdmissionWorkItemClaim>[1],
   ): Promise<boolean> {
     return renewLiveAdmissionWorkItemClaim(this.db, input);
   }
@@ -519,6 +512,11 @@ export class PostgresLiveTurnRepository implements LiveTurnCoordinationRepositor
           .set(runUpdates)
           .where(eq(pgSchema.agentRunsPostgres.id, turn.runId));
       }
+      // A runner can exit with an accepted continuation still unread.
+      await releaseInput(tx, {
+        consumedBy: `turn:${turn.runId}`,
+        includeFollowUps: true,
+      });
       await tx
         .update(turns)
         .set({ state: input.turnState, updatedAt: now, endedAt: now })
@@ -534,30 +532,57 @@ export class PostgresLiveTurnRepository implements LiveTurnCoordinationRepositor
   }): Promise<boolean> {
     const now = input.now ?? currentIso();
     const turns = pgSchema.liveTurnsPostgres;
-    const rows = await this.db
-      .update(turns)
-      .set({
-        state: 'recovered',
-        workerInstanceId: input.lease.workerInstanceId,
-        leaseToken: input.lease.leaseToken,
-        fencingVersion: input.lease.fencingVersion,
-        retryCount: sql`${turns.retryCount} + 1`,
-        updatedAt: now,
-      })
-      .where(
-        and(
-          eq(turns.id, input.id),
-          notInArray(turns.state, TERMINAL_STATES),
-          // The takeover lease must outrank whatever the turn last saw; the
-          // run lease claim already serialized recovery, this guards replays.
-          or(
-            isNull(turns.fencingVersion),
-            sql`${turns.fencingVersion} < ${input.lease.fencingVersion}`,
+    return this.db.transaction(async (tx) => {
+      const rows = await tx
+        .update(turns)
+        .set({
+          state: 'recovered',
+          workerInstanceId: input.lease.workerInstanceId,
+          leaseToken: input.lease.leaseToken,
+          fencingVersion: input.lease.fencingVersion,
+          retryCount: sql`${turns.retryCount} + 1`,
+          updatedAt: now,
+        })
+        .where(
+          and(
+            eq(turns.id, input.id),
+            notInArray(turns.state, TERMINAL_STATES),
+            // The takeover lease must outrank whatever the turn last saw; the
+            // run lease claim already serialized recovery, this guards replays.
+            or(
+              isNull(turns.fencingVersion),
+              sql`${turns.fencingVersion} < ${input.lease.fencingVersion}`,
+            ),
           ),
-        ),
-      )
-      .returning({ id: turns.id });
-    return rows.length > 0;
+        )
+        .returning({ runId: turns.runId });
+      const turn = rows[0];
+      if (!turn) return false;
+      if (turn.runId) {
+        // An admission-backed command must not replay alongside its returned message.
+        const commands = pgSchema.liveTurnCommandsPostgres;
+        await tx
+          .update(commands)
+          .set({
+            status: 'rejected',
+            appliedAt: now,
+            rejectedReason: 'The previous runner stopped.',
+          })
+          .where(
+            and(
+              eq(commands.liveTurnId, input.id),
+              eq(commands.status, 'pending'),
+              eq(commands.commandType, 'continuation'),
+              sql`${commands.payloadJson} ? 'admissionItemId'`,
+            ),
+          );
+        await releaseInput(tx, {
+          consumedBy: `turn:${turn.runId}`,
+          includeFollowUps: true,
+        });
+      }
+      return true;
+    });
   }
 
   async listRecoverableLiveTurns(input: {
@@ -680,69 +705,50 @@ export class PostgresLiveTurnRepository implements LiveTurnCoordinationRepositor
     return rows.length > 0;
   }
 
-  async markLiveTurnCommandApplied(input: {
-    id: string;
-    appliedByWorkerId: string;
-    fence?: LiveTurnLeaseFence;
-    now?: string;
-  }): Promise<boolean> {
-    const now = input.now ?? currentIso();
-    const commands = pgSchema.liveTurnCommandsPostgres;
-    const turns = pgSchema.liveTurnsPostgres;
-    const rows = await this.db
-      .update(commands)
-      .set({
-        status: 'applied',
-        appliedByWorkerId: input.appliedByWorkerId,
-        appliedAt: now,
-      })
-      .where(
-        and(
-          eq(commands.id, input.id),
-          eq(commands.status, 'pending'),
-          input.fence
-            ? activeRunLeaseFence({
-                runId: sql`(SELECT ${turns.runId} FROM ${turns} WHERE ${turns.id} = ${commands.liveTurnId})`,
-                fence: input.fence,
-                now,
-              })
-            : undefined,
-        ),
-      )
-      .returning({ id: commands.id });
-    return rows.length > 0;
+  markLiveTurnCommandApplied(
+    input: Parameters<
+      LiveTurnCoordinationRepository['markLiveTurnCommandApplied']
+    >[0],
+  ) {
+    return settleLiveTurnCommand(this.db, input);
   }
 
-  async markLiveTurnCommandRejected(input: {
-    id: string;
-    reason: string;
-    fence?: LiveTurnLeaseFence;
-    now?: string;
-  }): Promise<boolean> {
-    const now = input.now ?? currentIso();
-    const commands = pgSchema.liveTurnCommandsPostgres;
-    const turns = pgSchema.liveTurnsPostgres;
-    const rows = await this.db
-      .update(commands)
-      .set({
-        status: 'rejected',
-        rejectedReason: input.reason,
-        appliedAt: now,
-      })
-      .where(
-        and(
-          eq(commands.id, input.id),
-          eq(commands.status, 'pending'),
-          input.fence
-            ? activeRunLeaseFence({
-                runId: sql`(SELECT ${turns.runId} FROM ${turns} WHERE ${turns.id} = ${commands.liveTurnId})`,
-                fence: input.fence,
-                now,
-              })
-            : undefined,
-        ),
-      )
-      .returning({ id: commands.id });
-    return rows.length > 0;
+  markLiveTurnCommandRejected(
+    input: Parameters<
+      LiveTurnCoordinationRepository['markLiveTurnCommandRejected']
+    >[0],
+  ) {
+    return settleLiveTurnCommand(this.db, input);
   }
+}
+
+// A destination is already authorised by the raw control lane. Resolve only
+// its account/agent/session and exact thread, never a process-wide stop alias.
+export async function findInboundStopTarget(
+  tx: CanonicalExecutor,
+  scope: InboundStopScope,
+): Promise<{ id: string } | null> {
+  const turns = pgSchema.liveTurnsPostgres;
+  const sessions = pgSchema.agentSessionsPostgres;
+  const conversations = pgSchema.conversationsPostgres;
+  const [turn] = await tx
+    .select({ id: turns.id })
+    .from(turns)
+    .innerJoin(sessions, eq(sessions.id, turns.agentSessionId))
+    .innerJoin(conversations, eq(conversations.id, sessions.conversationId))
+    .where(
+      and(
+        eq(turns.appId, scope.appId),
+        eq(sessions.appId, scope.appId),
+        eq(conversations.appId, scope.appId),
+        eq(turns.conversationId, scope.conversationId),
+        sql`${turns.threadId} IS NOT DISTINCT FROM ${scope.threadId}`,
+        sql`${sessions.agentId} IS NOT DISTINCT FROM ${scope.agentId}`,
+        sql`${conversations.providerAccountId} IS NOT DISTINCT FROM ${scope.providerAccountId}`,
+        notInArray(turns.state, TERMINAL_STATES),
+      ),
+    )
+    .limit(1)
+    .for('update', { of: turns });
+  return turn ?? null;
 }

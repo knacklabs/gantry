@@ -1,5 +1,14 @@
 import type {
+  InboundAttemptContext,
+  InboundQuestionReply,
+} from '../../domain/ports/inbound-events.js';
+import {
+  bindTelegramPrompt,
+  answerTelegramPrompt,
+} from './pending-interaction-question-recovery.js';
+import type {
   PendingInteraction,
+  TelegramQuestionBinding,
   RunLease,
   PendingInteractionKind,
   PendingInteractionRepository,
@@ -8,6 +17,8 @@ import type {
 } from '../../domain/ports/worker-coordination.js';
 import type {
   PermissionCallbackClaimReference,
+  PermissionApprovalRequest,
+  PermissionApprovalResult,
   QuestionRecoveryEnvelope,
 } from '../../domain/types.js';
 import type { PermissionCardAffordances } from '../../domain/permission-card-affordances.js';
@@ -21,15 +32,19 @@ import {
 import type { PermissionPersistenceBackend } from './pending-interaction-permission-recovery.js';
 import {
   configurePendingInteractionPromptBinding,
+  recoveryPromptId,
   readQuestionRecoveryEnvelope,
 } from './pending-interaction-prompt-binding.js';
-import { configurePendingInteractionPermissionCallbacks } from './pending-interaction-permission-callback.js';
+import {
+  configurePendingInteractionPermissionCallbacks,
+  resolveDurablePermissionInteractionByRequestId,
+} from './pending-interaction-permission-callback.js';
 import {
   questionSelectionsFromPayload,
   serializeQuestionSelections,
 } from './pending-interaction-question-selections.js';
-import { DurableInteractionPersistenceError } from './pending-interaction-persistence-error.js';
 import {
+  interactionResolutionCommand,
   persistPendingInteractionResolution,
   type PendingInteractionResolutionBackend,
   type PendingInteractionResolutionOutcome,
@@ -75,6 +90,76 @@ export function configurePendingInteractionPermissionPersistence(
   permissionPersistence = next;
 }
 export { pendingInteractionIdempotencyKey } from './pending-interaction-idempotency.js';
+
+// Run once when the recovery coordinator takes over. Never block startup
+// on a human response. The binding transaction reserves the last alias
+// before the channel sends, even if another worker saw the same open row.
+export async function recoverUndeliveredPermissionPrompts(
+  appId: string,
+  requestApproval: (
+    request: PermissionApprovalRequest,
+  ) => Promise<PermissionApprovalResult>,
+): Promise<void> {
+  const active = backend;
+  if (!active) return;
+  const pending = await active.repository.listPendingInteractions({ appId });
+  for (const row of pending) {
+    if (
+      row.kind !== 'permission' ||
+      !row.envelopeId ||
+      !row.sourceAgentFolder ||
+      !row.requestId
+    )
+      continue;
+    const group = await active.repository.findPendingPermissionPromptByMember({
+      appId,
+      sourceAgentFolder: row.sourceAgentFolder,
+      requestId: row.requestId,
+    });
+    const prompt = group?.prompt;
+    if (
+      !prompt ||
+      prompt.settlementState !== 'open' ||
+      prompt.externalPromptMessageId ||
+      !prompt.externalPromptProvider ||
+      prompt.providerAliases.length !== 1
+    )
+      continue;
+    const request = {
+      ...prompt.envelope.renderedRequest,
+      [recoveryPromptId]: prompt.id,
+    };
+    void requestApproval(request)
+      .then(async (result) => {
+        if (result.kind === 'delivery_failure') {
+          active.warn?.(
+            { requestId: row.requestId },
+            'Permission prompt resend failed',
+          );
+          return;
+        }
+        const claim = result.decision.permissionCallbackClaim;
+        if (
+          claim &&
+          !(await resolveDurablePermissionInteractionByRequestId({
+            claim,
+            reason: result.decision.reason,
+          }))
+        ) {
+          active.warn?.(
+            { requestId: row.requestId },
+            'Could not apply recovered permission answer',
+          );
+        }
+      })
+      .catch((err) =>
+        active.warn?.(
+          { err, requestId: row.requestId },
+          'Permission prompt recovery failed',
+        ),
+      );
+  }
+}
 
 export async function updatePendingPermissionRememberContext(input: {
   sourceAgentFolder: string;
@@ -245,6 +330,74 @@ async function findPendingQuestionRecord(
   });
 }
 
+export async function saveTelegramQuestionPrompt(
+  input: Omit<TelegramQuestionBinding, 'interactionId' | 'promptMessageId'> & {
+    appId: string;
+    requestId: string;
+    sourceAgentFolder: string;
+  },
+  promptMessageId: string | null,
+) {
+  const active = backend;
+  if (!active) throw new Error('Question storage is unavailable');
+  const pending = await findPendingQuestionRecord(active, input.appId, input);
+  if (!pending) return false;
+  const { requestId, sourceAgentFolder, appId, ...locator } = input;
+  return active.repository.updatePendingInteractionPayload({
+    idempotencyKey: pending.idempotencyKey,
+    interactionId: pending.id,
+    update: (payload) =>
+      bindTelegramPrompt(
+        payload,
+        { ...locator, interactionId: pending.id, promptMessageId },
+        requestId,
+        sourceAgentFolder,
+      ),
+  });
+}
+
+export function applyTelegramQuestionReply(
+  reply: InboundQuestionReply,
+  context: InboundAttemptContext,
+  authorize: (folder: string) => Promise<boolean>,
+) {
+  const active = backend;
+  if (!active) throw new Error('Question storage is unavailable');
+  return active.repository.applyTelegramQuestionReply({
+    reply,
+    context,
+    update: async (row) => {
+      const result = await answerTelegramPrompt(row, reply, authorize);
+      const { effect } = result;
+      if (
+        effect.answers &&
+        row.runId &&
+        row.callbackRoute &&
+        active.liveTurns
+      ) {
+        const turn = await active.liveTurns.findActiveLiveTurnByRunId({
+          runId: row.runId,
+        });
+        if (turn)
+          effect.liveTurnCommand = interactionResolutionCommand(
+            {
+              kind: 'question',
+              appId: row.appId,
+              requestId: effect.requestId,
+              sourceAgentFolder: effect.sourceAgentFolder,
+              idempotencyKey: row.idempotencyKey,
+              status: 'resolved',
+              resolution: { answers: effect.answers },
+              approverRef: reply.actorId,
+            },
+            { turnId: turn.id, callbackRoute: row.callbackRoute },
+          );
+      }
+      return result;
+    },
+  });
+}
+
 export async function resolveDurableQuestionInteractionByRequestId(input: {
   requestId: string;
   sourceAgentFolder?: string;
@@ -365,6 +518,7 @@ function mergeQuestionAnswerProgress(
   );
   return {
     ...envelope,
+    answers: { ...envelope.answers, ...answers },
     completedQuestionIndexes: [
       ...new Set([
         ...envelope.completedQuestionIndexes,

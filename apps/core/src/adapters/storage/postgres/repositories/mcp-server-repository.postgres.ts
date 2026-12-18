@@ -18,6 +18,7 @@ import {
 } from '../../../../domain/identity/principal-ref.js';
 import * as pgSchema from '../schema/schema.js';
 import { lockAgentMcpBindingSet } from './mcp-binding-authority-fence.postgres.js';
+import { syncMcpAttachmentCapabilities } from './mcp-attachment-capability.postgres.js';
 import { saveMcpAgentBindingsBatch } from './mcp-server-agent-bindings.postgres.js';
 
 function encodeJson(value: unknown): string {
@@ -314,37 +315,7 @@ export class PostgresMcpServerRepository implements McpServerRepository {
   }
 
   async saveAgentBinding(binding: AgentMcpServerBinding): Promise<void> {
-    await this.db.transaction(async (tx) => {
-      await lockAgentMcpBindingSet(tx, binding);
-      await tx
-        .insert(pgSchema.agentMcpServerBindingsPostgres)
-        .values({
-          id: binding.id,
-          appId: binding.appId,
-          agentId: binding.agentId,
-          serverId: binding.serverId,
-          status: binding.status,
-          required: binding.required,
-          permissionPolicyIdsJson: encodeJson(binding.permissionPolicyIds),
-          allowedToolPatternsJson: encodeJson(binding.allowedToolPatterns),
-          conversationId: binding.conversationId ?? null,
-          threadId: binding.threadId ?? null,
-          createdAt: binding.createdAt,
-          updatedAt: binding.updatedAt,
-        })
-        .onConflictDoUpdate({
-          target: pgSchema.agentMcpServerBindingsPostgres.id,
-          set: {
-            status: binding.status,
-            required: binding.required,
-            permissionPolicyIdsJson: encodeJson(binding.permissionPolicyIds),
-            allowedToolPatternsJson: encodeJson(binding.allowedToolPatterns),
-            conversationId: binding.conversationId ?? null,
-            threadId: binding.threadId ?? null,
-            updatedAt: binding.updatedAt,
-          },
-        });
-    });
+    await saveMcpAgentBindingsBatch(this.db, [binding]);
   }
 
   async saveAgentBindingsBatch(
@@ -394,6 +365,7 @@ export class PostgresMcpServerRepository implements McpServerRepository {
           ),
         )
         .returning();
+      await syncMcpAttachmentCapabilities(tx, input);
       return row ? this.mapBinding(row) : null;
     });
   }

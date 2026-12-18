@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SLACK-PEOPLE-1 · Clear names in the approver picker</title>
+<style>
+:root{
+  --canvas:#f2f1ee;--surface:#ffffff;--surface-muted:#f9f8f6;--surface-strong:#edebe7;
+  --text:#1b1a18;--text-secondary:#555350;--text-muted:#6b6863;
+  --border:#e6e4df;--border-strong:#d4d1cb;
+  --ink:#1b1a18;--ink-hover:#302e2a;--ink-on:#f7f6f4;
+  --status-success:#5d7f58;--status-success-soft:#e2ebdf;
+  --status-attention:#1c5c46;--status-attention-soft:#dceee6;
+  --danger:#a85439;--danger-soft:#f2e0d8;--focus-ring:#2f6b55;
+  --tint-a:#e2ebdf;--tint-b:#f2e0d8;--tint-c:#e4e4f0;--tint-d:#efe7d3;
+  --shadow-panel:0 1px 2px rgb(27 26 24 / 5%);
+  --shadow-popover:0 12px 32px rgb(27 26 24 / 14%),0 2px 6px rgb(27 26 24 / 8%);
+  --font-sans:'DM Sans',system-ui,sans-serif;
+  --font-mono:'DM Mono',ui-monospace,monospace;
+  --font-display:'Schibsted Grotesk','DM Sans',system-ui,sans-serif;
+}
+[data-theme=dark]{
+  --canvas:#131211;--surface:#1d1c1a;--surface-muted:#242220;--surface-strong:#2b2926;
+  --text:#f0eeea;--text-secondary:#b5b1aa;--text-muted:#a39f98;
+  --border:#2c2a27;--border-strong:#3b3833;
+  --ink:#f0eeea;--ink-hover:#ffffff;--ink-on:#1b1a18;
+  --status-success:#84a87e;--status-success-soft:#222b20;
+  --status-attention:#5fae8c;--status-attention-soft:#14251e;
+  --danger:#c97f63;--danger-soft:#32231d;--focus-ring:#6fbb99;
+  --tint-a:#26332a;--tint-b:#3a2a23;--tint-c:#2b2b3b;--tint-d:#38321f;
+  --shadow-panel:0 1px 2px rgb(0 0 0 / 40%);
+  --shadow-popover:0 12px 32px rgb(0 0 0 / 55%),0 2px 6px rgb(0 0 0 / 40%);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--canvas);color:var(--text);font:13px/1.5 var(--font-sans)}
+button{font:inherit;color:inherit;cursor:pointer}
+svg{flex:none}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.board{height:100vh;overflow:hidden;padding:26px 36px;display:flex;flex-direction:column;gap:16px}
+.board-head h1{margin:0;font-family:var(--font-display);font-weight:700;font-size:24px;letter-spacing:-0.03em}
+.board-head p{margin:4px 0 0;color:var(--text-secondary);max-width:880px}
+.boards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px;min-height:0;flex:1}
+.art{display:flex;flex-direction:column;gap:8px;min-height:0}
+.art-label{font-family:var(--font-mono);font-size:12px;color:var(--text-muted)}
+.card{position:relative;display:flex;flex-direction:column;border:1px solid var(--border);border-radius:14px;background:var(--surface);box-shadow:var(--shadow-panel);min-height:0}
+.card-body{display:grid;gap:10px;align-content:start;padding:14px 16px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.label{font-size:12.5px;font-weight:500}
+.help{font-size:12px;line-height:1.5;color:var(--text-secondary)}
+.switch{display:inline-flex;align-items:center;gap:8px;font-size:12px;color:var(--text-secondary)}
+.track{position:relative;width:30px;height:18px;border-radius:999px;background:var(--border-strong)}
+.thumb{position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--surface);box-shadow:var(--shadow-panel)}
+.rows{display:grid;gap:6px}
+.crow{border:1px solid var(--border);border-radius:10px;background:var(--surface)}
+.crow.open{border-color:var(--border-strong);background:var(--surface-muted)}
+.crow-head{display:flex;align-items:center;gap:8px;width:100%;min-height:40px;padding:6px 10px;border:0;background:transparent;text-align:left;font-size:12.5px}
+.crow-head>svg{width:13px;height:13px;color:var(--text-secondary)}
+.cname{font-weight:500;white-space:nowrap}
+.csum{margin-left:auto;display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text-secondary);white-space:nowrap}
+.badge{font-size:12px;padding:0 7px;border-radius:999px;background:var(--status-success-soft);color:var(--text)}
+.crow-body{display:grid;gap:8px;padding:2px 10px 12px}
+
+/* Person avatar: photo when Slack has one, initials otherwise. */
+.avatar{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:8px;background:var(--surface-strong);color:var(--text);font-size:12px;font-weight:600;letter-spacing:.01em;overflow:hidden;flex:none}
+.avatar img{width:100%;height:100%;object-fit:cover;display:block}
+.avatar.sm{width:20px;height:20px;border-radius:6px;font-size:12px}
+.avatar.xs{width:18px;height:18px;border-radius:5px;font-size:12px}
+.avatar.a{background:var(--tint-a)}.avatar.b{background:var(--tint-b)}.avatar.c{background:var(--tint-c)}.avatar.d{background:var(--tint-d)}
+.avatar.unknown{color:var(--text-secondary)}
+.avatar.unknown svg{width:14px;height:14px}
+
+/* Person label: name first, @handle second. */
+.person{display:flex;align-items:center;gap:9px;min-width:0}
+.person-text{display:grid;min-width:0;line-height:1.3}
+.person-name{font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.person-handle{font-size:12px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.person.inline .person-text{display:flex;align-items:baseline;gap:6px}
+.id{font-family:var(--font-mono);font-size:12px}
+
+/* Picker trigger and popover. */
+.picker{position:relative}
+.trigger{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:44px;padding:6px 10px 6px 8px;border:1px solid var(--border-strong);border-radius:10px;background:var(--surface);text-align:left}
+.trigger[aria-expanded=true]{border-color:var(--focus-ring);box-shadow:0 0 0 3px color-mix(in srgb,var(--focus-ring) 22%,transparent)}
+.trigger .chev{width:14px;height:14px;color:var(--text-secondary)}
+.popover{position:relative;margin-top:6px;z-index:3;border:1px solid var(--border-strong);border-radius:12px;background:var(--surface);box-shadow:var(--shadow-popover);padding:8px;display:grid;gap:6px}
+.search{position:relative;display:grid}
+.search svg{position:absolute;left:11px;top:50%;width:13px;height:13px;margin-top:-6.5px;color:var(--text-muted)}
+.search input{height:36px;padding:0 12px 0 31px;border:1px solid var(--border-strong);border-radius:9px;background:var(--surface-muted);color:var(--text);font-size:13px}
+.search input::placeholder{color:var(--text-muted)}
+.options{display:grid;gap:2px;max-height:236px;overflow:auto;margin:0;padding:0;list-style:none}
+.option{display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:8px}
+.option[aria-selected=true]{background:var(--surface-strong)}
+.option.active{outline:2px solid var(--focus-ring);outline-offset:-2px}
+.option .check{margin-left:auto;width:14px;height:14px;color:var(--text)}
+.pop-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px 2px;border-top:1px solid var(--border);font-size:12px;color:var(--text-secondary)}
+.linkbtn{border:0;background:transparent;padding:0;font-size:12px;font-weight:500;color:var(--text);text-decoration:underline;text-underline-offset:2px}
+
+.radio{display:flex;gap:16px;font-size:12.5px}
+.radio label{display:flex;align-items:center;gap:6px}
+.members{border:1px solid var(--border);border-radius:10px;background:var(--surface)}
+.member{display:flex;align-items:center;gap:10px;padding:6px 10px;border-bottom:1px solid var(--border)}
+.member:last-child{border-bottom:0}
+.member .tag{margin-left:auto;font-size:12px;color:var(--text-secondary)}
+.muted-zone{display:grid;gap:0}
+
+/* Hint when Slack has not shared names. */
+.hint{display:grid;gap:8px;padding:10px 12px;border:1px solid var(--status-attention);border-radius:10px;background:var(--status-attention-soft);color:var(--text)}
+.hint-title{display:flex;align-items:center;gap:8px;font-weight:600;font-size:13px}
+.hint-title svg{width:15px;height:15px;color:var(--status-attention)}
+.hint ol{margin:0;padding-left:18px;font-size:12.5px;line-height:1.55}
+.hint .actions{display:flex;gap:8px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 11px;border:1px solid var(--border-strong);border-radius:8px;background:var(--surface);font-size:12px;color:var(--text);text-decoration:none}
+.btn svg{width:13px;height:13px}
+.btn.primary{background:var(--ink);border-color:var(--ink);color:var(--ink-on)}
+.annot{position:fixed;right:12px;top:12px}
+</style>
+</head>
+<body>
+<main class="board" aria-labelledby="board-title">
+  <header class="board-head">
+    <h1 id="board-title">Assign Work · Who approves its riskier actions?</h1>
+    <p>Each person shows by their real name, with their Slack @name underneath and their Slack photo (or initials). Bots and apps, including Alex itself, are not listed. The right panel shows what happens when Slack has not shared names with Gantry yet.</p>
+  </header>
+
+  <div class="boards">
+    <!-- A: names shown, picker open -->
+    <section class="art" aria-labelledby="art-a">
+      <span class="art-label" id="art-a">A · Names shown · approver picker open</span>
+      <div class="card">
+        <div class="card-body">
+          <div class="row">
+            <span class="label">Channel settings</span>
+            <span class="switch"><span>Same for all channels</span><span class="track" role="switch" aria-checked="false" aria-label="Same for all channels"><span class="thumb"></span></span></span>
+          </div>
+          <div class="rows" role="list">
+            <div class="crow open" role="listitem">
+              <button class="crow-head" type="button" aria-expanded="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></svg>
+                <span class="cname">team-support</span><span class="badge">Say Hello channel</span>
+                <span class="csum"><span class="avatar xs a" aria-hidden="true">PR</span>Priya Raman · 2 people</span>
+              </button>
+              <div class="crow-body">
+                <span class="label" id="approver-a">Who approves its riskier actions?</span>
+                <div class="picker">
+                  <button class="trigger" type="button" role="combobox" aria-expanded="true" aria-controls="list-a" aria-labelledby="approver-a">
+                    <span class="person">
+                      <span class="avatar a" aria-hidden="true">PR</span>
+                      <span class="person-text"><span class="person-name">Priya Raman</span><span class="person-handle">@priya</span></span>
+                    </span>
+                    <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                  </button>
+                  <div class="popover">
+                    <label class="search">
+                      <span class="sr">Search people in #team-support</span>
+                      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg>
+                      <input type="search" placeholder="Search by name or @name" value="">
+                    </label>
+                    <ul class="options" role="listbox" id="list-a" aria-label="People in #team-support">
+                      <li class="option" role="option" aria-selected="true">
+                        <span class="avatar a" aria-hidden="true">PR</span>
+                        <span class="person-text"><span class="person-name">Priya Raman</span><span class="person-handle">@priya</span></span>
+                        <svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>
+                      </li>
+                      <li class="option active" role="option" aria-selected="false">
+                        <span class="avatar" aria-hidden="true"><img alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' fill='%23c9a27e'/%3E%3Ccircle cx='20' cy='16' r='7.5' fill='%235b3f2a'/%3E%3Cpath d='M6 40c2-9 8-13 14-13s12 4 14 13z' fill='%232f4b5c'/%3E%3C/svg%3E"></span>
+                        <span class="person-text"><span class="person-name">Jordan Lee</span><span class="person-handle">@jordan.lee</span></span>
+                      </li>
+                      <li class="option" role="option" aria-selected="false">
+                        <span class="avatar" aria-hidden="true"><img alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' fill='%2390a8c0'/%3E%3Ccircle cx='20' cy='16' r='7.5' fill='%23e8c4a0'/%3E%3Cpath d='M12 13c1-6 15-6 16 0-3-3-13-3-16 0z' fill='%23302217'/%3E%3Cpath d='M6 40c2-9 8-13 14-13s12 4 14 13z' fill='%237b4a5e'/%3E%3C/svg%3E"></span>
+                        <span class="person-text"><span class="person-name">Mina Kato</span><span class="person-handle">@mina</span></span>
+                      </li>
+                      <li class="option" role="option" aria-selected="false">
+                        <span class="avatar c" aria-hidden="true">AO</span>
+                        <span class="person-text"><span class="person-name">Ade Okafor</span><span class="person-handle">@ade</span></span>
+                      </li>
+                      <li class="option" role="option" aria-selected="false">
+                        <span class="avatar d" aria-hidden="true">SR</span>
+                        <span class="person-text"><span class="person-name">Sam Rivera</span><span class="person-handle">@sam.r</span></span>
+                      </li>
+                      
+                    </ul>
+                    <div class="pop-foot">
+                      <span>5 people · bots and apps are not listed</span>
+                      <button class="linkbtn" type="button">Show more</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="muted-zone" aria-hidden="true">
+                  <span class="help">Signs off on Alex's riskier actions in #team-support. Pick a member of this channel.</span>
+                  <div class="label" style="margin-top:10px">Who can it reply to?</div>
+                  <div class="radio" style="margin:6px 0 8px"><label><input type="radio" name="r-a" tabindex="-1"> Everyone in the channel</label><label><input type="radio" name="r-a" checked tabindex="-1"> Selected people</label></div>
+                  <div class="members">
+                    <label class="member"><input type="checkbox" checked disabled tabindex="-1"><span class="avatar sm a">PR</span><span class="person inline"><span class="person-text"><span class="person-name">Priya Raman</span><span class="person-handle">@priya</span></span></span><span class="tag">Approver</span></label>
+                    <label class="member"><input type="checkbox" checked tabindex="-1"><span class="avatar sm c">AO</span><span class="person inline"><span class="person-text"><span class="person-name">Ade Okafor</span><span class="person-handle">@ade</span></span></span></label>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="crow" role="listitem">
+              <button class="crow-head" type="button" aria-expanded="false">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+                <span class="cname">private-project</span>
+                <span class="csum"><span class="avatar xs b" aria-hidden="true">DS</span>Dev Shah · Everyone</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- B: Slack has not shared names -->
+    <section class="art" aria-labelledby="art-b">
+      <span class="art-label" id="art-b">B · Slack has not shared names yet (Users permission missing)</span>
+      <div class="card">
+        <div class="card-body">
+          <div class="row">
+            <span class="label">Channel settings</span>
+            <span class="switch"><span>Same for all channels</span><span class="track" role="switch" aria-checked="false" aria-label="Same for all channels, variant B"><span class="thumb"></span></span></span>
+          </div>
+          <div class="rows" role="list">
+            <div class="crow open" role="listitem">
+              <button class="crow-head" type="button" aria-expanded="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></svg>
+                <span class="cname">team-support</span><span class="badge">Say Hello channel</span>
+                <span class="csum">Choose an approver</span>
+              </button>
+              <div class="crow-body">
+                <span class="label" id="approver-b">Who approves its riskier actions?</span>
+                <div class="hint" role="note" aria-labelledby="hint-title">
+                  <span class="hint-title" id="hint-title">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></svg>
+                    Slack is not sharing names with Gantry yet
+                  </span>
+                  <span class="help" style="color:var(--text)">So people show as Slack member codes. To see their names and photos:</span>
+                  <ol>
+                    <li>Open your Slack app's settings and go to OAuth &amp; Permissions.</li>
+                    <li>Under Bot Token Scopes, add <b>users:read</b> (the Users permission).</li>
+                    <li>Click Reinstall to Workspace, then come back and press Check again.</li>
+                  </ol>
+                  <div class="actions">
+                    <a class="btn" href="https://api.slack.com/apps" target="_blank" rel="noreferrer">Open Slack app settings
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></a>
+                    <button class="btn primary" type="button">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
+                      Check again</button>
+                  </div>
+                </div>
+                <div class="picker">
+                  <button class="trigger" type="button" role="combobox" aria-expanded="true" aria-controls="list-b" aria-labelledby="approver-b">
+                    <span class="help" style="font-size:13px">Choose an approver</span>
+                    <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                  </button>
+                  <div class="popover">
+                    <label class="search">
+                      <span class="sr">Search people in #team-support, variant B</span>
+                      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg>
+                      <input type="search" placeholder="Search by member code" value="">
+                    </label>
+                    <ul class="options" role="listbox" id="list-b" aria-label="People in #team-support, names hidden">
+                      <li class="option" role="option" aria-selected="false">
+                        <span class="avatar unknown" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg></span>
+                        <span class="person-text"><span class="person-name">Slack member</span><span class="person-handle id">U09QQLPDC7K</span></span>
+                      </li>
+                      <li class="option" role="option" aria-selected="false">
+                        <span class="avatar unknown" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg></span>
+                        <span class="person-text"><span class="person-name">Slack member</span><span class="person-handle id">U07AB12CD3E</span></span>
+                      </li>
+                    </ul>
+                    <div class="pop-foot">
+                      <span>Alex itself is not listed. Other bots are hidden once Slack shares names.</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+<div class="annot">
+  <button class="btn" type="button" onclick="document.documentElement.dataset.theme=document.documentElement.dataset.theme==='dark'?'':'dark'">Toggle theme</button>
+</div>
+</body>
+</html>

@@ -85,6 +85,7 @@ export async function closeBrowserAfterJobRun(input: {
       } else if (profile) {
         await snapshotBrowserProfile({
           profileName,
+          agentFolder: input.executionGroupFolder,
           profileDir: profile.dir,
           userDataDir: profile.userDataDir,
           snapshotRunId: input.snapshotRunId ?? null,

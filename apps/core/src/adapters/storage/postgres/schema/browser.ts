@@ -30,6 +30,7 @@ export const browserProfilesPostgres = pgTable(
     // launch) hold the agent folder + profile name, not always a resolved
     // app_id. The profile name is the durable identity; app_id is metadata.
     appId: text('app_id'),
+    agentFolder: text('agent_folder'),
     contentHash: text('content_hash').notNull(),
     storageRef: text('storage_ref').notNull(),
     sizeBytes: bigint('size_bytes', { mode: 'number' }).notNull().default(0),

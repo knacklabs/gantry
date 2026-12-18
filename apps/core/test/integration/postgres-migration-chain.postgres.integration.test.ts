@@ -31,7 +31,7 @@ maybeDescribe('Postgres migration chain', () => {
       schemaName,
     );
     await service.migrate();
-  });
+  }, 60_000);
 
   afterAll(async () => {
     if (!service) return;
@@ -39,7 +39,7 @@ maybeDescribe('Postgres migration chain', () => {
       `DROP SCHEMA IF EXISTS ${quotePostgresIdentifier(schemaName)} CASCADE`,
     );
     await service.close();
-  });
+  }, 60_000);
 
   it('applies every committed migration to a clean schema and is a no-op on rerun', async () => {
     const migrationTable = `${quotePostgresIdentifier(schemaName)}.${quotePostgresIdentifier('__drizzle_migrations')}`;

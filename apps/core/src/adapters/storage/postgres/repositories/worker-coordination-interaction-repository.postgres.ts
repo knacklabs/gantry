@@ -13,6 +13,7 @@ import type {
 import type {
   PendingInteraction,
   PendingInteractionKind,
+  PendingInteractionRepository,
   PermissionPromptGroup,
 } from '../../../../domain/ports/worker-coordination.js';
 import type {
@@ -26,6 +27,7 @@ import * as pgSchema from '../schema/schema.js';
 import type { CanonicalDb } from './canonical-graph-repository.postgres.js';
 import { JobPermissionNeedRepositoryPostgres } from './job-permission-need-repository.postgres.js';
 import {
+  applyTelegramQuestionReplyRow,
   cancelPendingQuestionInteractionIfRunLeaseInactiveRow,
   createPendingInteractionRow,
   findPendingInteractionByIdempotencyKeyRow,
@@ -37,7 +39,6 @@ import {
 import {
   bindPendingPermissionPromptRows,
   claimPendingPermissionCallbackRows,
-  expirePendingPermissionReviewEachRows,
   findPendingPermissionPromptByMemberRow,
   findPendingPermissionPromptByMessageRow,
   findPendingPermissionPromptRow,
@@ -54,6 +55,21 @@ export abstract class PostgresInteractionRepositoryMethods {
   }
 
   private readonly jobPermissionRepository: JobPermissionNeedRepositoryPostgres;
+
+  async applyTelegramQuestionReply(
+    input: Parameters<
+      PendingInteractionRepository['applyTelegramQuestionReply']
+    >[0],
+  ) {
+    const result = await applyTelegramQuestionReplyRow(this.db, input);
+    const command = result.effect?.liveTurnCommand;
+    if (command)
+      await this.commandNotifier?.notifyLiveTurnCommand({
+        liveTurnId: command.liveTurnId,
+        commandId: command.id,
+      });
+    return result;
+  }
 
   async createPendingInteraction(input: {
     id: string;
@@ -110,6 +126,7 @@ export abstract class PostgresInteractionRepositoryMethods {
   }
 
   async updatePendingInteractionPayload(input: {
+    interactionId?: string;
     idempotencyKey: string;
     update: (
       payload: Record<string, unknown>,
@@ -131,7 +148,7 @@ export abstract class PostgresInteractionRepositoryMethods {
     interactionId: string;
     jobId?: string | null;
     setupFingerprint?: string | null;
-    matchKind: 'individual' | 'batch';
+    matchKind: 'individual';
     members: Array<{
       idempotencyKey: string;
       requestId: string;
@@ -170,16 +187,6 @@ export abstract class PostgresInteractionRepositoryMethods {
     });
   }
 
-  async expirePendingPermissionReviewEach(input: {
-    claim: PermissionCallbackClaimReference;
-    now?: string;
-  }): Promise<PermissionPromptGroup | null> {
-    return expirePendingPermissionReviewEachRows(this.db, {
-      claim: input.claim,
-      now: input.now ?? currentIso(),
-    });
-  }
-
   async findPendingPermissionPrompt(input: {
     scope: PermissionCallbackScope;
     now?: string;
@@ -208,6 +215,7 @@ export abstract class PostgresInteractionRepositoryMethods {
     appId: string;
     provider: string;
     conversationId: string;
+    providerAlias?: string;
     externalMessageId: string;
     threadId?: string | null;
     now?: string;
@@ -270,6 +278,7 @@ export abstract class PostgresInteractionRepositoryMethods {
     appId: string;
     jobId: string;
     initialCard: JobPermissionCardRecord;
+    includeNeedIds?: string[];
     mutate: (state: JobPermissionDurabilityState) => {
       state: JobPermissionDurabilityState;
       result: T;
@@ -346,7 +355,7 @@ export function readJobPermissionCard(
     Array.isArray(record.revisionDeliveries) &&
     Array.isArray(record.pendingBudgets) &&
     Array.isArray(record.rerunBarriers)
-    ? (structuredClone(record) as JobPermissionCardRecord)
+    ? (record as JobPermissionCardRecord)
     : null;
 }
 

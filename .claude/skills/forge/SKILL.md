@@ -6,170 +6,880 @@ description: Run Forge, which takes a story from approval to a merged pull reque
 
 # Forge
 
-Start with `forge next`. It says where things stand and gives the exact next command.
+## Start with `forge next`
+
+### Working style
+
+Follow the coordinator rules in AGENTS.md for failures, decisions and replies.
+
+Delegate only for independent work that can run in parallel or a read across many files by the explorer.
+Do small lookups and tool calls yourself.
+
+When no one watches:
+
+1. Read `forge next` for open stops and next steps.
+2. Answer questions the repo, the approved plan, or a recorded decision settles.
+3. Start ready work the runner cannot. Leave builds and close checks to the runner.
+4. Run `forge next --wait` for new stops, merges, and failures.
+   It checks for stops on pushed story part branches and pull requests.
+   In Claude Code, keep one background wait. In Codex, use a short yield and wait on the
+   returned terminal session. In Antigravity, use a short async yield in the sandbox and
+   check the command until it exits.
+   Restart the wait in the same coordinator chat after handling the results.
+
+Report once when every open item needs the owner or no work is left.
+If it says `No work is left.`, wait for new work. Check with `forge board` or `forge next`.
+
+In a prototype repo, `forge fix start` requires `--kind ui`, `--kind backend`, or `--kind mechanical`.
+
+`forge next` shows the next command and five rows.
+Use `forge next --offline` for local runner status and saved owner stops.
+Use plain `forge next` for current GitHub status.
+`forge next --watch` goes live in a repo terminal. Exit with `q` or `Ctrl+C`.
+`forge next --queue` or Now > Queue lists approved parts, started fixes and next steps.
+`forge next --move ITEM --before OTHER` or `forge next --move ITEM --after OTHER`
+changes priority across linked worktrees. Holds, dependencies and checks still apply.
+Forge checks local and published branches, checkouts, pull requests and saved starts.
+Early plans wait for checkout. Approved parts appear without one.
+Keep folders in place while checking cleanup records.
+The runner resumes fixes, parts and early plans from this inventory under the merge setting and retries pending cleanups.
+Removed parts free their files. `forge next` names each branch once. The owner decides when to delete it.
+Add missing After entries so the runner waits. `forge task withdraw <KEY>/<TASK>` saves work and frees files.
+If `forge next` names another coordinator, use one chat to coordinate the repo.
+
+Start or resume in Claude Code, Codex or Antigravity.
+
+Forge commands remove finished work folders and report the count. Confirmed merges
+discard known caches and generated hooks, save and verify other local work (including
+`uv.lock`) or commits under `.git/forge/recovery/<item>/`, and remove the folder. Plain
+`forge doctor` reports dirty or advanced merged checkouts in place; closed-without-merge
+keeps its rules (`forge doctor --fix` resets `uv.lock`). See
+[restore steps](run-reference.md#restoring-saved-work-after-merge).
+
+## Guide a person with little technical experience
+
+If the answer changes the outcome, ask whether they want to show an idea, learn what a customer needs or build the real app. Ask about the work, not their job title. Store nothing and add no setting.
+
+Lead in plain words. Tell the person where they are, what you will do next, and what
+you need from them. Use everyday words instead of Forge's terms or commands with
+this person. Ask for their idea or client notes first, not the sign-off answers.
+After a break, read the saved notes and run `forge next`, then explain the current
+step and continue from it. Do not ask the person to repeat answers you already have.
+Show the design on a screen share by default. Share a link only if the person chooses.
+When stuck, retry a safe step after you check what already happened. Never repeat
+an action that can lose data or create a second item. If you cannot recover, write
+a plain message for the named developer: the goal, what stopped, what you tried,
+the repo link, and what help you need. Let the person send it.
+
+For a sales demo, save transcripts in `docs/context/`. Mark each point from a transcript
+as "Heard from the customer" and name its transcript. Keep your guesses separate.
+For a Sales person with a company's name and website, research the company and propose one prototype before the design (see Discovery).
+Use Claude for the design. Require impeccable and emil-design-eng from the first
+design onward, for both the Claude design artifact and the browser-only web app.
+Then build a browser-only web app with fake data, no server, no database, and no
+sign-in. Label extra features
+"Demo only". Put this line on the demo: "This demo uses sample data. Its features are
+not commitments." Never put real customer data in a demo, because anyone with its
+link can open it. Deploy through Mainline from the GitHub repo only when the person
+asks. Follow the Mainline setup and deployment rules below.
+
+When the customer converts, write one repo handover page for their named developer (FDE).
+Name the customer, what they liked, what you showed, and what the FDE must confirm.
+Tell the person where to find it. The FDE decides which features to use, change, or rebuild.
+Real use requires the usual tests and review. The FDE continues discovery and still gets the
+client's sign-off through the usual flow.
+
+### Mainline Deploy
+
+Use Mainline Deploy only when the user explicitly requests deployment. Open the
+[Mainline setup and deployment rules](prototype-reference.md#mainline-deploy).
 
 | The human says | Run |
 |---|---|
 | "What now?" | `forge next` |
 | "Show me progress" | `forge board` |
-| "Plan a new story" | `forge story new <KEY> "<title>"` |
-| "Read the plan cold" | `forge read <KEY>`, or `forge read <slug>` for a spec |
-| "I've amended it" | `forge read <KEY> --amended` |
+| "Show me the heaviest merges" | Open `forge board`. Direct the owner to Insights → Heaviest merges. |
+| "Show me where time went" | Open `forge board`. Direct the owner to Insights → Where time went. |
+| "I have an idea", "Fix this" or "Plan this" | `forge start "<their words>"` |
 | "Start this task" | `forge task start <KEY>/<TASK>` |
-| "Fix this small thing" | `forge fix start "<why>" --done "<done when>"` |
-| "This fix is too big" | `forge story new <KEY> --from-fix <fix>` |
-| "Let this fix go over the limit" | `forge fix allow-large "<reason>"` |
-| "Build it" | `forge work <item>` |
-| "Close it" or "Is it ready?" | `forge close <item>` |
+| Hold or resume a story | `forge story drop <KEY> --later` / `--undo` |
+| "Assign work" | `forge assign <KEY/TASK> <login>` or use a story key |
+| "Build it" | Let the runner build and check the started item |
 | "Merge this ready item" | `forge merge <item>` when the default branch allows agent merges |
 | "What should we build?" or "Find the real problem" | Discovery, below |
-| "Is it worth building?" | `forge spec payback --build-days <days> --day-rate <rate>` plus a value group |
-| "Save this spec" | `forge spec save <slug>` |
-| "The spec is confirmed" | `forge spec confirm <slug> --by "<name>"` |
-| "Record the check-back result" | In a fix: `forge spec measure <slug> --result "<result>"` |
-| "Record a decision" | `forge decision new <slug>` |
-| "The decision is accepted" | `forge decision accept <slug> --by "<name>"` |
-| "Add it to the roadmap" | `forge roadmap add <spec>` |
-| "The story is finished" | `forge story done <KEY> "<outcome>"` |
-| "Is my setup healthy?" | `forge doctor` |
-| "Set up a new repo" | `forge init` |
-| "Switch to Codex workers" or "Change the test command" | Ask, then in a fix: edit `forge.toml`, `forge close <fix>` |
-| "Upgrade Forge" | Ask, then in a fix: set `version` in `forge.toml`, install that release, `forge sync`, `forge close <fix>` |
+| "Build or demo a prototype" | [Prototype](prototype-reference.md) |
+| "Bring our live app into Forge" | [Adopt a live app](adopt-reference.md) |
+| "CI is over 10 minutes" | [Slow CI](slow-ci-reference.md) |
+| "Name this fix" or "Make it a fix" | [Fix recipes](settings-reference.md#choose-a-command-for-the-work), with `--kind <kind>` in a prototype repo |
+| "Close it" or "Land it" | See [Close and release checks](close-reference.md) |
+| "Set up or fix my setup" | [Setup and repair](settings-reference.md#set-up-or-repair-forge) |
+| "Change tests, tools or reviewers" | [Settings](settings-reference.md#change-tests-tools-or-reviewers) |
+| "Connect on Slack" | Run `forge-slack` (`setup`, `listen --background`, `status`, `stop`): [Slack setup, repo `[slack]`, hot-reload, item cards & anti-noise](run-reference.md#slack-coordinator-setup) |
 
-The human approves stories and chooses between options. The human merges by default
-(`merge = "human"`). If the default branch's `forge.toml` has `merge = "agent"`, run
-`forge merge <item>` once `forge close` says Ready. Never run `gh pr merge`; the agent merges only
+See [command recipes](settings-reference.md#choose-a-command-for-the-work).
+`forge ask` resumes the last chat in the same checkout and model family.
+Use `--new` or switch model families to start fresh. Each turn is read-only.
+[Read-only access](https://github.com/vrknetha/symphony-forge/blob/main/docs/guide.md#what-a-read-only-turn-gets).
+[Fix branch and size rules](close-reference.md#preparing-work-and-proof).
+
+For a docs-only fix, use this form in the Proof list:
+`- Done when: check: I read the README and found the corrected spelling.`
+Eligible in-place `docs/` Markdown and release-note bullet edits pass mechanical review without a model; code, generated files, and prior blocks keep model review, and required tests and checks still run.
+
+Merge and each item in land print the start time, merge time, elapsed hours and minutes,
+and largest wait from How it went. The board shows the median start-to-merge time for
+items merged today in UTC.
+
+New stories, parts and fixes record accepted owner actions from the time they start. After an
+upgrade, newly started work does the same. Earlier work keeps any measured owner-wait history and
+shows its human-touch count as unknown unless its history proves the count.
+
+A background runner starts automatically when you use Forge, approve a plan, or open a chat in a
+Forge repo. With no chat open, it writes plans for local stories that need approval, has each plan
+read cold, answers blocking notes, and repeats until the plan is ready or needs the owner. The
+coordinator does not write these plans, start their cold reads, or answer their notes.
+The runner starts ready parts of approved stories and runs `forge land` on started parts and fixes.
+Leave routine builds and close checks to the runner.
+If the reviewer helped build, the runner saves an independent choice or stops with a next step.
+Forge retries cancelled checks twice. A quota or usage limit switches reviewers at once and
+costs no attempt. Close tries the named backup after one review with no verdict. Without a
+backup, two unreadable replies can also trigger a switch. Set `review_backup` to `codex`,
+`claude` or `antigravity`. The next reviewer must be signed in, allowed by `tools` and have
+built no round. Close shows where it saved unreadable replies.
+Close retries the selected reviewer on temporary capacity or network errors. If a reviewer
+outage or confirmed CI interruption exhausts retries, evidence stays pending. Run the command
+shown. Forge keeps evidence for the same revision.
+For `<item> waits for <fix>`, let the runner resume after the repair merges. Wait for retries on
+unpublished releases, full disk, high load or low memory; if it stops, follow the notice.
+The runner takes eligible approved parts and started fixes at any age, while respecting
+explicit holds and drops. A Forge command wakes the runner.
+Stops save locally (original checkout before a pull request) and share on open pull requests for
+`forge next`, offline `forge next --wait`, and `forge board`. The runner reclassifies parked work
+on upgrade, recovers routine stops, and lets teammates claim a routine stop on an open pull
+request's exact tip while offline. Owner questions stay with the assignee or starter, retry failed
+notices without `--wait` (1-30m for 24h, then on wake), and remind daily until answered.
+`merge = "human"` still needs a person and polls past 24h.
+The runner answers up to two builder questions per item from the repo, plan or decisions via
+`forge work <item> --note "<answer>"` after checking cited files; failures or open choices (plan
+approval, wider scope, known defects, extra review rounds, splits) notify the owner unless a
+standing choice covers them. Run `forge next` for all owner stops and next steps (chat hooks omit
+repeats).
+Antigravity's command hook cannot add text for the model. In Antigravity, run `forge next` first.
+No host can wake an idle chat.
+
+Owners can also approve in their terminal. The runner never approves.
+Forge sends the owner one desktop notice when a plan needs approval or a choice.
+A writer's question or a high-harm cold-read stop from before the upgrade pauses only that story.
+When a writer asks a question, add your answer under the
+existing `Question for the owner` heading in the plan's Notes, commit the plan and story record
+together, and leave the heading for the resumed write turn. Show the plan and note choices for
+approval; ask the owner only on a notice. Do not start approved parts or fix builds, watch runs,
+recheck `forge next` after each merge, or copy the queue; answer notices and builder questions
+instead. Notices name the repo, item, and question, refusal or pull request. Follow a manual
+stop's next step (`forge land <item>` to resume, `forge close <item>` to close). Settings fixes
+need `--done` naming `forge.toml`.
+
+`forge doctor` lists started fixes with no work commits after more than seven days.
+Each row gives `forge fix drop <fix> --because "<reason>"`. Only drop a fix after
+the owner agrees. `forge doctor --fix` does not drop these fixes.
+
+Send each idea through `forge start "<their words>"`. Never ask the human whether it is a story
+or a fix. Forge uses the tool for non-design builds. If it matches this session, run the
+explorer and hand back its reply. Otherwise, Forge runs the explorer and uses its reply.
+After two unreadable Antigravity replies, Forge tries one other agent family once.
+Nothing starts without a valid reply.
+
+To find a lost prompt and handback command, repeat `forge start "<idea>"` or read `forge next`.
+Only the session with the prompt can hand back. The runner builds, checks and merges fixes.
+If a story plan is missing, use the `forge story drop` command Forge prints.
+Forge keeps unmerged commits and local changes.
+To extend a story, the explorer can return its key with `Lane: plan`. Forge adds to the plan
+in the same branch and worktree. Read the revised plan before approval.
+
+The human approves stories. In a client repo with `stage = "prototype"` and no accepted sign-off on the fetched default
+branch, the agent runs `forge merge <item>` once `forge close` says Ready. A live client repo
+uses its merge setting before and after sign-off. Signed-off prototypes and Forge's own repo
+also follow the default branch's `forge.toml`: the human merges by default (`merge = "human"`),
+or the agent runs `forge merge <item>` for `merge = "agent"`. Never run `gh pr merge`; the agent merges only
 through `forge merge`. Ask one question at a time: a decision gets options with your recommendation
 first, a question of fact gets neutral choices.
+
+## The journey
+
+Every client repo moves through seven steps. `forge next` names the current step in its first line.
+
+1. **Ideas and client notes.** The person gives you the client notes or an idea. Put each note in `docs/context/` and read them all before you ask anything. You can say: "Here are the client notes" or "I have an idea: <idea>". A Sales person can give a company's name and website instead, with any notes: do the research in Discovery first.
+2. **Brief.** You write `docs/product/BRIEF.md` from the notes, and ask only about a point that changes a screen, a field or a flow. You can say: "The brief looks right" or "Change this in the brief: <change>".
+3. **Canvas design.** You make the screens on a design canvas, designed with the client's design system in Claude (see [Canvas and app design](prototype-reference.md)), which the client can click through in Play mode, and the owner or FDE approves the canvas. You can say: "Show me the screens" or "Change this screen: <change>".
+4. **Sign-off.** Run the sign-off checks, then ask the client's named person to approve the canvas and answers. Build now and Later are planned choices, not available commands. Ask the owner what work to start or defer. You can say: "Record the client approval, then plan the first change".
+5. **Build.** You plan stories and fixes, build each one with its tests and a review, and merge it. You can say: "Build this next: <idea>" or "What is ready to merge?".
+6. **Deploy on Mainline.** Confirm the client's host and complete [production preparation](prototype-reference.md). When the person asks for Mainline deployment, set up Mainline and deploy dev. An authorized person presses Promote for production. A client host without Mainline uses its agreed release process. You can say: "Deploy this on Mainline" or "Use the client's servers".
+   When a release adds a migration file, Mainline takes a backup at Promote. Mainline runs one test restore before the first launch. Mainline checks the release for the added file itself and does both; the agent does neither and writes no mark. The migration rule belongs to FORGE-EXPAND-1.
+7. **Run and improve.** People use the app, and each new request or problem goes back to step 5. Follow [After a demo](#after-a-demo) for demo notes. You can say: "Users asked for <request>" or "This is broken: <problem>".
+
+**The cold read loop.** An independent reader finds gaps. The runner answers blocking notes in the plan, records choices in Notes and repeats the read. At the limit (default two), open story notes become checks the builders must prove. After a pass the runner asks the owner once for approval. Forge never approves. It exists because catching gaps here saves a build round.
+
+**The build and review loop.** It exists because builders miss bugs. Reviewers check fixes once, parts up to twice. At the limit, ordinary findings become follow-ups. After two reviews, a P0 or unmet approved requirement can stop for the owner.
+
+**The CI checks.** They exist because tests need clean runs. In CI-test repos, close and land
+publish only after review clears, then wait for CI. Merge waits too. Workers get blockers and failures.
+Unchanged code keeps its review. CI excludes queue time, streams output, reports progress at
+most every five minutes and retries uv setup once.
+
+Before handback, commit and run in the foreground on a clean checkout: `forge test` locally, or
+`forge test --round <base>` from the round start in CI (120s after admission; empty selections skip;
+CI covers timeouts and unsafe picks). Both then run `forge test --handback` for proof list, UI rules
+and standalone lint (bundled lint keeps its path). Fix, commit and rerun with the same base.
+Use `forge test --full` only on the default branch after merge; use `forge.toml`'s `test` command
+for branch proof.
+
+## GitHub merge protection
+
+In GitHub **Settings → Branches**, add or edit the rule for the exact default branch.
+Enable **Require status checks to pass before merging**. Select required checks after they report.
+Keep the protections that block bypass enabled.
+
+If available, enable **Require merge queue**. Squash with the PR title and description.
+Keep **Only merge non-failing pull requests** enabled. Report custom checks on queue commits.
+In Actions, add `merge_group` with `checks_requested`.
+Repos without Actions use their own required checks if configured.
+Enable the queue only after the updated workflows reach the default branch.
+
+Without a queue, enable **Require branches to be up to date before merging**. Save the rule.
+With neither option, Forge needs fresh checks. GitHub uses available protections.
+
+`forge next` adds one line under each running item that says what it waits on, why and for how long. Give that line to the person when they ask why something takes time.
+
+After `forge init` in a new repo, tell the person the seven steps in one line each, then ask for the first input: the client notes or the idea.
+
+When a person asks what they can do, or seems unsure, run `forge next`, name the current step from its first line, and show that step's "You can say" phrases. Name no commands.
+
+When a Forge command refuses, tell the person in plain words what Forge stopped, why, and the fix that it names. Then do the fix, or ask the choice. When the refusal looks like a Forge fault (a wrong or confusing message, a refusal of a correct step, a crash, or a success that did nothing), say so and offer to file a Forge bug as Reporting a Forge bug, below, says. File it when the person agrees.
+
+Build now and Later at sign-off are planned, not available. Record "build it later" with
+`forge start "Do this later: <the first story's idea>"`. For work the owner wants now, record
+client sign-off first, then use the normal story flow.
+
+## Waiting records
+
+The `notifications` module holds `Notification` in schema `notifications`, with
+`id`, `organisationId`, `recipientAccountId`, `subjectId`, `subjectName`, `message`,
+`createdAtUtc` and `resolvedAtUtc` (null while the record waits).
+TypeScript uses `NotificationsApi` in `libs/notifications/contracts/src/service.ts`,
+token `NOTIFICATIONS_API`, and `NotificationsPrincipal = { id, organisationId }`.
+Pass the feature transaction as `tx` to both calls. Python's `NotificationsService` in
+`app.notifications.service` uses the caller's session and never commits.
+Notify the recipient with the subject ID, name and message. Resolve all open entries
+for the subject in the caller's organisation.
+
+Add `notify` in the same transaction as the change that makes a record wait;
+add `resolve` in the transaction of the action.
+A reassignment is `resolve` then `notify` in one transaction.
+`GET /api/v1/notifications` gives the signed-in person's own entries in their organisation:
+`data: { count, items }`, with at most 100 open entries, newest first, and a count of all
+their open entries. Each item has `id`, `subjectId`, `subjectName`, `message` and `createdAtUtc`.
+Build the list and the count in the client's design, as FORGE-NOSCREENS-1 requires.
+No email until the SNS story.
+An app without the `notifications` module gets it by hand, from these names, when a feature first needs it.
+`forge sync` delivers this guide and keeps the app's code and migrations unchanged.
+
+## After a demo
+
+Save the notes or transcript in `docs/context/` and read them all.
+Show one list of changes, one line per change, in the client's words, with who asked and which screen or record it touches.
+Two ideas in one sentence become two lines.
+Put questions the notes leave open below the list as "Need an answer".
+The FDE answers once: OK, or edits.
+After the OK, run `forge start "<change>"` for each line; Forge picks a fix or a story for each.
+Nothing starts before the OK. The OK is the FDE's reply; Forge stores no record of it.
+A change the FDE says can wait goes to the later list with `forge start "Do this later: <idea>"`, after the OK.
+
+## Save decisions and ideas
+
+See the [spec and decision commands](settings-reference.md#choose-a-command-for-the-work).
+
+Understand each human decision, direction and idea. Save each in the same turn;
+never leave it only in chat. Grill new directions only when AGENTS.md calls for a decision.
+Ask one question at a time, recommendation first. Save each answer before the next question.
+
+- Put a choice about an item in its plan's Notes or the recorded choice:
+  `forge close <item> --resolve <more|split|accept> --reason "<human's choice>"`.
+- Save a standing rule or direction with `forge decision new <slug>`. Batch decision
+  docs into the next fix; do not open one pull request per decision.
+  For a large decision, run `forge read <decision-slug>` before acceptance. Amend the decision
+  and answer findings between rounds, as for a spec. Notes stay beside the numbered decision
+  record. Specs take precedence when slugs match; use `forge read <NNNN-slug>` to select the
+  decision, or when several decisions share a slug. A cold read does not accept the decision.
+- In `docs/specs/`, state each rule once, on an `R-<n>:` line under `## Behaviour`.
+  Validation (VAL), UAT and acceptance (AC) lines name the rule that they check by its ID, for
+  example `VAL-11 checks R-13`, and do not say the rule again. A decision that changes a rule
+  names its ID. `forge decision accept` then lists every spec line that names that ID: in the
+  same change, before close, update each line that no longer fits. On upgrade, the first
+  `forge sync` lists the old spec lines that seem to repeat a rule, with a fix to start. Show
+  the list to the owner and ask with options: rewrite those specs now in that fix, or later.
+- `forge start` keeps `plans/ideas.md`, a short dated list, when the owner says later. It also
+  saves discovery questions and carries these entries into a new fix or story. When the owner
+  answers a question and work starts, Forge adds an `Answered` line. Both lines stay in the file.
+  When you, a planner or a worker think of something useful that nothing needs, add one line
+  `- <YYYY-MM-DD>: <the idea>` to `plans/ideas.md` in the branch in hand and build nothing for it.
+  Remove a saved-for-later entry when the owner says to do it now, as the command table explains.
+- `forge hook context` and `forge next` show open ideas; `forge next` shows how long pending work
+  has been idle. Stale items and the daily notice offer start, hold or drop: ask the owner first.
+
+## Switch to a production branch
+
+Keep one branch until the owner requests a switch.
+
+1. Pause the runner and routine merges. Have the owner point production automation at `main`.
+2. Create `develop` at the current production commit on `main`, push it, then
+   change the default branch on GitHub to `develop`.
+3. In each clone run `git fetch origin` then `git remote set-head origin --auto`.
+4. Retarget open pull requests from `main` to `develop` in place. Keep stacked pull requests
+   on their parent branches.
+5. Configure the checks on `develop` (PR and nightly). In a settings fix, add
+   `release_branch = "main"` to `forge.toml`. Run `forge sync`, review and merge the setting and
+   the synced workflow through the normal checked path into `develop`. Resume merges and the runner.
+
+Run `forge release <tag>` only on the owner's explicit release instruction. The full suite must
+pass on the `develop` tip. A version tag on `main` releases it. Anyone with write access
+can push directly to an unprotected release branch by skipping hooks. A refusal from GitHub's
+branch protection API gives no release proof.
+
+Forge with `companions/starters/pyproject.toml` (`docs/guide.md`)
+requires green `forge-full-suite` and `forge-companion-suite` on the cut commit.
+Before tagging, require `scripts/prepare_release_map.py` to pass.
+Check and save four Starter smoke SHA-256 sums. Publish and verify companions
+on PyPI before core. Test a fresh install. Attach the release map and verify its download.
+
+## Merges and settings
+
+Open [Merges and settings](settings-reference.md#merges-and-settings) for merge holds, check reuse, retests, and settings changes.
+See [CI runners](settings-reference.md#ci-runners) for runner setup and queued checks.
+
+The `merge` setting is the owner's, because it is a gate on your own work: never change it to
+`"agent"` or run `forge merge enable`, even when the owner asks, and never merge a change to it.
+When agent merges are off and the owner wants you to merge, tell them to run `forge merge enable`
+in a terminal outside Claude Code, Codex or Antigravity. It opens the change for them to merge. See [Enable agent merges](settings-reference.md#enable-agent-merges) for switch and repair details.
 
 Give each question one line of context and a header of 12 characters or less. Use 1-5 word options
 that say what happens, with the recommended one first for decisions. Use no IDs, paths or slugs in
 questions; write for the human's choice.
 
-The human never edits `forge.toml`; you keep it. When a setting must change, ask first with
-options, then make the change yourself in a fix: `forge fix start`, the edit, then `forge close`.
+Write text that people read with the simplified-technical-english skill: a story's What changes
+for you, Why and Done when, a fix's why and Done when, pull request summaries, questions to the
+human, and board and `forge next` lines. Briefs, guides and code stay as they are.
 
 Give status updates in one shape: `Ready to merge (n): ... · Needs you (n): ...`.
 
+## Tools
+
+**Who does what.** The coordinator is the app the developer opens (Claude Code, Codex or Antigravity).
+One tool takes all work. With `tools = "both"` (default), `workers` chooses the builder.
+See [builder selection and comparisons](settings-reference.md#worker-models-and-routing) for `--tool` and default changes.
+
+Claude work in a Claude Code chat runs as a background subagent. Codex does the same in a
+Codex chat when `codex_fast` is on. Work outside its own chat, including background runs, uses
+a separate process (the kit): the Claude Agent SDK or Codex app server. Codex builds also use the app
+server when `codex_fast` is off or absent. Claude-only and Codex-only repos need a coordinating session.
+Antigravity work uses `agy acp`. With `tools = "antigravity"`, run `forge work` and `forge read` from a terminal.
+With both tools, Autoreview uses Codex for Claude and Antigravity builds.
+Codex reviews its builds until Claude passes the recorded cases. Missing review tools stop review.
+Claude code reviews and design builds default to `claude-sonnet-5-5` at high effort.
+Codex plan reads default to `gpt-6.3-astra` at high effort. New repos use the same model
+and effort for Codex reviews.
+Pins stay. Codex reviews use Autoreview's default model and effort where unset.
+
+**Running a handed-out round.** Start the named role in the background. Keep the item's chat
+and continue the named subagent when told to. In a new session or if the chat is unreachable,
+start fresh with the whole brief. Run `forge handback` with its last message and id and the
+printed `--round`. Send the nudge when asked and never edit the brief. Only the coordinator
+starts or hands back a round. Antigravity returns its result directly.
+
+**Native plan reads.** With both tools and no `reviews`, use the other tool and keep it while installed.
+If missing, run `forge doctor --fix`. With neither tool, Antigravity uses `agy acp`.
+If `reviews` names the story author's family, Forge tries `review_backup`, then other readers.
+It needs another family that `tools` allows, installed and signed in. Forge explains any block.
+For native `forge read <target>`, run the `reader` from the JSON in that checkout, read only, in the background.
+Resume with `prompt` or start with `fresh_prompt`. Forge checks for edits, then numbers and saves findings.
+Handback, exit or `forge stop` releases the lock and slot. After `forge stop`, stop the subagent too.
+Stale rounds record nothing.
+
+**Native builds.** `forge work` and `forge land` print the role, model, checkout and brief.
+Pass the last message to `forge handback <item> --round <n> --subagent <id>` on stdin or with `--text`.
+Wait for the builder to finish. Its last message must start with `Report:` or the round stays open.
+Handback restores `forge.toml`. Follow the printed next step.
+In Claude Code, Codex and Antigravity, Forge records a worker's final `Question:` and pauses work and close until you answer.
+
+**Upgrade first.** Follow Upgrade Forge before adding `tools`.
+
+## Reporting a Forge bug
+
+For any Forge fault, including conflicting generated files, tell the person.
+File a bug on Forge's GitHub only after they agree. No client code, names, paths or secrets.
+Read the template text from GitHub and drop its front matter:
+
+```
+gh api repos/vrknetha/symphony-forge/contents/.github/ISSUE_TEMPLATE/forge-bug.md -H "Accept: application/vnd.github.raw"
+```
+
+Fill every section, then save the filled body with your own file-writing tool as UTF-8.
+
+The template's sections, which the body file keeps exactly:
+
+- `## Forge version`: Output of `forge --version` and the pinned version in `forge.toml`.
+- `## Host and operating system`: The host (Claude Code, Codex or Antigravity) and the operating system.
+- `## Command and output`: The exact command and full output, with private names replaced.
+- `## Expected and actual`: Expected vs what happened.
+- `## Steps to reproduce`: Upgraded from which version, new or adopted repo, and the forge.toml settings without secrets.
+- `## forge next`: The `forge next` output at the time.
+- `## Tried and workaround`: What was tried, and any workaround.
+- `## How often`: How often: always, sometimes or once.
+
+After consent, use:
+
+```
+gh issue create --repo vrknetha/symphony-forge --title "<short plain title>" --body-file <that file>
+```
+
+## Laptop setup and after cloning
+
+See the [setup and repair recipes](settings-reference.md#set-up-or-repair-forge).
+
+At setup, show the user the exact Host access block from `forge init` or `forge doctor`.
+After a tool change takes effect, run `forge doctor`.
+Show the user the exact Host access block from that run.
+
+`forge init` checks Git's author identity before writing files. If it fails, set
+`git config user.name "Your Name"` and `git config user.email "you@example.com"`, then retry.
+
+For a repo that Forge does not manage, run bare `forge init` in a terminal that can
+accept input. Forge checks that the repo is clean and current. It checks for an adoption branch and
+`forge.toml` before it asks questions or reads GitHub settings.
+
+Forge shows suggested values with their sources. The owner can keep or edit them. Forge asks only
+for missing answers and waits for the owner's confirmation before it changes the repo. Tell the
+owner to review each value in that terminal. See [Adopt a live app](adopt-reference.md#review-setup-before-adoption)
+for the full flow. Partial flags and noninteractive runs need all required answers as flags.
+
+For a new or existing repo, add `--tools antigravity` to the usual `forge init` options.
+Upgrades keep tool settings. To opt in, set `tools = "antigravity"` and run `forge doctor`.
+This overrides `workers`. Item choices and explicit `reviews` still take priority.
+Without `--tools`, `forge init` checks `claude auth status` and `codex login status`.
+If only Claude is signed in, it sets `tools = "claude"` and `workers = "claude"` and says so.
+If only Codex is signed in, it sets `tools = "codex"` and `workers = "codex"`.
+Otherwise it sets `workers = "claude"`. Claude builds, Codex reviews, and the first cold read uses
+the other tool from the session that runs it.
+If neither tool is signed in, it asks you to sign in. Existing repos keep their settings.
+`forge doctor` says when the repo needs Codex but Codex is not signed in, and gives `codex login`.
+Doctor's SDK, project trust and UI skill checks follow the selected tool.
+`forge sync` and `forge doctor --fix` install a private Codex or Claude SDK only for configured routes that use it (background, cross-family, `tools = "both"`, explicit SDK `reviews`, or `codex_fast = "off"`). Native chats (with `FORGE_NO_RUNNER=1`), CLI Autoreview, and Antigravity need neither; `forge ask` prepares on demand. New repos get these changes at `forge init`; existing repos get them on `forge upgrade <release>`.
+
+If you use Claude, open Claude Code in the repo once and accept the trust question before running headless Claude commands.
+
+Install Forge's tools with the
+[Mac](https://raw.githubusercontent.com/vrknetha/symphony-forge/main/scripts/install-mac.sh)
+or [Windows](https://raw.githubusercontent.com/vrknetha/symphony-forge/main/scripts/install-windows.ps1)
+installer. Follow its prompts to sign in to GitHub and your agent.
+
+After each clone, install the pinned `version` in `forge.toml` with
+`uv tool install symphony-forge==<release>` (use the pin, such as `v1.2.4`).
+Run `forge sync` to refresh files and install Git hooks. Then run `forge doctor --fix`.
+In Husky repos, sync preserves the team's hooks and adds Forge's checks to the committed
+`.husky/pre-commit` and `.husky/pre-push`, through `.forge/hooks.sh`. Commit those additions.
+Follow Doctor's repair steps before starting work.
+
+Doctor warns about committed edits to the Playwright skill. `forge doctor --fix` can
+install Git hooks and keep those edits. `forge sync` can overwrite them.
+
+## Waiting or stopped runs
+
+Keep one coordinator chat active for the same work. When the hook reports more than half of the
+context window, suggest a handoff at a quiet moment after a merge or while CI runs. The owner
+may continue in the same chat.
+Before starting a round that needs `forge handback`, leave enough
+context to finish it. Before you switch chats, finish any such rounds, including
+native plan reads and builds, and run their printed `forge handback` commands in
+the original chat. Give the next chat the current item, any work still running and
+the next step. In Claude Code, delete any session timers before `/clear`. They
+survive the clear.
+
+Forge records step-end events in its run history. The events do not start a chat
+turn. Read the completion notice or the result of `forge next --wait` before deciding
+what needs attention. Use plain `forge next` when you need the full list.
+Never use repeating flow-check timers (`CronCreate` or `/loop`).
+
+When a run is waiting or stopped, read the [run reference](run-reference.md) for
+machine queues, board JSON fields and the Claude Code pane. Use `forge next` for
+the current next step. Only a person can stop a run, after host confirmation;
+workers never run `forge stop`.
+
+`forge board` opens a live page on 127.0.0.1 with a per-run token. The page refreshes by itself.
+`--out <path>` writes JSON to a file. Use `forge board --json` to print the JSON view.
+It adds `team` for the team's summary.
+
+### Forge rounds on a machine you own
+
+Forge can run Codex, Claude Code and Antigravity builds, plan writing, cold reads and close reviews
+on a team-owned Linux machine over `ssh`. Use the same sign-in for each tool on that machine.
+Close checks the pinned Autoreview helper on the machine before it starts a review. If the helper
+is missing or has the wrong version, Forge gives the host install steps and uses the laptop.
+The laptop records the findings and checks whether the change can proceed. The owner still approves plans.
+After owner approval of `boxes = "ssh"` in a settings fix whose `--done` names `forge.toml`,
+follow the [SSH setup and shutdown steps](run-reference.md#ssh-build-setup).
+If SSH drops during a plan turn, run `forge read <story>`.
+
+## The Forge pane
+
+`/forge` opens a live pane in Claude Code (terminal and desktop) from plugin `symphony-forge`, installed by `forge sync` ([run reference](run-reference.md#installing-the-mod)). It shows active builds, tests and reviews with round and elapsed time, plus one top line if anything needs the person, falling back to text when needed. It reads `forge lanes --json` every 3 seconds while open, starts no turn and shows no next command (`forge next` does). In `/config` ("When the Forge pane opens"), `"typed"` (default) opens on `/forge` and `"always"` opens in wide windows. This guide remains a separate skill.
+
+## Handoff
+
+`.git/forge/handoff.md` in the main checkout, shared by every worktree, carries your state across
+a compaction. Before each compaction Forge rewrites its current-state part from `forge next` and
+keeps everything under `## Decisions and lessons`. Add one line there at each milestone: a story
+approved, a task merged, a decision the owner made, a lesson learned or a mistake you won't
+repeat. After a compaction or in a new session, read it first, then run `forge next`.
+The scratch file stays local and is never committed.
+
+If the owner chooses to switch chats at the next quiet moment, run
+`forge hook handoff` to refresh the note. Under `## Decisions and lessons`, add one
+line per open decision, lesson and log path for your own background jobs. Add a log
+path when the job starts. If the note does not exist, run `forge hook handoff` first.
+Tell the owner the note is ready in one plain line. In Claude, use `/clear`.
+In Codex or Antigravity, start a new chat.
+
+## Hand over to another machine or person
+
+1. **Push everything.** In each worktree, commit and push. Through an ordinary fix, copy
+   new decisions and lessons from `.git/forge/handoff.md` into `docs/handover.md`, and merge it.
+   Use `## Decisions and lessons`, with one line per decision or lesson. Keep the file under
+   about 30 lines and drop lines that are no longer true. Keep Current state uncommitted;
+   `forge next` gets it from git and GitHub.
+2. **Reassign.** Run `forge assign <KEY or KEY/TASK> <login>` for each story and part.
+   Fixes cannot be reassigned; the new machine continues them without this step.
+3. **Continue.** On the new machine, run `forge next`, then `forge work`, `forge close` or
+   `forge merge` on each item. Forge makes the checkout from GitHub.
+
+A new clone shows the default branch's committed decisions and lessons at session start.
+Forge creates `docs/handover.md` at the first handover.
+
+## Security check
+
+Suggest the `security-audit` skill once at each of two moments: when a prototype is
+about to stop using sample data and take real data, and at Deploy on Mainline.
+Run it when a person asks. You can say: "Check the app's security".
+Ask first, because it uses many model calls; say that the cost is not yet measured
+on a client app. Use standard mode unless the person asks for a narrower check
+to spend less. The check never runs by itself, on each pull request or on a
+fake-data demo. It never blocks a pull request, a merge or a launch. Forge adds
+no check, command or record for it; a new session can suggest it again.
+
+Tell the owner each confirmed finding in plain words; the owner decides what to
+do. Write reports outside the repo, in the skill's default folder,
+`~/security-audit-skill/<repo>/run-<N>`. Never paste a report's weakness details
+into a pull request, an issue or a commit. A fix follows the normal Forge flow
+in plain words. Explain the limits: it reads code and runs the app only in a
+safe sandbox, so it does not replace a penetration test. Name all parts not read.
+
+## Coaching
+
+The first time each of these happens for a person, add one plain sentence saying what just
+happened and what they can do next. Say it once, then never repeat it, and never name commands
+unless they ask. Note each one in the handoff so a new session doesn't repeat it.
+
+- A story plan shown for approval: "This is the plan in short; you can approve it as it is or tell me what to change."
+- A story cold-read note: "Forge is updating the plan and will show you its choices when it is ready for approval."
+- A spec or decision cold-read finding: "A fresh reader found a gap in the plan, which I'm fixing; you can weigh in on the fix or wait for the next read."
+- A part starting: "A worker is building this part on its own copy; you can keep planning meanwhile."
+- A pull request ready: "This part passed its tests and review; you can look it over before it merges."
+- A merge: "This part is now in the main code; you can try it there or pick what comes next."
+- A prototype demo: "The customer has seen it working; you can tell me what they did and said to shape the next round."
+- Sign-off: "The customer approved the prototype; you can now choose the first real story to start."
+
 ## New directions
 
-Grill any request with more than one reasonable reading or no stated done-when before starting a
-fix or story. Ask one question at a time with your recommendation and why; look up facts in the
-repo instead of asking the human. A clear request with a stated done-when can go straight ahead.
+For more than one reasonable reading or no stated done-when, look up facts in the repo
+before starting a fix or story. Base your recommendation on those facts.
+Apply the decision rule in AGENTS.md. A clear request can go straight ahead.
 
-When the human states a new direction, principle or value, grill how it applies before changing
-anything. Ask one question at a time with your recommended answer and why; look up facts in the
-repo instead of asking the human. Continue until the plan for applying it is agreed, then make
-the changes.
+If the owner must decide how a new direction, principle or value applies, grill it
+before changing anything. Ask one question at a time with your recommended answer and why.
+Wait until the plan for applying it is agreed, then make the changes.
 
 ## Discovery
 
-Every ask is a guess about a problem: find the problem before anything is planned. The worked
-example, question bank and customer call script are in [the reference page](fde.md).
+Find the problem before planning. Open [Discovery](fde.md) for interviews, customer confirmation,
+prospect research and choosing a prototype.
 
-**By size.** On a fix or an everyday story, interview the engineer, and through them the
-customer: one question per turn, about something that already happened. Offer no solutions while
-discovering, and praise isn't evidence. A question of fact gets neutral choices; a decision gets
-your recommendation first. Add a one-line `Why I ask:` to each question until the engineer says
-they know why. Ask at most two questions for a fix and eight for a story, then write what is
-still unanswered as `unknown`.
 
-**Office-hours.** On a new project, or an ask no confirmed spec covers, run gstack's
-`/office-hours` first. At its end it names its design doc, kept under
-`~/.gstack/projects/<project>/` as `*-design-*.md`; copy that file unchanged into `docs/context/`
-in the discovery fix. Fill the card from it, write what it leaves open as `unknown`, and name the
-doc in the card's Evidence. Without `/office-hours`, say it comes with gstack
-(github.com/garrytan/gstack), then run your own interview with the story limit. Use gstack for
-nothing else.
+## Prototype and adoption
 
-**The card.** Write each problem as a card under `## Problems` in `docs/product/DISCOVERY.md`,
-adding the section to an older file on first use: `### <short problem title>`, then Job,
-Workaround, Cost, Who feels it, How often and Evidence. Write customer notes in `docs/context/`
-into cards and leave the notes where they are. Name the chosen card's heading in the brief's
-Summary and the spec's Why. Costs use rounded rates, never real salaries.
+Read the [prototype reference](prototype-reference.md) for prototype planning, feature removal,
+and sign-off. Read [Adopt a live app](adopt-reference.md) for a live app.
 
-**Options.** For the chosen problem, offer two to four options, always with `Don't build` and
-`Smallest slice`, plus `Use what they have` (a setting, report or process change in tools they
-already run) whenever one could do the job. Give each option that builds something its own
-`forge spec payback` line, and recommend the one with the fewest months among those answering
-build or smallest slice first; a tie goes to the smaller build. If none does, recommend don't
-build, or find out first when an option's value can't be estimated. The human chooses; write the
-choice and one line of why into the spec's Behaviour.
+### Client questions for sign-off
+
+Use the topics in the table. Open answers do not block work
+or sign-off, and `not known yet` is an accepted answer.
+
+| Topic | Question | Options (default first) | Ask by |
+|---|---|---|---|
+| Sign-off person | Who at the customer approves the prototype? | name and role | before sign-off |
+| Demo workflow | Which one task should the demo let them do from start to finish? | from the problem card | before the demo |
+| Users and roles | Who uses it, and what can each kind of user do? | admin and staff; other | before sign-off |
+| Existing systems | Which systems must this work with? | none; CRM; accounting; email or SMS; payments; company sign-in | before sign-off |
+| Sign-in | How will people sign in? The client chooses the method. | email and password (default if the client gives no other answer); one-time codes; company sign-in (Google or Microsoft) | before sign-off |
+| Phone view | Which screen sizes must the app work on? | desktop only (default); desktop and phone | before the app's build starts |
+| Personal data | Will it hold personal, health or payment data, or data that must stay in one country? | none; personal only; regulated | before sign-off |
+| Production host | Where will the real app run? | our platform; the client's cloud; the client's servers | before sign-off |
+| Data import | Does data need to come in from today's tools? | no; a spreadsheet; another system | when a story needs it |
+| Email or SMS | Which provider sends messages? | none yet; the client's provider | when a story needs it |
+| Domain | Which web address? | our subdomain; the client's domain | when a story needs it |
+| Backups and uptime | How much downtime or data loss is acceptable? | the platform's daily backups; stricter | when a story needs it |
+| Log retention | How long must logs be kept? | the platform's default; longer | when a story needs it |
+
+## App constitution
+
+Open [App constitution](plan-reference.md#app-constitution) when setting up a client app or
+preparing its plan approval. Use its interview questions and constitution outline.
+
+
+## Upgrade Forge
+
+On the default branch, `forge doctor --fix` commits its dated Forge-files fix with a proof list
+of its Done-when and the files refreshed by the pinned release's sync. Run `forge close <name>`
+as doctor suggests; close starts tests alongside the first review and reports both results.
+
+When `forge next` says a newer Forge release is out, offer the upgrade to the owner.
+Never upgrade without the owner's agreement. The check runs at most once per UTC day,
+shares its cache across worktrees, and stays silent when GitHub cannot be reached.
+
+Upgrade and sync move client CI setup steps once to `.github/actions/forge-setup/action.yml`.
+Add setup there. Forge calls the action before tests and leaves it alone.
+The new release's sync installs missing private SDKs only for configured routes that use them.
+Upgrade replaces `gpt-6.1-terra` with `gpt-6.3-astra` at high effort for normal and
+working-prototype Codex reviews. The upgrade notice explains how to set the model and effort
+for other Codex roles.
+Close checks upgrade fixes mechanically when only the version and Terra review pins change in
+`forge.toml` and other changes match sync output in content and mode. Other changes or open review
+blockers get model review.
+Use `forge upgrade <release>` directly, not `forge fix start`: upgrade creates its own fix.
+After an upgrade, forge upgrade and then forge next (once on each computer) list what changed in each
+release and the open known Forge issues. Tell the owner the changes that affect them in plain
+words, follow each line's instruction, and read the "Known Forge issues" part at the end of
+this guide.
+`forge next` lists any required pre-install steps before the upgrade command on the
+`Next:` line when PyPI has a newer release than the repo pins.
+
+After an upgrade, `forge handback` uses the release that opened the build round. Before a new
+round, `forge work` refreshes the work branch from the default branch, then selects the release
+and reads the shared review setting. New repos get the same behavior at setup or adoption.
+New and adopted repos get runner recovery from setup. Existing repos recover earlier work on the first eligible runner pass after upgrade reaches the default branch (excluding upgrade's fix).
+
+If upgrade refuses outside the default branch, move to the main checkout.
+Drop the current fix only if Forge started it and the owner agrees. Then switch to the default
+branch and run `forge upgrade <release>`. The refusal gives these steps in plain words.
+If the upgrade's fix name belongs to a dropped or restored fix with no other work, upgrade
+reuses it; otherwise the refusal names the restore, close, stash or work command. Keep active
+or uncommitted work and finish the named step first.
+
+Before starting another upgrade, it removes an earlier upgrade's leftover worktree and local
+branch when its pull request has merged and the checkout has no unpushed or uncommitted work.
+An open upgrade or local work still refuses and stays in place. Ignored configuration and data
+also stay in place; only recognized cache directories may be discarded.
+
+1. Ask which release to move to, recommending the newest.
+2. Follow the upgrade's `Next:` line for any steps required before installation.
+   Forge waits for active rounds and holds ready ones during install (Ctrl+C cancels the wait
+   so the runner resumes). If the release is already on PATH, upgrade skips install.
+   Upgrade ends standalone CI-waiting close, merge or merge-train commands and prints the resume
+   command while CI continues on GitHub.
+3. Run `forge upgrade <release>` in the main checkout, on the default branch. It installs the
+   release, has that release refresh Forge's files in the fix, commits them and closes the fix.
+   Its commit includes the upgrade's proof list; close reports tests and review results together.
+   It changes only the version in `forge.toml`.
+   After install, it updates Claude Code (`claude update`) and Codex CLI via the installer owning its real path (npm `--prefix`, Homebrew, or standalone `codex update`), printing `Installed <tool> <version>.` and skipping missing tools. Failed updates print the manual command (`sudo env PATH="$PATH"` or admin terminal on permission errors) and continue.
+4. When it refuses, follow its `Next:` line. Running it again picks up where it stopped.
+5. Close's last line says who merges: the human, or `forge merge <fix>` when the repo allows it.
+
+Close runs the time-story backfill as part of the upgrade, with nothing extra to type: it rebuilds open items and up to 20 recently merged items from the last six weeks from git and GitHub (marked "rebuilt from history", unknown spans left unknown). If GitHub is unreachable, the next close retries the same batch; the agent then opens the board and reports what is still missing. Start-time repairs and fresh checkouts share this bound, keeping unaffected items untouched and older text intact.
+
+A repo pinned to a release unavailable from PyPI can install a newer release and then upgrade.
+Use a published release that includes the switch to PyPI. Run
+`uv tool install --force symphony-forge==X.Y.Z`, then `forge upgrade vX.Y.Z`.
+If the default branch's workflow still installs from the
+retired GitHub repository, Forge opens the upgrade pull request and the owner follows the
+[upgrade recovery steps](https://github.com/vrknetha/symphony-forge/blob/main/docs/guide.md#recovering-upgrades-from-the-retired-github-repository).
+Until the upgrade merges, the default branch keeps working with the new release installed.
+After it merges, older branches keep their pinned release and its rules. When Forge says the
+default branch already pins the installed release, merge `origin/<default>` into your branch to
+use that release and its rules.
+If close stops because the branch pins an older release than the default branch, run
+`forge work <item>` to merge the default branch. Then run `forge close <item>` again.
+
+## Refresh dependencies
+
+`forge init --starter` and `forge task feature` fetch matching starters once, then work offline.
+
+New starters use Playwright 1.64.0 for Ubuntu 24.04 and 26.04. Sync and upgrade keep existing
+`package.json` and locks. To update a pnpm app on request, set `@playwright/test` and any
+`pnpm.overrides.playwright-core` pin to `1.64.0`. Run `corepack pnpm install --lockfile-only`
+and `corepack pnpm install --frozen-lockfile`. Update `@axe-core/playwright` only for compatibility.
+Match any Playwright Docker tag to the package version and run the browser tests.
+
+New Python starter apps keep the API contract file (`libs/shared/api-types/openapi.json`) and its types (`libs/shared/api-types/src/api-types.ts`) out of git. Existing apps keep theirs on upgrade and sync; until an app has moved over, a part that changes the API lists both files in its scope as today, so Forge still sees that those parts change the same files.
+
+When you write the next plan or fix for a Python app and `git ls-files` lists one or both of those paths, offer the owner the move-over fix in one line, before more API parts.
+On a yes, run `forge start` from any work folder.
+The fix changes six files, over the five-code-file limit. Before the worker starts, run
+`forge fix allow-large "Move the API contract and its types out of git"` in the new fix's folder.
+Name the API contract in the fix so the worker gets the migration steps. Check that tests
+regenerate both files from scratch.
+
+Once in each new or existing repo, turn on GitHub's Dependabot security alerts with
+`gh api --method PUT repos/{owner}/{repo}/vulnerability-alerts`.
+Dependabot security updates stay off: add no Dependabot update pull requests and no
+`.github/dependabot.yml`. This is a repository setting, not a generated file.
+
+When the default branch's lockfiles and Dockerfiles are over a week old by git log, `forge next`
+lists a refresh fix with its `forge fix start` command; start it like any ready item. In the
+fix's folder:
+
+1. Update dependencies within the ranges the manifests allow (`npm update`, `pnpm update`,
+   `yarn upgrade` (Yarn 1), `yarn up -R '*' '@*/*'` (Yarn 3+), `bun update`, `uv lock --upgrade`, `poetry update`, `cargo update`,
+   `go get -u=patch ./... && go mod tidy`); never raise a range.
+   For Yarn 2, remove only `yarn.lock`, then run `yarn install --no-immutable`;
+   keep every `package.json` unchanged. This re-resolves the whole dependency tree within its
+   declared ranges; recursive `yarn up -R` starts in Yarn 3.
+2. Pull each Dockerfile's base image at its current tag, or move it to the newest patch of the
+   same tag, and rebuild the image.
+3. Follow the repo's `test_place`. In local mode, run the related tests through
+   `forge test`. In CI mode, do not run them here. Follow the round and handback steps above.
+   By default, any check besides the review-only `forge-pr-check` selects CI.
+   Use `test` for nightly runs and `fast_test` for change selection. GitHub checks use the pull
+   request base or a newer default branch commit in the checkout. Reruns use the same rule.
+   If Forge cannot use its release map for grouped pytest runs, the log says why. Forge then
+   uses the same path rules as clients. Both `small` and `related` include changed tests,
+   workflow readers, Proof list tests, `always_test` and `.forge/always-tests.txt`.
+   The default `related` mode also checks imports, file references and `conftest.py`.
+   GitHub pull requests that change shared templates, test or build settings, or ignore files
+   run all `test` groups, or `fast_test` if `test` is unset. Setup, adoption and upgrade sync these rules.
+   With the owner's agreement, set `test_select = "small"` in a settings fix for pytest repos
+   with a nightly full run. See [Slow CI](slow-ci-reference.md).
+   Doctor warns if `test` looks like change selection. Commit, then `forge close <fix>`.
 
 ## Planning a story
 
-Use one framing line before showing a story in Plan Mode:
-`Approving: <title>, <n> parts, <risks>`.
+Open [Planning a story](plan-reference.md#planning-a-story) to write, repair or split a plan
+and offer approval. In Antigravity, offer a tap or the exact approval line.
 
-- Done when: a few results the client or their user can observe, each tracing to the spec's
-  behaviour or success measure. Open each item with one bold plain sentence before its detail.
-  "Code exists" is not a result.
-- Put Risks right after Done when, then a `For the builders` heading before Tasks, so the owner's
-  sections come first.
-- Tasks: each row names the Done-when items it Covers, its Scope (the paths it may change) and
-  its Tests. A task that covers nothing is cut; work wanted later goes to the spec's Out of scope.
-- Keep tasks small: at most three Done-when items and about 400 changed lines each.
-- Shared seams first: when two tasks share a function, field, file format or command, the first
-  task pins it. It commits the shared names and stubs plus one test that crosses both sides, and
-  the tasks that use it list it under After.
-- Aim for parallel work: split tasks so each owns its files. A line several tasks would edit (a
-  command-table row, a guide list or a registry) goes to one task, or to a small last wiring
-  task. Use After only when a task needs another task's code.
-- End the Tasks section with its one `New moving parts:` line (see Build simple).
-- Risks names every one-way step: deleting data, a destructive migration, a new vendor.
-- Use the stack already in the repo. Ask the human only when options differ in cost, lock-in or
-  reversibility. Replacing behaviour deletes the old path in the same story.
 
-**The roadmap.** Order stories by value, not by layer. The first story is the smallest slice, end
-to end and usable by the client; it brings only the setup, sign-in and data it needs. No
-setup-only, platform or "foundation" stories. A story that no spec behaviour line needs is cut.
+## Cold read findings
 
-Start every task and fix `forge next` lists as ready at once, and close each as its worker
-finishes.
+Open [Cold read findings](plan-reference.md#cold-read-findings) when answering a reader or
+recording traps from the story's review rounds.
+
+
+## Steering a Codex worker
+
+From any checkout, use `forge note <item> "<text>"` during a local Codex build, fix or
+plan read. Use `forge note ask "<text>"` in the checkout where you asked.
+A receipt confirms delivery. Notes stay within Scope.
+
+Claude, Gemini, code reviews, runs between attempts and runs started before the
+upgrade cannot take live notes.
+Forge never queues refused notes. Use `forge ask "<text>"` for questions or `forge next`
+for reviews and plan reads. For a starting or running builder or fixer, use
+`forge work <item> --note "<text>"` or `forge land <item> --note "<text>"`.
+Queued notes stay in that round. Send handback notes to the same subagent and
+hand back its reply.
+
+See [questions and recovery](run-reference.md#steering-a-codex-worker)
+and [tools, models and effort](settings-reference.md#worker-models-and-routing).
 
 ## Build simple
 
-Rules for the client's app in every phase; Forge's own principles govern Forge. Their checks run
-in the cold reads, the review, the functional check and the check-back, and add no record.
+Git merges the roadmap and spotted list with `forge hook merge-roadmap` from PATH.
+Edits to different fields of an item merge; competing edits to the same field need a manual resolution.
+The shared rule keeps working after a worktree is removed.
+Doctor repairs both paths in Git's shared local attributes, including when an older
+repo's tracked attributes only name the roadmap, without enabling excluded git hooks.
 
-**Challenge first.** Treat every feature the client or the FDE asks for as a guess about a
-problem, and find that problem through Discovery before building.
+Read [standards.md](standards.md) beside this skill for Forge's principles, the client's app
+rules and the build-simple ladder. Apply its rules in every phase.
 
-1. Problem first: a spec's Why names the problem and what today's workaround costs.
-2. Smallest slice: the first story is the thinnest end-to-end path that moves the success
-   measure, deployed where the client can use it.
-3. Only what Done-when needs: every task, screen, field, setting, role and integration traces to
-   a Done-when item; anything else is cut, or goes under the spec's Out of scope.
-4. Fewest moving parts: climb the ladder below. The story doc's Tasks section ends with one
-   `New moving parts:` line: `none`, or each new dependency, service, datastore, queue,
-   background job or abstraction layer with the Done-when item that needs it.
-5. Delete before adding: prefer removing a step, screen or workaround.
-6. One home per fact: store each piece of data once; everything else reads or derives it.
-7. Simplest UI: one path per job, the fewest screens, fields and clicks, native controls first.
-   impeccable is the one UI skill; run its `distill` before a demo. Use a motion skill only when a
-   Done-when item needs motion.
-8. Measure: success means the client's number moved, not that a feature shipped.
-9. Reversible: every change is a pull request a revert undoes; one-way steps go under Risks.
-10. Operable: messages say in plain words what to do next, and the README keeps a short "How it
-    works" that a non-technical client can follow.
-11. Never simplified away: input checks at trust boundaries, permission checks, secrets kept out
-    of code and logs, protection against data loss, and accessibility basics.
-
-**The ladder.** Stop at the first rung that holds: does it need software at all; does a Done-when
-item need this code; is it already in the repo; the standard library; a platform feature; an
-installed dependency; one line; then the least new code. A new moving part is always last.
+The first worker brief points to the standards and release notes. It includes the product and
+design notes for screen work and for a fix started without a kind. For work marked as non-screen,
+it points to the design files.
 
 **Finding forms.** `Simpler: <cut> → <replacement>` is P2, or P1 when a new moving part isn't
 named in the story. Untraced work: `Cut or defer: <item>`. An unmet Done-when item:
 `Not done: <item>` (P1). A missing rule-11 basic is its own P1, never `Simpler:`.
+Every `Not done:` finding blocks a fix, including one about builder details.
+For a story task, a `Not done` finding blocks only when it names a covered Done-when item
+the change misses as written. A case the Done-when does not name, such as another language, platform, shell,
+tool or folder layout, is a P2 `Follow-up: <the case>` finding that Forge records and the merge
+doesn't wait for, even when the case is realistic; a functional, security or data-loss defect
+on the changed code still blocks under its own Raise line.
+
+## Dropping a fix
+
+Run `forge fix drop <fix> --because "<reason>"` only if the owner agrees. Forge pushes the fix,
+records who dropped it, when and why on its branch, and closes its pull request with the reason.
+The fix leaves the board, `forge next` and the merge queue. Its name and remote branch stay.
+
+Commit all changes first. Wait for local Forge runs and finish or drop any open fixes stacked
+on this one. Forge keeps the checkout if ignored files outside rebuildable folders remain and
+lists those paths. Otherwise it removes the clean worktree and local branch.
+
+You cannot drop a merged fix. Close suggests drop only after it checks that the default branch
+has the fix's changes. Land saves local commits before replaying a fix.
+
+Run `forge fix drop <fix> --undo` to restore it. Forge restores or fast-forwards the worktree,
+records the restore and reopens any pull request it closed. Run `forge close` again if the fix was ready.
+Teammates see the change after they fetch.
 
 ## Closing
 
-Read the worker's final handoff and resolve its stated blockers before `forge close`.
-When `forge close` stops on a finding, open the line it cites, and the code that line calls,
-before anything else. If the code proves the finding wrong, dismiss it with
-`forge close <item> --dismiss <n> --because "<file:line> <why>"`; otherwise run
-`forge work <item>`. Reviewers are sometimes wrong, and every fix round costs another full review.
+Read [Close and release checks](close-reference.md) before closing or landing.
+
+Close leaves the branch as it is when the trial merge is clean and GitHub reports neither a
+conflict nor a behind branch.
+
+## Faster checks for an existing app
+
+`forge doctor` and `forge sync` name TypeScript 7, Oxlint and the testing rules when an app does not
+have them. These lines are advice only. Ask the owner before changing the app, then apply each
+agreed change in one fix. Existing apps keep their setup until that fix merges.
+
+See [setup for TypeScript 7, Oxlint and the testing rules](slow-ci-reference.md#faster-checks-for-an-existing-app).
+
+## Keeping work moving
+
+Let the runner work. Run `forge land <item>` when told. Ask the owner when prompted.
+See [wait and recovery](run-reference.md#keeping-work-moving) and [merge conflicts](run-reference.md#keep-ci-fast).
+In Forge, fix guide conflicts in `src/forge/templates/skill.md`. For stale or conflicting entries, run `uv run --frozen forge sync`.
+
+### Keep CI fast
+
+- Use `forge land <item> <item> ...` for a chosen group of ready items.
+  Forge checks each direct merge against the current default branch.
+- Use `forge land --all` for the ready queue. Queued checks keep their place.
+  Forge lists conflicts and active claims that keep a change out.
+- Do not rerun close while checks are queued or merge main by hand just before a merge.
+
+See [full batch and merge queue rules](slow-ci-reference.md#keep-ci-fast).
+
+See [worker and test queues, claims and assignments](run-reference.md#keep-ci-fast).
+The approver's runner starts unassigned parts. `forge task start` refuses a part assigned to another GitHub login or when your login is unavailable; the first confirmed remote branch creation claims the part and announces it in Slack when configured.
+
+## Hotspots
+
+Start hotspot and full test fixes from `forge next` without asking. If the last full test failed,
+each fix merge starts a run. The review log has the link or command.
+If the default branch moves and stops a full run, `forge next` marks it out of date and
+replaces it if needed. The last test result governs merges.
+See [hotspots](run-reference.md#hotspots).
 
 ## Check-back
 
@@ -178,3 +888,52 @@ Measure it, record it in a fix with `forge spec measure <slug> --result "<result
 human one question. Target met: "Stop here" (recommended) or "Next problem card". Target
 missed: "Change the slice", "Remove it" or "Find out why". Adding features is never the default.
 Ask which parts the client doesn't use; each becomes a removal story on the roadmap.
+
+## Known Forge issues
+
+Open known issues in this Forge release, from its release notes. When one affects the work, tell the owner and use its workaround. An upgrade to a release that fixes an issue removes it from this list.
+
+- **The /forge pane is not checked in the Claude desktop app.** It was checked by hand in a real terminal only, so the desktop look can be wrong. Workaround: none known; tell the owner. (Since v1.2.40.)
+- **Close recognises only work that a part took from its earlier part by a merge.** Work taken by a rebase can still stop close with a conflict; no work is lost. Workaround: none known; tell the owner. (Since v1.2.40.)
+- **A Forge program older than the pane can show a waiting run as running.** A run that waits for memory shows as running when Forge is older than the pane. Workaround: upgrade Forge to the release that has the pane. (Since v1.2.40.)
+- **A hand-set size allowance on a prototype fix can keep a light review.** The light review can stay after a later sign-off. Workaround: none known; tell the owner. (Since v1.2.41.)
+- **A subfolder pnpm project can get the wrong pnpm version.** It happens in some setups. Workaround: set `engines.pnpm` in that project's package.json to the pnpm version its lockfile needs, then run `forge sync`. (Since v1.2.41.)
+- **A native worker can skip the build on retry after it runs out of quota.** It happens when the worker runs out of model quota right after its first commit on an ideas-only branch. Workaround: none known; tell the owner. (Since v1.2.41.)
+- **An old Codex from OpenAI's standalone installer is not updated.** Forge prints the install line instead of updating it. Workaround: run the printed install line. (Since v1.2.42.)
+- **Land leaves a teammate's ready item out of the combined test run.** When two people close items on different laptops, land merges the teammate's item alone. A clone that has not fetched a merge done elsewhere can also refuse an item as not started (issue 1674). Workaround: close both items on the same laptop first, and run `git fetch` before a named `forge land`. (Since v1.2.43.)
+- **Land can refuse every member when the main checkout pins an older release.** It runs the combined check and then refuses each item (issue 1675). Workaround: update the main checkout to the default branch before you run land. (Since v1.2.43.)
+- **A cancelled check from a service outside GitHub Actions counts as failed.** Forge has nothing to rerun for it. Workaround: none known; tell the owner. (Since v1.2.43.)
+- **After `forge fix amend`, close reviews against the original Done-when.** Close can block a fix with a "Not done" finding that quotes the old Done-when (issue 1699). Workaround: close reads the amended Done-when, but an earlier finding that quotes the old Done-when can still block. When the owner agreed the change, dismiss it with `forge close <fix> --dismiss <n> --because "<why>"`. (Since v1.2.44.)
+- **Two record branches with the same code can reuse the older test result.** When two record branches with the same code are merged, a record-only run can reuse the older of their test results. Workaround: none known; tell the owner. (Since v1.2.45.)
+- **A hand rerun of the original test run may not be seen after many record pushes.** After more than about 15 record pushes on one pull request, a record-only run may not see a hand rerun of the original run. Workaround: none known; tell the owner. (Since v1.2.45.)
+- **A changed test file can run none of its tests in the one CI group.** It happens when a repo's change test command filters tests by name with Vitest's long option or its config setting. Workaround: filter with `--testNamePattern`, which Forge detects, and set no name filter in the Vitest config. (Since v1.2.46.)
+- **Close skips the capacity wait after a long review.** When Codex reports that the model is at capacity only after a review wrote long output, close makes its normal next try without the wait. Workaround: none known; tell the owner. (Since v1.2.46.)
+- **A failure mark can miss the job log when a later test hangs.** When a test fails and a later test in the same job hangs until CI cancels the job, the failure mark can stay in Forge's memory and miss the job log. Forge then reruns the job, as it did for every failed job before. Workaround: none; expect one rerun. (Since v1.2.46.)
+- **One answer can clear two questions, or miss one.** When one paragraph holds two questions, recording an allowance also clears the other one. On another machine, a question over 300 characters may not clear when its command comes after the cut. Questions that ask for other commands, such as `forge decision accept`, stay open. Workaround: run `forge work <item> --note "<answer>"`; one round clears each of them. (Since v1.2.46.)
+- **A teammate's first Codex turn asks for doctor.** A teammate who pulls the upgrade gets "run forge doctor --fix" at the first Codex turn. Workaround: run `forge doctor --fix`, which installs the new SDKs. (Since v1.2.47.)
+- **The new-default notice misses a clone's own model file.** The gpt-6.2-sol notice does not see a clone's own forge.local.toml that replaces the shared model settings. Workaround: check forge.local.toml by hand after the upgrade. (Since v1.2.47.)
+- **Sync overwrites a repo's own playwright-tests skill.** `forge sync` overwrites a repo's own file at .claude/skills/playwright-tests or .codex/skills/playwright-tests, as it does for the database and agents skills. Workaround: keep repo rules for browser tests in AGENTS.md, outside the forge block. (Since v1.2.47.)
+- **A Windows upgrade can fail beside a close that waits for CI.** On Windows, a close that waits for CI before it saves its review records is not seen as waiting, so the install can fail. Workaround: run `forge upgrade` again. (Since v1.2.47.)
+- **The printed stop command cannot end a very old run.** A run started by a very old Forge release records its process in an old form, so the printed `forge stop --id` cannot end it. Workaround: end that process by hand, then run `forge upgrade` again. (Since v1.2.47.)
+- **A Claude worker can wait behind its own forge ask.** A Claude worker that runs `forge ask` inside its own round can wait behind its own agent place. Workaround: ask from the coordinator between rounds. (Since v1.2.47.)
+- **A design redraw's kept approval is not yet proven through a second close.** If it does not hold, Forge asks for a new read and approval as before. Workaround: none; expect a new approval in that case. (Since v1.2.47.)
+- **A refused resolve after failed CI can name close.** After CI fails, a refused `forge close --resolve` can name `forge close` instead of `forge work`. Workaround: run it; close then names `forge work`. (Since v1.2.47.)
+- **A close can stay silent for a few minutes before its first quota line.** When GitHub's quota endpoint is slow and several closes wait at once, a close can print nothing for a few minutes before its first quota wait line. Workaround: none; let it wait. (Since v1.2.47.)
+- **A branch that changed one model entry keeps all its own model entries.** A task branch that changed one model entry keeps all its own model entries, not only the changed one. Workaround: merge main into the branch to pick up main's other model changes. (Since v1.2.47.)
+- **Codex helper roles keep their role file's model.** On Codex, helper roles keep the model written in their role file when only a clone's forge.local.toml sets a different helper model. Workaround: set the helper model in forge.toml. (Since v1.2.47.)
+- **Upgrade drops hand edits in generated files.** The release's `forge sync` writes the CI workflow and other generated files again from forge.toml, so a hand edit there, such as a self-hosted runner or extra install steps, is lost (#1781). Workaround: before the upgrade, move each such edit into its forge.toml setting (runner, test, groups), then upgrade. (Since v1.2.47.)
+- **A handback with the wrong round number says the round was stopped.** `forge handback` gives the same message for a wrong round number as for a stopped round, and no next step (#1791). Workaround: hand back with the round number from the last `forge work` output, or run `forge next`, which names the pending handback; run the handback again with that round. (Since v1.2.48.)
+- **The design checks read text, not the rendered page.** A word such as `uppercase` in a class name, a long spinner animation, or a `#abc` value that is not a colour can be reported. `<strong>` and `<b>` tags and motion times set in seconds by animation libraries are not checked. Workaround: put `forge-ui-ignore <rule>: <reason>` in the file; it covers that rule for the whole file, and the review still reads the rest. (Since v1.2.48.)
+- **The recovery install can break a running Forge run.** The recovery step reinstalls Forge with `uv tool install --force`; a build, review or CI wait running on that machine at the same time can fail or mix releases. Workaround: let running Forge work finish, or stop it, before the recovery install. (Since v1.2.49.)
+- **A work branch started on v1.2.48 can still use the old GitHub address.** After the default branch upgrades, an existing work branch that pins v1.2.48 can try the disabled GitHub source when close merges the default branch. Workaround: merge the default branch into that work branch with v1.2.49 installed, or start the item again. (Since v1.2.49.)
+- **The half-window line can be missed on older Claude models.** A coordinator on an older Claude model with a 200K window (for example Opus 4.1) is measured against a 1M window, so it gets no line before the chat is shortened automatically. Workaround: use a current Claude model, or hand over by hand when the chat feels long. (Since v1.2.50.)
+- **Sandboxes and AWS runners are off.** This release cannot launch sandbox runs or provision usable AWS Actions runners. The AWS setup command checks prerequisites only. Workaround: keep the existing test runner and leave sandbox and AWS runner settings off. (Since v1.2.51.)
+- **The first upgrade needs a manual drain.** The installed older runner can start new rounds while the upgrade waits. Workaround: set `FORGE_NO_RUNNER=1`, stop the runner, and wait for `forge lanes` to show no active work before upgrading. (Since v1.2.52.)
+- **Codex builds keep Codex as their default reviewer.** Claude has yet to match Codex on the recorded review cases. Workaround: if the owner needs a different tool family for a Codex build, agree on an installed family that did not build the change and set `reviews` in `forge.local.toml`. (Since v1.2.53.)
+- **The release summary can repeat changes after a prerelease.** Git can sort a prerelease tag ahead of its final release tag. Forge can then list changes from the previous final release under the new tag. Workaround: compare the new tag with the previous final release tag in Git to confirm which changes are new. (Since v1.2.54.)
+- **Antigravity chat helper handoff is unconfirmed.** A live chat on Antigravity 1.5.17 has yet to show that it starts a helper and receives its final message. Workaround: use the standard Forge commands in Antigravity. Forge runs Antigravity work in a separate `agy acp` process and returns the result directly. (Since v1.2.55.)
+- **AWS runner setup permissions need live verification.** Open findings cover the one-stack restriction, required limits on roles the setup identity can change, and enforcement of machine type and ownership tags at launch. Setup can write local state during the checks in a fresh clone. The check for an existing stack can miss a change to the Ubuntu image its roles can launch. Workaround: Keep AWS runner setup off. Use the current CI runner until the Forge team verifies these limits in a real AWS account. (Since v1.2.56.)
+- **AWS runner setup updates still need a live trial.** This release checks the pinned Ubuntu image and delays local setup writes until checks complete. The setup permissions issue in v1.2.56 still needs verification in a real AWS account. Workaround: Keep AWS runner setup off and use the current CI runner until that verification is complete. (Since v1.2.57.)
+- **Client instructions can still require duplicate local tests.** Forge can miss some phrases or checklist formats in client-owned instructions. Workaround: Review those instructions and update required local test steps to agree with the repo's CI rule. (Since v1.2.60.)
+- **Codex 0.175.0 can reject review folders with dots in their paths.** Close can stop before the review starts if the machine still uses the older Autoreview helper. Workaround: Run `forge doctor` and install the helper it names. If the error remains, use Codex CLI 0.174.0 for close. (Since v1.2.61.)
+- **Windows can leave a worktree after a merge.** The runner can exit while the merged item's worktree remains on disk. Workaround: none; the merge can complete even when the worktree remains. (Since v1.2.61.)

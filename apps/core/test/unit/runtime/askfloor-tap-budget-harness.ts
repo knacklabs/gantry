@@ -7,10 +7,7 @@ import {
   replayPersistedPermissionDecisionForRequest,
 } from '@core/application/interactions/pending-interaction-durability.js';
 import { runDurablePermissionInteraction } from '@core/application/interactions/durable-interaction-handler.js';
-import {
-  parsePermissionRememberContext,
-  type PermissionRememberPromptFacts,
-} from '@core/application/permissions/human-decision-learning.js';
+import { type PermissionRememberPromptFacts } from '@core/application/permissions/human-decision-learning.js';
 import type {
   PermissionDecisionMemoryRepository,
   PermissionDecisionMemoryRow,
@@ -119,11 +116,8 @@ export async function replayPermissionRequest(
     decision = await resolvePermissionIpcDecision({
       request: {
         requestId: `tap-budget-${fixture.command ?? fixture.toolName}`,
-        ...(responseKeyId
-          ? { responseKeyId, targetJid }
-          : fixture.targetJid
-            ? { targetJid }
-            : {}),
+        ...(responseKeyId ? { responseKeyId } : {}),
+        targetJid,
         sourceAgentFolder: 'main_agent',
         toolName: fixture.toolName ?? 'RunCommand',
         toolInput: fixture.toolInput ?? { command: fixture.command },
@@ -134,17 +128,15 @@ export async function replayPermissionRequest(
       sourceAgentFolder: 'main_agent',
       deps: {
         conversationRoutes: () =>
-          responseKeyId
-            ? ({
-                [targetJid]: {
-                  name: 'tap budget',
-                  folder: 'main_agent',
-                  trigger: '@gantry',
-                  added_at: '2026-09-04',
-                  agentConfig: { permissionMode: fixture.permissionMode },
-                },
-              } as never)
-            : {},
+          ({
+            [targetJid]: {
+              name: 'tap budget',
+              folder: 'main_agent',
+              trigger: '@gantry',
+              added_at: '2026-09-04',
+              agentConfig: { permissionMode: fixture.permissionMode },
+            },
+          }) as never,
         requestPermissionApproval: async (request) => {
           taps += 1;
           decisionReason = request.decisionReason;
@@ -214,7 +206,7 @@ export const TAP_BUDGET_WORKSPACE_ROOT =
 
 interface ExactMemoryReplay {
   taps: number[];
-  claimedCodes: PermissionRememberCode[];
+  claimedCodes: (PermissionRememberCode | 'cancel')[];
   applications: PermissionApprovalDecision['mode'][];
   decisions: PermissionApprovalDecision[];
   rows: PermissionDecisionMemoryRow[];
@@ -222,7 +214,10 @@ interface ExactMemoryReplay {
 
 async function replayExactMemorySequence(
   scenario: string,
-  steps: Array<{ command: string; rememberCode?: PermissionRememberCode }>,
+  steps: Array<{
+    command: string;
+    rememberCode?: PermissionRememberCode | 'cancel';
+  }>,
   options: {
     classifierConsult?: () => Promise<
       TapBudgetFixture['classifierVerdict'] & { latencyMs: number }
@@ -233,7 +228,7 @@ async function replayExactMemorySequence(
   const rows: PermissionDecisionMemoryRow[] = [];
   const decisionMemory = inMemoryDecisionMemory(rows);
   const durability = inMemoryPermissionDurability();
-  const claimedCodes: PermissionRememberCode[] = [];
+  const claimedCodes: (PermissionRememberCode | 'cancel')[] = [];
   const applications: PermissionApprovalDecision['mode'][] = [];
   const decisions: PermissionApprovalDecision[] = [];
   const taps: number[] = [];
@@ -256,7 +251,15 @@ async function replayExactMemorySequence(
         },
         sourceAgentFolder: 'main_agent',
         deps: {
-          conversationRoutes: () => ({}),
+          conversationRoutes: () => ({
+            'tap-budget:conversation': {
+              name: 'tap budget',
+              folder: 'main_agent',
+              trigger: '@gantry',
+              added_at: '2026-09-04',
+              agentConfig: { permissionMode: 'auto' },
+            },
+          }),
           requestPermissionApproval: async (
             request,
             facts?: PermissionRememberPromptFacts,
@@ -357,7 +360,7 @@ export async function replayRememberedExactAllow(
   options?: Parameters<typeof replayExactMemorySequence>[2],
 ): Promise<{
   taps: number[];
-  claimedCodes: PermissionRememberCode[];
+  claimedCodes: (PermissionRememberCode | 'cancel')[];
   applications: PermissionApprovalDecision['mode'][];
   activeRows: number;
 }> {
@@ -383,11 +386,12 @@ export function replayDestructiveExactMemory(
 ): Promise<ExactMemoryReplay> {
   return replayExactMemorySequence(
     's4',
+    // A hard rule asks every time, so every run is answered again.
     [
       { command: 'rm -rf build', rememberCode: 'remember_allow_exact' },
-      { command: 'rm -rf build' },
-      { command: 'rm -rf dist', rememberCode: 'remember_deny_exact' },
-      { command: 'rm -rf dist' },
+      { command: 'rm -rf build', rememberCode: 'remember_allow_exact' },
+      { command: 'rm -rf dist', rememberCode: 'cancel' },
+      { command: 'rm -rf dist', rememberCode: 'cancel' },
     ],
     options,
   );
@@ -610,7 +614,6 @@ export function inMemoryDecisionMemory(
       row.revokedAt = input.nowIso;
       return 'applied';
     },
-    countExactAllowsByTool: async () => ({}),
   };
 }
 
@@ -667,19 +670,6 @@ export function inMemoryPermissionDurability(): {
           )
         )
           return null;
-        if (input.matchKind === 'batch') {
-          for (const member of boundMembers) {
-            const context = parsePermissionRememberContext(
-              member.payload.rememberContext,
-            );
-            if (context) {
-              member.payload = {
-                ...member.payload,
-                rememberContext: { ...context, eligible: false },
-              };
-            }
-          }
-        }
         group = {
           prompt: {
             ...input,
@@ -730,10 +720,10 @@ export function inMemoryPermissionDurability(): {
         return true;
       },
       resolvePendingInteraction: async (input: any) => {
-        if (!members[0] || !group) return false;
+        if (!members[0]) return false;
         members[0].status = input.status;
         members[0].resolution = input.resolution;
-        group.prompt.settlementState = 'settled';
+        if (group) group.prompt.settlementState = 'settled';
         return true;
       },
       releasePendingPermissionCallback: async () => true,

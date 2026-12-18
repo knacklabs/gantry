@@ -7,7 +7,7 @@ import {
 } from '@core/adapters/llm/anthropic-claude-agent/runner/protected-capability-hook.js';
 
 describe('protected capability SDK hook', () => {
-  it('blocks direct skill file writes through the native PreToolUse hook', async () => {
+  it('leaves direct skill writes to the host permission gate', async () => {
     const result = await protectedCapabilityPreToolUseHook({
       hook_event_name: 'PreToolUse',
       session_id: 'session-1',
@@ -21,18 +21,7 @@ describe('protected capability SDK hook', () => {
       tool_use_id: 'toolu_1',
     });
 
-    expect(result).toEqual(
-      expect.objectContaining({
-        continue: false,
-        decision: 'block',
-      }),
-    );
-    expect(result.hookSpecificOutput).toEqual(
-      expect.objectContaining({
-        hookEventName: 'PreToolUse',
-        permissionDecision: 'deny',
-      }),
-    );
+    expect(result).toEqual({ continue: true });
   });
 
   it('blocks direct MCP configuration changes', () => {

@@ -11,6 +11,8 @@ export interface TaskIpcData {
   sourceJobId?: string;
   sourceRunId?: string;
   sourceRunKind?: 'interactive' | 'scheduled';
+  /** The person's request this turn, for a permission prompt's "why". */
+  turnIntentSummary?: string;
   taskId?: string;
   runHandle?: string;
   prompt?: string;
@@ -48,7 +50,6 @@ export interface TaskIpcData {
   kind?: 'manual' | 'once' | 'recurring';
   runId?: string;
   parentTaskId?: string;
-  liveStopActionToken?: string;
   runLeaseToken?: string;
   runLeaseFencingVersion?: number;
   eventType?: string;

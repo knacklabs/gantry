@@ -26,7 +26,6 @@ import { resolveMcpCredentialEnvForAgent } from '../application/capability-secre
 import { authorizedMcpServerIdsForAgent } from '../application/mcp/mcp-authorized-servers.js';
 import {
   isPermanentPermissionDecision,
-  formatDurableAccessRulesForUser,
   pendingAccessTargetSummary,
   persistRequestPermissionRules,
   requestPermissionDescription,
@@ -89,10 +88,7 @@ import {
   readLiveToolRules,
 } from '../shared/live-tool-rules.js';
 import { isMcpCapabilityProposalRequest } from '../shared/semantic-capabilities.js';
-import {
-  formatRequestAccessPersistentGrantMessage,
-  recheckPausedSetupJobsAfterRequestAccessGrant,
-} from './request-access-job-recovery.js';
+import { recheckPausedSetupJobsAfterRequestAccessGrant } from './request-access-job-recovery.js';
 import { requestOnlyCapabilityPendingKey } from './request-only-capability-dedupe.js';
 import { resolveRunnerIpcRoute } from '../runtime/ipc-route-authorization.js';
 import { maybeEnqueueDependencyBakeOnApproval } from './request-only-capability-bake.js';
@@ -161,7 +157,7 @@ const registerAgentHandler: TaskHandler = async (context) => {
   const requestedTargetJid = validateSameChannelApprovalTarget({ data, sourceAgentFolderJids, requestKind: 'Agent registration', reject });
   if (!requestedTargetJid) return;
   if (data.jid !== requestedTargetJid) { reject('Agent registration can only bind the originating conversation.', 'forbidden'); return; }
-  if (typeof deps.requestPermissionApproval !== 'function' || typeof deps.sendMessage !== 'function') { reject('Agent registration requests require a configured approval surface.', 'preflight_failed'); return; }
+  if (typeof deps.requestPermissionApproval !== 'function') { reject('Agent registration requests require a configured approval surface.', 'preflight_failed'); return; }
   if (!isValidWorkspaceFolder(data.folder)) { logger.warn({ sourceAgentFolder, folder: data.folder }, 'Invalid register_agent request - unsafe folder name'); reject(`Invalid agent folder: ${data.folder}`, 'invalid_request'); return; }
   const reason = toTrimmedString(data.payload?.reason, { maxLen: 2000 }) || `Register ${data.name} for ${data.jid}.`;
   const approvalResult = await deps.requestPermissionApproval({
@@ -181,7 +177,7 @@ const registerAgentHandler: TaskHandler = async (context) => {
     toolInput: { jid: data.jid, name: data.name, folder: data.folder, trigger: data.trigger, requiresTrigger: data.requiresTrigger, activation: 'current_and_future_sessions' },
   });
   if (approvalResult.kind === 'delivery_failure') { reject(`Couldn't deliver the agent registration approval prompt: ${approvalResult.userMessage}.`, 'permission_review_failed'); return; } const decision = approvalResult.decision;
-  if (!decision.approved || !decision.decidedBy) { const message = `Rejected agent registration: ${decision.reason || 'not approved'}.`; reject(message, 'permission_denied'); await deps.sendMessage(requestedTargetJid, message, data.authThreadId ? { threadId: data.authThreadId } : undefined); return; }
+  if (!decision.approved || !decision.decidedBy) { const message = `Rejected agent registration: ${decision.reason || 'not approved'}.`; reject(message, 'permission_denied'); return; }
   await deps.registerGroup(data.jid, { name: data.name, folder: data.folder, trigger: data.trigger, added_at: nowIso(), agentConfig: data.agentConfig, requiresTrigger: data.requiresTrigger });
   await syncApprovedCapabilitySettings(data.appId as never);
   accept(`Agent "${data.name}" registered.`);
@@ -208,10 +204,7 @@ const requestMcpServerHandler: TaskHandler = async (context) => {
   // prettier-ignore
   const requestedTargetJid = validateSameChannelApprovalTarget({ data, sourceAgentFolderJids, requestKind: 'MCP server', reject });
   if (!requestedTargetJid) return;
-  if (
-    typeof deps.requestPermissionApproval !== 'function' ||
-    typeof deps.sendMessage !== 'function'
-  ) {
+  if (typeof deps.requestPermissionApproval !== 'function') {
     reject(
       'MCP server requests require a configured approval surface.',
       'preflight_failed',
@@ -568,7 +561,6 @@ function startRequestOnlyCapabilityReview(input: { deps: Parameters<TaskHandler>
         ? 'missing approving principal'
         : decision.reason || 'not approved';
       let persistedRules: string[] = [];
-      let liveRules: string[] = [];
       if (
         input.review.toolName === 'request_permission' &&
         isPermanentPermissionDecision(decision)
@@ -604,7 +596,7 @@ function startRequestOnlyCapabilityReview(input: { deps: Parameters<TaskHandler>
           reason: decision.reason,
         });
       }
-      const recovery = persistedRules.length > 0 ? await recheckPausedSetupJobsAfterRequestAccessGrant({ deps: input.deps, appId: input.appId, sourceAgentFolder: input.sourceAgentFolder, targetJid: input.targetJid, jobId: input.jobId, recoveringPermissionRequestId: requestId, logWarn: (context, message) => logger.warn(context, message) }) : undefined;
+      if (persistedRules.length > 0) await recheckPausedSetupJobsAfterRequestAccessGrant({ deps: input.deps, appId: input.appId, sourceAgentFolder: input.sourceAgentFolder, targetJid: input.targetJid, jobId: input.jobId, recoveringPermissionRequestId: requestId, logWarn: (context, message) => logger.warn(context, message) });
       const mcpProposalRequest = isMcpCapabilityProposalRequest({
         toolName: input.review.toolName,
         toolInput: input.review.toolInput,
@@ -622,7 +614,7 @@ function startRequestOnlyCapabilityReview(input: { deps: Parameters<TaskHandler>
         decision.mode === 'allow_once'
           ? requestPermissionOnceLiveRules(input.review.toolInput, semanticCapabilityDefinitions)
           : [];
-      if (transientRules.length > 0) liveRules = appendLiveToolRules({ ipcDir: input.ipcDir, runHandle: input.runHandle, rules: transientRules });
+      if (transientRules.length > 0) appendLiveToolRules({ ipcDir: input.ipcDir, runHandle: input.runHandle, rules: transientRules });
       try {
         await getRuntimeStorage().repositories.pendingAccessRequests.markResolved({
           appId: input.appId,
@@ -641,21 +633,11 @@ function startRequestOnlyCapabilityReview(input: { deps: Parameters<TaskHandler>
               conversationId: input.targetJid,
             })
           : null;
-      const mcpAllowOnceWithoutAuthority =
-        mcpProposalRequest &&
-        decision.approved &&
-        decision.mode === 'allow_once';
-      message = decision.approved && decision.decidedBy
-        ? bakeMessage
-          ? bakeMessage
-          : persistedRules.length
-          ? formatRequestAccessPersistentGrantMessage({ displayName: input.review.displayName, rules: persistedRules, semanticCapabilityDefinitions, recovery })
-          : liveRules.length
-            ? `Allowed ${input.review.displayName} for this run. Details: ${formatDurableAccessRulesForUser(liveRules)}.`
-          : mcpAllowOnceWithoutAuthority
-            ? `No MCP access was granted for ${input.review.displayName}. MCP action authority requires Allow for future; nothing changed.`
-          : `Approved ${input.review.displayName}. Admin setup may still be needed before it can be used.`
-        : `Not approved: ${input.review.displayName}. Reason: ${reason}.`;
+      // The card is the receipt. Only report a separate setup problem.
+      if (bakeMessage) message = bakeMessage;
+      else if (decision.approved && !decision.decidedBy) {
+        message = `Not approved: ${input.review.displayName}. Reason: ${reason}.`;
+      } else return;
     } catch (err) {
       logger.error(
         { err, sourceAgentFolder: input.sourceAgentFolder, toolName: input.review.toolName },
@@ -803,11 +785,6 @@ async function completeMcpPermissionReview(
       serverName: input.server.name,
     },
   };
-  await input.deps.sendMessage(
-    input.targetJid,
-    `Connected MCP source ${input.server.name}. Review a capability before using durable MCP actions.`,
-    mcpReviewMessageOptions(input),
-  );
   input.responder.acceptData(
     `Connected MCP source ${input.server.name}. Review a capability before using durable MCP actions.`,
     sameSessionContext,
@@ -824,25 +801,9 @@ async function rejectMcpRequestFromPermission(
     name: input.server.name,
     reason,
   });
-  await input.deps.sendMessage(
-    input.targetJid,
-    message,
-    mcpReviewMessageOptions(input),
-  );
   input.responder.reject(message, 'permission_denied');
 }
-function mcpReviewMessageOptions(
-  input: Parameters<typeof startMcpPermissionReview>[0],
-) {
-  return input.threadId || input.providerAccountId
-    ? {
-        ...(input.threadId ? { threadId: input.threadId } : {}),
-        ...(input.providerAccountId
-          ? { providerAccountId: input.providerAccountId }
-          : {}),
-      }
-    : undefined;
-}
+
 async function createMcpProxyForSourceGroup(input: {
   appId: import('../domain/app/app.js').AppId;
   agentId: import('../domain/agent/agent.js').AgentId;

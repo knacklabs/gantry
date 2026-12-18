@@ -1,10 +1,14 @@
+import { randomUUID } from 'node:crypto';
 import type { RuntimeLease } from '../../domain/ports/runtime-lease.js';
 import type { LiveTurnScope } from '../../domain/ports/live-turns.js';
 import type { ExecutionProviderId } from '../../domain/sessions/sessions.js';
 import type { NewMessage } from '../../domain/types.js';
 import { logger } from '../../infrastructure/logging/logger.js';
 import { resolveRuntimeExecutionProviderId } from '../../runtime/execution-provider-id.js';
-import { collectPendingMessagesSince } from '../../runtime/pending-message-replay.js';
+import type {
+  LiveAdmissionWorkItemRepository,
+  LiveAdmissionInputScope,
+} from '../../domain/ports/live-turns.js';
 import { acknowledgeContinuationReceipt } from '../../runtime/continuation-receipts.js';
 import { agentIdForFolder } from '../../domain/agent/agent-folder-id.js';
 import {
@@ -12,10 +16,6 @@ import {
   parseAgentThreadQueueKey,
 } from '../../shared/thread-queue-key.js';
 import { buildLiveTurnContinuation } from './live-turn-continuation.js';
-import {
-  encodeGroupMessageCursor,
-  toGroupMessageCursor,
-} from '../../shared/message-cursor.js';
 
 /**
  * WP2: the singleton lease is now a RECOVERY COORDINATOR election, not a live
@@ -224,6 +224,7 @@ export function startLiveRecoveryCoordinatorLeaseAcquisition(input: {
 
 export interface LiveTurnScopeRepository {
   getAgentTurnContext?: (input: {
+    appId?: string;
     agentFolder: string;
     executionProviderId: ExecutionProviderId;
     conversationJid: string;
@@ -260,6 +261,7 @@ interface LiveTurnScopeApp {
 }
 
 export async function liveTurnScopeForQueue(input: {
+  appId?: string;
   app: LiveTurnScopeApp;
   opsRepository: LiveTurnScopeRepository;
   executionAdapter: { id: ExecutionProviderId };
@@ -278,6 +280,7 @@ export async function liveTurnScopeForQueue(input: {
     (await app.resolveExecutionProviderId?.(route, chatJid)) ??
     resolveRuntimeExecutionProviderId(executionAdapter);
   const turnContext = await opsRepository.getAgentTurnContext?.({
+    appId: input.appId,
     agentFolder: route.folder,
     executionProviderId,
     conversationJid: chatJid,
@@ -303,8 +306,6 @@ export async function routeScopeActiveLiveTurnAdmission(input: {
     text: string;
     senderUserIds: readonly string[];
     idempotencyKey: string;
-    cursorAfter?: string | null;
-    onRouted: () => Promise<void> | void;
   } | null;
   routeMessage?: (input: {
     scope: LiveTurnScope;
@@ -312,14 +313,22 @@ export async function routeScopeActiveLiveTurnAdmission(input: {
     text: string;
     senderUserIds?: readonly string[] | null;
     idempotencyKey: string;
-    cursorAfter?: string | null;
-  }) => Promise<'queued_to_owner' | 'no_active_turn' | 'sender_not_allowed'>;
+    commandId?: string;
+    message?: import('../../shared/steering-protocol.js').SteeringMessage;
+    expectedTurnId?: string;
+    admissionItemId?: string;
+  }) => Promise<
+    | 'queued_to_owner'
+    | 'already_queued'
+    | 'no_active_turn'
+    | 'sender_not_allowed'
+  >;
   completeSessionAgentRun?: (input: {
     runId: string;
     status: 'canceled' | 'failed';
     errorSummary: string;
   }) => Promise<unknown>;
-}): Promise<boolean> {
+}): Promise<boolean | 'already_queued'> {
   const routed =
     input.continuation && input.routeMessage
       ? await input.routeMessage({
@@ -328,51 +337,69 @@ export async function routeScopeActiveLiveTurnAdmission(input: {
           text: input.continuation.text,
           senderUserIds: input.continuation.senderUserIds,
           idempotencyKey: input.continuation.idempotencyKey,
-          cursorAfter: input.continuation.cursorAfter,
         })
       : 'no_active_turn';
-  if (routed === 'queued_to_owner') {
-    await input.continuation?.onRouted();
-  }
+  const accepted = routed === 'queued_to_owner' || routed === 'already_queued';
+  // Once the command is durably queued, the follow-up stays consumed: a
+  // failed run settlement must not release it for a second delivery.
+  const afterQueued = (step: unknown) =>
+    accepted
+      ? Promise.resolve(step).catch((err) =>
+          logger.warn(
+            { err, queueJid: input.queueJid },
+            'Post-routing step failed after the follow-up was queued',
+          ),
+        )
+      : step;
   // The orphan-avoidance pre-check routes a continuation BEFORE any run row is
   // created (empty liveRunId), so there is nothing to terminal-mark in that
   // case. Only settle the run when admission actually minted one.
   if (input.liveRunId) {
-    await input.completeSessionAgentRun?.({
-      runId: input.liveRunId,
-      status: routed === 'queued_to_owner' ? 'canceled' : 'failed',
-      errorSummary:
-        routed === 'queued_to_owner'
+    await afterQueued(
+      input.completeSessionAgentRun?.({
+        runId: input.liveRunId,
+        status: accepted ? 'canceled' : 'failed',
+        errorSummary: accepted
           ? 'Live-turn admission routed the message to the active owner.'
           : `Live-turn admission could not route to active owner: ${routed}`,
-    });
+      }),
+    );
   }
-  return routed === 'queued_to_owner';
+  return routed === 'already_queued' ? routed : accepted;
 }
 
-export async function routeScopeActiveLiveTurnAdmissionFromCursor(input: {
+export async function routeScopeActiveLiveTurnAdmissionFromInput(input: {
   scope: LiveTurnScope;
   queueJid: string;
   liveRunId: string;
+  ownerTurnId: string;
+  ownerRunId: string;
   chatJid: string;
   threadId: string | null;
-  replayCursor: string;
   messageFetchPageSize: number;
   timezone: string;
-  getMessagesSince?: (
-    conversationJid: string,
-    sinceCursor: string,
-    limit?: number,
-    options?: { threadId?: string | null; providerAccountId?: string | null },
+  inputRepository: Pick<
+    LiveAdmissionWorkItemRepository,
+    'takeInput' | 'consumeInputItem'
+  >;
+  getMessagesByIds: (
+    scope: LiveAdmissionInputScope,
+    ids: readonly string[],
   ) => Promise<NewMessage[]>;
-  setAgentCursor: (queueJid: string, cursor: string) => void;
-  saveState: () => Promise<void> | void;
   enqueueMessageCheck?: (queueJid: string) => void;
   isActiveControlMessage?: (message: NewMessage) => boolean;
-  handleActiveControlMessage?: (message: NewMessage) => Promise<boolean>;
+  handleActiveControlMessage?: (
+    message: NewMessage,
+    beforeSideEffect: () => Promise<boolean>,
+  ) => Promise<boolean>;
+  /** False keeps a sender's message as history instead of forwarding it. */
+  senderMayTrigger?: (message: NewMessage) => boolean;
   routeMessage: NonNullable<
     Parameters<typeof routeScopeActiveLiveTurnAdmission>[0]['routeMessage']
   >;
+  messageReceived?: Parameters<
+    typeof acknowledgeContinuationReceipt
+  >[0]['messageReceived'];
   addReaction?: (
     jid: string,
     messageRef: string,
@@ -382,77 +409,116 @@ export async function routeScopeActiveLiveTurnAdmissionFromCursor(input: {
   completeSessionAgentRun?: Parameters<
     typeof routeScopeActiveLiveTurnAdmission
   >[0]['completeSessionAgentRun'];
-}): Promise<boolean> {
-  const replay = input.getMessagesSince
-    ? await collectPendingMessagesSince({
-        getMessagesSince: input.getMessagesSince,
-        chatJid: input.chatJid,
-        sinceCursor: input.replayCursor,
-        pageSize: input.messageFetchPageSize,
-        options: {
-          threadId: input.threadId,
-          providerAccountId: parseAgentThreadQueueKey(input.queueJid)
-            .providerAccountId,
-        },
-      })
-    : undefined;
-  const messages = replay?.messages;
-  if (messages?.length && input.handleActiveControlMessage) {
-    const nextMessage = messages[0];
-    if (await input.handleActiveControlMessage(nextMessage)) {
-      input.setAgentCursor(
-        input.queueJid,
-        encodeGroupMessageCursor(toGroupMessageCursor(nextMessage)),
-      );
-      await input.saveState();
-      return true;
-    }
+}): Promise<boolean | 'queued_capacity'> {
+  const parsed = parseAgentThreadQueueKey(input.queueJid);
+  const scope: LiveAdmissionInputScope = {
+    appId: input.scope.appId,
+    conversationId: input.scope.conversationId,
+    threadId: input.threadId,
+    agentId: parsed.agentId ?? null,
+    providerAccountId: parsed.providerAccountId ?? null,
+  };
+  const commandId = randomUUID();
+  const [item] = await input.inputRepository.takeInput({
+    scope,
+    limit: 1,
+    consumedBy: `turn:${input.ownerRunId}/command:${commandId}`,
+    peek: true,
+  });
+  if (!item) return false;
+  const [message] = await input.getMessagesByIds(scope, [item.messageId]);
+  if (!message) throw new Error('Taken input has no scoped message row');
+  const isControl = input.isActiveControlMessage?.(message);
+  if (
+    !isControl &&
+    !(
+      item.triggerDecision?.source === 'callable_agent_follow_up' &&
+      item.triggerDecision.requiresTrigger === false
+    ) &&
+    input.senderMayTrigger?.(message) === false
+  ) {
+    await input.inputRepository.consumeInputItem({
+      id: item.id,
+      consumedBy: 'history',
+    });
+    if (input.liveRunId)
+      await input.completeSessionAgentRun?.({
+        runId: input.liveRunId,
+        status: 'canceled',
+        errorSummary: 'Live-turn admission kept the message as history.',
+      });
+    input.enqueueMessageCheck?.(input.queueJid);
+    return true;
   }
-  const controlIndex = messages?.findIndex(
-    (message) => input.isActiveControlMessage?.(message) === true,
-  );
-  const replayMessages =
-    controlIndex === undefined || controlIndex < 0
-      ? messages
-      : messages?.slice(0, controlIndex);
+  if (isControl && input.handleActiveControlMessage) {
+    let committed: Promise<boolean> | undefined;
+    const handled = await input.handleActiveControlMessage(
+      message,
+      () =>
+        (committed ??= input.inputRepository.consumeInputItem({
+          id: item.id,
+          consumedBy: `control:${item.id}`,
+          commit: true,
+        })),
+    );
+    if (committed) return committed;
+    if (handled)
+      throw new Error(
+        'Active control did not commit its input before handling',
+      );
+  }
   const routed = await routeScopeActiveLiveTurnAdmission({
     scope: input.scope,
     queueJid: input.queueJid,
     liveRunId: input.liveRunId,
-    continuation: buildLiveTurnContinuation({
-      queueJid: input.queueJid,
-      sinceCursor: input.replayCursor,
-      messages: replayMessages,
-      timezone: input.timezone,
-      setAgentCursor: input.setAgentCursor,
-      saveState: input.saveState,
-    }),
-    routeMessage: input.routeMessage,
+    continuation: isControl
+      ? null
+      : buildLiveTurnContinuation({
+          messages: [message],
+          itemIds: [item.id],
+          timezone: input.timezone,
+        }),
+    routeMessage: (continuation) =>
+      input.routeMessage({
+        ...continuation,
+        message: {
+          messageId: item.messageId,
+          providerRef: message.external_message_id ?? null,
+        },
+        commandId,
+        expectedTurnId: input.ownerTurnId,
+        admissionItemId: item.id,
+      }),
     completeSessionAgentRun: input.completeSessionAgentRun,
   });
-  const { providerAccountId, threadId } = parseAgentThreadQueueKey(
-    input.queueJid,
-  );
-  void acknowledgeContinuationReceipt({
-    jid: input.chatJid,
-    messages: replayMessages,
-    ...(providerAccountId || threadId
-      ? {
-          options: {
-            ...(providerAccountId ? { providerAccountId } : {}),
-            ...(threadId ? { threadId } : {}),
-          },
-        }
-      : {}),
-    addReaction: input.addReaction,
-  }).catch((err) => {
-    logger.warn(
-      { err, chatJid: input.chatJid, queueJid: input.queueJid },
-      'Failed to acknowledge recovered continuation receipt',
-    );
-  });
-  if (routed && (replay?.hasMore || (controlIndex ?? -1) >= 0)) {
-    input.enqueueMessageCheck?.(input.queueJid);
+  // The turn closed or could not accept this item. Nothing took it, so
+  // check again when the queue can start a turn for it.
+  if (!routed) return 'queued_capacity';
+  if (routed === true) {
+    const onError = (err: unknown) =>
+      logger.warn(
+        { err, chatJid: input.chatJid, queueJid: input.queueJid },
+        'Failed to acknowledge recovered continuation receipt',
+      );
+    await acknowledgeContinuationReceipt({
+      jid: input.chatJid,
+      message,
+      turnId: input.ownerTurnId,
+      messageReceived: input.messageReceived,
+      ...(parsed.providerAccountId || parsed.threadId
+        ? {
+            options: {
+              ...(parsed.providerAccountId
+                ? { providerAccountId: parsed.providerAccountId }
+                : {}),
+              ...(parsed.threadId ? { threadId: parsed.threadId } : {}),
+            },
+          }
+        : {}),
+      addReaction: input.addReaction,
+      onError,
+    }).catch(onError);
   }
-  return routed;
+  input.enqueueMessageCheck?.(input.queueJid);
+  return true;
 }

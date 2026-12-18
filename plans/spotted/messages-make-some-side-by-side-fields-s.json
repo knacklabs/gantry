@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "key": "improve\tapps/web/src/features/agents/routes/agent-create-route.tsx\tThe save error does not tell the user to choose another name for a duplicate.",
+      "kind": "improve",
+      "path": "apps/web/src/features/agents/routes/agent-create-route.tsx",
+      "line": 155,
+      "text": "The save error does not tell the user to choose another name for a duplicate.",
+      "from": "worker",
+      "item": "messages-make-some-side-by-side-fields-s",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

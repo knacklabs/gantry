@@ -7,6 +7,7 @@ import {
   jsonb,
 } from './canonical-graph-repository.postgres.js';
 import { nowIso as currentIso } from '../../../../shared/time/datetime.js';
+import type { CanonicalJobRecord } from './canonical-job-records.js';
 
 export interface CanonicalJobCoordinationUpdate {
   consecutiveFailures?: number;
@@ -14,6 +15,18 @@ export interface CanonicalJobCoordinationUpdate {
   maxConsecutiveFailures?: number | null;
   pauseReason?: string | null;
   setupState?: Job['setup_state'] | null;
+}
+
+export function jobWriteCondition(id: string, expected?: CanonicalJobRecord) {
+  const jobs = pgSchema.canonicalJobsPostgres;
+  if (!expected) return eq(jobs.id, id);
+  // The target includes the execution context and routes used to check access.
+  return and(
+    eq(jobs.id, id),
+    eq(jobs.createdAt, expected.createdAt),
+    sql`${jobs.agentId} is not distinct from ${expected.agentId}`,
+    eq(jobs.targetJson, jsonb(expected.targetJson)),
+  );
 }
 
 export function coordinationColumnUpdate(

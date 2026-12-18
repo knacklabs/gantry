@@ -79,7 +79,6 @@ function durable(
   return {
     scope,
     requestId: scope.interactionId,
-    batchCallbackId: null,
     sourceAgentFolder: scope.sourceAgentFolder,
     targetJid: 'sl:C123',
     approvalContextJid: 'sl:C123',
@@ -111,31 +110,49 @@ describe('pending interaction permission recovery orchestrator', () => {
     actual.configurePendingInteractionPermissionCallbacks(null);
   });
 
-  it('permission recovery applies the decision to the original immutable request', async () => {
+  it('replays the saved decision on the original prompt without sending a receipt', async () => {
     const request: PermissionApprovalRequest = Object.freeze({
       requestId: 'member-request-id',
       sourceAgentFolder: scope.sourceAgentFolder,
       targetJid: 'sl:C123',
       toolName: 'Bash',
-      decisionOptions: ['allow_once', 'cancel'],
+      decisionOptions: ['allow_once', 'allow_persistent_rule', 'cancel'],
     });
-    mocks.findByRequestId.mockResolvedValue(durable(request));
-    const terminalize = vi.fn(async () => true);
+    const persistedClaim: PermissionCallbackClaim = {
+      ...claim,
+      intent: {
+        mode: 'allow_once',
+        approverRef: 'user:approver',
+        decidedAt: '2026-09-07T00:00:00.000Z',
+      },
+      match: {
+        kind: 'individual',
+        canonicalId: request.requestId,
+        providerAliases: ['provider-alias'],
+      },
+    };
+    mocks.findByRequestId.mockResolvedValue({
+      ...durable(request),
+      claim: persistedClaim,
+    });
+    mocks.claim.mockResolvedValue({ status: 'already_decided' });
+    const terminalize = vi.fn(async () => false);
+    const feedback = vi.fn(async () => {});
 
     await expect(
       recoverDurablePermissionDecision({
         locator: {
           kind: 'scope',
           scope,
-          matchKind: 'batch',
+          matchKind: 'individual',
           providerAlias: 'provider-alias',
         },
         surfaceJid: 'sl:C123',
-        incomingMode: 'allow_persistent_rule',
-        incomingApprover: 'user:approver',
+        incomingMode: 'cancel',
+        incomingApprover: 'user:second-tapper',
         authorize: vi.fn(async () => true),
         terminalize,
-        feedback: vi.fn(async () => {}),
+        feedback,
       }),
     ).resolves.toBe('resolved');
 
@@ -144,22 +161,21 @@ describe('pending interaction permission recovery orchestrator', () => {
         status: 'resolved',
         request,
         decision: expect.objectContaining({
-          approved: false,
-          mode: 'cancel',
-          decidedBy: 'system',
+          approved: true,
+          mode: 'allow_once',
+          decidedBy: 'user:approver',
         }),
       }),
     );
     expect(mocks.claim).toHaveBeenCalledWith(
       expect.objectContaining({
-        matchKind: 'batch',
-        mode: 'allow_persistent_rule',
+        matchKind: 'individual',
+        mode: 'cancel',
       }),
     );
-    expect(mocks.resolve.mock.invocationCallOrder[0]).toBeLessThan(
-      terminalize.mock.invocationCallOrder[0]!,
-    );
+    expect(mocks.resolve).not.toHaveBeenCalled();
     expect(mocks.release).not.toHaveBeenCalled();
+    expect(feedback).not.toHaveBeenCalled();
   });
 
   it('recovers a persisted remember code into the identical mode and remember intent and learns once from the persisted context before applying, rejects an unauthorized tapper before the claim with no write and no application, settles an authorized code on an ineligible card as its scalar base once with no write, treats a replayed callback on a settled claim as already decided, learns on recovery after a crash before learning, and ends with one active row after a crash after learning', async () => {
@@ -423,6 +439,7 @@ describe('pending interaction permission recovery orchestrator', () => {
       prompt: {
         claim: persistedClaim,
         matchKind: 'individual',
+        memberCount: 1,
         settlementState: 'claimed',
       },
       members: [

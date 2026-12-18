@@ -1,4 +1,7 @@
-import { resolveDurableQuestionInteractionByRequestId } from '../../application/interactions/pending-interaction-durability.js';
+import {
+  saveTelegramQuestionPrompt,
+  resolveDurableQuestionInteractionByRequestId,
+} from '../../application/interactions/pending-interaction-durability.js';
 import { decodePermissionDecisionCode } from '../../application/permissions/permission-remember-codec.js';
 import type {
   PermissionApprovalDecision,
@@ -23,7 +26,10 @@ import {
   telegramObserverDigestMessage,
   truncateTelegramCallbackAnswer,
 } from './observer-digest-message.js';
-import { resolveDurableTelegramPermissionCallback } from './permission-callback.js';
+import {
+  type TelegramPermissionCallbackContext,
+  resolveDurableTelegramPermissionCallback,
+} from './permission-callback.js';
 import { handleTelegramSchedulerCallback } from './scheduler-callback.js';
 import {
   TELEGRAM_DEAD_LETTER_ACTION_CALLBACK_PATTERN,
@@ -67,14 +73,7 @@ interface TelegramCallbackRawContext {
     first_name?: string;
     username?: string;
   };
-  api: {
-    deleteMessage(chatId: string, messageId: number): Promise<unknown>;
-    editMessageText(
-      chatId: string,
-      messageId: number,
-      text: string,
-      options: Record<string, unknown>,
-    ): Promise<unknown>;
+  api: TelegramPermissionCallbackContext['api'] & {
     sendMessage(
       chatId: string,
       text: string,
@@ -200,10 +199,6 @@ export async function dispatchTelegramCallback(
     await handleTelegramUserQuestionCallback(channel, ctx, userQuestionMatch);
     return;
   }
-  if (ctx.data.startsWith('lt:stop:')) {
-    await handleTelegramLiveTurnStopCallback(channel, ctx);
-    return;
-  }
   if (ctx.data.startsWith('jp:')) {
     await handleTelegramJobPermissionCallback(channel, ctx);
     return;
@@ -295,6 +290,8 @@ async function handleTelegramUserQuestionCallback(
     pending.chatId,
     userId,
     pending.sourceAgentFolder,
+    undefined,
+    ctx.threadId,
   );
   if (!authorized) {
     await ctx.answer('Only a conversation control approver can answer.', true);
@@ -305,8 +302,7 @@ async function handleTelegramUserQuestionCallback(
       channel,
       ctx,
       pending,
-      requestId,
-      questionIndex,
+      callbackTarget,
     );
     return;
   }
@@ -336,21 +332,35 @@ async function handleTelegramOtherUserQuestionCallback(
   channel: TelegramCallbackChannel,
   ctx: TelegramCallbackContext,
   pending: PendingUserQuestionState,
-  requestId: string,
-  questionIndex: number,
+  target: TelegramUserQuestionCallbackTarget,
 ): Promise<void> {
-  const threadId = (
-    ctx.raw.callbackQuery?.message as { message_thread_id?: number } | undefined
-  )?.message_thread_id;
-  let promptMessageId: number | undefined;
+  const providerAccountId = channel.opts.providerAccountId;
+  if (
+    !providerAccountId ||
+    (channel.opts.appId && channel.opts.appId !== target.appId) ||
+    (ctx.messageId && ctx.messageId !== String(pending.messageId))
+  ) {
+    await ctx.answer('Question is no longer active.', true);
+    return;
+  }
+  const scope = {
+    ...target,
+    providerAccountId,
+    rawChannelId: pending.chatId,
+    rawThreadId: ctx.threadId ?? null,
+    alias: pending.callbackId,
+  };
+  let promptMessageId: number;
   try {
+    if (!(await saveTelegramQuestionPrompt(scope, null))) {
+      await ctx.answer('Question is no longer active.', true);
+      return;
+    }
     const prompt = await ctx.raw.api.sendMessage(
       pending.chatId,
-      'Reply to this message with your answer.',
+      `Reply to this message with your answer.\nQuestion reference: ${pending.callbackId}`,
       {
-        ...(typeof threadId === 'number'
-          ? { message_thread_id: threadId }
-          : {}),
+        ...(ctx.threadId ? { message_thread_id: Number(ctx.threadId) } : {}),
         reply_markup: {
           force_reply: true,
           input_field_placeholder: 'Type your answer…',
@@ -358,24 +368,28 @@ async function handleTelegramOtherUserQuestionCallback(
       },
     );
     promptMessageId = prompt.message_id;
+    if (
+      !Number.isSafeInteger(promptMessageId) ||
+      promptMessageId <= 0 ||
+      !(await saveTelegramQuestionPrompt(scope, String(promptMessageId)))
+    ) {
+      await ctx.answer('Question is no longer active.', true);
+      return;
+    }
   } catch (err) {
     logger.debug(
-      { requestId, err: channel.sanitizeErrorMessage(err) },
+      { requestId: target.requestId, err: channel.sanitizeErrorMessage(err) },
       'Failed to send Telegram Other free-text prompt',
     );
-  }
-  if (promptMessageId === undefined) {
-    await ctx.answer('Could not start a free-text reply.', true);
+    await ctx.answer(
+      'Could not start a free-text reply. Tap Other again.',
+      true,
+    );
     return;
   }
   channel.pendingUserQuestionOtherPrompts.set(
     `${pending.chatId}:${promptMessageId}`,
-    {
-      appId: pending.appId,
-      sourceAgentFolder: pending.sourceAgentFolder,
-      requestId,
-      questionIndex,
-    },
+    target,
   );
   await ctx.answer('Reply with your answer.');
 }
@@ -451,24 +465,6 @@ async function handleTelegramOptionUserQuestionCallback(
     'answered via Telegram',
   );
   await ctx.answer('Saved.');
-}
-
-async function handleTelegramLiveTurnStopCallback(
-  channel: TelegramCallbackChannel,
-  ctx: TelegramCallbackContext,
-): Promise<void> {
-  if (!ctx.conversationJid) return;
-  await channel.opts.onMessageAction?.({
-    kind: 'live_turn_stop',
-    conversationJid: ctx.conversationJid,
-    ...(ctx.providerAccountId
-      ? { providerAccountId: ctx.providerAccountId }
-      : {}),
-    threadId: ctx.threadId,
-    userId: ctx.userId,
-    actionToken: ctx.data.slice('lt:stop:'.length),
-  });
-  await ctx.answer('Stopping current run.');
 }
 
 async function handleTelegramJobPermissionCallback(
@@ -754,6 +750,7 @@ async function handleTelegramPermissionCallback(
       providerAlias: callbackId,
       mode: mode as NonNullable<PermissionApprovalDecision['mode']>,
       sanitizeErrorMessage: channel.sanitizeErrorMessage,
+      pendingPrompts: channel.pendingPermissionPrompts,
       isAuthorized: (approvalContextJid, userId, recovered) =>
         channel.isTelegramApproverAuthorized(
           approvalContextJid.replace(/^tg:/, ''),
@@ -792,7 +789,7 @@ async function handleTelegramPermissionCallback(
     await ctx.answer('Could not record the decision. Please retry.', true);
     return;
   }
-  await ctx.answer(permissionSettlementReceipt(mode, pending));
+  await ctx.answer(permissionSettlementReceipt(mode));
 }
 async function authorizePendingTelegramPermission(
   channel: TelegramCallbackChannel,
@@ -886,15 +883,11 @@ function permissionSettlementReceipt(
   mode:
     | NonNullable<PermissionApprovalDecision['mode']>
     | PermissionRememberCode,
-  pending: PendingPermission,
 ): string {
   const scalarMode = decodePermissionDecisionCode(mode)?.mode;
-  return scalarMode === 'allow_persistent_rule' &&
-    pending.request.permissionBatch
-    ? 'Starting individual review.'
-    : scalarMode === 'allow_once'
-      ? 'Allowed once.'
-      : scalarMode === 'allow_persistent_rule'
-        ? 'Allowed for future.'
-        : 'Canceled.';
+  return scalarMode === 'allow_once'
+    ? 'Allowed once.'
+    : scalarMode === 'allow_persistent_rule'
+      ? 'Allowed for future.'
+      : 'Canceled.';
 }

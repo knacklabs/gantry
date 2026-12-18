@@ -9,6 +9,7 @@ vi.mock('@core/runner/permission-ipc-client.js', () => ({
 }));
 
 import { wrapThirdPartyMcpToolsWithGate } from '@core/adapters/llm/deepagents-langchain/runner/third-party-mcp-gate.js';
+import { resolvePermissionIpcDecision } from '@core/runtime/ipc-permission-classifier-decision.js';
 import type { PermissionIpcRuntimeEnv } from '@core/runner/permission-ipc-client.js';
 
 interface FakeTool {
@@ -240,10 +241,38 @@ describe('wrapThirdPartyMcpToolsWithGate', () => {
     });
   });
 
-  it('A2: yolo denylist hard-denies a matching tool from the gate context', async () => {
-    // A configured path-denylist rule matches a file_path field on a third-party
-    // tool's input. The denylist fires even though a capability rule allows the
-    // tool, exactly as the anthropic gate backstops auto-approval.
+  it('enforces a host YOLO denylist decision before invoking the third-party tool', async () => {
+    // The host owns denylist enforcement even when a runner rule allows it.
+    const prompt = vi.fn();
+    requestPermissionApprovalViaIpc.mockImplementation(async (_env, request) =>
+      resolvePermissionIpcDecision({
+        request: {
+          requestId: 'denied-mcp-write',
+          sourceAgentFolder: 'main_agent',
+          ...request,
+        },
+        sourceAgentFolder: 'main_agent',
+        deps: {
+          conversationRoutes: () => ({
+            'tg:group': {
+              folder: 'main_agent',
+              agentConfig: { permissionMode: 'ask' },
+            },
+          }),
+          requestPermissionApproval: prompt,
+          getPermissionRuntimeSettings: () => ({
+            agents: {},
+            permissions: {
+              yoloMode: {
+                enabled: true,
+                denylist: [],
+                denylistPaths: ['/secrets/*'],
+              },
+            },
+          }),
+        } as never,
+      }),
+    );
     const underlying = fakeTool('fs_write');
     const [wrapped] = wrapThirdPartyMcpToolsWithGate(
       [underlying as never],
@@ -264,7 +293,14 @@ describe('wrapThirdPartyMcpToolsWithGate', () => {
       isError: true,
       error: { message: expect.stringContaining('YOLO-mode denylist') },
     });
-    expect(requestPermissionApprovalViaIpc).not.toHaveBeenCalled();
+    expect(requestPermissionApprovalViaIpc).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        toolName: 'mcp__filesystem__fs_write',
+        toolInput: { file_path: '/secrets/prod.key' },
+      }),
+    );
+    expect(prompt).not.toHaveBeenCalled();
     expect(underlying.invoke).not.toHaveBeenCalled();
   });
 });

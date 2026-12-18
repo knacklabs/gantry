@@ -1,3 +1,6 @@
+import type { NewMessage } from '../types.js';
+import type { InboundOrigin } from './inbound-events.js';
+
 /**
  * Durable live interactive turn contract. A live turn is the cross-worker
  * ownership record for one interactive conversation turn; commands are the
@@ -134,7 +137,11 @@ export interface LiveAdmissionWorkItem {
   messageId: string;
   messageCursor: string;
   receiveOrder: number | null;
+  inboundOrigin?: Omit<InboundOrigin, 'claimToken' | 'deadlineAt'> | null;
   consumedAt: string | null;
+  committedAt: string | null;
+  attemptCount: number;
+  message?: NewMessage;
   consumedBy: string | null;
   senderUserId: string | null;
   senderDisplayName: string | null;
@@ -207,15 +214,40 @@ export interface LiveAdmissionInputScope {
 }
 
 export interface LiveAdmissionWorkItemRepository {
+  listUnconsumedLiveAdmissionQueueJids(input: {
+    appId: string;
+  }): Promise<string[]>;
   takeInput(input: {
     scope: LiveAdmissionInputScope;
     consumedBy: string;
     limit: number;
+    /** Leave items still in their quiet window; turn start sets this. */
+    excludeWaiting?: boolean;
+    peek?: boolean;
+    stopAfter?: (message: NewMessage) => boolean;
+    countAttempt?: boolean;
+    fence?: LiveTurnLeaseFence;
   }): Promise<LiveAdmissionWorkItem[]>;
-  releaseInput(input: { consumedBy: string }): Promise<number>;
+  commitInput(input: {
+    consumedBy: string;
+    ids: readonly string[];
+    fence?: LiveTurnLeaseFence;
+  }): Promise<boolean>;
+  consumeInputItem(input: {
+    id: string;
+    consumedBy: string;
+    commit?: boolean;
+  }): Promise<boolean>;
+  releaseInput(input: {
+    consumedBy: string;
+    includeFollowUps?: boolean;
+    fence?: LiveTurnLeaseFence;
+  }): Promise<number>;
   consumeAll(input: {
     scope: LiveAdmissionInputScope;
     consumedBy: string;
+    /** Only unconsumed items received before this order. */
+    waitingBefore?: number;
   }): Promise<number>;
   /**
    * Durable message-backed admission. The idempotency key is provider delivery
@@ -237,6 +269,9 @@ export interface LiveAdmissionWorkItemRepository {
     senderDisplayName?: string | null;
     idempotencyKey: string;
     triggerDecision?: Record<string, unknown>;
+    /** Quiet window before the turn may start; omitted or 0 means due now. */
+    quietWindowMs?: number;
+    inboundOrigin?: InboundOrigin;
     now?: string;
   }): Promise<LiveAdmissionWorkItemEnqueueResult>;
   /**
@@ -246,6 +281,8 @@ export interface LiveAdmissionWorkItemRepository {
   claimLiveAdmissionWorkItems(
     input: LiveAdmissionClaimInput,
   ): Promise<LiveAdmissionWorkItem[]>;
+  /** When the app's earliest deferred item becomes due, or null if none. */
+  nextLiveAdmissionDueAt(input: { appId: string }): Promise<string | null>;
   renewLiveAdmissionWorkItemClaim(input: {
     id: string;
     claimToken: string;
@@ -429,6 +466,7 @@ export interface LiveTurnRepository {
 }
 
 export interface LiveTurnCommandAppendInput {
+  admissionItemId?: string;
   id: string;
   liveTurnId: string;
   commandType: LiveTurnCommandType;

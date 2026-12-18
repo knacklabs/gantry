@@ -369,7 +369,9 @@ describe('admin IPC handlers', () => {
       sourceAgentFolderJids: ['sl:C123'],
     });
 
-    await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() =>
+      expect(requestPermissionApproval).toHaveBeenCalledOnce(),
+    );
     expect(requestPermissionApproval).toHaveBeenCalledWith(
       expect.objectContaining({
         targetJid: 'sl:C123',
@@ -377,14 +379,7 @@ describe('admin IPC handlers', () => {
         providerAccountId: 'slack_secondary',
       }),
     );
-    expect(sendMessage).toHaveBeenCalledWith(
-      'sl:C123',
-      expect.stringContaining('github'),
-      {
-        threadId: '171234.567',
-        providerAccountId: 'slack_secondary',
-      },
-    );
+    expect(sendMessage).not.toHaveBeenCalled();
   });
 
   it('rejects direct request_permission semantic capability requests outside request_access', async () => {
@@ -682,11 +677,10 @@ describe('admin IPC handlers', () => {
         },
       ],
     });
-    await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(1));
-    expect(sendMessage).toHaveBeenCalledWith('sl:C123', expect.any(String), {
-      threadId: '171234.567',
-      providerAccountId: 'slack_secondary',
-    });
+    await vi.waitFor(() =>
+      expect(requestPermissionApproval).toHaveBeenCalledOnce(),
+    );
+    expect(sendMessage).not.toHaveBeenCalled();
     expect(toolRepository.saveTool).not.toHaveBeenCalled();
     expect(toolRepository.saveAgentToolBinding).not.toHaveBeenCalled();
     expect(mcpServerRepository.saveAgentBinding).not.toHaveBeenCalled();
@@ -958,7 +952,7 @@ describe('admin IPC handlers', () => {
       path.join(os.tmpdir(), 'gantry-admin-ipc-'),
     );
     runtimeHomes.push(runtimeHome);
-    const { adminTaskHandlers, taskData } =
+    const { adminTaskHandlers, taskData, pendingAccessRequests } =
       await loadAdminHandlers(runtimeHome);
     const ipcBaseDir = path.join(runtimeHome, 'ipc');
     const review = mcpCapabilityReviewDeps(async (request) => {
@@ -1001,10 +995,11 @@ describe('admin IPC handlers', () => {
       ok: true,
       code: 'capability_request_recorded',
     });
-    await vi.waitFor(() => expect(review.sendMessage).toHaveBeenCalledTimes(1));
-    expect(review.sendMessage.mock.calls[0]?.[1]).toContain(
-      'No MCP access was granted',
+    await vi.waitFor(() =>
+      expect(pendingAccessRequests.markResolved).toHaveBeenCalled(),
     );
+    // The permission card explains the lack of MCP access in place.
+    expect(review.sendMessage).not.toHaveBeenCalled();
     expect(review.toolRepository.saveTool).not.toHaveBeenCalled();
     expect(review.toolRepository.saveAgentToolBinding).not.toHaveBeenCalled();
     expect(review.mcpServerRepository.saveAgentBinding).not.toHaveBeenCalled();
@@ -1026,7 +1021,7 @@ describe('admin IPC handlers', () => {
       path.join(os.tmpdir(), 'gantry-admin-ipc-'),
     );
     runtimeHomes.push(runtimeHome);
-    const { adminTaskHandlers, taskData } =
+    const { adminTaskHandlers, taskData, pendingAccessRequests } =
       await loadAdminHandlers(runtimeHome);
     const ipcBaseDir = path.join(runtimeHome, 'ipc');
     const review = mcpCapabilityReviewDeps(async (request) => ({
@@ -1086,10 +1081,11 @@ describe('admin IPC handlers', () => {
       sourceAgentFolderJids: ['sl:C123'],
     });
 
-    await vi.waitFor(() => expect(review.sendMessage).toHaveBeenCalledTimes(1));
-    expect(review.sendMessage.mock.calls[0]?.[1]).toContain(
-      'No MCP access was granted',
+    await vi.waitFor(() =>
+      expect(pendingAccessRequests.markResolved).toHaveBeenCalled(),
     );
+    // The permission card explains the lack of MCP access in place.
+    expect(review.sendMessage).not.toHaveBeenCalled();
     expect(
       fs.existsSync(
         path.join(
@@ -1759,11 +1755,7 @@ describe('admin IPC handlers', () => {
         payload: expect.objectContaining({ permissionRecovery: 'queued' }),
       }),
     );
-    expect(sendMessage).toHaveBeenCalledWith(
-      'sl:C123',
-      expect.stringContaining('Job resumed: Sheet append job.'),
-      undefined,
-    );
+    expect(sendMessage).not.toHaveBeenCalled();
   });
 
   it('applies temporary request_access run_command approvals to current-run live rules', async () => {
@@ -1819,11 +1811,7 @@ describe('admin IPC handlers', () => {
         ),
       ),
     ).toEqual(['RunCommand(npm test *)']);
-    expect(deps.sendMessage).toHaveBeenCalledWith(
-      'sl:C123',
-      expect.stringContaining('for this run'),
-      undefined,
-    );
+    expect(deps.sendMessage).not.toHaveBeenCalled();
   });
 
   it('audits malformed mcp_call_tool requests before rejecting them', async () => {

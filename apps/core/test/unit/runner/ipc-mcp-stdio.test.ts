@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { buildSync } from 'esbuild';
 
 import { schedulerJobConfirmationToken } from '@core/shared/scheduler-job-plan.js';
-import { ALL_GANTRY_MCP_TOOL_NAMES } from '@agent-runner-src/gantry-mcp-tool-surface.js';
+import { ALL_GANTRY_MCP_TOOL_NAMES } from '@core/shared/gantry-mcp-tool-surface.js';
 
 const MCP_FIXTURE_TIMEOUT_MS = 60_000;
 const tempRoots: string[] = [];
@@ -94,6 +94,7 @@ function createMcpFixture(): {
   const runnerMcpDir = path.join(runnerDir, 'mcp');
   const channelsDir = path.join(root, 'channels');
   const applicationMcpDir = path.join(root, 'application', 'mcp');
+  const coreToolsDir = path.join(root, 'application', 'core-tools');
   const domainEventsDir = path.join(root, 'domain', 'events');
   const sharedDir = path.join(root, 'shared');
   const sharedTimeDir = path.join(sharedDir, 'time');
@@ -113,6 +114,11 @@ function createMcpFixture(): {
   fs.mkdirSync(runnerMcpDir, { recursive: true });
   fs.mkdirSync(channelsDir, { recursive: true });
   fs.mkdirSync(applicationMcpDir, { recursive: true });
+  fs.mkdirSync(coreToolsDir, { recursive: true });
+  fs.copyFileSync(
+    path.resolve('apps/core/src/application/core-tools/send-notification.ts'),
+    path.join(coreToolsDir, 'send-notification.ts'),
+  );
   fs.mkdirSync(domainEventsDir, { recursive: true });
   fs.mkdirSync(guidedActionsDir, { recursive: true });
   fs.mkdirSync(sharedDir, { recursive: true });
@@ -160,15 +166,6 @@ function createMcpFixture(): {
   fs.copyFileSync(
     path.resolve('apps/core/src/runner/permission-ipc-client.ts'),
     path.join(runnerDir, 'permission-ipc-client.ts'),
-  );
-  fs.copyFileSync(
-    path.resolve('apps/core/src/runner/gantry-mcp-tool-surface.ts'),
-    path.join(runnerDir, 'gantry-mcp-tool-surface.ts'),
-  );
-  fs.mkdirSync(path.join(runnerDir, 'mcp'), { recursive: true });
-  fs.copyFileSync(
-    path.resolve('apps/core/src/runner/mcp/tool-provider-affinity.ts'),
-    path.join(runnerDir, 'mcp', 'tool-provider-affinity.ts'),
   );
   fs.copyFileSync(
     path.resolve('apps/core/src/domain/events/runtime-event-types.ts'),
@@ -1680,6 +1677,12 @@ describe('agent-runner MCP stdio tools', { timeout: 70_000 }, () => {
     expect(record.result.content[0].text).toContain(
       'Tool "AgentDelegation" is already selected for this run.',
     );
+    // A selected grant is not evidence that the executor is missing; report
+    // the access-preset/tool-visibility recovery instead of guessing that gate.
+    expect(record.result.content[0].text).toContain(
+      'use the full access preset',
+    );
+    expect(record.result.content[0].text).toContain('enable the hidden tools');
     const taskDir = path.join(fixture.ipcDir, 'tasks');
     expect(fs.existsSync(taskDir) ? fs.readdirSync(taskDir) : []).toEqual([]);
   });

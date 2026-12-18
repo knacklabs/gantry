@@ -2,9 +2,142 @@
 
 # Discovery reference
 
-The worked example, question bank and customer call script for
+The worked example, pre-meeting brief, recap, question bank and customer call script for
 [the Discovery section](SKILL.md#discovery). Open it only when you need it.
 
+## Discovery
+
+Every ask is a guess about a problem: find the problem before anything is planned.
+
+**By size.** On a fix or an everyday story, interview the engineer, and through them the
+customer: one question per turn, about something that already happened. Offer no solutions while
+discovering, and praise isn't evidence. A question of fact gets neutral choices; a decision gets
+your recommendation first. Add a one-line `Why I ask:` to each question until the engineer says
+they know why. Ask at most two questions for a fix and eight for a story, then write what is
+still unanswered as `unknown`.
+
+**A new project.** On a new app, the FDE puts every client note in docs/context/. Read all of them
+before you ask anything. Fill docs/product/BRIEF.md and the problem cards in
+docs/product/DISCOVERY.md from the notes, and list each contradiction and gap for the FDE.
+Ask the FDE one question at a time, and only about a point that changes a screen, a field or a
+flow. A new app has no fixed number of questions. Give every other open point a default, mark it
+(assumed) where you write it, and list these assumptions in one message for the FDE to change.
+Put each question the FDE cannot answer on the recap's Still to find out list, and build the
+prototype without waiting for the answer.
+
+Before the first meeting, draft a one-page pre-meeting brief in
+`docs/context/` from the prospect's website: their likely jobs, two or three guessed problem cards
+each marked `(guess)`, their terms, and the first five questions to ask. During discovery, keep
+the customer's own words in `## Words they use` in `docs/product/DISCOVERY.md`, one
+`- <their word>: <what it means>` line each. Ask for the spreadsheet or form they use today and
+keep only its column headers, never its rows. The same day, draft a recap in `docs/context/` for
+the customer to confirm: their problem in their words, the cost in their numbers, the one task
+the demo will cover, who signs off, the open "ask the client" questions and the demo date. When
+they reply, record the Demo workflow and Sign-off person answers from it with `client` as the
+source, as `- Demo workflow: <task> (client, <YYYY-MM-DD>)` and `- Sign-off person: <name, role>
+(client, <YYYY-MM-DD>)`. The salesperson sends the recap; Forge sends nothing.
+
+**Research the prospect.** A Sales person starts with the company's name and website, plus any
+notes or call transcripts. They do not need to know what to build: you find out. Ask nothing
+before the pass. Save their notes in `docs/context/`; when the session cannot read a recording,
+ask for its transcript. Run the pass before the first meeting, or before the prototype plan when
+they have already met the prospect. It is the pre-meeting brief, written as
+`docs/context/prospect-research.md` in the client repo, never in Forge's own files. Do one
+pass on the public web, with this session's own web search, over this list in this order:
+
+1. what it sells and to whom, from its own site;
+2. how it works today: its service or ordering pages, case studies and the duties in its job posts;
+3. complaints from its customers and its staff, from public review pages and public employer
+   review pages that open without a sign-in;
+4. its tools, from job posts, its site and vendors' public case studies;
+5. its job posts, from its careers page and public job boards;
+6. two or three close competitors and what each offers, from their own sites.
+
+Stop at 12 web searches and 20 page reads for the whole pass. Items 1 to 6 get at most 8
+searches and 14 page reads. Keep the last 4 searches and 6 page reads for similar companies, and
+use them only when the findings are thin. These numbers are an estimate, not a measurement; they
+change after the first real runs. Use no paid data service. Only one agent runs the pass: this
+session's agent, or one helper agent when the host has one (for example the `explorer` role),
+so the page reads stay out of the main chat. Never use more than one.
+
+Read public pages only, never a page behind a sign-in. Name a person only by role ("the
+operations head"), and summarise complaints with no reviewer names. Write short notes in your
+own words, each with a link; copy no text. Use neutral words, because the client may read this
+repo one day. Every finding under What we found has its own link to the public page it comes
+from; a finding without a link is not written.
+
+The page follows the outline in [Pre-meeting brief](#pre-meeting-brief). It records the searches and page
+reads used, What we found, Not found, For the look and Questions for you. Under Not found, write
+what you could not find and what you tried; write "not reached" for an item the limit stopped.
+For the look, give the five facts the design starts from: the industry, the users, the main job
+of the screens, brand words, and brand files as links to the company's logo or brand page (no
+download).
+
+Findings are thin when fewer than three of items 1 to 5 hold a finding about this company. Then
+say what you could not find, ask the Sales person up to five questions about the company in one
+message, under Questions for you, and use the kept part of the limit to study two or three
+companies of the same kind and size. Mark every idea from them `from similar companies`. Do not
+wait for the answers: show the proposal now, and add the answers in a new dated part.
+
+When this session cannot search the web or read pages, say in one line: "This session cannot
+search the web, so I could not research <company>." Then work from the notes and questions as
+you do without this step.
+
+**Propose one prototype.** Under `## Proposed prototype, <YYYY-MM-DD>`, write one proposed
+prototype: the one task the demo shows, start to finish, and up to five features around it, one
+line each. Each line has exactly one source mark, chosen by where the idea came from:
+
+- a link to a public page about this company;
+- `from similar companies: <company>` and a link to that company's page;
+- `heard from the customer: <note file in docs/context/>`;
+- `from the salesperson`, for a feature the Sales person added in their reply;
+- `not researched`, for an idea with no source.
+
+Use `not researched` only when the session cannot search the web or the pass did not reach the
+item the idea depends on. An idea with no source in any other case does not appear. A point from
+a transcript is `heard from the customer: <note file in docs/context/>` with or without web
+search. An idea that comes from the Sales person's own notes, not from a reply, is
+`from the salesperson: <note file in docs/context/>`. Nothing general appears as if it were about
+this company. Before you show the proposal, check every line against this list, and fix or
+remove a line with no mark.
+
+Under `## Other possible prototypes, <YYYY-MM-DD>`, write two other possible prototypes, numbered:
+each a task and one or two lines with their marks. Show the same text in the chat in plain
+words, with the links, so the Sales person sees every link. Never ask them to pick from a long
+list of features. This proposal is not the Options step. The Options step stays for a chosen
+problem in a story.
+
+The Sales person says yes, picks another, or says in plain words what to change. Build nothing
+before this choice. Then append `## Chosen prototype, <YYYY-MM-DD>` to the page: the full
+chosen prototype with its marks, copied from the option they chose, with their changes applied
+(an added feature is `from the salesperson`). Its first line is
+`- Chosen by: salesperson: yes | option <n> | changed: <their words>`; this line is not a
+feature and needs no mark. Leave the proposal and other-options parts as they were. Write
+`- Demo workflow: <task> (salesperson, <YYYY-MM-DD>)` in the brief's Answers; the client's reply
+to the recap replaces it with `(client, <YYYY-MM-DD>)`. Save the page and that line as one fix,
+as discovery notes are saved.
+
+A later research pass or a later choice adds a new dated part to the research page; never
+remove or rewrite an earlier part.
+A second pass appends `## Research of <YYYY-MM-DD>` with its own findings, counts, Not found and
+proposal. A second choice appends a new `## Chosen prototype, <YYYY-MM-DD>`, and the newest one
+is the one in use. When the customer's reply to the recap corrects the demo task, add a new
+dated `Chosen prototype` part too, so the page and the brief agree.
+
+**The card.** Write each problem as a card under `## Problems` in `docs/product/DISCOVERY.md`,
+adding the section to an older file on first use: `### <short problem title>`, then Job,
+Workaround, Cost, Who feels it, How often and Evidence. Write customer notes in `docs/context/`
+into cards and leave the notes where they are. Name the chosen card's heading in the brief's
+Summary and the story's Why (or the spec's Why when using a spec). Costs use rounded rates,
+never real salaries.
+
+**Options.** For the chosen problem, offer two to four options, always with `Don't build` and
+`Smallest slice`, plus `Use what they have` (a setting, report or process change in tools they
+already run) whenever one could do the job. Give each option that builds something its own
+`forge spec payback` line, and recommend the one with the fewest months among those answering
+build or smallest slice first; a tie goes to the smaller build. If none does, recommend don't
+build, or find out first when an option's value can't be estimated. The human chooses; write the
+choice and one line of why into the story's Why, or the spec's Behaviour when using a spec.
 ## Worked example
 
 ### Problem card
@@ -79,6 +212,83 @@ are where the time goes.
 Once every story from the spec is done and the date has passed, `forge next` lists the check, and
 `forge spec measure <slug> --result "<measured result>"` records it in a fix.
 
+## Pre-meeting brief
+
+One page in `docs/context/`, drafted from the prospect's website before the first meeting. It
+is written as `docs/context/prospect-research.md` from one research pass (see
+[Research the prospect](SKILL.md#discovery)). Every finding line has a link. Every idea line has
+one source mark.
+
+```markdown
+# <Prospect>: pre-meeting brief
+- Likely jobs: <what their people do each week>
+- Their terms: <words the site uses for their work>
+
+## Research of <YYYY-MM-DD>
+- Limit used: Company: <n> of 8 searches, <n> of 14 page reads. Similar companies: <n> of 4 searches, <n> of 6 page reads.
+
+### What we found
+- <what it sells and to whom, in your own words> ([<page name>](<https link to the public page>))
+- <a customer complaint, with no reviewer name> ([<page name>](<https link to the public page>))
+
+### Not found
+- <item>: could not find (tried: <what>) | not reached
+
+### For the look
+- Industry: <industry>
+- Users: <by role>
+- Main job of the screens: work, read or persuade
+- Brand words: <two or three>
+- Brand files: [<logo or brand page>](<https link>)
+
+### Questions for you
+1. <about the company, up to five, only when the findings are thin>
+
+### <short problem title> (guess)
+- Job: <guess>
+- Workaround: <guess>
+- Cost: unknown
+- Evidence: <the finding in your own words> (<its source mark>)
+
+## Proposed prototype, <YYYY-MM-DD>
+- Task: <the one task the demo shows, start to finish>
+- <feature> (<its source mark>)
+
+## Other possible prototypes, <YYYY-MM-DD>
+1. <task>: <one or two lines, each with its source mark>
+2. <task>: <one or two lines, each with its source mark>
+
+## Chosen prototype, <YYYY-MM-DD>
+- Chosen by: salesperson: yes | option <n> | changed: <their words>
+- Task: <the chosen task>
+- <feature> (<its source mark>)
+
+## First five questions
+1. <about the last time a guessed problem happened>
+```
+
+A source mark is one of: a link to a public page about this company; `from similar companies:
+<company>` and a link; `heard from the customer: <note file>`; `from the salesperson`; or
+`not researched`. A later pass or choice adds a new dated part and never removes an earlier one.
+
+## Recap
+
+Drafted in `docs/context/` the same day as the meeting, for the customer to confirm.
+
+```markdown
+# <Prospect>: recap of <YYYY-MM-DD>
+- Your problem: <in their words>
+- What it costs: <in their numbers>
+- The demo will cover: <the one task, start to finish>
+- Who signs off: <name and role>
+- Still to find out: <each open "ask the client" question>
+- Demo date: <YYYY-MM-DD>
+```
+
+Their reply is the source of the Demo workflow and Sign-off person answers:
+`- Demo workflow: <task> (client, <YYYY-MM-DD>)` and
+`- Sign-off person: <name, role> (client, <YYYY-MM-DD>)`.
+
 ## Question bank
 
 Ask one question per turn, about a past event, choosing the one that fills a missing card field.
@@ -99,10 +309,36 @@ Ask what happened before asking what the customer wants built.
 2. Ask one question about the last time the problem happened, with its `Why I ask:` line.
 3. Follow that event through the workaround, cost, people, frequency and evidence, one question
    per turn, skipping fields already answered.
-4. Read the card back in the customer's words, ask for corrections, and write what is still
+4. Ask for the spreadsheet or form they use today; keep only its column headers, never its rows.
+   Write each word they use for their work under `## Words they use`.
+5. Read the card back in the customer's words, ask for corrections, and write what is still
    missing as `unknown`.
-5. End discovery before talking about solutions. Then offer neutral choices for facts, or a
+6. End discovery before talking about solutions. Then offer neutral choices for facts, or a
    separate decision with the recommendation first.
+
+## Constitution defaults
+
+- How do people sign in?: Email and password. Social sign-in comes with the story that needs it.
+- Can people see each other's information, or only their own?: Each person sees only their organisation's information; roles are admin and member. Built in when the app has libs/organisations or apps/api/app/organisations.
+- Who can add people and change what they can do?: Admins invite people by email. Built in when the app has libs/organisations or apps/api/app/organisations.
+- How many people will use it, and how many at the same time?: Up to 100 users, with 10 at once, on managed hosting with managed Postgres.
+- How much information will it hold in a year (rows, files)?: Postgres and server-side pages. File storage comes with the story that adds uploads.
+- Does anything you enter today live in a spreadsheet or old system? Should we bring it in?: No import; add CSV import later if needed.
+- Should it work with no internet (for example in the field)?: Online only, with a clear offline message.
+- What devices: phones, tablets, desktop? Which matters most?: Desktop first, fully responsive down to phone.
+- Do people need to pay in the app (one time, subscription, invoices)?: No payments; choose a provider in a later story if payments are needed.
+- Should the app send messages (email, text, push, in-app)? About what?: Transactional email. In-app notices come with the story that needs them. No text or push messages.
+- Which languages and currencies, date formats, time zones?: English. A message catalogue comes with the story that adds a second language. Dates use YYYY-MM-DD and times use 24-hour format in the user's time zone. Currency uses INR with the currency code (INR 1,234.56). Numbers use comma thousands separators and a decimal point (1,234.56). The date, time, number and money formats are built in when the app has libs/organisations or apps/api/app/organisations.
+- Does it need to connect to other tools (calendar, accounting, CRM, maps, email)?: None by default; add integrations as later stories.
+- What happens if someone deletes something by mistake? Do you need history of who changed what?: Soft delete with a confirm step; keep change history for admin actions. Built in when the app has libs/organisations or apps/api/app/organisations.
+- Do you need reports, charts or exports (PDF, Excel)?: CSV export from each table and a summary dashboard. The CSV export is built in when the app has libs/organisations or apps/api/app/organisations.
+- Should the public see any part of it (a landing page, a public form)?: Keep everything behind sign-in; add a simple public page later if needed.
+- Do you have a logo, colours or a style you must match?: shadcn neutral theme, light and dark.
+- Do you need to upload files or images? How large?: No uploads; if a story needs them, set a 10 MB limit and use S3-compatible storage.
+- Who fixes problems, and how fast must it be back up if it breaks?: Daily managed backups and no uptime promise. Each error is logged with its error id, and Mainline alerts on the error log lines; the app has no error-tracking service.
+- Is there a date you must launch by, and a budget for running costs per month?: Low-cost managed services.
+- Does anyone need to use it with a screen reader or have other access needs?: WCAG 2.2 AA.
+- Show me an app you like. What do you like about it?: shadcn dashboard-01 style.
 
 ## Bad-to-better questions
 

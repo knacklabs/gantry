@@ -1,9 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { ArrowLeft } from 'lucide-react';
+import { useEffect } from 'react';
 
+import { PageContainer } from '../../../ui/compositions/page-container';
 import { PageHeader } from '../../../ui/compositions/page-header';
-import { Button } from '../../../ui/primitives/button';
+import { buttonVariants } from '../../../ui/primitives/button';
 import { roleDirectoryQuery } from '../agents-queries';
 import { RolesLibrary } from '../components/roles-library';
 
@@ -22,62 +24,46 @@ export function RoleLibraryRoute() {
     }),
   );
 
+  const total =
+    customRoles.isSuccess && !customRoles.isFetching
+      ? customRoles.data.total
+      : undefined;
+  useEffect(() => {
+    if (total === undefined) return;
+    const lastPage = Math.max(1, Math.ceil(total / search.pageSize));
+    if (search.page > lastPage) {
+      void navigate({ search: { ...search, page: lastPage }, replace: true });
+    }
+  }, [navigate, search, total]);
+
   return (
-    <div className="mx-auto w-full max-w-[1240px]">
+    <PageContainer>
       <Link
-        search={{
-          tab: 'agents',
-          kind: 'all',
-          q: '',
-          status: 'all',
-          page: 1,
-          pageSize: 25,
-          role: 'all',
-          sort: 'name',
-          desc: false,
-        }}
+        className={buttonVariants({ variant: 'outline', className: 'w-fit' })}
         to="/agents"
       >
-        <Button variant="outline">
-          <ArrowLeft size={16} aria-hidden="true" />
-          Back to directory
-        </Button>
+        <ArrowLeft size={16} aria-hidden="true" />
+        Back to directory
       </Link>
-      <div className="mt-5">
-        <PageHeader
-          eyebrow="Administration"
-          title="Role library"
-          description="Reusable instruction templates for AI employees."
-        />
-      </div>
-      <div className="mt-5">
-        <RolesLibrary
-          builtIns={builtIns.data}
-          data={customRoles.data}
-          error={builtIns.isError || customRoles.isError}
-          loading={builtIns.isLoading || customRoles.isLoading}
-          search={search.q}
-          onSearchChange={(q) =>
-            void navigate({ search: { ...search, q, page: 1 } })
-          }
-          onPageChange={(page) =>
-            void navigate({ search: { ...search, page } })
-          }
-          onPageSizeChange={(pageSize) =>
-            void navigate({
-              search: {
-                ...search,
-                page: 1,
-                pageSize: pageSize as typeof search.pageSize,
-              },
-            })
-          }
-          onRetry={() => {
-            void builtIns.refetch();
-            void customRoles.refetch();
-          }}
-        />
-      </div>
-    </div>
+      <PageHeader
+        eyebrow="Employees"
+        title="Role library"
+        description="Reusable instructions for new employees."
+      />
+      <RolesLibrary
+        builtIns={builtIns}
+        customRoles={customRoles}
+        page={search.page}
+        pageSize={search.pageSize}
+        search={search.q}
+        onSearchChange={(q) =>
+          void navigate({ search: { ...search, q, page: 1 } })
+        }
+        onPageChange={(page) => void navigate({ search: { ...search, page } })}
+        onPageSizeChange={(pageSize) =>
+          void navigate({ search: { ...search, page: 1, pageSize } })
+        }
+      />
+    </PageContainer>
   );
 }

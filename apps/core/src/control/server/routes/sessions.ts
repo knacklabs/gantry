@@ -537,14 +537,6 @@ function sendSessionInteractionRespondOutcome(
         'Question interactions cannot be answered through this API yet; only permission interactions are supported.',
       );
       return;
-    case 'batch_unsupported':
-      sendError(
-        res,
-        409,
-        'INTERACTION_BATCH_UNSUPPORTED',
-        'This interaction is part of a batched channel prompt; decide it from the channel that rendered it.',
-      );
-      return;
     case 'option_unavailable':
       sendError(
         res,

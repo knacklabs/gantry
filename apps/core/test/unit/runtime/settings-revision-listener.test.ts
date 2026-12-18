@@ -116,6 +116,8 @@ function makeListener(
     readerVersion: number;
     onSkewAlert: (alert: unknown) => void;
     onFirstRevisionApplied: () => Promise<void> | void;
+    initialSettings: import('@core/config/settings/runtime-settings.js').RuntimeSettings;
+    onSettingsApplied: import('@core/runtime/settings-revision-listener.js').SettingsRevisionListenerDeps['onSettingsApplied'];
     logWarn: (context: Record<string, unknown>, message: string) => void;
   }> = {},
 ) {
@@ -130,6 +132,8 @@ function makeListener(
     reloadRuntimeState: async () => {},
     readerVersion: overrides.readerVersion ?? 1,
     onSkewAlert: overrides.onSkewAlert,
+    initialSettings: overrides.initialSettings,
+    onSettingsApplied: overrides.onSettingsApplied,
     onFirstRevisionApplied: overrides.onFirstRevisionApplied,
     logWarn: overrides.logWarn,
     // Never auto-fire the interval; tests drive passes explicitly.
@@ -176,7 +180,12 @@ describe('SettingsRevisionListener', () => {
     applied.length = 0;
     loadState.markSettingsLoaded.mockClear();
     const wakeup = new FakeWakeupSource();
-    const listener = makeListener(makeRepo([revision(1, 1)]), wakeup);
+    const initialSettings = { revision: 0 } as never;
+    const onSettingsApplied = vi.fn();
+    const listener = makeListener(makeRepo([revision(1, 1)]), wakeup, {
+      initialSettings,
+      onSettingsApplied,
+    });
 
     const result = await listener.applyLatest();
 
@@ -188,6 +197,9 @@ describe('SettingsRevisionListener', () => {
     );
     expect(loadState.markSettingsLoaded).toHaveBeenCalledOnce();
     expect(listener.getAppliedRevision()).toBe(1);
+    expect(onSettingsApplied).toHaveBeenCalledWith(initialSettings, {
+      revision: 1,
+    });
   });
 
   it('replays the durable MCP source fence with the revision', async () => {
@@ -365,6 +377,7 @@ describe('SettingsRevisionListener', () => {
     expect(maxActiveApplies).toBe(1);
     expect(leaseState.tryAcquire).toHaveBeenCalledWith(
       'settings-projector:default',
+      { dedicatedConnection: true },
     );
   });
 

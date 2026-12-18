@@ -36,7 +36,15 @@ describe('createLiveTurnLocalRunnerHooks', () => {
       sequence: 7,
       threadId: 'topic-1',
     });
-    expect(continuationHandler).toHaveBeenCalledTimes(1);
+    expect(
+      hooks.applyContinuation({
+        text: 'also check staging',
+        sequence: 8,
+        threadId: 'topic-1',
+      }),
+    ).toBe(true);
+    expect(writeContinuationInput).toHaveBeenCalledTimes(2);
+    expect(continuationHandler.mock.calls).toEqual([[true], [false]]);
   });
 
   it('ignores continuations for inactive, task, or mismatched-thread runs', () => {

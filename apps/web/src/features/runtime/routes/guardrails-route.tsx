@@ -1,63 +1,100 @@
 import { useQuery } from '@tanstack/react-query';
-import { EyeOff, ShieldCheck } from 'lucide-react';
+import { Lock } from 'lucide-react';
 
-import { useConnectionGate } from '../../../ui/compositions/connection-gate';
+import { MetricTile } from '../../../ui/compositions/metric-tile';
+import { PageContainer } from '../../../ui/compositions/page-container';
 import { PageHeader } from '../../../ui/compositions/page-header';
+import { PageState } from '../../../ui/compositions/page-state';
 import { Panel } from '../../../ui/compositions/panel';
-import { StatusBadge } from '../../../ui/compositions/status-badge';
+import { StatusList } from '../../../ui/compositions/status-list';
 import { Badge } from '../../../ui/primitives/badge';
-import { Button } from '../../../ui/primitives/button';
-import { guardrailPreviewQuery } from '../runtime-queries';
+import { AgentDetailReadState } from '../../agents/detail/agent-detail-read-state';
+import { guardrailsQuery } from '../runtime-queries';
 
 export function GuardrailsRoute() {
-  const { data } = useQuery(guardrailPreviewQuery);
-  const { requestConnection } = useConnectionGate();
-
   return (
-    <div className="mx-auto grid w-full max-w-[1080px] gap-6">
+    <PageContainer className="tabular-nums">
       <PageHeader
         eyebrow="Runtime"
         title="Guardrails"
-        description="Sandbox, egress, permission, and denylist posture with redacted detail."
-        action={
-          <Button
-            onClick={() => requestConnection('Review guardrail settings')}
-          >
-            <ShieldCheck size={16} aria-hidden="true" />
-            Review settings
-          </Button>
-        }
+        description="Permission and sandbox limits."
       />
-      <div className="flex items-center gap-2 rounded-md border border-border bg-surface-muted px-4 py-3 text-xs text-text-secondary">
-        <EyeOff size={16} aria-hidden="true" /> Raw rules, protected paths,
-        credentials, tokens, and gateway addresses are redacted.
+      <GuardrailSettings />
+    </PageContainer>
+  );
+}
+
+function GuardrailSettings() {
+  const query = useQuery(guardrailsQuery);
+  if (!query.isSuccess || query.fetchStatus === 'paused') {
+    return <AgentDetailReadState label="guardrails" query={query} />;
+  }
+  const settings = query.data;
+  if (!settings) {
+    return (
+      <PageState
+        kind="error"
+        icon={<Lock aria-hidden="true" />}
+        title="Access restricted"
+        description="Ask your administrator for access to guardrails."
+      />
+    );
+  }
+  return (
+    <>
+      <div className="grid gap-4 md:grid-cols-3">
+        <MetricTile
+          label={
+            <span className="text-text-secondary">Blocked outbound hosts</span>
+          }
+          value={settings.blockedHostCount}
+          detail="Network settings"
+        />
+        <MetricTile
+          label={<span className="text-text-secondary">Blocked patterns</span>}
+          value={settings.blockedPatternCount}
+          detail="Commands and paths for auto-approve"
+        />
+        <MetricTile
+          label={<span className="text-text-secondary">Trusted folders</span>}
+          value={settings.trustedFolderCount}
+          detail="Folder permissions"
+        />
       </div>
-      <div className="grid gap-4 md:grid-cols-2">
-        {data.map((guardrail) => (
-          <Panel
-            key={guardrail.id}
-            title={guardrail.name}
-            description={guardrail.summary}
-            action={<StatusBadge status={guardrail.status} />}
-          >
-            <div className="grid gap-4 p-5">
-              <p className="m-0 text-sm leading-6 text-text-secondary">
-                {guardrail.detail}
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <Badge>policy:[redacted]</Badge>
-                <Badge>secret:[never shown]</Badge>
-              </div>
-              <Button
-                variant="secondary"
-                onClick={() => requestConnection(`Review ${guardrail.name}`)}
-              >
-                Review {guardrail.name.toLowerCase()}
-              </Button>
-            </div>
-          </Panel>
-        ))}
-      </div>
-    </div>
+      <Panel title="Runtime settings">
+        <StatusList
+          items={[
+            {
+              id: 'auto-approve',
+              label: 'Auto-approve',
+              action: (
+                <Badge variant="neutral">
+                  {settings.autoApprove ? 'On' : 'Off'}
+                </Badge>
+              ),
+            },
+            {
+              id: 'sandbox',
+              label: 'Sandbox type',
+              action:
+                settings.sandboxProvider === 'direct'
+                  ? 'Direct'
+                  : 'Sandbox runtime',
+            },
+            {
+              id: 'cpu',
+              label: 'CPU time (seconds)',
+              action: settings.cpuSeconds,
+            },
+            { id: 'memory', label: 'Memory (MB)', action: settings.memoryMb },
+            {
+              id: 'processes',
+              label: 'Maximum processes',
+              action: settings.maxProcesses,
+            },
+          ]}
+        />
+      </Panel>
+    </>
   );
 }

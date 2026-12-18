@@ -8,6 +8,7 @@ import {
 import { TextField } from '../../../ui/compositions/text-field';
 import { Button } from '../../../ui/primitives/button';
 import { agentQueryKeys, type AgentDirectoryItem } from '../agents-queries';
+import { AgentDeleteDialog } from '../detail/agent-delete-dialog';
 import { AgentModelSelect } from './agent-model-select';
 
 export function AgentSettings({
@@ -19,6 +20,7 @@ export function AgentSettings({
 }) {
   const queryClient = useQueryClient();
   const offboarded = agent.status === 'offboarded';
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const [name, setName] = useState(agent.name);
   const [modelAlias, setModelAlias] = useState<string | null>(agent.modelAlias);
   useEffect(() => setName(agent.name), [agent.name]);
@@ -55,10 +57,10 @@ export function AgentSettings({
   return (
     <div className="grid gap-4 p-4 lg:grid-cols-[1.4fr_0.9fr]">
       <section className="rounded-lg border border-border bg-surface p-4">
-        <h2 className="m-0 text-base font-semibold">General settings</h2>
+        <h2 className="m-0 text-base font-medium">General settings</h2>
         <p className="mt-1 mb-4 text-sm text-text-secondary">
           {offboarded
-            ? 'Offboarded AI employees are retained for audit and cannot be changed.'
+            ? 'You cannot edit an offboarded AI employee.'
             : 'Changes to the name are saved directly to this AI employee.'}
         </p>
         <form className="grid max-w-xl gap-3" onSubmit={submit}>
@@ -92,7 +94,7 @@ export function AgentSettings({
         </form>
       </section>
       <aside className="rounded-lg border border-border bg-surface p-4">
-        <h2 className="m-0 text-base font-semibold">Availability</h2>
+        <h2 className="m-0 text-base font-medium">Availability</h2>
         <p className="mt-1 mb-4 text-sm text-text-secondary">
           {offboarded
             ? 'This AI employee is permanently unavailable. Its secrets were retained, while accounts and conversation installs were removed.'
@@ -100,7 +102,7 @@ export function AgentSettings({
               ? 'Disable this AI employee to reject new sessions and delegation.'
               : 'Enable this AI employee to accept new sessions and delegation.'}
         </p>
-        <p className="mb-4 text-sm font-semibold capitalize">
+        <p className="mb-4 text-sm font-medium capitalize">
           Current status: {agent.status}
         </p>
         {!offboarded ? (
@@ -117,6 +119,28 @@ export function AgentSettings({
           History and saved configuration are retained when availability
           changes.
         </div>
+        <section className="mt-4 border-t border-border pt-4">
+          <h2 className="m-0 text-base font-medium">Delete AI employee</h2>
+          <p className="mt-1 mb-4 text-sm text-text-secondary">
+            {agent.isDefault
+              ? 'The default AI employee cannot be deleted.'
+              : 'Choose which data to delete permanently and which to keep in Archives.'}
+          </p>
+          <Button
+            className="text-[color-mix(in_srgb,var(--danger)_75%,var(--text))]"
+            disabled={agent.isDefault}
+            variant="destructive"
+            onClick={() => setDeleteOpen(true)}
+          >
+            Delete AI employee
+          </Button>
+          {deleteOpen ? (
+            <AgentDeleteDialog
+              agent={agent}
+              onClose={() => setDeleteOpen(false)}
+            />
+          ) : null}
+        </section>
       </aside>
     </div>
   );

@@ -10,6 +10,7 @@ import {
 } from './group-queue-policy.js';
 import { createLiveTurnLocalRunnerHooks } from './group-queue-live-turn-hooks.js';
 import {
+  acceptContinuation,
   isGroupStateIdle,
   localContinuationRunnerControlPort,
   type ContinuationHandler,
@@ -81,7 +82,6 @@ export class GroupQueue {
         workspaceFolder: null,
         threadId: null,
         requiredContinuationUserId: null,
-        retryCount: 0,
         continuationHandler: null,
       };
       this.groups.set(groupJid, state);
@@ -380,7 +380,10 @@ export class GroupQueue {
         state,
         runnerControlPort: runPort(proc) ?? this.runnerControlPort,
         closeStdin: () => this.closeStdin(groupJid),
-        stopGroup: () => this.stopGroup(groupJid),
+        stopGroup: () => {
+          this.stopGroup(groupJid, proc);
+        },
+        requeueInput: () => this.enqueueMessageCheck(groupJid),
       });
       void Promise.resolve(
         this.liveTurnRunnerRegistrar?.(groupJid, hooks, {
@@ -437,7 +440,6 @@ export class GroupQueue {
     ) {
       return false;
     }
-    state.idleWaiting = false; // Agent is about to receive work, no longer idle
     try {
       const port = runPort(state.process);
       (port ?? this.runnerControlPort).writeContinuationInput({
@@ -446,7 +448,7 @@ export class GroupQueue {
         sequence: this.continuationSequence++,
         threadId: incomingThreadId,
       });
-      state.continuationHandler?.();
+      acceptContinuation(state);
       return true;
     } catch {
       return false;
@@ -467,15 +469,16 @@ export class GroupQueue {
     }
   }
 
-  stopGroup(groupJid: string): boolean {
+  stopGroup(groupJid: string, pinned?: ChildProcess): boolean {
     const targetQueueJids = [groupJid];
-    const aliased = this.stopAliases.get(groupJid);
+    const aliased = !pinned && this.stopAliases.get(groupJid);
     if (aliased) targetQueueJids.push(...aliased);
 
     for (const targetQueueJid of targetQueueJids) {
       const state = this.groups.get(targetQueueJid);
       const proc = state?.process;
-      if (!state || !state.active || !proc || proc.killed) continue;
+      if (!state?.active || !proc || proc.killed || (pinned && pinned !== proc))
+        continue;
 
       return stopActiveGroupRun({
         groupJid,
@@ -526,17 +529,16 @@ export class GroupQueue {
 
     try {
       if (this.processMessagesFn) {
-        const success = await this.processMessagesFn(groupJid, {
-          finalRetry: state.retryCount >= this.policy.maxRetries,
-          retryCount: state.retryCount,
-          maxRetries: this.policy.maxRetries,
-        });
-        if (success) state.retryCount = 0;
-        else this.scheduleRetry(groupJid, state);
+        const result = await this.processMessagesFn(groupJid);
+        if (result === 'queued_capacity') {
+          this.scheduleMessageCheck(
+            groupJid,
+            Math.max(25, this.policy.baseRetryMs),
+          );
+        }
       }
     } catch (err) {
       logger.error({ groupJid, err }, 'Error processing messages for group');
-      this.scheduleRetry(groupJid, state);
     } finally {
       state.active = false;
       state.process = null;
@@ -589,22 +591,7 @@ export class GroupQueue {
     }
   }
 
-  private scheduleRetry(groupJid: string, state: GroupState): void {
-    state.retryCount++;
-    if (state.retryCount > this.policy.maxRetries) {
-      logger.error(
-        { groupJid, retryCount: state.retryCount },
-        'Max retries exceeded, dropping message retry',
-      );
-      state.retryCount = 0;
-      return;
-    }
-
-    const delayMs = this.policy.baseRetryMs * Math.pow(2, state.retryCount - 1);
-    logger.info(
-      { groupJid, retryCount: state.retryCount, delayMs },
-      'Scheduling retry with backoff',
-    );
+  private scheduleMessageCheck(groupJid: string, delayMs: number): void {
     this.setTimeoutFn(() => {
       if (!this.shuttingDown) {
         this.enqueueMessageCheck(groupJid);

@@ -21,6 +21,14 @@ import {
   TypingSink,
 } from '../domain/types.js';
 import type { PreparedPermissionCardSink } from '../domain/permission-card.js';
+import type {
+  InboundArrival,
+  InboundEventCodec,
+  InboundEventSaver,
+  SlackReplay,
+} from '../domain/ports/inbound-events.js';
+
+export type { InboundArrival };
 import type { RuntimeSettings } from '../config/settings/runtime-settings.js';
 import type { RuntimeLeasePort } from '../domain/ports/runtime-lease.js';
 import type { RuntimeSecretProvider } from '../domain/ports/runtime-secret-provider.js';
@@ -50,19 +58,6 @@ export const CHANNEL_STREAM_UPDATE_INTERVAL_MS = {
   discord: 1200,
 } as const;
 
-export type InboundMessageDeliveryResult = 'stored' | 'dropped';
-
-export class InboundMessageDeliveryError extends Error {
-  readonly name = 'InboundMessageDeliveryError';
-
-  constructor(
-    readonly failures: readonly unknown[],
-    readonly stored: boolean,
-  ) {
-    super('Inbound message persistence failed');
-  }
-}
-
 export type MaterializedProviderAttachment = {
   storageRef: string;
   reclaim: () => Promise<void>;
@@ -76,6 +71,10 @@ export type MaterializeProviderAttachment = (input: {
 }) => Promise<MaterializedProviderAttachment>;
 
 export interface MessageAttachmentsDeleted {
+  /** Invoke inside the attachment deletion retry boundary, before storing markers. */
+  guardHeldMessages?: () => Promise<void>;
+  inboundConnectionId?: string;
+  rawSource?: { channelId: string; messageIds: readonly string[] };
   providerId: string;
   providerAccountIds?: readonly string[];
   channelId: string;
@@ -87,14 +86,18 @@ export interface MessageAttachmentsDeleted {
   deletedAt: string;
 }
 
+export const slackReplayProviderId = 'slack';
+
 export interface ChannelOpts {
+  inboundConnectionId?: string;
+  saveInboundEvent?: InboundEventSaver;
+  slackReplay?: SlackReplay;
   appId?: string;
   providerAccountId?: string;
   inboundProviderAccountIds?: string[];
   agentId?: string;
-  onMessage: (
-    ...args: Parameters<OnInboundMessage>
-  ) => Promise<InboundMessageDeliveryResult>;
+  onMessage: OnInboundMessage;
+  acknowledgeArrival?: (arrival: InboundArrival) => Promise<void>;
   ensureMessageRoute?: (
     chatJid: string,
     message: NewMessage,
@@ -141,6 +144,7 @@ export type ChannelAdapter = ChannelLifecyclePort &
   ChannelOwnershipPort &
   MessageSink & {
     reportsHistoryCoverageInboundLiveness?: boolean;
+    inboundCodec?: InboundEventCodec;
     liveUx?: ChannelLiveUxCapability;
   } & Partial<
     StreamingSink &

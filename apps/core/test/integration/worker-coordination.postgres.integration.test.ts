@@ -1,13 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 
-import {
-  bindPendingPermissionInteractionMessage,
-  claimPermissionInteractionCallback,
-  configurePendingInteractionDurability,
-  findDurablePermissionInteractionByRequestId,
-  releasePermissionInteractionCallback,
-  replayPersistedPermissionDecisionForRequest,
-} from '@core/application/interactions/pending-interaction-durability.js';
+import { configurePendingInteractionDurability } from '@core/application/interactions/pending-interaction-durability.js';
 import type { JobUpsertInput } from '@core/domain/repositories/ops-repo.js';
 import type { PermissionCallbackClaim } from '@core/domain/types.js';
 import { nowIso, nowMs, toIso } from '@core/shared/time/datetime.js';
@@ -120,29 +113,32 @@ maybeDescribe('multi-worker coordination acceptance gates', () => {
 
   const bindPermissionPrompt = async (input: {
     interactionId: string;
-    requestIds: readonly string[];
+    requestId: string;
     sourceAgentFolder?: string;
     providerAliases?: string[];
-    mode?: 'individual' | 'batch';
     externalPromptProvider?: string;
     externalPromptConversationId?: string;
     externalPromptMessageId?: string;
     externalPromptThreadId?: string | null;
+    renderedRequest?: Record<string, unknown>;
   }) => {
     const sourceAgentFolder = input.sourceAgentFolder ?? 'scheduler_agent';
-    const matchKind =
-      input.mode ?? (input.requestIds.length > 1 ? 'batch' : 'individual');
     return coordination.bindPendingPermissionPrompt({
       id: `prompt-${sourceAgentFolder}-${input.interactionId}`,
       appId: 'default',
       sourceAgentFolder,
       interactionId: input.interactionId,
-      matchKind,
-      members: input.requestIds.map((requestId, index) => ({
-        idempotencyKey: permissionIdempotencyKey(sourceAgentFolder, requestId),
-        requestId,
-        index,
-      })),
+      matchKind: 'individual',
+      members: [
+        {
+          idempotencyKey: permissionIdempotencyKey(
+            sourceAgentFolder,
+            input.requestId,
+          ),
+          requestId: input.requestId,
+          index: 0,
+        },
+      ],
       envelope: {
         version: 1,
         renderedDecisionOptions: ['allow_once', 'cancel'],
@@ -150,21 +146,11 @@ maybeDescribe('multi-worker coordination acceptance gates', () => {
         approvalContextJid: 'tg:worker-coordination',
         threadId: null,
         decisionPolicy: null,
-        renderedRequest: {
+        renderedRequest: input.renderedRequest ?? {
           requestId: input.interactionId,
           sourceAgentFolder,
           targetJid: 'tg:worker-coordination',
           toolName: 'Bash',
-          ...(matchKind === 'batch'
-            ? {
-                permissionBatch: {
-                  requestIds: [...input.requestIds],
-                  rows: input.requestIds.map(
-                    (_, index) => `${index + 1}. Bash`,
-                  ),
-                },
-              }
-            : {}),
         },
       },
       ...(input.externalPromptProvider
@@ -193,63 +179,6 @@ maybeDescribe('multi-worker coordination acceptance gates', () => {
         providerAliases: expect.arrayContaining(claim.match.providerAliases),
       }),
     });
-
-  const expireSettledReviewEachBatch = async (key: string) => {
-    const sourceAgentFolder = 'scheduler_agent';
-    const batchId = `batch:expire-settled-recovery:${key}`;
-    const requestIds = [
-      `req-expire-settled-recovery-${key}-1`,
-      `req-expire-settled-recovery-${key}-2`,
-    ];
-    const providerAlias = `opaque-expire-settled-recovery-${key}`;
-    for (const requestId of requestIds) {
-      await createPermissionMember({
-        requestId,
-        sourceAgentFolder,
-      });
-    }
-    await bindPermissionPrompt({
-      interactionId: batchId,
-      requestIds,
-      sourceAgentFolder,
-      providerAliases: [providerAlias],
-    });
-    const scope = {
-      appId: 'default',
-      sourceAgentFolder,
-      interactionId: batchId,
-    };
-    const claim = {
-      id: `claim-expire-settled-recovery-${key}`,
-      scope,
-      intent: {
-        mode: 'allow_persistent_rule',
-        approverRef: 'user:approver',
-        decidedAt: nowIso(),
-      },
-      match: {
-        kind: 'batch',
-        canonicalId: batchId,
-        providerAliases: [providerAlias],
-      },
-    } satisfies PermissionCallbackClaim;
-    const claimed = await coordination.claimPendingPermissionCallback({
-      claim,
-    });
-    expect(claimed?.members).toHaveLength(2);
-    expect(
-      new Date(claimed!.prompt.claim!.intent.decidedAt).toISOString(),
-    ).toBe(new Date(claim.intent.decidedAt).toISOString());
-    await expect(
-      coordination.settlePendingPermissionCallback({ claim }),
-    ).resolves.toBe(true);
-    const expired = await coordination.expirePendingPermissionReviewEach({
-      claim,
-      now: '2026-07-19T00:00:00.000Z',
-    });
-    expect(expired?.members).toHaveLength(2);
-    return { providerAlias, scope };
-  };
 
   beforeAll(async () => {
     runtime = await createPostgresIntegrationRuntime({
@@ -1044,27 +973,19 @@ maybeDescribe('multi-worker coordination acceptance gates', () => {
         place: { ok: false, reason: 'no_root' },
       },
     };
-    const batchRequestIds = ['req-remember-batch-a', 'req-remember-batch-b'];
+    const contextRequestId = 'req-remember-context';
     await createPermissionMember({
-      requestId: batchRequestIds[0]!,
+      requestId: contextRequestId,
       payload: { rememberContext },
     });
-    await createPermissionMember({
-      requestId: batchRequestIds[1]!,
-      payload: { contextlessMarker: true },
+    const contextGroup = await bindPermissionPrompt({
+      interactionId: contextRequestId,
+      requestId: contextRequestId,
     });
-    const batch = await bindPermissionPrompt({
-      interactionId: 'req-remember-batch',
-      requestIds: batchRequestIds,
-      mode: 'batch',
-    });
-    expect(batch?.members[0]?.payload.rememberContext).toMatchObject({
-      eligible: false,
-    });
-    expect(batch?.members[1]?.payload).toMatchObject({
-      contextlessMarker: true,
-    });
-    expect(batch?.members[1]?.payload).not.toHaveProperty('rememberContext');
+    expect(contextGroup?.members).toHaveLength(1);
+    expect(contextGroup?.members[0]?.payload.rememberContext).toEqual(
+      rememberContext,
+    );
 
     const requestId = 'req-remember-code';
     const promptId = 'prompt-remember-code';
@@ -1148,7 +1069,7 @@ maybeDescribe('multi-worker coordination acceptance gates', () => {
     ).rejects.toThrow('rendered option is malformed');
   });
 
-  it('resets the card affordances to the scalar batch shape inside the bind transaction alongside the remember context', async () => {
+  it('keeps the card affordances and remember context for one permission prompt', async () => {
     const rememberContext = {
       eligible: true,
       laneInput: { permissionMode: 'auto' },
@@ -1157,14 +1078,14 @@ maybeDescribe('multi-worker coordination acceptance gates', () => {
       agentFolder: 'scheduler_agent',
       canonicalTool: 'Bash',
       personId: 'person-one',
-      effectHash: 'effect-card-batch',
+      effectHash: 'effect-card-single',
       effectSchemaVersion: 3,
       railVersion: 7,
       workspaceRoot: '/workspace',
       kindVariant: 'category',
       candidates: {
-        deny: { ok: true, scopeKey: 'effect-card-batch', pathOnly: false },
-        exact: { ok: true, scopeKey: 'effect-card-batch', pathOnly: false },
+        deny: { ok: true, scopeKey: 'effect-card-single', pathOnly: false },
+        exact: { ok: true, scopeKey: 'effect-card-single', pathOnly: false },
         kind: { ok: true, scopeKey: 'kind:read_only_command', pathOnly: false },
         kindTool: { ok: true, scopeKey: 'kind:tool:Bash', pathOnly: false },
         place: { ok: false, reason: 'no_root' },
@@ -1172,54 +1093,36 @@ maybeDescribe('multi-worker coordination acceptance gates', () => {
     };
     const cardAffordances = {
       eligible: true,
-      offered: ['remember_allow_exact', 'remember_deny_exact'],
+      offered: ['remember_allow_exact'],
       destructive: false,
       protected: false,
-      preTapLines: [
-        'Allow will remember: this exact action',
-        'No will remember: this exact action.',
-      ],
+      preTapLines: ['Allow will remember: this exact action'],
       postTapLines: {},
     };
-    const requestIds = ['req-card-batch-a', 'req-card-batch-b'];
-    for (const requestId of requestIds) {
-      await createPermissionMember({
-        requestId,
-        payload: {
-          rememberContext,
-          cardAffordances,
-          request: {
-            requestId,
-            sourceAgentFolder: 'scheduler_agent',
-            targetJid: 'tg:worker-coordination',
-            toolName: 'Bash',
-            cardAffordances,
-          },
-        },
-      });
-    }
-
-    const batch = await bindPermissionPrompt({
-      interactionId: 'req-card-batch',
-      requestIds,
-      mode: 'batch',
+    const requestId = 'req-card-single';
+    const request = {
+      requestId,
+      sourceAgentFolder: 'scheduler_agent',
+      targetJid: 'tg:worker-coordination',
+      toolName: 'Bash',
+      cardAffordances,
+    };
+    await createPermissionMember({
+      requestId,
+      payload: { rememberContext, cardAffordances, request },
     });
-    const scalarCard = {
-      eligible: false,
-      offered: [],
-      destructive: false,
-      protected: false,
-      preTapLines: [],
-      postTapLines: {},
-    };
-    expect(batch?.members).toHaveLength(2);
-    for (const member of batch?.members ?? []) {
-      expect(member.payload.rememberContext).toMatchObject({ eligible: false });
-      expect(member.payload.cardAffordances).toEqual(scalarCard);
-      expect(
-        (member.payload.request as Record<string, unknown>).cardAffordances,
-      ).toEqual(scalarCard);
-    }
+
+    const group = await bindPermissionPrompt({
+      interactionId: requestId,
+      requestId,
+      renderedRequest: request,
+    });
+    expect(group?.members).toHaveLength(1);
+    expect(group?.members[0]?.payload.rememberContext).toEqual(rememberContext);
+    expect(group?.members[0]?.payload.cardAffordances).toEqual(cardAffordances);
+    expect(group?.prompt.envelope.renderedRequest).toMatchObject({
+      cardAffordances,
+    });
   });
 
   it('reopens only cancelled questions and admits one concurrent re-ask', async () => {
@@ -1428,424 +1331,15 @@ maybeDescribe('multi-worker coordination acceptance gates', () => {
     expect(duplicateRetry.id).toBe('question-dead-lease-retry');
   });
 
-  it('restores a claimed batch alias on release and exposes persisted intent while claimed', async () => {
-    const callbackId = 'batch:req-atomic-1:2';
-    const providerCallbackId = 'opaque-batch-callback';
-    const requestIds = ['req-atomic-1', 'req-atomic-2'] as const;
-    const scope = {
-      appId: 'default',
-      sourceAgentFolder: 'scheduler_agent',
-      interactionId: callbackId,
-    };
-    const claim = {
-      id: 'claim-batch-1',
-      scope,
-      intent: {
-        mode: 'allow_once',
-        approverRef: 'user:approver',
-        decidedAt: nowIso(),
-      },
-      match: {
-        kind: 'batch',
-        canonicalId: callbackId,
-        providerAliases: [providerCallbackId],
-      },
-    } satisfies PermissionCallbackClaim;
-    for (const requestId of requestIds) {
-      await createPermissionMember({ requestId });
-    }
-    await bindPermissionPrompt({
-      interactionId: callbackId,
-      requestIds,
-      providerAliases: [providerCallbackId, 'other-row-alias'],
-    });
-    await createPermissionMember({ requestId: 'req-other-batch' });
-    await bindPermissionPrompt({
-      interactionId: 'batch:req-other-batch:1',
-      requestIds: ['req-other-batch'],
-      providerAliases: ['other-batch-alias'],
-      mode: 'batch',
-    });
-
-    const claimed = await coordination.claimPendingPermissionCallback({
-      claim,
-    });
-    expect(claimed).toMatchObject({
-      prompt: {
-        interactionId: callbackId,
-        providerAliases: [providerCallbackId, 'other-row-alias'],
-        claim: storedPermissionClaim(claim),
-        settlementState: 'claimed',
-      },
-    });
-    expect(claimed?.members).toHaveLength(2);
-    await expect(
-      coordination.findPendingPermissionPrompt({
-        scope: {
-          appId: 'default',
-          sourceAgentFolder: 'scheduler_agent',
-          interactionId: 'batch:req-other-batch:1',
-        },
-      }),
-    ).resolves.toMatchObject({
-      prompt: { settlementState: 'open' },
-    });
-    const otherBatch = await coordination.findPendingPermissionPrompt({
-      scope: {
-        appId: 'default',
-        sourceAgentFolder: 'scheduler_agent',
-        interactionId: 'batch:req-other-batch:1',
-      },
-    });
-    expect(otherBatch?.members).toHaveLength(1);
-    await expect(
-      coordination.claimPendingPermissionCallback({
-        claim: {
-          ...claim,
-          id: 'claim-batch-loser',
-          match: { ...claim.match, providerAliases: ['other-row-alias'] },
-        },
-      }),
-    ).resolves.toBeNull();
-    configurePendingInteractionDurability({ repository: coordination });
-    const durable = await findDurablePermissionInteractionByRequestId({
-      scope,
-      providerAlias: providerCallbackId,
-    });
-    expect(durable).toMatchObject({
-      scope,
-      claim: {
-        id: claim.id,
-        intent: {
-          mode: claim.intent.mode,
-          approverRef: claim.intent.approverRef,
-        },
-        match: {
-          kind: 'batch',
-          canonicalId: callbackId,
-        },
-      },
-      providerAliases: expect.arrayContaining([
-        providerCallbackId,
-        'other-row-alias',
-      ]),
-    });
-    expect(new Date(durable!.claim!.intent.decidedAt).toISOString()).toBe(
-      claim.intent.decidedAt,
-    );
-    await expect(
-      claimPermissionInteractionCallback({
-        scope,
-        mode: 'allow_once',
-        approverRef: 'user:approver',
-        matchKind: 'batch',
-      }),
-    ).resolves.toEqual({ status: 'already_decided' });
-
-    await expect(releasePermissionInteractionCallback({ claim })).resolves.toBe(
-      true,
-    );
-    const released = await coordination.findPendingPermissionPrompt({
-      scope,
-    });
-    expect(released).toMatchObject({
-      prompt: {
-        interactionId: callbackId,
-        providerAliases: [providerCallbackId, 'other-row-alias'],
-        claim: null,
-        settlementState: 'open',
-      },
-    });
-    expect(released?.members).toHaveLength(2);
-    await expect(
-      findDurablePermissionInteractionByRequestId({
-        scope,
-        providerAlias: providerCallbackId,
-      }),
-    ).resolves.toMatchObject({
-      requestId: callbackId,
-      batchCallbackId: callbackId,
-    });
-
-    const retriedClaim = await coordination.claimPendingPermissionCallback({
-      claim: { ...claim, id: 'claim-batch-retry' },
-    });
-    expect(retriedClaim?.members).toHaveLength(2);
-    await expect(
-      claimPermissionInteractionCallback({
-        scope,
-        mode: 'allow_once',
-        approverRef: 'user:approver',
-        matchKind: 'batch',
-      }),
-    ).resolves.toEqual({ status: 'already_decided' });
-  });
-
-  it('rejects partial-overlap rebinding without stranding the omitted batch member', async () => {
-    const sourceAgentFolder = 'scheduler_agent';
-    const oldCallbackId = 'batch:req-rebound-a:2:old-request-set';
-    const newCallbackId = 'batch:req-rebound-a:2:new-request-set';
-    const oldRequestIds = ['req-rebound-a', 'req-rebound-b'];
-    const newRequestIds = ['req-rebound-a', 'req-rebound-c'];
-    for (const requestId of [...oldRequestIds, 'req-rebound-c']) {
-      await createPermissionMember({ requestId, sourceAgentFolder });
-    }
-    await bindPermissionPrompt({
-      interactionId: oldCallbackId,
-      requestIds: oldRequestIds,
-      sourceAgentFolder,
-      providerAliases: ['old-provider-alias'],
-    });
-    await expect(
-      bindPermissionPrompt({
-        interactionId: newCallbackId,
-        requestIds: newRequestIds,
-        sourceAgentFolder,
-        providerAliases: ['new-provider-alias'],
-      }),
-    ).resolves.toBeNull();
-
-    const claim = (id: string, callbackId: string, providerAlias: string) =>
-      ({
-        id,
-        scope: {
-          appId: 'default',
-          sourceAgentFolder,
-          interactionId: callbackId,
-        },
-        intent: {
-          mode: 'allow_once',
-          approverRef: 'user:approver',
-          decidedAt: nowIso(),
-        },
-        match: {
-          kind: 'batch',
-          canonicalId: callbackId,
-          providerAliases: [providerAlias],
-        },
-      }) satisfies PermissionCallbackClaim;
-
-    await expect(
-      coordination.claimPendingPermissionCallback({
-        claim: claim(
-          'claim-old-rebound-batch',
-          oldCallbackId,
-          'old-provider-alias',
-        ),
-      }),
-    ).resolves.toMatchObject({
-      prompt: {
-        interactionId: oldCallbackId,
-        settlementState: 'claimed',
-      },
-      members: oldRequestIds.map((requestId) =>
-        expect.objectContaining({ requestId }),
-      ),
-    });
-    await expect(
-      coordination.claimPendingPermissionCallback({
-        claim: claim(
-          'claim-new-rebound-batch',
-          newCallbackId,
-          'new-provider-alias',
-        ),
-      }),
-    ).resolves.toBeNull();
-    await expect(
-      coordination.findPendingPermissionPrompt({
-        scope: {
-          appId: 'default',
-          sourceAgentFolder,
-          interactionId: oldCallbackId,
-        },
-        includeTerminalSettlement: true,
-      }),
-    ).resolves.toMatchObject({
-      prompt: {
-        interactionId: oldCallbackId,
-        settlementState: 'claimed',
-      },
-      members: oldRequestIds.map((requestId) =>
-        expect.objectContaining({ requestId }),
-      ),
-    });
-  });
-
-  it('admits exactly one concurrent batch claim and rejects missing, stale, or expired members', async () => {
-    const sourceAgentFolder = 'scheduler_agent';
-    const createBatchMember = async (input: {
-      requestId: string;
-      expiresAt: string;
-    }) =>
-      createPermissionMember({
-        requestId: input.requestId,
-        sourceAgentFolder,
-        expiresAt: input.expiresAt,
-      });
-    const batchClaim = (input: {
-      id: string;
-      batchId: string;
-      providerAlias: string;
-      decidedAt?: string;
-    }) =>
-      ({
-        id: input.id,
-        scope: {
-          appId: 'default',
-          sourceAgentFolder,
-          interactionId: input.batchId,
-        },
-        intent: {
-          mode: 'allow_once' as const,
-          approverRef: 'user:approver',
-          decidedAt: input.decidedAt ?? nowIso(),
-        },
-        match: {
-          kind: 'batch' as const,
-          canonicalId: input.batchId,
-          providerAliases: [input.providerAlias],
-        },
-      }) satisfies PermissionCallbackClaim;
-
-    const concurrentBatchId = 'batch:concurrent:2';
-    const concurrentRequestIds = ['req-concurrent-1', 'req-concurrent-2'];
-    for (const requestId of concurrentRequestIds) {
-      await createBatchMember({
-        requestId,
-        expiresAt: toIso(nowMs() + 60_000),
-      });
-    }
-    await bindPermissionPrompt({
-      interactionId: concurrentBatchId,
-      requestIds: concurrentRequestIds,
-      sourceAgentFolder,
-      providerAliases: concurrentRequestIds.map(
-        (requestId) => `alias-${requestId}`,
-      ),
-    });
-    const concurrentClaims = await Promise.all([
-      coordination.claimPendingPermissionCallback({
-        claim: batchClaim({
-          id: 'claim-concurrent-a',
-          batchId: concurrentBatchId,
-          providerAlias: 'alias-req-concurrent-1',
-        }),
-      }),
-      coordination.claimPendingPermissionCallback({
-        claim: batchClaim({
-          id: 'claim-concurrent-b',
-          batchId: concurrentBatchId,
-          providerAlias: 'alias-req-concurrent-2',
-        }),
-      }),
-    ]);
-    expect(
-      concurrentClaims.map((group) => group?.members.length ?? 0).sort(),
-    ).toEqual([0, 2]);
-    expect(
-      new Set(
-        concurrentClaims.flatMap((group) =>
-          group?.prompt.claim ? [group.prompt.claim.id] : [],
-        ),
-      ).size,
-    ).toBe(1);
-
-    const missingBatchId = 'batch:missing-member:2';
-    const missingRequestIds = ['req-missing-1', 'req-missing-2'];
-    await createBatchMember({
-      requestId: missingRequestIds[0]!,
-      expiresAt: toIso(nowMs() + 60_000),
-    });
-    await expect(
-      bindPermissionPrompt({
-        interactionId: missingBatchId,
-        requestIds: missingRequestIds,
-        sourceAgentFolder,
-        providerAliases: [`alias-${missingRequestIds[0]}`],
-      }),
-    ).resolves.toBeNull();
-    await expect(
-      coordination.claimPendingPermissionCallback({
-        claim: batchClaim({
-          id: 'claim-missing-member',
-          batchId: missingBatchId,
-          providerAlias: `alias-${missingRequestIds[0]}`,
-        }),
-      }),
-    ).resolves.toBeNull();
-
-    const staleBatchId = 'batch:stale-member:2';
-    const staleRequestIds = ['req-stale-1', 'req-stale-2'];
-    await createBatchMember({
-      requestId: staleRequestIds[0]!,
-      expiresAt: toIso(nowMs() + 60_000),
-    });
-    await createBatchMember({
-      requestId: staleRequestIds[1]!,
-      expiresAt: toIso(nowMs() - 60_000),
-    });
-    await expect(
-      bindPermissionPrompt({
-        interactionId: staleBatchId,
-        requestIds: staleRequestIds,
-        sourceAgentFolder,
-        providerAliases: [`alias-${staleRequestIds[0]}`],
-      }),
-    ).resolves.toBeNull();
-
-    const expiredBatchId = 'batch:expired-after-bind:2';
-    const expiredRequestIds = [
-      'req-expired-after-bind-1',
-      'req-expired-after-bind-2',
-    ];
-    await createBatchMember({
-      requestId: expiredRequestIds[0]!,
-      expiresAt: toIso(nowMs() + 60_000),
-    });
-    await createBatchMember({
-      requestId: expiredRequestIds[1]!,
-      expiresAt: toIso(nowMs() + 60_000),
-    });
-    await expect(
-      bindPermissionPrompt({
-        interactionId: expiredBatchId,
-        requestIds: expiredRequestIds,
-        sourceAgentFolder,
-        providerAliases: [`alias-${expiredRequestIds[0]}`],
-      }),
-    ).resolves.not.toBeNull();
-    const decidedAt = toIso(nowMs() + 120_000);
-    await expect(
-      coordination.claimPendingPermissionCallback({
-        claim: batchClaim({
-          id: 'claim-expired-member',
-          batchId: expiredBatchId,
-          providerAlias: `alias-${expiredRequestIds[0]}`,
-          decidedAt,
-        }),
-      }),
-    ).resolves.toBeNull();
-    await expect(
-      coordination.findPendingPermissionPrompt({
-        scope: {
-          appId: 'default',
-          sourceAgentFolder,
-          interactionId: expiredBatchId,
-        },
-        includeTerminalSettlement: true,
-      }),
-    ).resolves.toMatchObject({
-      prompt: { claim: null, settlementState: 'open' },
-    });
-  });
-
-  it('atomically claims an individual permission callback after batch review', async () => {
+  it('claims an individual permission callback atomically and requires its claim to resolve the ask', async () => {
     const requestId = 'req-individual-claim';
+    const sourceAgentFolder = 'scheduler_agent';
     const scope = {
       appId: 'default',
-      sourceAgentFolder: 'scheduler_agent',
+      sourceAgentFolder,
       interactionId: requestId,
     };
+    const providerAlias = 'opaque-individual-callback';
     const claim = {
       id: 'claim-individual-1',
       scope,
@@ -1857,88 +1351,43 @@ maybeDescribe('multi-worker coordination acceptance gates', () => {
       match: {
         kind: 'individual',
         canonicalId: requestId,
-        providerAliases: ['opaque-individual-callback'],
+        providerAliases: [providerAlias],
       },
     } satisfies PermissionCallbackClaim;
-    const request = {
+    await createPermissionMember({ requestId, sourceAgentFolder });
+    await bindPermissionPrompt({
+      interactionId: requestId,
       requestId,
-      sourceAgentFolder: 'scheduler_agent',
-      targetJid: 'tg:worker-coordination',
-      toolName: 'Bash',
-    };
-    await createPermissionMember({ requestId, payload: { request } });
-    await createPermissionMember({ requestId: 'req-old-sibling' });
-    const oldBatchId = 'batch:old:2';
-    const oldBatch = await bindPermissionPrompt({
-      interactionId: oldBatchId,
-      requestIds: [requestId, 'req-old-sibling'],
-      providerAliases: ['old-batch-alias'],
-    });
-    const oldBatchClaim = {
-      id: 'claim-old-batch-review',
-      scope: {
-        appId: 'default',
-        sourceAgentFolder: 'scheduler_agent',
-        interactionId: oldBatchId,
-      },
-      intent: {
-        mode: 'allow_persistent_rule',
-        approverRef: 'user:approver',
-        decidedAt: nowIso(),
-      },
-      match: {
-        kind: 'batch',
-        canonicalId: oldBatchId,
-        providerAliases: ['old-batch-alias'],
-      },
-    } satisfies PermissionCallbackClaim;
-    const claimedOldBatch = await coordination.claimPendingPermissionCallback({
-      claim: oldBatchClaim,
-    });
-    expect(claimedOldBatch?.members).toHaveLength(2);
-    await expect(
-      coordination.settlePendingPermissionCallback({ claim: oldBatchClaim }),
-    ).resolves.toBe(true);
-    configurePendingInteractionDurability({ repository: coordination });
-    await expect(
-      bindPendingPermissionInteractionMessage({
-        request,
-        decisionOptions: ['allow_once', 'cancel'],
-        callbackId: 'opaque-individual-callback',
-      }),
-    ).resolves.toBe(true);
-    const rebound = await coordination.findPendingPermissionPrompt({ scope });
-    expect(rebound).toMatchObject({
-      prompt: {
-        interactionId: requestId,
-        parentEnvelopeId: oldBatch?.prompt.id,
-        matchKind: 'individual',
-        providerAliases: ['opaque-individual-callback'],
-        settlementState: 'open',
-      },
-      members: [{ requestId }],
+      sourceAgentFolder,
+      providerAliases: [providerAlias],
     });
 
-    await expect(
-      coordination.claimPendingPermissionCallback({ claim }),
-    ).resolves.toMatchObject({ members: [{ requestId }] });
-    await expect(
-      coordination.claimPendingPermissionCallback({
-        claim: { ...claim, id: 'claim-individual-loser' },
-      }),
-    ).resolves.toBeNull();
-
+    const contenders = [claim, { ...claim, id: 'claim-individual-2' }];
+    const claimAttempts = await Promise.all(
+      contenders.map((claim) =>
+        coordination.claimPendingPermissionCallback({ claim }),
+      ),
+    );
+    expect(claimAttempts.filter((group) => group !== null)).toHaveLength(1);
+    const winningClaim =
+      contenders[claimAttempts.findIndex((group) => group !== null)]!;
+    const losingClaim = contenders.find(({ id }) => id !== winningClaim.id)!;
     const claimed = await coordination.findPendingPermissionPrompt({ scope });
     expect(claimed).toMatchObject({
       prompt: {
-        claim: storedPermissionClaim(claim),
+        claim: storedPermissionClaim(winningClaim),
         settlementState: 'claimed',
       },
       members: [{ requestId }],
     });
+
+    const idempotencyKey = permissionIdempotencyKey(
+      sourceAgentFolder,
+      requestId,
+    );
     await expect(
       coordination.resolvePendingInteraction({
-        idempotencyKey: `default:permission:scheduler_agent:${requestId}`,
+        idempotencyKey,
         status: 'resolved',
         resolution: { approved: true, mode: 'allow_once' },
         approverRef: 'user:approver',
@@ -1946,260 +1395,40 @@ maybeDescribe('multi-worker coordination acceptance gates', () => {
     ).resolves.toBe(false);
     await expect(
       coordination.resolvePendingInteraction({
-        idempotencyKey: `default:permission:scheduler_agent:${requestId}`,
+        idempotencyKey,
         status: 'resolved',
         resolution: { approved: true, mode: 'allow_once' },
         approverRef: 'user:approver',
-        permissionCallbackClaim: { id: claim.id, scope },
+        permissionCallbackClaim: { id: losingClaim.id, scope },
+      }),
+    ).resolves.toBe(false);
+    await expect(
+      coordination.resolvePendingInteraction({
+        idempotencyKey,
+        status: 'resolved',
+        resolution: { approved: true, mode: 'allow_once' },
+        approverRef: 'user:approver',
+        permissionCallbackClaim: { id: winningClaim.id, scope },
       }),
     ).resolves.toBe(true);
     await expect(
       coordination.resolvePendingInteraction({
-        idempotencyKey: `default:permission:scheduler_agent:${requestId}`,
+        idempotencyKey,
         status: 'resolved',
         resolution: { approved: true, mode: 'allow_once' },
         approverRef: 'user:approver',
-        permissionCallbackClaim: { id: claim.id, scope },
+        permissionCallbackClaim: { id: winningClaim.id, scope },
       }),
     ).resolves.toBe(true);
     await expect(
       coordination.resolvePendingInteraction({
-        idempotencyKey: `default:permission:scheduler_agent:${requestId}`,
+        idempotencyKey,
         status: 'resolved',
         resolution: { approved: false, mode: 'cancel' },
         approverRef: 'user:approver',
-        permissionCallbackClaim: { id: claim.id, scope },
+        permissionCallbackClaim: { id: winningClaim.id, scope },
       }),
     ).resolves.toBe(false);
-  });
-
-  it.each(['active', 'settled'] as const)(
-    'atomically expires %s Review-each state as a system cancellation',
-    async (state) => {
-      const sourceAgentFolder = 'scheduler_agent';
-      const batchId = `batch:expire-review-each:${state}`;
-      const requestIds = [
-        `req-expire-review-each-${state}-1`,
-        `req-expire-review-each-${state}-2`,
-      ];
-      for (const requestId of requestIds) {
-        await createPermissionMember({ requestId, sourceAgentFolder });
-      }
-      await bindPermissionPrompt({
-        interactionId: batchId,
-        requestIds,
-        sourceAgentFolder,
-        providerAliases: requestIds.map((requestId) => `alias-${requestId}`),
-      });
-      const claim = {
-        id: `claim-expire-review-each-${state}`,
-        scope: {
-          appId: 'default',
-          sourceAgentFolder,
-          interactionId: batchId,
-        },
-        intent: {
-          mode: 'allow_persistent_rule',
-          approverRef: 'user:approver',
-          decidedAt: nowIso(),
-        },
-        match: {
-          kind: 'batch',
-          canonicalId: batchId,
-          providerAliases: [`alias-${requestIds[0]}`],
-        },
-      } satisfies PermissionCallbackClaim;
-      const claimed = await coordination.claimPendingPermissionCallback({
-        claim,
-      });
-      expect(claimed?.members).toHaveLength(2);
-      if (state === 'settled') {
-        await expect(
-          coordination.settlePendingPermissionCallback({ claim }),
-        ).resolves.toBe(true);
-      }
-
-      const expired = await coordination.expirePendingPermissionReviewEach({
-        claim,
-        now: '2026-07-19T00:00:00.000Z',
-      });
-      expect(expired).toMatchObject({
-        prompt: {
-          claim: storedPermissionClaim(claim),
-          settlementState: 'review_each_expired',
-        },
-      });
-      expect(expired?.members).toHaveLength(2);
-      expect(new Date(expired!.prompt.settledAt!).toISOString()).toBe(
-        '2026-07-19T00:00:00.000Z',
-      );
-      configurePendingInteractionDurability({ repository: coordination });
-      for (const requestId of requestIds) {
-        const replayed = await replayPersistedPermissionDecisionForRequest({
-          appId: 'default',
-          sourceAgentFolder,
-          requestId,
-        });
-        expect(replayed).toMatchObject({
-          approved: false,
-          mode: 'cancel',
-          decidedBy: 'system',
-          permissionCallbackClaim: {
-            id: `${claim.id}:expired:${requestId}`,
-            scope: {
-              appId: 'default',
-              sourceAgentFolder,
-              interactionId: requestId,
-            },
-          },
-        });
-      }
-      await expect(
-        coordination.expirePendingPermissionReviewEach({
-          claim,
-          now: '2026-07-19T00:01:00.000Z',
-        }),
-      ).resolves.toBeNull();
-    },
-  );
-
-  it('treats a freshly recovered settled Review-each expiration as already decided', async () => {
-    const { providerAlias, scope } =
-      await expireSettledReviewEachBatch('fresh-recovery');
-    configurePendingInteractionDurability(null);
-    configurePendingInteractionDurability({ repository: coordination });
-
-    const recovered = await findDurablePermissionInteractionByRequestId({
-      scope,
-    });
-    expect(recovered).toMatchObject({
-      scope,
-      requestId: scope.interactionId,
-      batchCallbackId: scope.interactionId,
-    });
-    expect(recovered?.claim).toBeUndefined();
-    await expect(
-      claimPermissionInteractionCallback({
-        scope,
-        mode: 'allow_once',
-        approverRef: 'user:approver-after-restart',
-        matchKind: 'batch',
-        providerAlias,
-      }),
-    ).resolves.toEqual({ status: 'already_decided' });
-  });
-
-  it('preserves the original provider alias after settled Review-each expiration and reports it already decided', async () => {
-    const { providerAlias, scope } =
-      await expireSettledReviewEachBatch('provider-alias');
-    configurePendingInteractionDurability(null);
-    configurePendingInteractionDurability({ repository: coordination });
-
-    const recovered = await findDurablePermissionInteractionByRequestId({
-      scope,
-      providerAlias,
-    });
-    expect(recovered?.providerAliases).toContain(providerAlias);
-    await expect(
-      claimPermissionInteractionCallback({
-        scope,
-        mode: 'allow_once',
-        approverRef: 'user:approver-after-restart',
-        matchKind: 'batch',
-        providerAlias,
-      }),
-    ).resolves.toEqual({ status: 'already_decided' });
-  });
-
-  it('allows exactly one concurrent Review-each expiration and keeps every batch member readable', async () => {
-    const sourceAgentFolder = 'scheduler_agent';
-    const batchId = 'batch:expire-review-each:concurrent';
-    const requestIds = [
-      'req-expire-review-each-concurrent-1',
-      'req-expire-review-each-concurrent-2',
-    ];
-    for (const requestId of requestIds) {
-      await createPermissionMember({ requestId, sourceAgentFolder });
-    }
-    await bindPermissionPrompt({
-      interactionId: batchId,
-      requestIds,
-      sourceAgentFolder,
-      providerAliases: requestIds.map((requestId) => `alias-${requestId}`),
-    });
-    const claim = {
-      id: 'claim-expire-review-each-concurrent',
-      scope: {
-        appId: 'default',
-        sourceAgentFolder,
-        interactionId: batchId,
-      },
-      intent: {
-        mode: 'allow_persistent_rule',
-        approverRef: 'user:approver',
-        decidedAt: nowIso(),
-      },
-      match: {
-        kind: 'batch',
-        canonicalId: batchId,
-        providerAliases: [`alias-${requestIds[0]}`],
-      },
-    } satisfies PermissionCallbackClaim;
-    const claimed = await coordination.claimPendingPermissionCallback({
-      claim,
-    });
-    expect(claimed?.members).toHaveLength(2);
-    await expect(
-      coordination.settlePendingPermissionCallback({ claim }),
-    ).resolves.toBe(true);
-
-    const expirations = await Promise.all([
-      coordination.expirePendingPermissionReviewEach({
-        claim,
-        now: '2026-07-19T00:00:00.000Z',
-      }),
-      coordination.expirePendingPermissionReviewEach({
-        claim,
-        now: '2026-07-19T00:00:00.000Z',
-      }),
-    ]);
-    expect(
-      expirations.map((group) => group?.members.length ?? 0).sort(),
-    ).toEqual([0, 2]);
-
-    const recovered = await coordination.findPendingPermissionPrompt({
-      scope: claim.scope,
-      includeTerminalSettlement: true,
-    });
-    expect(recovered).toMatchObject({
-      prompt: {
-        claim: storedPermissionClaim(claim),
-        settlementState: 'review_each_expired',
-      },
-    });
-    expect(recovered?.members).toHaveLength(2);
-    configurePendingInteractionDurability({ repository: coordination });
-    for (const requestId of requestIds) {
-      await expect(
-        replayPersistedPermissionDecisionForRequest({
-          appId: 'default',
-          sourceAgentFolder,
-          requestId,
-        }),
-      ).resolves.toMatchObject({
-        approved: false,
-        mode: 'cancel',
-        decidedBy: 'system',
-        permissionCallbackClaim: {
-          id: `${claim.id}:expired:${requestId}`,
-          scope: {
-            appId: 'default',
-            sourceAgentFolder,
-            interactionId: requestId,
-          },
-        },
-      });
-    }
   });
 
   it('scopes a colliding request id to the authorized agent', async () => {
@@ -2209,7 +1438,7 @@ maybeDescribe('multi-worker coordination acceptance gates', () => {
       await createPermissionMember({ requestId, sourceAgentFolder });
       await bindPermissionPrompt({
         interactionId: requestId,
-        requestIds: [requestId],
+        requestId,
         sourceAgentFolder,
         providerAliases: [providerAlias],
       });
@@ -2277,7 +1506,7 @@ maybeDescribe('multi-worker coordination acceptance gates', () => {
     });
     await bindPermissionPrompt({
       interactionId: 'ambiguous-message-a',
-      requestIds: ['ambiguous-message-a'],
+      requestId: 'ambiguous-message-a',
       sourceAgentFolder: 'agent-a',
       ...message,
     });
@@ -2298,7 +1527,7 @@ maybeDescribe('multi-worker coordination acceptance gates', () => {
     });
     await bindPermissionPrompt({
       interactionId: 'ambiguous-message-b',
-      requestIds: ['ambiguous-message-b'],
+      requestId: 'ambiguous-message-b',
       sourceAgentFolder: 'agent-b',
       ...message,
     });
@@ -2313,7 +1542,6 @@ maybeDescribe('multi-worker coordination acceptance gates', () => {
   });
 
   it('rejects prompt rebinding after a callback claim and does not revive settled callbacks', async () => {
-    const callbackId = 'batch:req-binding-race:1';
     const requestId = 'req-binding-race';
     const idempotencyKey =
       'default:permission:scheduler_agent:req-binding-race';
@@ -2322,7 +1550,7 @@ maybeDescribe('multi-worker coordination acceptance gates', () => {
       scope: {
         appId: 'default',
         sourceAgentFolder: 'scheduler_agent',
-        interactionId: callbackId,
+        interactionId: requestId,
       },
       intent: {
         mode: 'allow_once',
@@ -2330,17 +1558,16 @@ maybeDescribe('multi-worker coordination acceptance gates', () => {
         decidedAt: nowIso(),
       },
       match: {
-        kind: 'batch',
-        canonicalId: callbackId,
+        kind: 'individual',
+        canonicalId: requestId,
         providerAliases: ['opaque-binding-race'],
       },
     } satisfies PermissionCallbackClaim;
     await createPermissionMember({ requestId });
     await bindPermissionPrompt({
-      interactionId: callbackId,
-      requestIds: [requestId],
+      interactionId: requestId,
+      requestId,
       providerAliases: ['opaque-binding-race'],
-      mode: 'batch',
     });
     const stalePayload = (
       await coordination.listPendingInteractions({ appId: 'default' })
@@ -2351,8 +1578,8 @@ maybeDescribe('multi-worker coordination acceptance gates', () => {
     ).resolves.toMatchObject({ members: [{ requestId }] });
     await expect(
       bindPermissionPrompt({
-        interactionId: 'req-binding-race-new-prompt',
-        requestIds: [requestId],
+        interactionId: requestId,
+        requestId,
         providerAliases: ['message-after-claim'],
       }),
     ).resolves.toBeNull();
@@ -2362,7 +1589,7 @@ maybeDescribe('multi-worker coordination acceptance gates', () => {
     });
     expect(rebound).toMatchObject({
       prompt: {
-        interactionId: callbackId,
+        interactionId: requestId,
         claim: storedPermissionClaim(claim),
         providerAliases: ['opaque-binding-race'],
         settlementState: 'claimed',
@@ -2445,85 +1672,6 @@ maybeDescribe('multi-worker coordination acceptance gates', () => {
         settlementState: 'settled',
       },
     });
-  });
-
-  it('keeps pending members bound to an ordinary settled batch claim', async () => {
-    const sourceAgentFolder = 'scheduler_agent';
-    const interactionId = 'batch:ordinary-settled:2';
-    const requestIds = ['req-ordinary-settled-1', 'req-ordinary-settled-2'];
-    for (const requestId of requestIds) {
-      await createPermissionMember({ requestId, sourceAgentFolder });
-    }
-    await bindPermissionPrompt({
-      interactionId,
-      requestIds,
-      sourceAgentFolder,
-      providerAliases: ['ordinary-settled-alias'],
-    });
-    const scope = { appId: 'default', sourceAgentFolder, interactionId };
-    const claim = {
-      id: 'claim-ordinary-settled',
-      scope,
-      intent: {
-        mode: 'allow_once',
-        approverRef: 'user:approver',
-        decidedAt: nowIso(),
-      },
-      match: {
-        kind: 'batch',
-        canonicalId: interactionId,
-        providerAliases: ['ordinary-settled-alias'],
-      },
-    } satisfies PermissionCallbackClaim;
-    await expect(
-      coordination.claimPendingPermissionCallback({ claim }),
-    ).resolves.toMatchObject({ members: [{}, {}] });
-    await expect(
-      coordination.resolvePendingInteraction({
-        idempotencyKey: permissionIdempotencyKey(
-          sourceAgentFolder,
-          requestIds[0]!,
-        ),
-        status: 'resolved',
-        resolution: { approved: true, mode: 'allow_once' },
-        approverRef: 'user:approver',
-        permissionCallbackClaim: { id: claim.id, scope },
-      }),
-    ).resolves.toBe(true);
-
-    await expect(
-      bindPermissionPrompt({
-        interactionId: requestIds[1]!,
-        requestIds: [requestIds[1]!],
-        sourceAgentFolder,
-        providerAliases: ['contradictory-individual-alias'],
-        mode: 'individual',
-      }),
-    ).resolves.toBeNull();
-    await expect(
-      coordination.findPendingPermissionPrompt({
-        scope,
-        includeTerminalSettlement: true,
-      }),
-    ).resolves.toMatchObject({
-      prompt: {
-        claim: storedPermissionClaim(claim),
-        settlementState: 'settled',
-      },
-      members: [{ requestId: requestIds[1] }],
-    });
-    await expect(
-      coordination.resolvePendingInteraction({
-        idempotencyKey: permissionIdempotencyKey(
-          sourceAgentFolder,
-          requestIds[1]!,
-        ),
-        status: 'resolved',
-        resolution: { approved: true, mode: 'allow_once' },
-        approverRef: 'user:approver',
-        permissionCallbackClaim: { id: claim.id, scope },
-      }),
-    ).resolves.toBe(true);
   });
 
   it('replayed runner-control events are rejected', async () => {

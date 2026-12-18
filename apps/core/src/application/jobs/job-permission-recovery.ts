@@ -52,10 +52,6 @@ export interface RecheckPausedJobsAfterCapabilityUpdateInput {
   publishRuntimeEvent?: (
     event: RuntimeEventPublishInput,
   ) => Promise<unknown> | unknown;
-  sendQueuedReceipt?: (
-    job: Job,
-    recoveryTransitionId: string,
-  ) => Promise<unknown> | unknown;
   notifySetupRequired?: (input: {
     job: Job;
     setupState: NonNullable<Job['setup_state']>;
@@ -171,7 +167,6 @@ async function recheckCandidateJob(
             );
           }
         }
-        await sendQueuedReceipt(input, job, recoveryTransitionId);
         await publishRecheckEvent(input, job, 'queued', readiness.setupState);
       } finally {
         input.scheduler.requestSchedulerSync(job.id);
@@ -299,18 +294,6 @@ async function listCandidateJobs(
 
 const RECOVERY_PAGE_SIZE = 100;
 const RECOVERY_CAS_RETRY_LIMIT = 1;
-
-async function sendQueuedReceipt(
-  input: RecheckPausedJobsAfterCapabilityUpdateInput,
-  job: Job,
-  recoveryTransitionId: string,
-): Promise<void> {
-  try {
-    await input.sendQueuedReceipt?.(job, recoveryTransitionId);
-  } catch {
-    // The durable resume wins even when its visible receipt cannot be sent.
-  }
-}
 
 function jobMatchesCapabilityRecoveryScope(
   job: Job,

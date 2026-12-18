@@ -36,13 +36,17 @@ export async function routeLiveContinuation(input: {
   text: string;
   senderUserIds?: readonly string[] | null;
   commandId: string;
+  message?: import('../shared/steering-protocol.js').SteeringMessage;
+  admissionItemId?: string;
+  expectedTurnId?: string;
   idempotencyKey: string;
-  cursorAfter?: string | null;
   createdByWorkerId?: string | null;
   now?: string;
 }): Promise<LiveContinuationRouteResult> {
   const turn = await input.liveTurns.getActiveLiveTurn({ scope: input.scope });
   if (!turn) return { outcome: 'no_active_turn' };
+  if (input.expectedTurnId && turn.id !== input.expectedTurnId)
+    return { outcome: 'no_active_turn' };
   if (
     turn.requiredContinuationUserId &&
     !continuationSenderMatchesRequiredUser(
@@ -59,9 +63,15 @@ export async function routeLiveContinuation(input: {
     idempotencyKey: input.idempotencyKey,
     payload: {
       text: input.text,
+      ...input.message,
       threadId: input.scope.threadId ?? null,
-      ...(input.cursorAfter ? { cursorAfter: input.cursorAfter } : {}),
+      ...(input.admissionItemId
+        ? { admissionItemId: input.admissionItemId }
+        : {}),
     },
+    ...(input.admissionItemId
+      ? { admissionItemId: input.admissionItemId }
+      : {}),
     createdByWorkerId: input.createdByWorkerId,
     now: input.now,
   });

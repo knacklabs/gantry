@@ -1,0 +1,100 @@
+{
+  "accounting_since": "2026-12-17T12:06:51.497992+00:00",
+  "branch": "task/ONBOARDING-SAY-HELLO-T1",
+  "chat": {
+    "approval": "d201ea6f202019ac17b5930a29e3c75a9514865583acd59ad48174fd9f8edaa0",
+    "claude": null,
+    "conversation": "01a283e6-1c58-7a11-9afa-c46a5dbb460c",
+    "head": null,
+    "start": "e8201fc3fb7f023779580da282feac9e69cf523a"
+  },
+  "human_touches": 0,
+  "known": [
+    {
+      "area": "apps/web/src/features/onboarding/steps/verification/use-verification.ts",
+      "file": "apps/web/src/features/onboarding/steps/verification/use-verification.ts",
+      "gain": 4,
+      "harm": 3,
+      "line": 144,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Retrying an invalidated challenge can cancel a Slack message already received in another tab",
+      "work": 2
+    },
+    {
+      "area": "apps/web/src/features/onboarding/steps/verification/verification.css",
+      "file": "apps/web/src/features/onboarding/steps/verification/verification.css",
+      "gain": 3,
+      "harm": 3,
+      "line": 195,
+      "outcome": "follow-up",
+      "reason": "Not done names no owner-approved Done-when item; builder details are guidance.",
+      "round": 1,
+      "security": false,
+      "title": "Not done: With reduced motion on, nothing moves.",
+      "work": 1
+    },
+    {
+      "area": "apps/core/test/e2e/onboarding-verification.postgres.e2e.test.ts",
+      "file": "apps/core/test/e2e/onboarding-verification.postgres.e2e.test.ts",
+      "gain": 3,
+      "harm": 3,
+      "line": 816,
+      "outcome": "fixed in round 2",
+      "reason": "",
+      "round": 1,
+      "security": false,
+      "title": "Test: Step 4 matches the requested branch's design, illustration, animation and copy in light and dark, on phone and desktop.",
+      "work": 2
+    }
+  ],
+  "review": {
+    "blocking_level": "P1",
+    "branch_diff": "68f42b1f0fbf24009ad581030ce5c1558d5e372bb0f29647aaca674344573ada",
+    "changed": "0283ed15cd0ead40e922ba3b3809fce6d4663135cc9c05f416d2477e6f799010",
+    "commit": "e775c2d1f1d087ec341c04c722e8de12cde24410",
+    "dismissals": [],
+    "family": "codex",
+    "finding_numbers": {},
+    "findings": [],
+    "id": "2d6b8219-c2e0-4a4f-ab1a-17d3fca28864",
+    "last_finding_number": 3,
+    "status": "clean"
+  },
+  "round": 2,
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-17T12:06:51.472003+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-17T12:07:04.659988+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-17T12:35:34.238160+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-17T12:35:53.506996+00:00",
+      "round": 2,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-17T12:50:44.025433+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": "4e7f570a-5041-49ab-b682-6b7d4a15fae2",
+    "head": "dd9e214de7d959536b9db34e94d38be094908c63",
+    "keys": {},
+    "round": 1
+  },
+  "touch_tracking": true,
+  "worker": "codex"
+}

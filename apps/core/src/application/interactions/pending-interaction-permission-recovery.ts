@@ -49,10 +49,6 @@ export interface PermissionPersistenceBackend {
   getCredentialBroker?: () => Promise<AgentCredentialBroker | undefined>;
   getBrowserStatus?: JobManagementServiceDeps['getBrowserStatus'];
   publishRuntimeEvent?: (event: RuntimeEventPublishInput) => Promise<void>;
-  sendQueuedReceipt?: (
-    job: import('../../domain/types.js').Job,
-    recoveryTransitionId: string,
-  ) => Promise<unknown>;
   notifySetupRequired?: (input: {
     job: import('../../domain/types.js').Job;
     setupState: NonNullable<import('../../domain/types.js').Job['setup_state']>;
@@ -196,7 +192,6 @@ export async function applyRecoveredPersistentPermissionGrant(input: {
     credentialBroker: await input.persistence.getCredentialBroker?.(),
     getBrowserStatus: input.persistence.getBrowserStatus,
     publishRuntimeEvent: input.persistence.publishRuntimeEvent,
-    sendQueuedReceipt: input.persistence.sendQueuedReceipt,
     notifySetupRequired: input.persistence.notifySetupRequired,
   });
   await input.onApplied?.(recovery);

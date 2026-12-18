@@ -2,12 +2,13 @@
 from __future__ import annotations
 
 import re
+import textwrap
 from pathlib import Path
 
 
 WORKFLOW_DIR = Path(__file__).resolve().parent.parent / ".github" / "workflows"
-TOP_LEVEL_KEY = re.compile(r"^(?P<key>[A-Za-z_][A-Za-z0-9_-]*):")
-JOB_KEY = re.compile(r"^  (?P<key>[A-Za-z_][A-Za-z0-9_-]*):")
+TOP_LEVEL_KEY = re.compile(r"^[\"']?(?P<key>[A-Za-z_][A-Za-z0-9_-]*)[\"']?:")
+JOB_KEY = re.compile(r"^  [\"']?(?P<key>[A-Za-z_][A-Za-z0-9_-]*)[\"']?:")
 
 
 def workflow_files() -> list[Path]:
@@ -77,17 +78,90 @@ def runs_on_values(job: list[str]) -> list[str]:
     return values
 
 
-def permissions_are_explicit_and_read_only(lines: list[str]) -> bool:
-    permissions = top_level_block(lines, "permissions")
-    if permissions is None:
-        return False
-    first_line = permissions[0]
-    if re.search(r"permissions:\s*\{\s*\}\s*(?:#.*)?$", first_line):
-        return True
-    return any(
-        re.match(r"^\s+contents:\s*(?:read|none)\s*(?:#.*)?$", line)
-        for line in permissions[1:]
-    )
+# Additional scopes are tied to the jobs that use the corresponding GitHub API.
+# Every other job needs at most contents: read. Omitted scopes mean no access.
+JOB_PERMISSION_LIMITS = {
+    ("forge.yml", "tests"): {"actions": "read"},
+    ("forge.yml", "full-suite"): {"actions": "read"},
+    ("forge.yml", "full-suite-result"): {"statuses": "write"},
+    ("forge-nightly-fallback.yml", "check"): {"actions": "write"},
+    ("forge-review.yml", "forge-pr-check"): {
+        "actions": "read", "pull-requests": "read", "statuses": "write",
+    },
+    ("forge-review.yml", "review-merge-group"): {
+        "pull-requests": "read", "statuses": "write",
+    },
+    ("forge-review.yml", "launch-full-suite"): {
+        "pull-requests": "read", "actions": "write",
+    },
+    ("label-pr.yml", "label"): {"pull-requests": "write"},
+    ("image.yml", "image"): {"packages": "write"},
+}
+
+
+def permission_map(lines: list[str]) -> dict[str, str] | None:
+    block = top_level_block(lines, "permissions")
+    if block is None:
+        return None
+    value = block[0].split(":", 1)[1].split("#", 1)[0].strip()
+    entries = [line.split("#", 1)[0].rstrip() for line in block[1:]]
+    entries = [line for line in entries if line.strip()]
+    if value:
+        if not (value.startswith("{") and value.endswith("}")) or entries:
+            raise ValueError("permissions must use an explicit scope map")
+        entries = ["  " + entry.strip() for entry in value[1:-1].split(",") if entry.strip()]
+    elif not entries:
+        raise ValueError("permissions must use an explicit scope map")
+    permissions: dict[str, str] = {}
+    for entry in entries:
+        match = re.fullmatch(r"  ([a-z][a-z-]*):\s*(read|write|none)", entry)
+        if not match or match[1] in permissions:
+            raise ValueError("permissions must use unique explicit scopes with read, write or none")
+        permissions[match[1]] = match[2]
+    return permissions
+
+
+def permission_failures(path: Path, lines: list[str]) -> list[str]:
+    failures: list[str] = []
+    jobs = job_blocks(lines)
+    job_lines = top_level_block(lines, "jobs") or []
+    if any(
+        line.startswith("  ") and not line.startswith("   ")
+        and line.strip() and not line.lstrip().startswith("#")
+        and not JOB_KEY.match(line)
+        for line in job_lines[1:]
+    ):
+        return ["permissions require explicit job blocks without YAML merges"]
+    if not jobs:
+        return ["permissions cannot be checked: no job blocks found"]
+    for name, job in jobs:
+        try:
+            # Keep unsupported YAML aliases, merges and inline jobs from hiding grants.
+            if job[0].split(":", 1)[1].split("#", 1)[0].strip():
+                raise ValueError("permissions require a block-style job map")
+            fields = textwrap.dedent("\n".join(
+                line for line in job[1:] if not line.lstrip().startswith("#")
+            )).splitlines()
+            if any(
+                line and not line[0].isspace() and not line.startswith("#")
+                and not TOP_LEVEL_KEY.match(line)
+                for line in fields
+            ):
+                raise ValueError("permissions require explicit job fields without YAML merges")
+            # A job map replaces the workflow map; it does not add to it.
+            permissions = permission_map(fields)
+            if permissions is None:
+                permissions = permission_map(lines)
+            if permissions is None:
+                raise ValueError("permissions use repository defaults")
+            limits = {"contents": "read", **JOB_PERMISSION_LIMITS.get((path.name, name), {})}
+            for scope, access in permissions.items():
+                maximum = limits.get(scope, "none")
+                if access != "none" and (maximum == "none" or (access == "write" and maximum != "write")):
+                    raise ValueError(f"permissions exceed the job's needs: {scope}: {access}")
+        except ValueError as error:
+            failures.append(f"job {name!r}: {error}")
+    return failures
 
 
 def step_block(lines: list[str], line_index: int) -> list[str]:
@@ -134,10 +208,9 @@ def main() -> int:
         lines = path.read_text(encoding="utf-8").splitlines()
         relative = path.relative_to(WORKFLOW_DIR.parent.parent)
 
-        if not permissions_are_explicit_and_read_only(lines):
-            failures.append(
-                f"{relative}: workflow permissions must declare contents: read or tighter"
-            )
+        failures.extend(
+            f"{relative}: {failure}" for failure in permission_failures(path, lines)
+        )
 
         if has_pull_request_trigger(lines):
             for job_name, job in job_blocks(lines):

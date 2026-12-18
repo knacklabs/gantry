@@ -1,3 +1,8 @@
+import { PostgresInboundEventRepository } from './repositories/inbound-event-repository.postgres.js';
+import {
+  cleanupRemovedProviderAttachments,
+  type RemovedProviderAttachment,
+} from './repositories/provider-attachment-cleanup.postgres.js';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 
@@ -21,7 +26,6 @@ import {
 } from '../../../config/index.js';
 import { LocalFileArtifactBytes } from '../../artifacts/files/local-file-artifact-bytes.js';
 import { LocalSkillArtifactStore } from '../../artifacts/skills/local-skill-artifact-store.js';
-import { RemoteFirstSkillArtifactStore } from '../../artifacts/skills/remote-first-skill-artifact-store.js';
 import { S3SkillArtifactStore } from '../../artifacts/skills/s3-skill-artifact-store.js';
 import { createS3ArtifactClient } from '../../artifacts/skills/s3-artifact-client.js';
 import { LocalBrowserProfileArtifactStore } from '../../artifacts/browser-profiles/local-browser-profile-artifact-store.js';
@@ -70,6 +74,13 @@ export type RuntimeOpsRepositories = RuntimeChatMetadataRepository &
   RuntimeConversationRouteRepository;
 
 export interface StorageRuntime {
+  openInboundStorage(): {
+    repository: PostgresInboundEventRepository;
+    controlRepository: PostgresInboundEventRepository;
+    notifier: PostgresLiveTurnCommandNotifier;
+    reclaim(removed: RemovedProviderAttachment[]): Promise<void>;
+    close(): Promise<void>;
+  };
   service: PostgresStorageService;
   ops: RuntimeOpsRepositories;
   control: PostgresControlPlaneRepository;
@@ -151,12 +162,12 @@ export function createStorageRuntime(
   config?: ResolvedStorageConfig,
   options: StorageRuntimeOptions = {},
 ): StorageRuntime {
-  const service = createStorageService(
+  const storageConfig =
     options.storageConfig ??
-      config ??
-      resolveStorageConfigFromSettings(options.runtimeSettings) ??
-      resolveStorageConfigFromRuntime(),
-  );
+    config ??
+    resolveStorageConfigFromSettings(options.runtimeSettings) ??
+    resolveStorageConfigFromRuntime();
+  const service = createStorageService(storageConfig);
   const runtimeSettings =
     options.runtimeSettings ?? getRuntimeSettingsForStorageRuntime();
   const sessionSettings = runtimeSettings.agent.sessions;
@@ -212,6 +223,23 @@ export function createStorageRuntime(
     service.db,
   );
   return {
+    openInboundStorage() {
+      const reserved = createStorageService(storageConfig);
+      return {
+        repository: new PostgresInboundEventRepository(service.db),
+        controlRepository: new PostgresInboundEventRepository(reserved.db),
+        notifier: new PostgresLiveTurnCommandNotifier(reserved.pool),
+        async reclaim(removed) {
+          if (options.reclaimProviderAttachment)
+            await cleanupRemovedProviderAttachments(
+              service.db,
+              removed,
+              options.reclaimProviderAttachment,
+            );
+        },
+        close: () => reserved.close(),
+      };
+    },
     service,
     ops,
     control,
@@ -247,10 +275,7 @@ function createSkillArtifactStore(
       endpoint: artifactStore.endpoint,
       forcePathStyle: artifactStore.forcePathStyle,
     });
-    return new RemoteFirstSkillArtifactStore(
-      new S3SkillArtifactStore(client, bucket),
-      new LocalSkillArtifactStore(ARTIFACTS_DIR),
-    );
+    return new S3SkillArtifactStore(client, bucket);
   }
   return new LocalSkillArtifactStore(ARTIFACTS_DIR);
 }

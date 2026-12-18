@@ -1,3 +1,6 @@
+import type { StreamingChunkResult } from '../../domain/messages/streaming-chunk-result.js';
+import { slackThreadTsFromThreadId } from './thread-ts.js';
+import { slackStreamChunkResult } from './channel-state.js';
 import { PERMISSION_APPROVAL_TIMEOUT_MS } from '../../config/index.js';
 import type { LiveUxOperationOptions } from '../../domain/channel-live-ux.js';
 import { logger } from '../../infrastructure/logging/logger.js';
@@ -5,7 +8,6 @@ import { deliveryNotSent } from '../permission-approval-result.js';
 import {
   MessageDeliveryResult,
   MessageSendOptions,
-  PermissionApprovalDecision,
   PermissionApprovalRequest,
   PermissionApprovalResult,
   ProgressUpdateOptions,
@@ -41,6 +43,7 @@ import type { AgentTodoRender } from '../../domain/ports/task-lifecycle.js';
 import { nowMs as currentTimeMs } from '../../shared/time/datetime.js';
 import { renderSlackAgentTodo } from './agent-todo-delivery.js';
 import { connectSlackApp } from './channel-connect.js';
+import { acknowledgeSlackArrival } from './channel-message-ingest.js';
 import {
   requestSlackPermissionApproval,
   slackPermissionApproverIds,
@@ -48,21 +51,19 @@ import {
 import { renderSlackRichInteraction } from './rich-interaction.js';
 import { addSlackReaction, removeSlackReaction } from './reactions.js';
 import { requestSlackUserAnswer } from './user-question-delivery.js';
-import { historyCoverageInboundCallbacks } from '../conversation-history-coverage-lifecycle.js';
 import { singleMessageDeliveryResult } from '../job-permission-card-settlement.js';
 import { slackMessageActionBlocks } from './message-action-affordances.js';
-import { sendSlackSnippetFallback } from './extracted-helpers.js';
+import * as delivery from './extracted-helpers.js';
 import type { SlackSnippetFallbackInput } from './file-delivery.js';
 import { retireSlackCard } from './job-permission-card-delivery.js';
 const SLACK_STREAM_SNIPPET_FALLBACK_MIN_PARTS = 4;
-
 export abstract class SlackChannelDelivery extends SlackChannelInteractions {
   readonly reportsHistoryCoverageInboundLiveness = true;
   protected interactionCallbacksEnabled = true;
-  private deactivateHistoryCoverageInbound: (() => void) | null = null;
+  private deactivateHistoryCoverageInbound: (() => Promise<void>) | null = null;
   private readonly reactionKeys = new Set<string>();
   protected sendSnippetFallback(input: SlackSnippetFallbackInput) {
-    return sendSlackSnippetFallback({ app: this.app, ...input });
+    return delivery.sendSlackSnippetFallback({ app: this.app, ...input });
   }
   async connect(
     options: { inbound?: boolean; interactionCallbacks?: boolean } = {},
@@ -72,20 +73,18 @@ export abstract class SlackChannelDelivery extends SlackChannelInteractions {
       options.interactionCallbacks ?? inboundEnabled;
     this.interactionCallbacksEnabled = interactionCallbacksEnabled;
     const connected = await connectSlackApp({
+      opts: this.opts,
+      codec: this.inboundCodec,
       botToken: this.botToken,
       appToken: this.appToken,
       inboundEnabled,
       interactionCallbacksEnabled,
-      onReconnect: () =>
-        this.opts.distrustHistoryCoverage?.(
-          this.opts.inboundProviderAccountIds ??
-            (this.opts.providerAccountId ? [this.opts.providerAccountId] : []),
-        ),
-      ...historyCoverageInboundCallbacks(this.opts),
       registerBoltHandlers: (app) => {
         this.app = app;
         this.registerBoltHandlers({ inbound: inboundEnabled });
       },
+      onSaved: (event) =>
+        acknowledgeSlackArrival(event, this.slackReaders(), this.threadStatus),
     });
     this.app = connected.app;
     this.botUserId = connected.botUserId;
@@ -99,10 +98,10 @@ export abstract class SlackChannelDelivery extends SlackChannelInteractions {
     text: string,
     options: MessageSendOptions = {},
   ): Promise<MessageDeliveryResult | void> {
-    if (!this.app) return;
-    const parsed = this.parseJid(jid);
-    if (!parsed) return;
-    const { channelId } = parsed;
+    const channelId = this.parseJid(jid)?.channelId;
+    if (!this.app || !channelId) return;
+    if (options.requireProviderReceipt)
+      return delivery.postSlackNotification(this.botToken, channelId, text);
     const formattedText = formatOutboundForChannel(text, 'slack');
     if (options.jobPermissionCardRevision?.operation === 'retire')
       return retireSlackCard(this.app, channelId, formattedText, options);
@@ -225,18 +224,24 @@ export abstract class SlackChannelDelivery extends SlackChannelInteractions {
     jid: string,
     text: string,
     options: StreamingChunkOptions = {},
-  ): Promise<boolean> {
+  ): Promise<StreamingChunkResult> {
     if (!this.app) return false;
     const parsed = this.parseJid(jid);
     if (!parsed) return false;
-    if (!this.shouldAcceptStreamingChunk(jid, options.generation)) return false;
     const key = this.streamKey(jid, options.threadId);
+    const accepted = this.streamGenerations.accept(
+      key,
+      options.generation,
+      () => this.resetStreaming(jid, { threadId: options.threadId }),
+    );
+    if (!accepted) return false;
     const streamEpoch = this.streamResetEpochs.current(key);
     let state = this.activeStreams.get(key);
     if (!state) {
       state = {
         channelId: parsed.channelId,
         threadId: options.threadId,
+        replyTs: slackThreadTsFromThreadId(options.replyTo?.providerRef),
         rawBuffer: '',
         lastSentText: '',
         lastNativeText: '',
@@ -263,7 +268,7 @@ export abstract class SlackChannelDelivery extends SlackChannelInteractions {
     );
     if (!rendered && options.done) {
       this.streamResetEpochs.deleteState(key, this.activeStreams);
-      this.markStreamingGenerationDone(jid, options.generation);
+      this.streamGenerations.markDone(key, options.generation);
       return false;
     }
     const now = currentTimeMs();
@@ -272,7 +277,7 @@ export abstract class SlackChannelDelivery extends SlackChannelInteractions {
       options.done ||
       !hasMessageHandle ||
       now - state.lastFlushAt >= SLACK_STREAM_UPDATE_INTERVAL_MS;
-    if (!shouldFlush) return Boolean(state.messageTs || state.nativeStreamTs);
+    if (!shouldFlush) return slackStreamChunkResult(state, false);
     let nextText = rendered;
     if (!nextText) nextText = state.lastSentText;
     let delivered = false;
@@ -282,16 +287,18 @@ export abstract class SlackChannelDelivery extends SlackChannelInteractions {
       if (state.nativeEnabled && !state.nativeStreamTs && nextText) {
         const nativeStreamTs = await this.tryNativeStreamStart(
           state.channelId,
-          state.threadId,
+          state.replyTs ?? state.threadId,
           nextText,
         );
         if (!this.streamResetEpochs.isCurrent(key, streamEpoch)) {
           if (nativeStreamTs)
             await this.tryNativeStreamStop(state.channelId, nativeStreamTs);
-          return false;
+          state.nativeStreamTs = nativeStreamTs;
+          return slackStreamChunkResult(state, Boolean(nativeStreamTs));
         }
         state.nativeStreamTs = nativeStreamTs;
         if (state.nativeStreamTs) {
+          state.replyTs = undefined;
           state.lastNativeText = nextText;
           state.lastSentText = nextText;
           startedNativeThisFlush = true;
@@ -335,8 +342,8 @@ export abstract class SlackChannelDelivery extends SlackChannelInteractions {
           if (stopped) delivered = true;
         }
       }
-      if (!this.isCurrentStreamingGeneration(jid, options.generation)) {
-        return delivered;
+      if (!this.streamGenerations.isCurrent(key, options.generation)) {
+        return slackStreamChunkResult(state, delivered);
       }
       if (!state.nativeEnabled) {
         const fallbackTextRaw =
@@ -355,14 +362,15 @@ export abstract class SlackChannelDelivery extends SlackChannelInteractions {
           const fallback = await this.sendSnippetFallback({
             channelId: state.channelId,
             text: fallbackTextRaw,
-            threadId: state.threadId,
+            threadId: state.replyTs ?? state.threadId,
             reason: 'stream_output_too_large',
           });
-          if (!this.streamResetEpochs.isCurrent(key, streamEpoch)) return false;
           if (fallback) {
             delivered = true;
-            state.fallbackMessageTs = [];
+            state.fallbackMessageTs.push(...fallback.externalMessageIds);
           }
+          if (!this.streamResetEpochs.isCurrent(key, streamEpoch))
+            return slackStreamChunkResult(state, delivered);
         }
         if (!delivered && fallbackParts.length > 0) {
           await sendFallbackParts(fallbackParts);
@@ -374,6 +382,7 @@ export abstract class SlackChannelDelivery extends SlackChannelInteractions {
       state.lastFlushAt = now;
     } catch (err) {
       if (isPartialMessageDeliveryError(err)) {
+        Object.assign(err, slackStreamChunkResult(state, true));
         const partialMetadata = getPartialMessageDeliveryMetadata(err);
         const sentPrefix = partialMetadata.sentPrefix ?? '';
         if (sentPrefix.length > 0) {
@@ -401,15 +410,15 @@ export abstract class SlackChannelDelivery extends SlackChannelInteractions {
               const fallback = await this.sendSnippetFallback({
                 channelId: state.channelId,
                 text: fallbackTextRaw,
-                threadId: state.threadId,
+                threadId: state.replyTs ?? state.threadId,
                 reason: 'stream_output_too_large',
               });
-              if (!this.streamResetEpochs.isCurrent(key, streamEpoch))
-                return false;
               if (fallback) {
                 delivered = true;
-                state.fallbackMessageTs = [];
+                state.fallbackMessageTs.push(...fallback.externalMessageIds);
               }
+              if (!this.streamResetEpochs.isCurrent(key, streamEpoch))
+                return slackStreamChunkResult(state, delivered);
             }
             if (!delivered && fallbackParts.length > 0) {
               await sendFallbackParts(fallbackParts);
@@ -419,10 +428,8 @@ export abstract class SlackChannelDelivery extends SlackChannelInteractions {
             state.lastFlushAt = now;
             const ok = this.streamResetEpochs.isCurrent(key, streamEpoch);
             if (ok) this.streamResetEpochs.deleteState(key, this.activeStreams);
-            if (ok) this.markStreamingGenerationDone(jid, options.generation);
-            return (
-              delivered || Boolean(state.messageTs || state.nativeStreamTs)
-            );
+            if (ok) this.streamGenerations.markDone(key, options.generation);
+            return slackStreamChunkResult(state, delivered);
           } catch (fallbackErr) {
             if (isPartialMessageDeliveryError(fallbackErr)) {
               const fallbackMetadata =
@@ -482,7 +489,7 @@ export abstract class SlackChannelDelivery extends SlackChannelInteractions {
         if (!this.streamResetEpochs.isCurrent(key, streamEpoch)) throw err;
         if (options.done) {
           this.streamResetEpochs.deleteState(key, this.activeStreams);
-          this.markStreamingGenerationDone(jid, options.generation);
+          this.streamGenerations.markDone(key, options.generation);
         } else {
           this.activeStreams.set(key, state);
         }
@@ -505,26 +512,20 @@ export abstract class SlackChannelDelivery extends SlackChannelInteractions {
     if (options.done) {
       if (this.streamResetEpochs.isCurrent(key, streamEpoch)) {
         this.streamResetEpochs.deleteState(key, this.activeStreams);
-        this.markStreamingGenerationDone(jid, options.generation);
+        this.streamGenerations.markDone(key, options.generation);
       }
     } else if (this.streamResetEpochs.isCurrent(key, streamEpoch))
       this.activeStreams.set(key, state);
-    return delivered || Boolean(state.messageTs || state.nativeStreamTs);
+    return slackStreamChunkResult(state, delivered);
   }
   resetStreaming(jid: string, options?: { threadId?: string }): void {
-    if (options) {
-      const key = this.streamKey(jid, options.threadId);
-      const state = this.activeStreams.get(key);
-      this.streamResetEpochs.bump(key);
-      if (state?.nativeStreamTs) {
-        void this.tryNativeStreamStop(state.channelId, state.nativeStreamTs);
-      }
-      this.streamResetEpochs.deleteState(key, this.activeStreams);
-      return;
+    const key = this.streamKey(jid, options?.threadId);
+    const state = this.activeStreams.get(key);
+    this.streamResetEpochs.bump(key);
+    if (state?.nativeStreamTs) {
+      void this.tryNativeStreamStop(state.channelId, state.nativeStreamTs);
     }
-    this.streamResetEpochs.bumpMatching(this.activeStreams.keys(), `${jid}:`);
-    this.sealStreamingGenerationOnReset(jid);
-    this.clearStreamingStateForJid(jid);
+    this.streamResetEpochs.deleteState(key, this.activeStreams);
   }
   async sendProgressUpdate(
     jid: string,
@@ -554,6 +555,7 @@ export abstract class SlackChannelDelivery extends SlackChannelInteractions {
     }
     return sendSlackProgressUpdate({
       app: this.app,
+      threadStatus: this.threadStatus,
       channelId: parsed.channelId,
       key,
       text,
@@ -694,9 +696,10 @@ export abstract class SlackChannelDelivery extends SlackChannelInteractions {
     return jid.startsWith('sl:');
   }
   async disconnect(): Promise<void> {
-    this.deactivateHistoryCoverageInbound?.();
+    await this.deactivateHistoryCoverageInbound?.();
     this.deactivateHistoryCoverageInbound = null;
     this.streamResetEpochs.clear();
+    this.streamGenerations.clear();
     for (const providerAlias of this.pendingPermissionPrompts.keys()) {
       const result = await this.claimAndResolvePermissionPrompt(
         providerAlias,
@@ -721,8 +724,6 @@ export abstract class SlackChannelDelivery extends SlackChannelInteractions {
     this.app = await disconnectSlackDelivery({
       app: this.app,
       activeStreams: this.activeStreams,
-      streamGenerationByJid: this.streamGenerationByJid,
-      sealedStreamGenerationByJid: this.sealedStreamGenerationByJid,
       activeProgress: this.activeProgress,
       pendingUserQuestions: this.pendingUserQuestions,
       stopNativeStream: (channelId, streamTs) =>

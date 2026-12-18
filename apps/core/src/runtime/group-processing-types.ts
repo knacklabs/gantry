@@ -1,3 +1,4 @@
+import type { StreamingChunkResult } from '../domain/messages/streaming-chunk-result.js';
 import type { ChildProcess } from 'child_process';
 
 import type {
@@ -17,6 +18,7 @@ import type {
   RuntimeAgentSessionRepository,
   RuntimeMessageRepository,
 } from '../domain/repositories/ops-repo.js';
+import type { ContinuationHandler } from './group-queue-types.js';
 import type { AvailableGroup, spawnAgent } from './agent-spawn.js';
 import type { AgentCredentialBroker } from '../domain/ports/agent-credential-broker.js';
 import type { SkillArtifactStore } from '../domain/ports/skill-artifact-store.js';
@@ -51,6 +53,7 @@ import type {
 } from '../domain/ports/conversation-history-coverage.js';
 import type { HumanDecisionMemoryService } from '../application/permissions/human-decision-memory-service.js';
 import type { UsedByJobReader } from '../application/permissions/permission-memory-listing.js';
+import type { LiveAdmissionWorkItemRepository } from '../domain/ports/live-turns.js';
 
 export type {
   ConversationContextHydrationCoverage,
@@ -72,12 +75,10 @@ export type GroupProcessOptions = {
     recallQuery?: string;
   };
   existingRunId?: string;
+  admissionAppId?: string;
   existingRunLeaseToken?: string;
   existingRunLeaseWorkerInstanceId?: string;
   existingRunLeaseFencingVersion?: number;
-  finalRetry?: boolean;
-  retryCount?: number;
-  maxRetries?: number;
   onRunResult?: (result: GroupAgentRunResult) => void;
   onFirstProgress?: (input: {
     jid: string;
@@ -86,7 +87,6 @@ export type GroupProcessOptions = {
   }) => Promise<void> | void;
   onFirstVisibleOutput?: () => Promise<void> | void;
   onTurnTerminal?: () => Promise<void> | void;
-  onLiveStopActionToken?: (token: string) => Promise<void> | void;
 };
 
 export interface GroupProcessor {
@@ -128,10 +128,10 @@ export interface GroupProcessingDeps {
       chatJid: string,
       rawText: string,
       options?: StreamingChunkOptions,
-    ) => Promise<boolean>;
+    ) => Promise<StreamingChunkResult>;
     resetStreaming: (
       chatJid: string,
-      options?: { providerAccountId?: string },
+      options?: { providerAccountId?: string; threadId?: string },
     ) => void;
     setTyping: (
       chatJid: string,
@@ -180,9 +180,6 @@ export interface GroupProcessingDeps {
       memoryUserId?: string;
     },
   ) => Promise<void> | void;
-  getCursor: (chatJid: string) => Promise<string> | string;
-  setCursor: (chatJid: string, timestamp: string) => void;
-  saveState: () => Promise<void> | void;
   setGroupModelOverride: (
     chatJid: string,
     model: string | undefined,
@@ -203,6 +200,7 @@ export interface GroupProcessingDeps {
     notifyIdle: (chatJid: string) => void;
     stopGroup?: (chatJid: string) => boolean;
     isShuttingDown?: () => boolean;
+    getPolicy?: () => { maxRetries: number };
     registerProcess: (
       groupJid: string,
       proc: ChildProcess,
@@ -214,7 +212,7 @@ export interface GroupProcessingDeps {
     ) => void;
     registerContinuationHandler?: (
       groupJid: string,
-      handler: () => void,
+      handler: ContinuationHandler,
     ) => () => void;
   };
   runAgent?: typeof spawnAgent;
@@ -255,6 +253,10 @@ export interface GroupProcessingDeps {
   getSelectedAgentHarness: (agentFolder?: string) => AgentHarness;
   opsRepository?: GroupProcessingRepository;
   getRuntimeRepository?: () => GroupProcessingRepository;
+  getInputRepository?: () => Pick<
+    LiveAdmissionWorkItemRepository,
+    'takeInput' | 'commitInput' | 'releaseInput' | 'consumeAll'
+  >;
   getConversationHistoryCoverageRepository?: () =>
     | ConversationHistoryCoverageRepository
     | undefined;

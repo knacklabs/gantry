@@ -3,6 +3,7 @@ import {
   asc,
   desc,
   eq,
+  exists,
   gt,
   inArray,
   isNull,
@@ -12,20 +13,21 @@ import {
   sql,
 } from 'drizzle-orm';
 
+import type { RuntimeMessageRepository } from '../../../../domain/repositories/ops-repo.js';
+import {
+  admitInboundMessage,
+  InboundHandoffAborted,
+  saveGuardedInboundHandoff,
+  type MessageSaveWithExecutorResult,
+} from './inbound-message-handoff.postgres.js';
 import type { NewMessage } from '../../../../domain/repositories/domain-types.js';
 import type { LiveAdmissionWorkItemEnqueueResult } from '../../../../domain/ports/live-turns.js';
-import { agentIdForFolder as normalizeAgentIdForFolder } from '../../../../domain/agent/agent-folder-id.js';
+import type { LiveAdmissionInputScope } from '../../../../domain/ports/live-turns.js';
 import {
   fallbackProviderAccountId,
   normalizeProviderId,
 } from '../../../../channels/provider-registry.js';
-import {
-  encodeGroupMessageCursor,
-  toGroupMessageCursor,
-} from '../../../../shared/message-cursor.js';
-import { makeAgentThreadQueueKey } from '../../../../shared/thread-queue-key.js';
 import * as pgSchema from '../schema/schema.js';
-import { enqueueLiveAdmissionWorkItemWithExecutor } from './live-admission-work-item-repository.postgres.js';
 import {
   CANONICAL_APP_ID,
   type CanonicalDb,
@@ -47,52 +49,31 @@ import {
   type RemovedProviderAttachment,
 } from './provider-attachment-cleanup.postgres.js';
 import {
+  type CanonicalOpsMessageRow,
   externalRefForMessage,
-  liveAdmissionIdempotencyKey,
-  liveAdmissionWorkItemId,
+  messageConversationFilter,
   messageIdFor,
+  messageThreadFilter,
   publicThreadIdForRow,
 } from './canonical-message-repository-identifiers.js';
 
 export {
+  type CanonicalOpsMessageRow,
   externalRefForMessage,
   messageIdFor,
 } from './canonical-message-repository-identifiers.js';
 
-export interface CanonicalOpsMessageRow {
-  id: string;
-  conversation_id: string;
-  thread_id: string | null;
-  external_ref_json: string | null;
-  direction: string;
-  sender_user_id: string | null;
-  sender_display_name: string | null;
-  trust: string;
-  created_at: string;
-  received_at: string | null;
-  delivery_status: string | null;
-  delivered_at: string | null;
-  delivery_error: string | null;
-  payload_json: string | null;
-  attachments_json?: string | null;
-}
+export type { MessageSaveWithExecutorResult } from './inbound-message-handoff.postgres.js';
 
-export interface MessageLiveAdmissionInput {
-  appId: string;
-  agentId?: string | null;
-  agentSessionId?: string | null;
-  providerAccountId?: string | null;
-  triggerDecision?: Record<string, unknown>;
-  now?: string;
-}
-
-export interface MessageSaveWithExecutorResult {
-  liveAdmissionResult: LiveAdmissionWorkItemEnqueueResult | undefined;
-  removedProviderStorageRefs: RemovedProviderAttachment[];
-}
+export type MessageLiveAdmissionInput = Parameters<
+  NonNullable<RuntimeMessageRepository['storeMessageWithLiveAdmission']>
+>[1];
 
 interface MessageListInput {
   jids: string[];
+  ids?: readonly string[];
+  appId?: string;
+  exactProviderAccountId?: boolean;
   providerAccountId?: string | null;
   after?: { timestamp: string; chatJid: string; id: string };
   before?: { timestamp: string; chatJid: string; id: string };
@@ -102,51 +83,6 @@ interface MessageListInput {
   includeSelfThreadRoots?: boolean;
   limit?: number;
   order?: 'asc' | 'desc';
-}
-
-function messageConversationFilter(
-  m: typeof pgSchema.messagesPostgres,
-  jids: string[],
-  providerAccountId?: string | null,
-) {
-  if (providerAccountId) {
-    return and(
-      inArray(
-        m.conversationId,
-        jids.map((jid) => conversationIdForJid(jid, providerAccountId)),
-      ),
-      eq(m.providerAccountId, providerAccountId),
-    );
-  }
-  return or(
-    inArray(
-      m.conversationId,
-      jids.map((jid) => conversationIdForJid(jid)),
-    ),
-    inArray(sql<string>`${m.externalRefJson}::jsonb->>'chat_jid'`, jids),
-  );
-}
-
-function messageThreadFilter(
-  m: typeof pgSchema.messagesPostgres,
-  jids: string[],
-  threadId: string,
-  providerAccountId?: string | null,
-) {
-  return or(
-    eq(sql<string>`${m.externalRefJson}::jsonb->>'thread_id'`, threadId),
-    inArray(
-      m.threadId,
-      jids
-        .flatMap((jid) => [
-          ...(providerAccountId
-            ? [threadIdFor(jid, threadId, providerAccountId)]
-            : []),
-          threadIdFor(jid, threadId),
-        ])
-        .filter((value): value is string => Boolean(value)),
-    ),
-  );
 }
 
 export class PostgresCanonicalMessageRepository {
@@ -162,9 +98,15 @@ export class PostgresCanonicalMessageRepository {
     msg: NewMessage,
     options: { liveAdmission?: MessageLiveAdmissionInput } = {},
   ): Promise<LiveAdmissionWorkItemEnqueueResult | undefined> {
-    const result = await this.db.transaction((tx) =>
-      this.saveMessageWithExecutor(tx, msg, options),
-    );
+    let result: MessageSaveWithExecutorResult;
+    try {
+      result = await this.db.transaction((tx) =>
+        this.saveMessageWithExecutor(tx, msg, options),
+      );
+    } catch (error) {
+      if (error instanceof InboundHandoffAborted) return undefined;
+      throw error;
+    }
     await this.cleanupRemovedProviderAttachments(
       result.removedProviderStorageRefs,
     );
@@ -186,6 +128,18 @@ export class PostgresCanonicalMessageRepository {
     tx: CanonicalExecutor,
     msg: NewMessage,
     options: { liveAdmission?: MessageLiveAdmissionInput } = {},
+  ): Promise<MessageSaveWithExecutorResult> {
+    return saveGuardedInboundHandoff(tx, msg, options, (guardedOptions) =>
+      this.saveCanonicalMessageWithExecutor(tx, msg, guardedOptions),
+    );
+  }
+
+  private async saveCanonicalMessageWithExecutor(
+    tx: CanonicalExecutor,
+    msg: NewMessage,
+    options: {
+      liveAdmission?: MessageLiveAdmissionInput & { stopped?: boolean };
+    },
   ): Promise<MessageSaveWithExecutorResult> {
     const providerId =
       normalizeProviderId(msg.provider ?? providerIdForJid(msg.chat_jid)) ||
@@ -273,6 +227,7 @@ export class PostgresCanonicalMessageRepository {
         providerAccountId,
         conversationId,
         threadId: canonicalThreadId,
+        runId: msg.runId ?? null,
         externalMessageId,
         externalRefJson: jsonb(externalRefForMessage(msg)),
         direction,
@@ -288,8 +243,9 @@ export class PostgresCanonicalMessageRepository {
       .onConflictDoUpdate({
         target: pgSchema.messagesPostgres.id,
         set: {
+          runId: sql`COALESCE(${pgSchema.messagesPostgres.runId}, excluded.run_id)`,
           externalMessageId,
-          externalRefJson: jsonb(externalRefForMessage(msg)),
+          externalRefJson: sql`jsonb_strip_nulls(jsonb_build_object('hostNotice', ${pgSchema.messagesPostgres.externalRefJson}->'hostNotice')) || excluded.external_ref_json`,
           direction,
           senderUserId: msg.sender,
           senderDisplayName: msg.sender_name,
@@ -302,7 +258,6 @@ export class PostgresCanonicalMessageRepository {
       .returning({
         inserted: sql<boolean>`(xmax = 0)`,
       });
-    const messageInserted = messageUpsertResult?.inserted === true;
     await tx
       .insert(pgSchema.messagePartsPostgres)
       .values({
@@ -327,7 +282,7 @@ export class PostgresCanonicalMessageRepository {
         : await replaceCanonicalMessageAttachments(tx, {
             messageId: canonicalMessageId,
             incomingAttachments: msg.attachments,
-            messageInserted,
+            messageInserted: messageUpsertResult?.inserted === true,
             trust: msg.is_bot_message ? 'system' : 'trusted',
             deletionMarkerTimestamp:
               msg.attachments.length > 0
@@ -350,46 +305,18 @@ export class PostgresCanonicalMessageRepository {
     if (direction !== 'inbound' || !options.liveAdmission) {
       return { liveAdmissionResult: undefined, removedProviderStorageRefs };
     }
-    const admission = options.liveAdmission;
-    const agentId = admission.agentId
-      ? normalizeAgentIdForFolder(admission.agentId)
-      : null;
-    const liveAdmissionResult = await enqueueLiveAdmissionWorkItemWithExecutor(
+    const liveAdmissionResult = await admitInboundMessage(
       tx,
+      msg,
+      options.liveAdmission,
       {
-        id: liveAdmissionWorkItemId(
-          admission.appId,
-          canonicalMessageId,
-          providerAccountId,
-          agentId,
-        ),
-        appId: admission.appId,
-        agentId,
-        agentSessionId: admission.agentSessionId,
-        conversationId: msg.chat_jid,
-        threadId: msg.thread_id ?? null,
+        providerId,
         providerAccountId,
-        queueJid: makeAgentThreadQueueKey(
-          msg.chat_jid,
-          agentId,
-          msg.thread_id,
-          providerAccountId,
-        ),
-        messageId: canonicalMessageId,
-        messageCursor: encodeGroupMessageCursor(toGroupMessageCursor(msg)),
-        senderUserId: msg.sender,
-        senderDisplayName: msg.sender_name,
-        idempotencyKey: liveAdmissionIdempotencyKey(
-          msg,
-          admission.appId,
-          providerId,
-          providerAccountId,
-          agentId,
-        ),
-        triggerDecision: admission.triggerDecision,
-        now: admission.now ?? msg.timestamp,
+        conversationId,
+        canonicalThreadId,
+        canonicalMessageId,
+        maxLiveAdmissionBacklog: this.maxLiveAdmissionBacklog,
       },
-      this.maxLiveAdmissionBacklog,
     );
     return { liveAdmissionResult, removedProviderStorageRefs };
   }
@@ -398,6 +325,30 @@ export class PostgresCanonicalMessageRepository {
     input: MessageListInput,
   ): Promise<CanonicalOpsMessageRow[]> {
     return this.listMessages(input, 'inbound');
+  }
+
+  async getMessagesByIds(
+    scope: LiveAdmissionInputScope,
+    ids: readonly string[],
+  ): Promise<CanonicalOpsMessageRow[]> {
+    if (ids.length === 0) return [];
+    const rows = await this.listMessages(
+      {
+        jids: [scope.conversationId],
+        ids,
+        appId: CANONICAL_APP_ID,
+        providerAccountId: scope.providerAccountId,
+        exactProviderAccountId: true,
+        limit: ids.length,
+      },
+      'inbound',
+      scope,
+    );
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    return ids.flatMap((id) => {
+      const row = byId.get(id);
+      return row ? [row] : [];
+    });
   }
 
   async listContextMessages(
@@ -409,6 +360,7 @@ export class PostgresCanonicalMessageRepository {
   private async listMessages(
     input: MessageListInput,
     direction: 'inbound' | 'all',
+    admissionScope?: LiveAdmissionInputScope,
   ): Promise<CanonicalOpsMessageRow[]> {
     const jids = input.jids;
     if (jids.length === 0) return [];
@@ -437,6 +389,7 @@ export class PostgresCanonicalMessageRepository {
       : '';
     const threadId = input.threadId?.trim() || null;
     const m = pgSchema.messagesPostgres;
+    const items = pgSchema.liveAdmissionWorkItemsPostgres;
     const p = pgSchema.messagePartsPostgres;
     const firstPart = this.db
       .select({ payloadJson: p.payloadJson })
@@ -548,7 +501,39 @@ export class PostgresCanonicalMessageRepository {
       .leftJoinLateral(firstPart, sql`true`)
       .where(
         and(
-          messageConversationFilter(m, jids, input.providerAccountId),
+          admissionScope
+            ? and(
+                messageConversationFilter(
+                  m,
+                  jids,
+                  admissionScope.providerAccountId,
+                ),
+                exists(
+                  this.db
+                    .select({ id: items.id })
+                    .from(items)
+                    .where(
+                      and(
+                        eq(items.messageId, m.id),
+                        eq(items.appId, admissionScope.appId),
+                        eq(items.conversationId, admissionScope.conversationId),
+                        admissionScope.threadId === null
+                          ? isNull(items.threadId)
+                          : eq(items.threadId, admissionScope.threadId),
+                        admissionScope.agentId === null
+                          ? isNull(items.agentId)
+                          : eq(items.agentId, admissionScope.agentId),
+                        sql`${items.providerAccountId} IS NOT DISTINCT FROM ${admissionScope.providerAccountId}`,
+                      ),
+                    ),
+                ),
+              )
+            : messageConversationFilter(m, jids, input.providerAccountId),
+          input.appId ? eq(m.appId, input.appId) : undefined,
+          input.exactProviderAccountId
+            ? sql`${m.providerAccountId} IS NOT DISTINCT FROM ${input.providerAccountId}`
+            : undefined,
+          input.ids ? inArray(m.id, [...input.ids]) : undefined,
           directionFilter,
           afterFilter,
           beforeFilter,
@@ -562,6 +547,90 @@ export class PostgresCanonicalMessageRepository {
         input.order === 'desc' ? desc(m.id) : asc(m.id),
       )
       .limit(input.limit ?? 200);
+  }
+
+  /**
+   * Which of these top-level messages already have a reply in their own thread.
+   * One query for the whole window. A message "has a reply" when its thread
+   * holds a delivered row other than the message itself.
+   */
+  async listRepliedThreadRoots(
+    chatJid: string,
+    rootExternalIds: readonly string[],
+    options: { providerAccountId?: string | null } = {},
+  ): Promise<Set<string>> {
+    const uniqueIds = [...new Set(rootExternalIds.filter(Boolean))];
+    if (uniqueIds.length === 0) return new Set();
+    const m = pgSchema.messagesPostgres;
+    const threadPrefix = options.providerAccountId
+      ? `thread:${options.providerAccountId}:${chatJid}:`
+      : `thread:${chatJid}:`;
+    const rows = await this.db
+      .selectDistinct({ thread_id: m.threadId })
+      .from(m)
+      .where(
+        and(
+          messageConversationFilter(m, [chatJid], options.providerAccountId),
+          inArray(
+            m.threadId,
+            uniqueIds.map((id) => `${threadPrefix}${id}`),
+          ),
+          or(
+            eq(m.direction, 'inbound'),
+            and(eq(m.direction, 'outbound'), eq(m.deliveryStatus, 'sent')),
+          ),
+          sql`${m.externalMessageId} IS DISTINCT FROM substr(${m.threadId}, ${threadPrefix.length + 1})`,
+        ),
+      );
+    return new Set(
+      rows.flatMap((row) =>
+        row.thread_id?.startsWith(threadPrefix)
+          ? [row.thread_id.slice(threadPrefix.length)]
+          : [],
+      ),
+    );
+  }
+
+  async hasSentBotMessage(
+    chatJid: string,
+    input: {
+      providerAccountId?: string | null;
+      threadId?: string;
+      externalMessageId?: string;
+    },
+  ): Promise<boolean> {
+    const m = pgSchema.messagesPostgres;
+    const isMessage = (id: string) =>
+      or(
+        eq(m.externalMessageId, id),
+        sql`${m.externalRefJson}::jsonb->'external_message_ids' @> ${JSON.stringify([id])}::jsonb`,
+      );
+    const [row] = await this.db
+      .select({ id: m.id })
+      .from(m)
+      .where(
+        and(
+          messageConversationFilter(m, [chatJid], input.providerAccountId),
+          eq(m.direction, 'outbound'),
+          inArray(m.deliveryStatus, ['sent', 'partially_sent']),
+          input.threadId
+            ? or(
+                messageThreadFilter(
+                  m,
+                  [chatJid],
+                  input.threadId,
+                  input.providerAccountId,
+                ),
+                isMessage(input.threadId),
+              )
+            : undefined,
+          input.externalMessageId
+            ? isMessage(input.externalMessageId)
+            : undefined,
+        ),
+      )
+      .limit(1);
+    return row !== undefined;
   }
 
   async listThreadIds(

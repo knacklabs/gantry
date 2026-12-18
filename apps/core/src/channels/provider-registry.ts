@@ -38,6 +38,8 @@ export interface Provider {
   id: string;
   label: string;
   internal?: boolean;
+  /** Save to the shared durable inbox before routing; other adapters keep their ingress. */
+  durableInbound?: boolean;
   extractsGroupInstaller?: boolean;
   controlCapabilityFlags?: readonly string[];
   jidPrefix: string;
@@ -45,6 +47,8 @@ export interface Provider {
   isGroupJid: (jid: string) => boolean;
   canStreamToJid?: (jid: string) => boolean;
   formatting: ChannelFormattingDialect;
+  /** Longest text a user can send in one message; unset when none is known. */
+  maxInboundTextLength?: number;
   promptPresentation?: PromptPresentationDescriptor;
   isEnabled: (settings: ChannelProviderSettingsLike) => boolean;
   create: ChannelFactory;

@@ -1,16 +1,24 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
+import { z } from 'zod';
+
 import { PostgresPersonIdentityRepository } from '../../../adapters/storage/postgres/repositories/person-identity-repository.postgres.js';
 import type { ConsoleRole } from '../../../application/auth/auth-foundations.js';
 import { PersonIdentityService } from '../../../application/identity/person-identity-service.js';
 import { normalizeProviderId } from '../../../channels/provider-registry.js';
 import type { AppId } from '../../../domain/app/app.js';
 import { browserRoleAllowsScope } from '../browser-scope-policy.js';
-import { sendError, sendJson } from '../http.js';
+import { sendApplicationError, sendError, sendJson } from '../http.js';
 import { getRuntimeStorage } from '../../../adapters/storage/postgres/runtime-store.js';
 import { activeSession } from './browser-auth.js';
 
 const PEOPLE_PATH = '/ui/api/people';
+const PeopleQuerySchema = z
+  .object({
+    limit: z.coerce.number().int().min(1).max(200).default(200),
+    cursor: z.string().min(1).optional(),
+  })
+  .strict();
 
 type BrowserPeopleSettings = {
   authentication: { mode: 'local' | 'hosted' };
@@ -25,6 +33,7 @@ export async function handleBrowserPeopleRoutes(
   res: ServerResponse,
   pathname: string,
   settings: BrowserPeopleSettings,
+  url: URL = new URL(req.url ?? pathname, 'http://localhost'),
 ): Promise<boolean> {
   if (!isBrowserPeoplePath(pathname)) return false;
   if (req.method !== 'GET') {
@@ -42,27 +51,39 @@ export async function handleBrowserPeopleRoutes(
     return true;
   }
 
+  const parsed = PeopleQuerySchema.safeParse(
+    Object.fromEntries(url.searchParams),
+  );
+  if (!parsed.success) {
+    sendError(res, 400, 'INVALID_REQUEST', 'Invalid directory query.');
+    return true;
+  }
   const storage = getRuntimeStorage();
-  const people = await new PersonIdentityService(
-    new PostgresPersonIdentityRepository(storage.service.db),
-    (provider) =>
-      normalizeProviderId(provider) || provider.trim().toLowerCase(),
-  ).listPeople(session.appId as AppId, { limit: 200 });
-  sendJson(res, 200, {
-    people: people.people.map((person) => ({
-      id: person.personId,
-      kind: person.kind,
-      displayName: person.displayName ?? 'Unnamed person',
-      status: person.status,
-      aliases: (person.aliases ?? []).map((alias) => ({
-        id: alias.id,
-        provider: alias.provider,
-        displayName: alias.displayName ?? null,
-        verificationStatus: alias.verificationStatus,
+  try {
+    const people = await new PersonIdentityService(
+      new PostgresPersonIdentityRepository(storage.service.db),
+      (provider) =>
+        normalizeProviderId(provider) || provider.trim().toLowerCase(),
+    ).listPeople(session.appId as AppId, parsed.data);
+    sendJson(res, 200, {
+      nextCursor: people.nextCursor,
+      people: people.people.map((person) => ({
+        id: person.personId,
+        kind: person.kind,
+        displayName: person.displayName ?? 'Unnamed person',
+        status: person.status,
+        aliases: (person.aliases ?? []).map((alias) => ({
+          id: alias.id,
+          provider: alias.provider,
+          displayName: alias.displayName ?? null,
+          verificationStatus: alias.verificationStatus,
+        })),
+        aliasCounts: person.aliasCounts ?? {},
+        updatedAt: person.updatedAt,
       })),
-      aliasCounts: person.aliasCounts ?? {},
-      updatedAt: person.updatedAt,
-    })),
-  });
+    });
+  } catch (error) {
+    if (!sendApplicationError(res, error)) throw error;
+  }
   return true;
 }

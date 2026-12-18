@@ -281,7 +281,6 @@ async function rejectSkillRequestFromPermission(
     name: input.skill.name,
     reason,
   });
-  await sendSkillReviewOutcome(input, input.targetJid, message);
   input.responder.reject(message, 'permission_denied');
 }
 

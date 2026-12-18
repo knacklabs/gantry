@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { ConversationMessageIngressModule } from '@core/application/external-ingress/conversation-message-ingress.js';
+import { getTriggerPattern } from '@core/config/index.js';
 
 function makeModule(overrides?: {
   conversation?: Record<string, unknown> | null;
@@ -91,6 +92,7 @@ function makeModule(overrides?: {
     makeQueueKey: (jid, threadId) =>
       threadId ? `${jid}::thread:${threadId}` : jid,
     resolveRoute: overrides?.resolveRoute,
+    getTriggerPattern,
     now: () => '2026-04-24T00:00:00.000Z',
     createId: overrides?.createId ?? (() => 'message-1'),
   });
@@ -486,7 +488,7 @@ describe('ConversationMessageIngressModule', () => {
     expect(accepted.enqueue.durableAdmissionCreated).toBe(true);
   });
 
-  it('does not notify or report durable work for overloaded admission', async () => {
+  it('returns busy instead of requesting local dispatch on overload', async () => {
     const notifyLiveAdmissionWorkItem = vi.fn();
     const { module } = makeModule({
       liveAdmissionAppId: 'default',
@@ -499,15 +501,19 @@ describe('ConversationMessageIngressModule', () => {
       },
     });
 
-    const accepted = await module.acceptMessage({
-      appId: 'app-one',
-      invocationId: 'invocation-overloaded',
-      conversationId: 'conversation:tg:-100',
-      message: 'Run this',
+    await expect(
+      module.acceptMessage({
+        appId: 'app-one',
+        invocationId: 'invocation-overloaded',
+        conversationId: 'conversation:tg:-100',
+        message: 'Run this',
+      }),
+    ).rejects.toMatchObject({
+      code: 'RATE_LIMITED',
+      message: 'The agent is busy. Please resend in a moment.',
     });
 
     expect(notifyLiveAdmissionWorkItem).not.toHaveBeenCalled();
-    expect(accepted.enqueue.durableAdmissionCreated).toBe(false);
   });
 
   it('uses the resolved agent route for live admission and enqueue', async () => {

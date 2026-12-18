@@ -28,21 +28,6 @@ function teamsProgressGenerationKey(input: {
   return `${input.jid}:${input.threadId || ''}:${input.generation ?? 0}`;
 }
 
-function teamsProgressControlKey(input: {
-  jid: string;
-  threadId?: string;
-}): string {
-  return `${input.jid}:${input.threadId || ''}:control`;
-}
-
-function hasLiveTurnStopAction(options: ProgressUpdateOptions): boolean {
-  return Boolean(
-    options.actionAffordances?.some(
-      (action) => action.kind === 'live_turn_stop',
-    ),
-  );
-}
-
 export async function sendTeamsTextOrActionMessage(input: {
   sdkClient: TeamsSdkClient;
   jid: string;
@@ -148,24 +133,25 @@ export async function sendTeamsProgressUpdate(input: {
   jid: string;
   text: string;
   options?: ProgressUpdateOptions;
+  /** Skip plain status cards ("Working", "Done.") when answers already stream. */
+  hidePlainProgress?: boolean;
 }): Promise<boolean> {
   const options = input.options ?? {};
   const conversationId = teamsConversationIdFromJid(input.jid);
   if (!conversationId) return false;
+  if (
+    input.hidePlainProgress &&
+    !options.actionOnly &&
+    !options.actionAffordances?.length
+  ) {
+    return true;
+  }
   const generationKey = teamsProgressGenerationKey({
     jid: input.jid,
     threadId: options.threadId,
     generation: options.generation,
   });
-  const controlKey = teamsProgressControlKey({
-    jid: input.jid,
-    threadId: options.threadId,
-  });
-  const key =
-    hasLiveTurnStopAction(options) ||
-    (options.done && input.pendingProgress.has(controlKey))
-      ? controlKey
-      : generationKey;
+  const key = generationKey;
   const existing = input.pendingProgress.get(key);
   if (!input.sdkClient.sendAdaptiveCard) {
     if (!options.replaceOnly) {

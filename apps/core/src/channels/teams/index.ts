@@ -1,3 +1,4 @@
+import type { StreamingChunkResult } from '../../domain/messages/streaming-chunk-result.js';
 import {
   type ChannelAdapter,
   type ConversationContextHydrationRequest,
@@ -5,9 +6,7 @@ import {
 import type {
   MessageDeliveryResult,
   MessageSendOptions,
-  NewMessage,
   PermissionApprovalCancellation,
-  PermissionApprovalDecision,
   PermissionApprovalRequest,
   PermissionApprovalResult,
   ProgressUpdateOptions,
@@ -19,8 +18,6 @@ import type {
 } from '../../domain/types.js';
 import type { AgentTodoRender } from '../../domain/ports/task-lifecycle.js';
 import { logger } from '../../infrastructure/logging/logger.js';
-import { nowIso } from '../../shared/time/datetime.js';
-import { resolveTeamsInboundIdentity } from './conversation-context.js';
 import {
   buildTeamsUserQuestionCard,
   formatTeamsAttachmentUnavailableCopy as teamsTextWithAttachmentNotice,
@@ -58,7 +55,7 @@ import {
 } from './types.js';
 import {
   hydrateTeamsConversationContext,
-  teamsMessageAttachments as teamsInboundMessageAttachments,
+  createTeamsInboundCodec,
 } from './conversation-context.js';
 import { renderTeamsRichInteraction } from './rich-interaction.js';
 import { teamsDeliveredQuestionIndexes } from './user-question.js';
@@ -75,7 +72,10 @@ import {
   resolvePendingTeamsUserQuestion,
   settlePendingTeamsPermission,
 } from './interaction-handlers.js';
-import { StreamResetEpochs } from '../stream-reset-epochs.js';
+import {
+  StreamGenerationFence,
+  StreamResetEpochs,
+} from '../stream-reset-epochs.js';
 import {
   DurableInteractionPersistenceError,
   recordDurableQuestionAnswerProgress,
@@ -109,9 +109,12 @@ export { createTeamsChannel } from './factory.js';
 export class TeamsChannel implements ChannelAdapter {
   name = 'teams';
   readonly liveUx = {
-    typing: 'none',
+    // Teams shows typing for a few seconds; Gantry refreshes it while a run works.
+    typing: 'expiring',
     reactions: 'none',
-    canonicalTarget: (target: { jid: string }) => ({ key: target.jid }),
+    canonicalTarget: (target: { jid: string; threadId?: string }) => ({
+      key: `${target.jid}\n${target.threadId ?? ''}`,
+    }),
   } as const;
   private connected = false;
   private outboundReady = false;
@@ -121,21 +124,27 @@ export class TeamsChannel implements ChannelAdapter {
   >();
   private readonly pendingTodos: TeamsTodoMessages = new Map();
   private readonly pendingProgress: TeamsProgressMessages = new Map();
+  // TEAMS_PROGRESS_MESSAGES=off hides plain status cards; streamed answers
+  // already show that the agent is working.
+  private readonly hidePlainProgress =
+    process.env.TEAMS_PROGRESS_MESSAGES?.trim().toLowerCase() === 'off';
   private readonly jobPermissionCardDeliveries =
     new JobPermissionCardDeliverySettlement();
   private readonly activeStreams = new Map<string, TeamsStreamingState>();
   private readonly streamResetEpochs = new StreamResetEpochs();
-  private readonly streamGenerationByJid = new Map<string, number>();
-  private readonly sealedStreamGenerationByJid = new Map<string, number>();
+  private readonly streamGenerations = new StreamGenerationFence();
   private readonly pendingUserQuestions = new Map<
     string,
     PendingTeamsUserQuestion
   >();
+  readonly inboundCodec;
   constructor(
     private readonly credentials: TeamsChannelCredentials,
     private readonly opts: TeamsChannelOpts,
     private readonly sdkClient: TeamsSdkClient,
-  ) {}
+  ) {
+    this.inboundCodec = createTeamsInboundCodec(sdkClient);
+  }
   dropPendingInteraction(
     kind: 'permission' | 'question',
     request: PermissionApprovalRequest | UserQuestionRequest,
@@ -170,28 +179,12 @@ export class TeamsChannel implements ChannelAdapter {
       options.interactionCallbacks ?? inboundEnabled;
     await this.sdkClient.start({
       credentials: this.credentials,
+      inbound: inboundEnabled,
       onMessage: async (message) => {
-        if (inboundEnabled) {
+        if (
+          message.value != null ? interactionCallbacksEnabled : inboundEnabled
+        )
           await this.ingestMessage(message);
-          return;
-        }
-        if (!interactionCallbacksEnabled) return;
-        const jid = normalizeTeamsJid(message.conversationId);
-        if (!jid) return;
-        const sender = message.senderId || message.from?.id || 'unknown';
-        const senderName = message.senderName || message.from?.name || sender;
-        const handledPermission = await this.handlePermissionDecision(
-          message,
-          jid,
-          sender,
-          senderName,
-        );
-        const handledAction =
-          !handledPermission &&
-          (await this.handleMessageAction(message, jid, sender));
-        if (!handledPermission && !handledAction) {
-          await this.handleUserQuestionSubmit(message, jid, sender, senderName);
-        }
       },
     });
     this.connected = true;
@@ -280,6 +273,17 @@ export class TeamsChannel implements ChannelAdapter {
     });
   }
 
+  async setTyping(jid: string, isTyping: boolean): Promise<void> {
+    // Teams has no "stop typing"; the indicator ends on its own or on reply.
+    if (!isTyping || !this.outboundReady || !this.sdkClient.sendTyping) return;
+    const conversationId = teamsConversationIdFromJid(jid);
+    if (!conversationId) return;
+    // Teams shows typing only in chats, and only for a plain typing activity:
+    // a reply-addressed one is ignored, and channels never show typing.
+    if (/@thread\.(tacv2|skype)$/.test(conversationId)) return;
+    await this.sdkClient.sendTyping({ conversationId });
+  }
+
   async sendProgressUpdate(
     jid: string,
     text: string,
@@ -292,6 +296,7 @@ export class TeamsChannel implements ChannelAdapter {
       jid,
       text,
       options,
+      hidePlainProgress: this.hidePlainProgress,
     });
   }
 
@@ -299,13 +304,18 @@ export class TeamsChannel implements ChannelAdapter {
     jid: string,
     text: string,
     options: StreamingChunkOptions = {},
-  ): Promise<boolean> {
+  ): Promise<StreamingChunkResult> {
     if (!this.outboundReady) return false;
-    if (!this.shouldAcceptStreamingChunk(jid, options.generation)) return false;
     const conversationId = teamsConversationIdFromJid(jid);
     if (!conversationId) return false;
 
     const key = this.streamKey(jid, options.threadId);
+    const accepted = this.streamGenerations.accept(
+      key,
+      options.generation,
+      () => this.resetStreaming(jid, { threadId: options.threadId }),
+    );
+    if (!accepted) return false;
     const streamEpoch = this.streamResetEpochs.current(key);
     let state = this.activeStreams.get(key);
     if (!state) {
@@ -345,7 +355,7 @@ export class TeamsChannel implements ChannelAdapter {
         this.activeStreams.get(key) === state
       ) {
         this.streamResetEpochs.deleteState(key, this.activeStreams);
-        this.markStreamingGenerationDone(jid, options.generation);
+        this.streamGenerations.markDone(key, options.generation);
       }
       return delivered;
     };
@@ -354,15 +364,9 @@ export class TeamsChannel implements ChannelAdapter {
   }
 
   resetStreaming(jid: string, options?: { threadId?: string }): void {
-    if (options) {
-      const key = this.streamKey(jid, options.threadId);
-      this.streamResetEpochs.bump(key);
-      this.streamResetEpochs.deleteState(key, this.activeStreams);
-      return;
-    }
-    this.streamResetEpochs.bumpMatching(this.activeStreams.keys(), `${jid}\n`);
-    this.clearStreamingStateForJid(jid);
-    this.sealStreamingGenerationOnReset(jid);
+    const key = this.streamKey(jid, options?.threadId);
+    this.streamResetEpochs.bump(key);
+    this.streamResetEpochs.deleteState(key, this.activeStreams);
   }
 
   async renderAgentTodo(
@@ -382,55 +386,25 @@ export class TeamsChannel implements ChannelAdapter {
     return `${jid}\n${threadId ?? ''}`;
   }
 
-  private clearStreamingStateForJid(jid: string): void {
-    for (const key of this.activeStreams.keys()) {
-      if (!key.startsWith(`${jid}\n`)) continue;
-      this.streamResetEpochs.deleteState(key, this.activeStreams);
-    }
-  }
-
-  private shouldAcceptStreamingChunk(
-    jid: string,
-    generation?: number,
-  ): boolean {
-    if (generation === undefined) return true;
-    const sealed = this.sealedStreamGenerationByJid.get(jid);
-    if (sealed !== undefined && generation <= sealed) return false;
-    const latest = this.streamGenerationByJid.get(jid);
-    if (latest === undefined) {
-      this.streamGenerationByJid.set(jid, generation);
-      return true;
-    }
-    if (generation < latest) return false;
-    if (generation > latest) {
-      this.clearStreamingStateForJid(jid);
-      this.streamGenerationByJid.set(jid, generation);
-    }
-    return true;
-  }
-
-  private markStreamingGenerationDone(jid: string, generation?: number): void {
-    if (generation === undefined) return;
-    const sealed = this.sealedStreamGenerationByJid.get(jid);
-    if (sealed === undefined || generation > sealed) {
-      this.sealedStreamGenerationByJid.set(jid, generation);
-    }
-  }
-
-  private sealStreamingGenerationOnReset(jid: string): void {
-    const latest = this.streamGenerationByJid.get(jid);
-    if (latest === undefined) return;
-    const sealed = this.sealedStreamGenerationByJid.get(jid);
-    if (sealed === undefined || latest > sealed) {
-      this.sealedStreamGenerationByJid.set(jid, latest);
-    }
-  }
-
   async ingestMessage(message: TeamsInboundMessage): Promise<void> {
+    if (message.value != null) return this.handleSubmit(message);
+    const { appId, inboundConnectionId, saveInboundEvent } = this.opts;
+    if (!appId || !inboundConnectionId || !saveInboundEvent)
+      throw new Error('Teams storage is unavailable. Reconnect the account.');
+    const classified = this.inboundCodec.classify(message, {
+      appId,
+      providerId: this.name,
+      connectionId: inboundConnectionId,
+    });
+    if (classified.outcome === 'unsupported') return;
+    const result = await saveInboundEvent(classified.event, 'propagate');
+    if (result.outcome !== 'saved' && result.outcome !== 'duplicate')
+      throw new Error('Could not save the Teams message. Try again.');
+  }
+
+  private async handleSubmit(message: TeamsInboundMessage): Promise<void> {
     const jid = normalizeTeamsJid(message.conversationId);
     if (!jid) return;
-
-    const timestamp = message.timestamp || nowIso();
     const sender = message.senderId || message.from?.id || 'unknown';
     const senderName = message.senderName || message.from?.name || sender;
     if (await this.handlePermissionDecision(message, jid, sender, senderName)) {
@@ -439,41 +413,7 @@ export class TeamsChannel implements ChannelAdapter {
     if (await this.handleMessageAction(message, jid, sender)) {
       return;
     }
-    if (await this.handleUserQuestionSubmit(message, jid, sender, senderName)) {
-      return;
-    }
-
-    const content = message.text?.trim() || '';
-    const attachments = teamsInboundMessageAttachments(message);
-    if (!content && attachments.length === 0) return;
-
-    const isGroup = message.conversationType !== 'personal';
-    const messageIdentity = await resolveTeamsInboundIdentity({
-      opts: this.opts,
-      jid,
-      timestamp,
-      conversationName: message.conversationName,
-      threadId: message.threadId,
-      isGroup,
-    });
-
-    const normalized: NewMessage = {
-      id: message.id || `teams:${message.conversationId}:${timestamp}`,
-      chat_jid: jid,
-      ...messageIdentity,
-      provider: 'teams',
-      sender,
-      sender_name: senderName,
-      content,
-      timestamp,
-      is_from_me: false,
-      is_bot_message: false,
-      thread_id: message.threadId,
-      reply_to_message_id: message.replyToId,
-      external_message_id: message.id,
-      ...(attachments.length > 0 ? { attachments } : {}),
-    };
-    await this.opts.onMessage(jid, normalized);
+    await this.handleUserQuestionSubmit(message, jid, sender, senderName);
   }
 
   async requestPermissionApproval(

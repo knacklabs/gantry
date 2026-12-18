@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/core/src/shared/sensitive-material.ts\t[P1] Redact dotted credential keys in JSON configuration\tPERMFLOW-1/T5",
+      "kind": "bug",
+      "path": "apps/core/src/shared/sensitive-material.ts",
+      "line": 149,
+      "text": "[P1] Redact dotted credential keys in JSON configuration",
+      "from": "blocking",
+      "item": "PERMFLOW-1/T5",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

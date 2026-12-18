@@ -1820,7 +1820,7 @@
         "WCAG 2.1 AA: keyboard operable, labelled controls, contrast, zoom to 200%, screen-reader names on actions"
       ],
       "order": 90,
-      "status": "pending",
+      "status": "superseded",
       "epic": "ai-employee-v1",
       "skill": "fullstack",
       "depends_on": [
@@ -1831,7 +1831,8 @@
         "RBAC-1"
       ],
       "origin": "adhoc",
-      "spec": "docs/specs/console-ai-employee-management.md"
+      "spec": "docs/specs/console-ai-employee-management.md",
+      "superseded_by": "docs/specs/v2-first-agent-onboarding.md"
     },
     {
       "key": "PEOPLE-UI-1",
@@ -2396,45 +2397,6 @@
       "completed_at": "2026-09-10T06:26:24+00:00"
     },
     {
-      "key": "CARDSIMPLE-2",
-      "title": "One canonical card: fold the setup-pause prompt into the job permission card",
-      "story": "CARDSIMPLE-2",
-      "acceptance_criteria": [
-        "one canonical permission card is the only surface for every reachable blocked-need combination on all four providers; no Setup-needed prose; approver-route-only",
-        "0124's machinery stays the delivery authority; no reconciler loop; no second terminal surface",
-        "prose send and pause-affordance layer deleted; 0144 Reconsider and 0134 row semantics preserved",
-        "suites, tsc and architecture green"
-      ],
-      "order": 117,
-      "status": "pending",
-      "epic": "permission-engine",
-      "skill": "backend",
-      "kind": "feature",
-      "depends_on": [],
-      "spec": "docs/specs/cardsimple-1-one-permission-surface.md"
-    },
-    {
-      "key": "CARDSIMPLE-3",
-      "title": "Late tap: zero-fanout, one opId receipt and Run now",
-      "story": "CARDSIMPLE-3",
-      "acceptance_criteria": [
-        "late Allow records the decision with one idempotent receipt plus Run now; zero barriers and zero automatic triggers",
-        "Run now creates at most one deterministic settled-on-failure trigger; late Deny keeps Reconsider with no Run now",
-        "stale states mutate nothing; nothing auto-runs",
-        "suites, tsc and architecture green"
-      ],
-      "order": 118,
-      "status": "pending",
-      "epic": "permission-engine",
-      "skill": "backend",
-      "kind": "feature",
-      "depends_on": [
-        "CARDSIMPLE-1",
-        "CARDSIMPLE-2"
-      ],
-      "spec": "docs/specs/cardsimple-1-one-permission-surface.md"
-    },
-    {
       "key": "WEB-PROVIDERS-2",
       "title": "Correct registry-driven credential setup",
       "story": "As a Gantry administrator, I can choose and safely update every supported model-provider authentication method so that provider credentials are configured without hidden defaults or secret exposure.",
@@ -2514,6 +2476,219 @@
       "spec": "docs/specs/steer-running-answer.md",
       "status": "pending",
       "order": 125
+    },
+    {
+      "key": "PERMFLOW-1",
+      "title": "One permission gate on the host that asks only when needed",
+      "spec": "docs/specs/one-permission-flow.md",
+      "status": "pending",
+      "order": 126
+    },
+    {
+      "key": "PERMFLOW-2",
+      "title": "Saved approvals by capability or program, per conversation, in one store",
+      "spec": "docs/specs/one-permission-flow.md",
+      "status": "pending",
+      "order": 127
+    },
+    {
+      "key": "PERMFLOW-3",
+      "title": "Jobs run as unattended turns on the chat prompt and run loop",
+      "spec": "docs/specs/one-permission-flow.md",
+      "status": "pending",
+      "order": 128
+    },
+    {
+      "key": "PERMFLOW-4",
+      "title": "Remove the old job, card and setup machinery and keep records bounded",
+      "spec": "docs/specs/one-permission-flow.md",
+      "status": "pending",
+      "order": 129
+    },
+    {
+      "key": "PROV-1",
+      "title": "Slack and Discord stay within their limits and reconnect cleanly",
+      "spec": "docs/specs/provider-native-features.md",
+      "status": "pending",
+      "order": 140
+    },
+    {
+      "key": "PROV-2",
+      "title": "Telegram direct messages stream the reply as it is written",
+      "spec": "docs/specs/provider-native-features.md",
+      "status": "pending",
+      "order": 141
+    },
+    {
+      "key": "PROV-3",
+      "title": "Permission prompts use each provider's own button styles",
+      "spec": "docs/specs/provider-native-features.md",
+      "status": "pending",
+      "order": 142
+    },
+    {
+      "key": "PROV-4",
+      "title": "Slack replies use agent sessions and native progress steps",
+      "spec": "docs/specs/provider-native-features.md",
+      "status": "pending",
+      "order": 143
+    },
+    {
+      "key": "MSG-1",
+      "title": "Every incoming message is saved before anything can fail",
+      "spec": "docs/specs/one-messaging-pipeline.md",
+      "status": "pending",
+      "order": 130
+    },
+    {
+      "key": "MSG-2",
+      "title": "Everything the agent sends goes through one outbox, only to addresses the host chose",
+      "spec": "docs/specs/one-messaging-pipeline.md",
+      "status": "pending",
+      "order": 131
+    },
+    {
+      "key": "MSG-3",
+      "title": "Approvals can be answered from another chat",
+      "spec": "docs/specs/one-messaging-pipeline.md",
+      "status": "pending",
+      "order": 132
+    },
+    {
+      "key": "MSG-4",
+      "title": "Several hosts run with nothing in memory that matters",
+      "spec": "docs/specs/one-messaging-pipeline.md",
+      "status": "pending",
+      "order": 133
+    },
+    {
+      "key": "SUB-1",
+      "title": "A subagent's answer reaches the parent, waiting or in the background",
+      "spec": "docs/specs/subagents-end-to-end.md",
+      "status": "pending",
+      "order": 160
+    },
+    {
+      "key": "SUB-2",
+      "title": "Subagents follow the same authority, job and budget rules as their parent",
+      "spec": "docs/specs/subagents-end-to-end.md",
+      "status": "pending",
+      "order": 161
+    },
+    {
+      "key": "SUB-3",
+      "title": "Subagents can be steered, cancelled and recovered, and show on the progress card",
+      "spec": "docs/specs/subagents-end-to-end.md",
+      "status": "pending",
+      "order": 162
+    },
+    {
+      "key": "UX-1",
+      "title": "One way to do each thing, and nothing said twice",
+      "spec": "docs/specs/one-way-to-do-each-thing.md",
+      "status": "pending",
+      "order": 150
+    },
+    {
+      "key": "JOBRUNS-1",
+      "title": "Background work started by a job is saved and finishes",
+      "spec": "docs/specs/job-background-work-saves.md",
+      "status": "pending",
+      "order": 163
+    },
+    {
+      "key": "ONBOARD-2",
+      "title": "Browser onboarding for the first AI employee",
+      "spec": "docs/specs/v2-first-agent-onboarding.md",
+      "status": "pending",
+      "order": 164
+    },
+    {
+      "key": "CONSOLE-1",
+      "title": "V2 Console redesign",
+      "spec": "docs/specs/console-v2-redesign.md",
+      "status": "pending",
+      "order": 165
+    },
+    {
+      "key": "JOBROUTE-1",
+      "title": "Approve job notifications sent to another conversation",
+      "order": 166
+    },
+    {
+      "key": "SLACK-REPLAY-1",
+      "title": "Recover Slack messages after reconnecting",
+      "order": 167
+    },
+    {
+      "key": "DIALOG-1",
+      "title": "Make console dialogs fit their content",
+      "order": 168
+    },
+    {
+      "key": "FULLTEST-1",
+      "title": "Restore the full test run",
+      "order": 169
+    },
+    {
+      "key": "CONSOLEDATA-1",
+      "title": "Connect console activity to real data",
+      "order": 170
+    },
+    {
+      "key": "CONSOLE-DATA-1",
+      "title": "Connect console screens to real data",
+      "order": 171
+    },
+    {
+      "key": "EMPLOYEE-DELETE",
+      "title": "Delete an AI employee",
+      "order": 172
+    },
+    {
+      "key": "CONSOLE-WIDTH-1",
+      "title": "Make console page widths consistent",
+      "order": 172
+    },
+    {
+      "key": "ONBOARD-CONNECT-1",
+      "title": "Restore the Connect workspace experience",
+      "order": 173
+    },
+    {
+      "key": "CONSOLE-LOADING-1",
+      "title": "Keep console navigation steady while pages load",
+      "order": 174
+    },
+    {
+      "key": "ONBOARD-CHANNEL-SEARCH",
+      "title": "Find Slack channels during onboarding",
+      "order": 175
+    },
+    {
+      "key": "ONBOARD-3",
+      "title": "Select Slack channels in Assign Work",
+      "order": 176
+    },
+    {
+      "key": "CONSOLE-TABLES-1",
+      "title": "Consistent Console tables and page headers",
+      "order": 176
+    },
+    {
+      "key": "SLACK-PEOPLE-1",
+      "title": "Show clear Slack names in onboarding",
+      "order": 177
+    },
+    {
+      "key": "ONBOARDING-SAY-HELLO",
+      "title": "Restore the Say Hello design",
+      "order": 178
+    },
+    {
+      "key": "SLACK-LIVE-1",
+      "title": "Slack: show right away that the employee got the message and is working on it",
+      "order": 179
     }
   ],
   "epics": [

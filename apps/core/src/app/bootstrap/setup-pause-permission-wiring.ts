@@ -38,7 +38,6 @@ import {
 import { resolveConversationRoute } from './runtime-app-routes.js';
 import type { RuntimeApp } from './runtime-app.js';
 import type { ChannelWiring } from './channel-wiring-types.js';
-import { notifySchedulerPermissionRecovery } from '../../jobs/execution-notifications.js';
 import { notifyJobSetupRequired } from '../../jobs/execution-readiness.js';
 import { SETUP_PERMISSION_CARD_PROFILE_ID } from '../../jobs/permission-card-delivery.js';
 import {
@@ -109,17 +108,6 @@ export function configureRuntimeSetupPausePermissions(input: {
     getCredentialBroker: input.app.getCredentialBroker,
     getBrowserStatus: input.getBrowserStatus,
     publishRuntimeEvent: input.publishRuntimeEvent,
-    sendQueuedReceipt: (job, recoveryTransitionId) =>
-      notifySchedulerPermissionRecovery({
-        job,
-        recoveryTransitionId,
-        sendMessage: (jid, text, options) =>
-          input.channelWiring.sendMessage(jid, text, {
-            durability: 'required',
-            throwOnMissing: true,
-            ...(options ? { messageOptions: options } : {}),
-          }),
-      }),
     notifySetupRequired: ({ job, setupState, previousFingerprint }) =>
       notifyJobSetupRequired({
         currentJob: job,

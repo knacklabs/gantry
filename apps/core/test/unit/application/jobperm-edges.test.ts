@@ -17,11 +17,8 @@ const telegramCardBot = vi.hoisted(() => {
 });
 vi.mock('@core/runner/permission-ipc-client.js', () => ({
   requestPermissionApprovalViaIpc,
+  requestPermissionApproval,
 }));
-vi.mock(
-  '@core/adapters/llm/anthropic-claude-agent/runner/permission-callback.js',
-  () => ({ requestPermissionApproval }),
-);
 vi.mock('@core/channels/telegram/bot-setup.js', () => ({
   createTelegramBotRuntime: () => telegramCardBot.bot,
   registerTelegramBotCommands: vi.fn(),
@@ -299,7 +296,7 @@ it('renders an expired once row without decision actions', async () => {
   ).toEqual([]);
 });
 
-it('bounds expired retire rows with an overflow receipt', () => {
+it('keeps the newest three expired requests as the retire receipt', () => {
   const now = '2026-08-24T00:00:00.000Z';
   const state = {
     card: initialCard({ appId: 'default', jobId: 'job-many-expired' }, now),
@@ -309,17 +306,22 @@ it('bounds expired retire rows with an overflow receipt', () => {
         ({
           id: `need-${index}`,
           state: 'cancelled',
-          expiredAt: now,
+          grant: 'once',
+          expiredAt: `2026-08-24T00:00:${String(index).padStart(2, '0')}.000Z`,
+          updatedAt: `2026-08-24T00:00:${String(index).padStart(2, '0')}.000Z`,
           displayLabel: `Command ${index}`,
           createdAt: now,
         }) as JobPermissionNeedRecord,
     ),
   };
   reviseLivingCard(state, { maxRows: 10, maxGrantAtomsPerRow: 20 }, now);
-  expect(state.card.revisions.at(-1)!.retiredRows).toHaveLength(20);
-  expect(state.card.revisions.at(-1)!.retiredRows!.at(-1)).toEqual({
-    label: 'and 6 more',
-  });
+  const latest = state.card.revisions.at(-1)!;
+  expect(latest.retiredRows).toEqual([
+    { label: 'Command 22' },
+    { label: 'Command 23' },
+    { label: 'Command 24' },
+  ]);
+  expect(latest.representedNeeds).toEqual([]);
 });
 
 function jobPermissionAffordances(
@@ -539,95 +541,135 @@ async function expectProviderAckAfterDurableAcceptance(
   });
   const onMessageAction = vi.fn(async () => durableAcceptance);
   const acknowledge = vi.fn(async () => undefined);
-  let pending: Promise<void>;
-  if (provider === 'telegram') {
-    telegramCardBot.handlers.clear();
-    const channel = new TelegramChannel('test-token', {
-      onMessage: vi.fn(),
-      onChatMetadata: vi.fn(),
-      providerAccountId: 'telegram-account',
-      onMessageAction,
-    });
-    await channel.connect({ inbound: false, interactionCallbacks: true });
-    const callback = telegramCardBot.handlers.get('callback_query:data');
-    expect(callback).toBeTypeOf('function');
-    pending = callback!({
-      callbackQuery: {
-        data: actionToken,
-        message: { chat: { id: 100 }, message_id: 10 },
-      },
-      chat: { id: 100 },
-      from: { id: 'approver' },
-      answerCallbackQuery: acknowledge,
-    });
-  } else if (provider === 'slack') {
-    let callback: ((args: any) => Promise<void>) | undefined;
-    registerSlackMessageActionHandler(
-      {
-        action: (_name, handler) => {
-          callback = handler;
+  let pending: Promise<void> | undefined;
+  let restoreFetch: (() => void) | undefined;
+  try {
+    if (provider === 'telegram') {
+      telegramCardBot.handlers.clear();
+      const channel = new TelegramChannel('test-token', {
+        onMessage: vi.fn(),
+        onChatMetadata: vi.fn(),
+        providerAccountId: 'telegram-account',
+        onMessageAction,
+      });
+      await channel.connect({ inbound: false, interactionCallbacks: true });
+      const callback = telegramCardBot.handlers.get('callback_query:data');
+      expect(callback).toBeTypeOf('function');
+      pending = callback!({
+        callbackQuery: {
+          data: actionToken,
+          message: { chat: { id: 100 }, message_id: 10 },
         },
-        client: {
-          chat: {
-            postEphemeral: vi.fn(async () => undefined),
-            update: vi.fn(async () => undefined),
+        chat: { id: 100 },
+        from: { id: 'approver' },
+        answerCallbackQuery: acknowledge,
+      });
+    } else if (provider === 'slack') {
+      let callback: ((args: any) => Promise<void>) | undefined;
+      registerSlackMessageActionHandler(
+        {
+          action: (_name, handler) => {
+            callback = handler;
+          },
+          client: {
+            chat: {
+              postEphemeral: vi.fn(async () => undefined),
+              update: vi.fn(async () => undefined),
+            },
           },
         },
-      },
-      { onMessageAction, providerAccountId: 'slack-account' },
+        { onMessageAction, providerAccountId: 'slack-account' },
+      );
+      pending = callback!({
+        ack: acknowledge,
+        action: {
+          value: JSON.stringify({
+            kind: 'job_permission_decision',
+            actionToken,
+          }),
+        },
+        body: {
+          channel: { id: 'C100' },
+          message: { ts: '10' },
+          user: { id: 'approver' },
+        },
+      });
+    } else {
+      const handler = new DiscordInteractionHandler({
+        botToken: 'test-token',
+        applicationId: 'app',
+        opts: { onMessage: vi.fn(), onChatMetadata: vi.fn(), onMessageAction },
+        postMessage: vi.fn(async () => ({ id: '10' })),
+        sendMessage: vi.fn(async () => ({})),
+        resolveInteractionConversationContext: vi.fn(async () => ({
+          conversationJid: 'dc:100',
+        })),
+      });
+      // Fake Discord at HTTP so both the initial defer and final receipt run.
+      const fetch = vi
+        .spyOn(globalThis, 'fetch')
+        .mockImplementation(async (url, init) => {
+          if (
+            String(url) ===
+            'https://discord.com/api/v10/interactions/interaction-1/test-token/callback'
+          ) {
+            expect(init?.method).toBe('POST');
+            expect(JSON.parse(String(init?.body))).toMatchObject({
+              type: 5,
+              data: { flags: 64 },
+            });
+            return new Response(null, { status: 204 });
+          }
+          if (
+            String(url) ===
+            'https://discord.com/api/v10/webhooks/app/test-token/messages/@original'
+          ) {
+            expect(init?.method).toBe('PATCH');
+            expect(JSON.parse(String(init?.body))).toMatchObject({
+              content: 'Decision received.',
+            });
+            await acknowledge();
+            return new Response(null, { status: 204 });
+          }
+          throw new Error(`Unexpected Discord request: ${String(url)}`);
+        });
+      restoreFetch = () => fetch.mockRestore();
+      pending = handler.handleInteraction({
+        id: 'interaction-1',
+        token: 'test-token',
+        channel_id: '100',
+        type: 3,
+        data: { custom_id: actionToken },
+        member: { user: { id: 'approver' } },
+        message: { id: '10' },
+      } as never);
+    }
+    // Observe rejection immediately, even when an assertion fails before await pending.
+    void pending.catch(() => undefined);
+    await vi.waitFor(() => expect(onMessageAction).toHaveBeenCalledOnce());
+    expect(onMessageAction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: 'job_permission_decision',
+        userId: 'approver',
+        messageId: '10',
+        actionToken,
+      }),
     );
-    pending = callback!({
-      ack: acknowledge,
-      action: {
-        value: JSON.stringify({
-          kind: 'job_permission_decision',
-          actionToken,
-        }),
-      },
-      body: {
-        channel: { id: 'C100' },
-        message: { ts: '10' },
-        user: { id: 'approver' },
-      },
-    });
-  } else {
-    const handler = new DiscordInteractionHandler({
-      botToken: 'test-token',
-      applicationId: 'app',
-      opts: { onMessage: vi.fn(), onChatMetadata: vi.fn(), onMessageAction },
-      postMessage: vi.fn(async () => ({ id: '10' })),
-      sendMessage: vi.fn(async () => ({})),
-      resolveInteractionConversationContext: vi.fn(async () => ({
-        conversationJid: 'dc:100',
-      })),
-    });
-    vi.spyOn(handler as any, 'ackInteraction').mockImplementation(acknowledge);
-    pending = handler.handleInteraction({
-      id: 'interaction-1',
-      token: 'test-token',
-      channel_id: '100',
-      type: 3,
-      data: { custom_id: actionToken },
-      member: { user: { id: 'approver' } },
-      message: { id: '10' },
-    } as never);
+    expect(
+      acknowledge,
+      `${provider} acknowledged before durable acceptance`,
+    ).not.toHaveBeenCalled();
+    accept();
+    await pending;
+    expect(acknowledge).toHaveBeenCalledOnce();
+  } finally {
+    accept();
+    try {
+      await pending;
+    } finally {
+      restoreFetch?.();
+    }
   }
-  await vi.waitFor(() => expect(onMessageAction).toHaveBeenCalledOnce());
-  expect(onMessageAction).toHaveBeenCalledWith(
-    expect.objectContaining({
-      kind: 'job_permission_decision',
-      userId: 'approver',
-      messageId: '10',
-      actionToken,
-    }),
-  );
-  expect(
-    acknowledge,
-    `${provider} acknowledged before durable acceptance`,
-  ).not.toHaveBeenCalled();
-  accept();
-  await pending;
-  expect(acknowledge).toHaveBeenCalledOnce();
 }
 
 it('jobperm-1-t3-hard-boundary-class', async () => {
@@ -675,6 +717,12 @@ it('jobperm-1-t3-hard-boundary-class', async () => {
     }),
   ).toEqual({ reformulation });
 
+  // The host owns Claude's hard-boundary decision; the runner forwards it.
+  requestPermissionApproval.mockResolvedValueOnce({
+    approved: false,
+    mode: 'cancel',
+    reason: REMOTE_CONTENT_EXECUTION_REFORMULATION_MESSAGE,
+  });
   const anthropicCanUseTool = createCanUseToolCallback({
     agentInput: {
       runMode: 'execute',
@@ -708,10 +756,17 @@ it('jobperm-1-t3-hard-boundary-class', async () => {
     } as never),
   ).resolves.toEqual({
     behavior: 'deny',
-    message: REMOTE_CONTENT_EXECUTION_REFORMULATION_MESSAGE,
-    interrupt: false,
+    message: `Permission denied: ${REMOTE_CONTENT_EXECUTION_REFORMULATION_MESSAGE}`,
+    interrupt: true,
   });
-  expect(requestPermissionApproval).not.toHaveBeenCalled();
+  expect(requestPermissionApproval).toHaveBeenCalledWith(
+    expect.objectContaining({
+      invocationId: 'tool-use-1',
+      toolInput: { command: 'GODEBUG=netdns=go sh /tmp/install.sh' },
+      hostInjectedCommandPrefix: 'GODEBUG=netdns=go',
+      suggestions: undefined,
+    }),
+  );
 
   const deepAgentsTool = createGantryShellTool({
     workspaceFolder: 'group',

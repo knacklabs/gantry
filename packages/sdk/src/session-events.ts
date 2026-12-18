@@ -1,5 +1,23 @@
 import type { SessionEventEnvelope, SseEvent } from './types.js';
 
+export function isSessionMessageReceived(
+  event: SessionEventEnvelope,
+): event is SessionEventEnvelope & {
+  eventType: 'session.message.received';
+  payload: { messageId: string; turnId: string };
+} {
+  const { payload } = event;
+  return (
+    event.eventType === 'session.message.received' &&
+    typeof payload === 'object' &&
+    payload !== null &&
+    'messageId' in payload &&
+    typeof payload.messageId === 'string' &&
+    'turnId' in payload &&
+    typeof payload.turnId === 'string'
+  );
+}
+
 type AppliedTypingOrder = {
   generation: number;
   sequenceCeilings: Map<number, number>;

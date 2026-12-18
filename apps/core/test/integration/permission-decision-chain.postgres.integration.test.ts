@@ -4,7 +4,16 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import * as pgSchema from '@core/adapters/storage/postgres/schema/index.js';
 import { createGantryShellTool } from '@core/adapters/llm/deepagents-langchain/runner/gantry-shell-tool.js';
@@ -23,6 +32,8 @@ import {
   findDurablePermissionInteractionByRequestId,
 } from '@core/application/interactions/pending-interaction-durability.js';
 import { createPermissionApprovalRequester } from '@core/channels/permission-approval-requester.js';
+import { beginDurablePermissionInteraction } from '@core/application/interactions/durable-interaction-handler.js';
+import { synthesizeHostPermissionSuggestions } from '@core/application/permissions/permission-suggestion-synthesis.js';
 import { createAgentToolRuleSettingsMirror } from '@core/config/settings/agent-tool-rule-settings-mirror.js';
 import { GANTRY_HOME, RUNTIME_SETTINGS_PATH } from '@core/config/index.js';
 import {
@@ -42,6 +53,10 @@ import type {
   PermissionApprovalRequest,
 } from '@core/domain/types.js';
 import { createIpcAuthEnvelope } from '@core/runtime/ipc-auth.js';
+import {
+  registerPermissionRunRestriction,
+  unregisterPermissionRunRestriction,
+} from '@core/runtime/permission-decision-coordinator.js';
 import type { IpcDeps } from '@core/runtime/ipc-domain-types.js';
 import {
   interactionInFlightKey,
@@ -207,6 +222,23 @@ maybeDescribe('permission decision durable IPC chain (Postgres)', () => {
     });
   }, 60_000);
 
+  beforeEach(() => {
+    registerPermissionRunRestriction({
+      sourceAgentFolder: AGENT_FOLDER,
+      responseKeyId: ipcAuth.responseKeyId,
+      hideAuthorityTools: false,
+      runKind: 'interactive',
+    });
+  });
+
+  afterEach(() => {
+    if (ipcAuth)
+      unregisterPermissionRunRestriction({
+        sourceAgentFolder: AGENT_FOLDER,
+        responseKeyId: ipcAuth.responseKeyId,
+      });
+  });
+
   afterAll(async () => {
     configurePendingInteractionDurability(null);
     configurePendingInteractionPermissionPersistence(null);
@@ -338,6 +370,8 @@ maybeDescribe('permission decision durable IPC chain (Postgres)', () => {
     sendMessage?: IpcDeps['sendMessage'];
     classifierConsult?: IpcDeps['classifierConsult'];
     getPermissionRuntimeSettings?: IpcDeps['getPermissionRuntimeSettings'];
+    conversationRoutes?: IpcDeps['conversationRoutes'];
+    beforeProcess?: (request: ParsedPermissionIpcRequest) => Promise<void>;
   }): Promise<Omit<DriveResult, 'decision'>> {
     const requestPath = await waitForPermissionRequest();
     const claimed = runnerControl.claimRequest(
@@ -347,6 +381,7 @@ maybeDescribe('permission decision durable IPC chain (Postgres)', () => {
     );
     const rawRequest = claimed.raw as Record<string, unknown>;
     const request = parsePermissionIpcRequest(rawRequest, AGENT_FOLDER);
+    await input.beforeProcess?.(request);
 
     const logs: CapturedLog[] = [];
     const logger = {
@@ -362,7 +397,17 @@ maybeDescribe('permission decision durable IPC chain (Postgres)', () => {
     };
     const deps: IpcDeps = {
       sendMessage: input.sendMessage ?? vi.fn(async () => undefined),
-      conversationRoutes: () => ({}),
+      // The live route binding the agent to the chain's conversation.
+      conversationRoutes:
+        input.conversationRoutes ??
+        (() => ({
+          [TARGET_JID]: {
+            name: 'Permission chain',
+            folder: AGENT_FOLDER,
+            trigger: '',
+            added_at: new Date(0).toISOString(),
+          },
+        })),
       registerGroup: async () => undefined,
       syncGroups: async () => undefined,
       getAvailableGroups: () => [],
@@ -412,6 +457,8 @@ maybeDescribe('permission decision durable IPC chain (Postgres)', () => {
     sendMessage?: IpcDeps['sendMessage'];
     classifierConsult?: IpcDeps['classifierConsult'];
     getPermissionRuntimeSettings?: IpcDeps['getPermissionRuntimeSettings'];
+    conversationRoutes?: IpcDeps['conversationRoutes'];
+    beforeProcess?: (request: ParsedPermissionIpcRequest) => Promise<void>;
   }): Promise<DriveResult> {
     const decisionPromise = requestPermissionApprovalViaIpc(
       clientEnv(input.env),
@@ -586,6 +633,18 @@ maybeDescribe('permission decision durable IPC chain (Postgres)', () => {
       ),
     });
     const releaseRunSlot = await acquireRunSlot(jobId, 1, { runId });
+    unregisterPermissionRunRestriction({
+      sourceAgentFolder: AGENT_FOLDER,
+      responseKeyId: ipcAuth.responseKeyId,
+    });
+    registerPermissionRunRestriction({
+      sourceAgentFolder: AGENT_FOLDER,
+      responseKeyId: ipcAuth.responseKeyId,
+      hideAuthorityTools: false,
+      runKind: 'scheduled',
+      jobId,
+      runId,
+    });
     const runnerDecision = requestPermissionApprovalViaIpc(
       clientEnv({
         jobId,
@@ -800,94 +859,103 @@ maybeDescribe('permission decision durable IPC chain (Postgres)', () => {
     ).toEqual([]);
   }, 60_000);
 
-  it('converts a signed unattended YOLO denylist hit into terminal deny evidence without prompting or execution', async () => {
-    // Attended ask/event behavior is already covered by
-    // permission-classifier.test.ts:868-941; this covers only unattended IPC.
-    const sideEffectPath = path.join(ipcBaseDir, 'must-not-exist');
-    const command = `touch ${sideEffectPath}`;
-    const requestPermissionApproval = vi.fn(async () => ({
-      approved: false,
-      mode: 'cancel' as const,
-      decidedBy: APPROVER,
-      decisionClassification: 'user_reject' as const,
-    }));
-    const classifierConsult = vi.fn();
-    const permissionEnv = clientEnv({
-      permissionLane: 'autonomous',
-      permissionRequestTimeoutMs: 0,
-      permissionMode: 'auto',
-    });
-    const tool = createGantryShellTool({
-      workspaceFolder: AGENT_FOLDER,
-      memoryBlock: '',
-      configuredAllowedTools: [],
-      gateContext: { conversationId: TARGET_JID },
-      permissionEnv,
-      lockedAccessPreset: false,
-      cwd: ipcBaseDir,
-    });
-    const toolResultPromise = tool.invoke({ command } as never);
-    const result = await processNextSignedPermission({
-      requestPermissionApproval,
-      classifierConsult,
-      getPermissionRuntimeSettings: () =>
-        ({
-          agents: {
-            [AGENT_FOLDER]: {
-              permissionMode: 'auto',
-              capabilities: [],
-            },
-          },
-          permissions: {
-            autoMode: {},
-            yoloMode: {
-              enabled: true,
-              denylist: [command],
-              denylistPaths: [],
-            },
-          },
-          memory: { llm: { models: { extractor: 'haiku' } } },
-        }) as never,
-    });
-    const toolResult = await toolResultPromise;
-
-    expect(requestPermissionApproval).not.toHaveBeenCalled();
-    expect(classifierConsult).not.toHaveBeenCalled();
-    expect(fs.existsSync(sideEffectPath)).toBe(false);
-    expect(JSON.stringify(toolResult)).toContain('Permission denied');
-    expect(JSON.stringify(toolResult)).toContain(
-      'YOLO-mode denylist rule matched',
-    );
-
-    const pending = await interactionRow(result.request.requestId);
-    expect(pending).toMatchObject({
-      status: 'cancelled',
-      resolutionJson: {
+  it.each(['YOLO denylist', 'protected settings'] as const)(
+    'converts a signed unattended %s write into terminal deny evidence without prompting or execution',
+    async (boundary) => {
+      // Attended ask/event behavior is already covered by
+      // permission-classifier.test.ts:868-941; this covers only unattended IPC.
+      const sideEffectPath = path.join(
+        ipcBaseDir,
+        boundary === 'protected settings' ? 'settings.yaml' : 'must-not-exist',
+      );
+      const command = `touch ${sideEffectPath}`;
+      const requestPermissionApproval = vi.fn(async () => ({
         approved: false,
-        mode: 'cancel',
-      },
-    });
-    expect(await permissionDecisionRow(result.request.requestId)).toMatchObject(
-      {
+        mode: 'cancel' as const,
+        decidedBy: APPROVER,
+        decisionClassification: 'user_reject' as const,
+      }));
+      const classifierConsult = vi.fn();
+      const permissionEnv = clientEnv({
+        permissionLane: 'autonomous',
+        permissionRequestTimeoutMs: 0,
+        permissionMode: 'auto',
+      });
+      const tool = createGantryShellTool({
+        workspaceFolder: AGENT_FOLDER,
+        memoryBlock: '',
+        configuredAllowedTools: [],
+        gateContext: { conversationId: TARGET_JID },
+        permissionEnv,
+        lockedAccessPreset: false,
+        cwd: ipcBaseDir,
+      });
+      const toolResultPromise = tool.invoke({ command } as never);
+      const result = await processNextSignedPermission({
+        requestPermissionApproval,
+        classifierConsult,
+        getPermissionRuntimeSettings: () =>
+          ({
+            agents: {
+              [AGENT_FOLDER]: {
+                permissionMode: 'auto',
+                capabilities: [],
+              },
+            },
+            permissions: {
+              autoMode: {},
+              yoloMode: {
+                enabled: true,
+                denylist: boundary === 'YOLO denylist' ? [command] : [],
+                denylistPaths: [],
+              },
+            },
+            memory: { llm: { models: { extractor: 'haiku' } } },
+          }) as never,
+      });
+      const toolResult = await toolResultPromise;
+
+      expect(requestPermissionApproval).not.toHaveBeenCalled();
+      expect(classifierConsult).not.toHaveBeenCalled();
+      expect(fs.existsSync(sideEffectPath)).toBe(false);
+      expect(JSON.stringify(toolResult)).toContain('Permission denied');
+      expect(JSON.stringify(toolResult)).toContain(
+        boundary === 'YOLO denylist'
+          ? 'YOLO-mode denylist rule matched'
+          : 'Denied by Gantry tool execution policy',
+      );
+
+      const pending = await interactionRow(result.request.requestId);
+      expect(pending).toMatchObject({
+        status: 'cancelled',
+        resolutionJson: {
+          approved: false,
+          mode: 'cancel',
+        },
+      });
+      expect(
+        await permissionDecisionRow(result.request.requestId),
+      ).toMatchObject({
         effect: 'deny',
-      },
-    );
-    const events = await runtimeEvents(result.request.requestId);
-    expect(events.map((event) => event.eventType)).toEqual([
-      RUNTIME_EVENT_TYPES.INTERACTION_PENDING,
-      RUNTIME_EVENT_TYPES.PERMISSION_REQUESTED,
-      RUNTIME_EVENT_TYPES.PERMISSION_CANCELLED,
-      RUNTIME_EVENT_TYPES.PERMISSION_FINAL_OUTCOME,
-    ]);
-    expect(events[2]?.payload).toMatchObject({
-      decision: 'cancelled',
-      decidedBy: 'hard_deny',
-    });
-    expect(events.at(-1)?.payload).toMatchObject({ approved: false });
-    expect(events.map((event) => event.eventType)).not.toContain(
-      RUNTIME_EVENT_TYPES.PERMISSION_DENIED,
-    );
-  }, 60_000);
+      });
+      const events = await runtimeEvents(result.request.requestId);
+      expect(events.map((event) => event.eventType)).toEqual([
+        RUNTIME_EVENT_TYPES.INTERACTION_PENDING,
+        RUNTIME_EVENT_TYPES.PERMISSION_REQUESTED,
+        RUNTIME_EVENT_TYPES.PERMISSION_CANCELLED,
+        RUNTIME_EVENT_TYPES.PERMISSION_FINAL_OUTCOME,
+      ]);
+      expect(events[2]?.payload).toMatchObject({
+        decision: 'cancelled',
+        decidedBy: 'hard_deny',
+      });
+      expect(events.at(-1)?.payload).toMatchObject({ approved: false });
+      expect(events.map((event) => event.eventType)).not.toContain(
+        RUNTIME_EVENT_TYPES.PERMISSION_DENIED,
+      );
+    },
+    60_000,
+  );
 
   it('rejects a late approval after a claimed runner request is cancelled through the durable lane', async () => {
     let promptActive = false;
@@ -976,12 +1044,12 @@ maybeDescribe('permission decision durable IPC chain (Postgres)', () => {
     process.env.GANTRY_INTERACTIVE_PERMISSION_TIMEOUT_MS = '0';
     vi.resetModules();
     const { requestPermissionApproval } =
-      await import('@core/adapters/llm/anthropic-claude-agent/runner/permission-callback.js');
+      await import('@core/runner/permission-ipc-client.js');
     const controller = new AbortController();
     const runnerDecision = requestPermissionApproval({
       appId: APP_ID,
       agentId: AGENT_ID,
-      workspaceFolder: AGENT_FOLDER,
+      agentFolder: AGENT_FOLDER,
       targetJid: TARGET_JID,
       toolName: 'Bash',
       toolInput: { command: 'git status --short' },
@@ -1087,4 +1155,157 @@ maybeDescribe('permission decision durable IPC chain (Postgres)', () => {
       (await runtimeEvents(request.requestId)).map((event) => event.eventType),
     ).not.toContain(RUNTIME_EVENT_TYPES.PERMISSION_PERSISTED);
   }, 60_000);
+
+  it.each(
+    (['allow_once', 'allow_persistent_rule'] as const).flatMap((mode) =>
+      (['connected', 'removed', 'rebound'] as const).map((route) => ({
+        mode,
+        route,
+      })),
+    ),
+  )(
+    'checks the $route conversation route before replaying a recorded $mode answer',
+    async ({ mode, route }) => {
+      // The human has answered, but the host restarted before applying it.
+      // Record this restart seam through the same durable prompt and callback
+      // APIs as the real requester, rather than supplying a repository answer.
+      let recordedClaim: unknown;
+      let pendingBefore: Awaited<ReturnType<typeof interactionRow>>;
+      let routes: ReturnType<NonNullable<IpcDeps['conversationRoutes']>> = {
+        [TARGET_JID]: {
+          name: 'Permission chain',
+          folder: AGENT_FOLDER,
+          trigger: '',
+          added_at: new Date(0).toISOString(),
+        },
+      };
+      const rulesBefore = await runtime.service.db
+        .select()
+        .from(pgSchema.permissionRulesPostgres);
+      const bindingsBefore = await runtime.service.db
+        .select()
+        .from(pgSchema.agentToolBindingsPostgres);
+      const grantsBefore = await runtime.service.db
+        .select()
+        .from(pgSchema.transientGrantsPostgres);
+      const promptsBefore = await runtime.service.db
+        .select()
+        .from(pgSchema.permissionPromptsPostgres);
+      const requestPermissionApproval = vi.fn(async () => {
+        throw new Error('A recorded human answer must not open another prompt');
+      });
+      const result = await driveSignedPermission({
+        options: {
+          agentFolder: AGENT_FOLDER,
+          toolName: 'Bash',
+          toolInput: {
+            command: `/usr/local/bin/permission-replay-${mode}-${route} --daily`,
+          },
+        },
+        requestPermissionApproval,
+        conversationRoutes: () => routes,
+        beforeProcess: async (request) => {
+          request.suggestions = synthesizeHostPermissionSuggestions(
+            request.toolName,
+            request.toolInput,
+          );
+          await beginDurablePermissionInteraction({
+            request,
+            sourceAgentFolder: AGENT_FOLDER,
+            payload: { request },
+          });
+          const recorded = await buttonDecision(mode)(request);
+          expect(recorded).toMatchObject({
+            kind: 'decision',
+            decision: { approved: true, mode, decidedBy: APPROVER },
+          });
+          recordedClaim =
+            (await runtime.repositories.workerCoordination.findPendingPermissionPromptByMember(
+              {
+                appId: APP_ID,
+                sourceAgentFolder: AGENT_FOLDER,
+                requestId: request.requestId,
+              },
+            ))!.prompt.claim;
+          pendingBefore = await interactionRow(request.requestId);
+          if (route === 'removed') routes = {};
+          if (route === 'rebound') {
+            routes = {
+              [TARGET_JID]: {
+                name: 'A different agent',
+                folder: 'another_agent',
+                trigger: '',
+                added_at: new Date(0).toISOString(),
+              },
+            };
+          }
+        },
+      });
+      expect(requestPermissionApproval).not.toHaveBeenCalled();
+      const stored =
+        await runtime.repositories.workerCoordination.findPendingPermissionPrompt(
+          {
+            scope: {
+              appId: APP_ID,
+              sourceAgentFolder: AGENT_FOLDER,
+              interactionId: result.request.requestId,
+            },
+            includeTerminalSettlement: true,
+          },
+        );
+      expect(stored!.prompt.claim).toEqual(recordedClaim);
+      expect(stored!.prompt.claim!.intent).toMatchObject({
+        mode,
+        approverRef: APPROVER,
+      });
+      expect(
+        await runtime.service.db
+          .select()
+          .from(pgSchema.permissionPromptsPostgres),
+      ).toHaveLength(promptsBefore.length + 1);
+      if (route === 'connected') {
+        expect(result.decision).toMatchObject({
+          approved: true,
+          mode,
+          decidedBy: APPROVER,
+        });
+        expect((await interactionRow(result.request.requestId)).status).toBe(
+          'resolved',
+        );
+        if (mode === 'allow_persistent_rule') {
+          expect(
+            await runtime.service.db
+              .select()
+              .from(pgSchema.agentToolBindingsPostgres),
+          ).toHaveLength(bindingsBefore.length + 1);
+        }
+      } else {
+        // A signed transport refusal does not replace the human's recorded mode.
+        expect(result.decision.approved).toBe(false);
+        expect(result.decision.reason).toContain(
+          "Reconnect this conversation's agent, then retry.",
+        );
+        expect(stored!.prompt.settlementState).toBe('claimed');
+        expect(await interactionRow(result.request.requestId)).toEqual(
+          pendingBefore!,
+        );
+        expect(
+          await runtime.service.db
+            .select()
+            .from(pgSchema.permissionRulesPostgres),
+        ).toEqual(rulesBefore);
+        expect(
+          await runtime.service.db
+            .select()
+            .from(pgSchema.agentToolBindingsPostgres),
+        ).toEqual(bindingsBefore);
+        expect(
+          await runtime.service.db
+            .select()
+            .from(pgSchema.transientGrantsPostgres),
+        ).toEqual(grantsBefore);
+      }
+    },
+    60_000,
+  );
 });

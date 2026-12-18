@@ -20,6 +20,7 @@ import {
 import { resolveWorkspaceFolderPath } from '../platform/workspace-folder.js';
 import { computeAttachmentIpcAuthToken } from './ipc-auth.js';
 import { modelInputModalities } from '../shared/model-catalog.js';
+import { currentTurnRequest } from '../application/interactions/pending-interaction-permission-envelope.js';
 
 const SANDBOX_RUNTIME_GO_DNS = 'netdns=go';
 // Host env projection for the DeepAgents shell tool. Returns the enable flag the
@@ -55,6 +56,29 @@ export type RunnerAgentInput = Omit<AgentInput, 'toolPolicyRules'> & {
     proxyUrl?: string;
   };
 };
+// Read the current message before bounding the permission context. Conversation
+// history can occupy the entire summary budget before the person's request.
+export function currentRequestFromPrompt(prompt: string): string {
+  const current = /<current_message\b[^>]*>([\s\S]*?)<\/current_message>/.exec(
+    prompt,
+  )?.[1];
+  const messages = [
+    ...(current ?? prompt).matchAll(/<message\b[^>]*>([\s\S]*?)<\/message>/g),
+  ];
+  if (current === undefined && !messages.length) return prompt.trim();
+  const request = messages.length
+    ? messages.map((message) => message[1]).join('\n')
+    : (current ?? prompt);
+  return request
+    .replace(/<quoted_message\b[^>]*>[\s\S]*?<\/quoted_message>/g, '')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&quot;/g, '"')
+    .replace(/&gt;/g, '>')
+    .replace(/&lt;/g, '<')
+    .replace(/&amp;/g, '&')
+    .trim();
+}
+
 export function buildBaseRunnerEnv(input: {
   hostEnv: NodeJS.ProcessEnv;
   preparedEnv: NodeJS.ProcessEnv;
@@ -83,7 +107,6 @@ export function buildBaseRunnerEnv(input: {
   parentTaskId?: string;
   runLeaseToken?: string;
   runLeaseFencingVersion?: number;
-  liveStopActionToken?: string;
   browserIpcAuthToken?: string;
   memoryIpcAuthToken: string;
   memoryIpcAllowedActions: readonly string[];
@@ -170,9 +193,6 @@ export function buildBaseRunnerEnv(input: {
           ),
         }
       : {}),
-    ...(input.liveStopActionToken
-      ? { GANTRY_LIVE_STOP_ACTION_TOKEN: input.liveStopActionToken }
-      : {}),
     ...(input.browserIpcAuthToken
       ? { GANTRY_BROWSER_IPC_AUTH_TOKEN: input.browserIpcAuthToken }
       : {}),
@@ -193,7 +213,10 @@ export function buildBaseRunnerEnv(input: {
     GANTRY_PERMISSION_MODE:
       input.permissionMode === 'auto_strict' ? 'auto' : input.permissionMode,
     GANTRY_PERMISSION_LANE: input.permissionLane,
-    GANTRY_TURN_INTENT_SUMMARY: input.turnIntentSummary.slice(0, 1_500),
+    // The person's request, taken before the cap so context can't push it out.
+    GANTRY_TURN_INTENT_SUMMARY: (
+      currentTurnRequest(input.turnIntentSummary) ?? input.turnIntentSummary
+    ).slice(0, 1_500),
     GANTRY_INTERACTIVE_PERMISSION_TIMEOUT_MS: String(input.permissionTimeoutMs),
     GANTRY_PERMISSION_TIMEOUT_MS: String(input.permissionTimeoutMs),
     GANTRY_EGRESS_PROXY_URL: input.egressProxyUrl,

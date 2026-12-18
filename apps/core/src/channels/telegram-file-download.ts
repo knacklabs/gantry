@@ -1,11 +1,24 @@
+import type { InboundAttemptContext } from '../domain/ports/inbound-events.js';
 import {
   createInboundAttachmentStorageRef,
   writeInboundAttachment,
-  type InboundAttachmentReader,
 } from '../shared/inbound-attachment-writer.js';
 import { logger } from '../infrastructure/logging/logger.js';
 
 export const TELEGRAM_MAX_DOWNLOAD_BYTES = 50 * 1024 * 1024;
+
+export function checkTelegramBudget(
+  context: Pick<InboundAttemptContext, 'signal' | 'remainingMs'>,
+) {
+  context.signal.throwIfAborted();
+  if (context.remainingMs() <= 0)
+    throw new Error('Telegram unpack deadline expired');
+}
+
+export interface TelegramDownloadedFile {
+  filePath: string;
+  storageRef: string;
+}
 
 export interface TelegramDownloadResponse {
   body?: {
@@ -21,7 +34,9 @@ export async function writeTelegramFetchResponseToFile(
   response: TelegramDownloadResponse,
   workspaceRoot: string,
   filename: string,
+  signal?: AbortSignal,
 ): Promise<string | null> {
+  signal?.throwIfAborted();
   const declaredLength = Number(response.headers?.get('content-length'));
   if (
     Number.isFinite(declaredLength) &&
@@ -66,7 +81,12 @@ export async function writeTelegramFetchResponseToFile(
   const result = await writeInboundAttachment({
     workspaceRoot,
     workspaceRelativePath: storageRef,
-    content: reader as InboundAttachmentReader,
+    content: {
+      read: () => {
+        signal?.throwIfAborted();
+        return reader.read();
+      },
+    },
     maxBytes: TELEGRAM_MAX_DOWNLOAD_BYTES,
   });
   if (result.status === 'too-large') {

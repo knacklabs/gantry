@@ -1,3 +1,4 @@
+import { completeShellActions } from '../domain/permission-deterministic-rails.js';
 import type { AppId } from '../domain/app/app.js';
 import type { RuntimeEventPublishInput } from '../domain/events/events.js';
 import { RUNTIME_EVENT_TYPES } from '../domain/events/runtime-event-types.js';
@@ -78,6 +79,7 @@ export interface PermissionClassifierInput {
   turnIntentSummary: string;
   canonicalToolName: string;
   toolInput: unknown;
+  commandSummary?: string[];
   policyDecisionReason: string;
   approvedCapabilityIds: string[];
   recentlyApprovedExactToolShape?: boolean;
@@ -303,15 +305,20 @@ export async function consultPermissionClassifierBeforePrompt(
   const pathTruncated = shellRequest
     ? incompletePaths.some((path) => path === 'command' || path === 'cmd')
     : incompletePaths.length > 0;
-  const inputTruncated =
+  const shortened =
     pathTruncated ||
     serializePermissionClassifierToolInput(classifierToolInput).truncated;
+  const commandSummary =
+    shellRequest && shellInput && shortened
+      ? completeShellActions.get(shellInput)?.summary
+      : undefined;
+  const inputTruncated = shortened && !commandSummary;
   // The denylist must judge the same normalized command the gate and
   // classifier see — host-injected env prefixes must not mask a match.
   // prettier-ignore
   const yoloDenylistMatch = yolo.evaluateYoloModeDenylist({ settings: input.yoloMode, toolName: input.canonicalToolName, toolInput: classifierToolInput });
   const deterministicGate =
-    inputTruncated || yoloDenylistMatch
+    inputTruncated || commandSummary || yoloDenylistMatch
       ? undefined
       : evaluateAutoPermissionReadOnlyGate({
           canonicalToolName: input.canonicalToolName,
@@ -380,6 +387,7 @@ export async function consultPermissionClassifierBeforePrompt(
             turnIntentSummary: input.turnIntentSummary,
             canonicalToolName: input.canonicalToolName,
             toolInput: classifierToolInput,
+            ...(commandSummary?{commandSummary}:{}),
             policyDecisionReason: input.policyDecisionReason,
             approvedCapabilityIds: input.approvedCapabilityIds,
             recentlyApprovedExactToolShape:

@@ -1,149 +1,123 @@
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
-import { AlertTriangle, Brain, History, ShieldQuestion } from 'lucide-react';
+import { Brain, Lock } from 'lucide-react';
 
-import { useConnectionGate } from '../../../ui/compositions/connection-gate';
+import { PageContainer } from '../../../ui/compositions/page-container';
 import { PageHeader } from '../../../ui/compositions/page-header';
+import { PageState } from '../../../ui/compositions/page-state';
 import { Panel } from '../../../ui/compositions/panel';
 import { SelectField } from '../../../ui/compositions/select-field';
+import { StatusList } from '../../../ui/compositions/status-list';
 import { Badge } from '../../../ui/primitives/badge';
-import { Button } from '../../../ui/primitives/button';
-import { memoryPreviewQuery } from '../chat-queries';
+import { AgentDetailReadState } from '../../agents/detail/agent-detail-read-state';
+import { memoriesQuery } from '../chat-queries';
+import { memoryKinds } from '../chat-search';
 
-const categories = [
-  'all',
-  'Preference',
-  'Identity',
-  'Project',
-  'Relationship',
-] as const;
-const confidences = ['all', 'high', 'medium', 'low'] as const;
+const kinds = ['all', ...memoryKinds] as const;
 
 export function MemoryRoute() {
-  const search = useSearch({ from: '/memory' });
-  const navigate = useNavigate({ from: '/memory' });
-  const { data } = useQuery(memoryPreviewQuery);
-  const { requestConnection } = useConnectionGate();
-  const visible = data.filter(
-    (memory) =>
-      (search.category === 'all' || memory.category === search.category) &&
-      (search.confidence === 'all' || memory.confidence === search.confidence),
-  );
-
   return (
-    <div className="mx-auto grid w-full max-w-[1100px] gap-6">
+    <PageContainer>
       <PageHeader
-        eyebrow="Continuity"
+        eyebrow="Workspace"
         title="What I remember"
-        description="Owner-visible memory statements with confidence and provenance."
-        action={
-          <Button
-            onClick={() =>
-              requestConnection('Review all remembered information')
-            }
-          >
-            <Brain size={16} aria-hidden="true" /> Review memory
-          </Button>
-        }
+        description="Memories shared across this workspace."
       />
-
-      <div className="grid gap-3 sm:grid-cols-2">
-        <FilterSelect
-          label="Category"
-          options={categories}
-          value={search.category}
-          onChange={(category) =>
-            void navigate({ search: { ...search, category } })
-          }
-        />
-        <FilterSelect
-          label="Confidence"
-          options={confidences}
-          value={search.confidence}
-          onChange={(confidence) =>
-            void navigate({ search: { ...search, confidence } })
-          }
-        />
-      </div>
-
-      <Panel
-        title="Remembered information"
-        description={`${visible.length} of ${data.length} statements shown`}
-        action={<ShieldQuestion size={17} aria-hidden="true" />}
-      >
-        <div className="divide-y divide-border">
-          {visible.map((memory) => (
-            <article
-              className="grid gap-4 px-5 py-5 md:grid-cols-[minmax(0,1fr)_auto]"
-              key={memory.id}
-            >
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge>{memory.category}</Badge>
-                  <Badge variant={confidenceTone(memory.confidence)}>
-                    {memory.confidence} confidence
-                  </Badge>
-                </div>
-                <p className="mt-3 mb-0 text-sm leading-6 text-text">
-                  {memory.statement}
-                </p>
-                <p className="mt-2 mb-0 inline-flex items-center gap-2 text-xs text-text-muted">
-                  <History size={14} aria-hidden="true" /> {memory.provenance} ·
-                  Learned {memory.learnedAt}
-                </p>
-                {memory.contradiction ? (
-                  <div className="mt-3 flex gap-2 rounded-md border border-status-attention/40 bg-status-attention-soft p-3 text-xs leading-5 text-status-attention">
-                    <AlertTriangle
-                      className="mt-0.5 shrink-0"
-                      size={15}
-                      aria-hidden="true"
-                    />
-                    <span>{memory.contradiction}</span>
-                  </div>
-                ) : null}
-              </div>
-              <Button
-                variant="secondary"
-                onClick={() =>
-                  requestConnection(`Review memory: ${memory.statement}`)
-                }
-              >
-                Review
-              </Button>
-            </article>
-          ))}
-        </div>
-      </Panel>
-    </div>
+      <SharedMemories />
+    </PageContainer>
   );
 }
 
-function FilterSelect<T extends string>({
-  label,
-  options,
-  value,
-  onChange,
-}: {
-  label: string;
-  options: readonly T[];
-  value: T;
-  onChange: (value: T) => void;
-}) {
+function SharedMemories() {
+  const { kind } = useSearch({ from: '/memory' });
+  const navigate = useNavigate({ from: '/memory' });
+  const query = useQuery(memoriesQuery);
+  if (!query.isSuccess || query.fetchStatus === 'paused') {
+    return <AgentDetailReadState label="shared memories" query={query} />;
+  }
+  if (!query.data) {
+    return (
+      <PageState
+        kind="error"
+        icon={<Lock aria-hidden="true" />}
+        title="Access restricted"
+        description="Ask your administrator for access to shared memories."
+      />
+    );
+  }
+  if (!query.data.enabled) {
+    return (
+      <PageState
+        kind="empty"
+        icon={<Brain aria-hidden="true" />}
+        title="Memory is off"
+        description="Turn on memory in the runtime settings to see shared memories."
+      />
+    );
+  }
+
+  const { memories } = query.data;
+  const visible = memories.filter(
+    (item) => kind === 'all' || item.kind === kind,
+  );
   return (
-    <SelectField
-      label={label}
-      onValueChange={onChange}
-      options={options.map((value) => ({
-        label: value === 'all' ? `All ${label.toLowerCase()}s` : value,
-        value,
-      }))}
-      value={value}
-    />
+    <Panel
+      title="Recent memories shared across the workspace"
+      action={
+        <div className="w-full sm:w-56">
+          <SelectField
+            label="Kind"
+            options={kinds.map((value) => ({
+              value,
+              label:
+                value === 'all'
+                  ? 'All kinds'
+                  : value[0].toUpperCase() + value.slice(1),
+            }))}
+            value={kind}
+            onValueChange={(kind) => void navigate({ search: { kind } })}
+          />
+        </div>
+      }
+    >
+      {visible.length === 0 ? (
+        <PageState
+          kind="empty"
+          icon={<Brain aria-hidden="true" />}
+          title={
+            memories.length ? 'No matching memories' : 'No shared memories yet'
+          }
+          description={
+            memories.length
+              ? 'Select All kinds to see recent shared memories.'
+              : 'Check back after an employee saves a shared memory.'
+          }
+        />
+      ) : (
+        <StatusList
+          items={visible.map((item, index) => ({
+            id: String(index),
+            label: (
+              <span className="wrap-anywhere whitespace-pre-wrap">
+                {item.value}
+              </span>
+            ),
+            detail: (
+              <div className="flex flex-wrap gap-x-4">
+                <span className="wrap-anywhere">{item.agentName}</span>
+                <span className="tabular-nums">
+                  Confidence {item.confidence}
+                </span>
+              </div>
+            ),
+            action: (
+              <Badge variant="neutral" className="capitalize">
+                {item.kind}
+              </Badge>
+            ),
+          }))}
+        />
+      )}
+    </Panel>
   );
-}
-
-function confidenceTone(confidence: 'high' | 'medium' | 'low') {
-  if (confidence === 'high') return 'success' as const;
-  if (confidence === 'medium') return 'attention' as const;
-  return 'danger' as const;
 }

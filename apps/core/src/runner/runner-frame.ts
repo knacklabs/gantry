@@ -1,3 +1,5 @@
+import type { SteeringMessage } from './steering-inbox.js';
+
 import type {
   NormalizedModelUsage,
   RuntimeContextUsageSnapshot,
@@ -40,7 +42,12 @@ export interface RunnerOutputFrame {
   runtimeEventOnly?: boolean;
   compactBoundary?: boolean;
   interactionBoundary?: 'user_interaction';
+  // Standalone delivery receipt. This does not end the turn.
+  deliveredCommandIds?: string[];
+  /** Newest message of the newest command that needs a fallback reply. */
+  followupReplyTarget?: SteeringMessage | null;
   continuedByFollowup?: boolean;
+  newTextSegment?: boolean;
   usage?: NormalizedModelUsage;
   usageEventId?: string;
   contextUsage?: RuntimeContextUsageSnapshot;

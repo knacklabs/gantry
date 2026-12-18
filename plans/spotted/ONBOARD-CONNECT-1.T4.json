@@ -1,0 +1,37 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/core/test/e2e/onboarding-saved-progress.postgres.e2e.test.ts\tGate: functional check\tONBOARD-CONNECT-1/T4",
+      "kind": "bug",
+      "path": "apps/core/test/e2e/onboarding-saved-progress.postgres.e2e.test.ts",
+      "line": 324,
+      "text": "Gate: functional check",
+      "from": "blocking",
+      "item": "ONBOARD-CONNECT-1/T4",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/core/test/e2e/onboarding-workspace.postgres.e2e.test.ts\tStandard: Tests check behaviour at the boundary the user touches, never markup\tONBOARD-CONNECT-1/T4",
+      "kind": "bug",
+      "path": "apps/core/test/e2e/onboarding-workspace.postgres.e2e.test.ts",
+      "line": 90,
+      "text": "Standard: Tests check behaviour at the boundary the user touches, never markup",
+      "from": "blocking",
+      "item": "ONBOARD-CONNECT-1/T4",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/web/src/features/onboarding/steps/workspace/workspace-screen.tsx\tKeep short workspace errors visible when the channel list is long\tONBOARD-CONNECT-1/T4",
+      "kind": "bug",
+      "path": "apps/web/src/features/onboarding/steps/workspace/workspace-screen.tsx",
+      "line": 74,
+      "text": "Keep short workspace errors visible when the channel list is long",
+      "from": "blocking",
+      "item": "ONBOARD-CONNECT-1/T4",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

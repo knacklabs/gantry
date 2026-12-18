@@ -1,7 +1,7 @@
 import { queryOptions } from '@tanstack/react-query';
 
-import { browserFetch } from '../../lib/auth/browser-auth';
-import { conversations, diagnostics, interactions } from './operations-preview';
+import { browserCsrfHeader, browserFetch } from '../../lib/auth/browser-auth';
+import type { ChannelConversation } from '../channel-accounts/channel-account-queries';
 
 export const operationsQueryKeys = {
   all: ['operations'] as const,
@@ -13,7 +13,7 @@ export const operationsQueryKeys = {
   skillFile: (skillId: string, path: string) =>
     [...operationsQueryKeys.skillFiles(skillId), path] as const,
   conversations: () => [...operationsQueryKeys.all, 'conversations'] as const,
-  interactions: () => [...operationsQueryKeys.all, 'interactions'] as const,
+  questions: () => [...operationsQueryKeys.all, 'questions'] as const,
   diagnostics: () => [...operationsQueryKeys.all, 'diagnostics'] as const,
 };
 
@@ -40,6 +40,31 @@ export type ModelProvider = {
       multiline?: boolean;
     }>;
   }>;
+};
+
+export type PendingQuestion = {
+  id: string;
+  requestId: string;
+  sourceAgentFolder: string;
+  createdAt: string;
+  questions: Array<{
+    question: string;
+    multiSelect: boolean;
+    options: Array<{ label: string; description: string }>;
+    selected: number[];
+    answer?: string | string[];
+  }>;
+};
+
+export type PendingQuestions = {
+  role: 'administrator' | 'viewer';
+  questions: PendingQuestion[];
+};
+
+export type AnswerQuestionInput = {
+  requestId: string;
+  sourceAgentFolder: string;
+  selections: Array<{ questionIndex: number; optionIndexes: number[] }>;
 };
 
 export const modelProviderQuery = queryOptions({
@@ -96,29 +121,113 @@ export type McpInventory = {
 
 export const mcpServerQuery = queryOptions({
   queryKey: operationsQueryKeys.mcpServers(),
-  queryFn: async (): Promise<McpInventory> => {
+  queryFn: async ({ signal }): Promise<McpInventory> => {
     const response = await browserFetch('/ui/api/mcp-servers', {
       credentials: 'same-origin',
+      signal,
     });
     if (!response.ok) throw new Error('MCP servers could not be loaded.');
     return (await response.json()) as McpInventory;
   },
 });
 
-export const conversationPreviewQuery = queryOptions({
+export const conversationsQuery = queryOptions({
   queryKey: operationsQueryKeys.conversations(),
-  queryFn: () => conversations,
-  initialData: conversations,
+  staleTime: 0,
+  queryFn: async ({ signal }): Promise<ChannelConversation[]> => {
+    const response = await browserFetch(
+      '/ui/api/conversations?includeInactive=true',
+      { signal },
+    );
+    if (!response.ok) throw new Error('Conversations could not be loaded.');
+    const { conversations } = (await response.json()) as {
+      conversations: ChannelConversation[];
+    };
+    return conversations.sort(
+      (a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt),
+    );
+  },
 });
 
-export const interactionPreviewQuery = queryOptions({
-  queryKey: operationsQueryKeys.interactions(),
-  queryFn: () => interactions,
-  initialData: interactions,
+type ConversationMessage = {
+  id: string;
+  sender: string;
+  createdAt: string;
+  text: string;
+};
+
+export function conversationMessagesQuery(conversationId: string) {
+  return queryOptions({
+    queryKey: [
+      ...operationsQueryKeys.conversations(),
+      conversationId,
+      'messages',
+    ],
+    staleTime: 0,
+    queryFn: async ({ signal }): Promise<ConversationMessage[]> => {
+      const response = await browserFetch(
+        `/ui/api/conversations/${encodeURIComponent(conversationId)}/messages`,
+        { signal },
+      );
+      if (!response.ok) throw new Error('Messages could not be loaded.');
+      return ((await response.json()) as { messages: ConversationMessage[] })
+        .messages;
+    },
+  });
+}
+
+export function questionCountLabel(count: number): string {
+  return count === 1
+    ? '1 question needs an answer'
+    : `${count} questions need an answer`;
+}
+
+export const questionsQuery = queryOptions({
+  queryKey: operationsQueryKeys.questions(),
+  staleTime: 0,
+  queryFn: async ({ signal }): Promise<PendingQuestions> => {
+    const response = await browserFetch('/ui/api/questions', {
+      credentials: 'same-origin',
+      signal,
+    });
+    if (!response.ok) throw new Error('Questions could not be loaded.');
+    return (await response.json()) as PendingQuestions;
+  },
 });
 
-export const diagnosticPreviewQuery = queryOptions({
+export async function answerQuestion(input: AnswerQuestionInput) {
+  const response = await browserFetch(
+    `/ui/api/questions/${encodeURIComponent(input.requestId)}/answer`,
+    {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'content-type': 'application/json',
+        ...browserCsrfHeader(),
+      },
+      body: JSON.stringify({
+        sourceAgentFolder: input.sourceAgentFolder,
+        selections: input.selections,
+      }),
+    },
+  );
+  if (!response.ok) throw new Error('The answer could not be saved.');
+}
+
+export type Diagnostics = {
+  ready: boolean;
+  draining: boolean;
+  liveCapacity?: 'available' | 'saturated';
+  checks: { name: string; status: 'pass' | 'fail' }[];
+};
+
+export const diagnosticsQuery = queryOptions({
   queryKey: operationsQueryKeys.diagnostics(),
-  queryFn: () => diagnostics,
-  initialData: diagnostics,
+  staleTime: 0,
+  queryFn: async ({ signal }): Promise<Diagnostics | null> => {
+    const response = await browserFetch('/ui/api/diagnostics', { signal });
+    if (response.status === 403) return null;
+    if (!response.ok) throw new Error('Diagnostics could not be loaded.');
+    return response.json();
+  },
 });

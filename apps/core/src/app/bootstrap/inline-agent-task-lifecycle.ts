@@ -86,13 +86,10 @@ export function createInlineAgentTaskLifecycle(input: {
     service,
     owner,
     authorityToolName: input.authorityToolName,
-    enableDelegatedAsyncFollowUp: Boolean(
-      input.authorityToolName === 'AgentDelegation' && !run.jobId,
-    ),
+    enableDelegatedAsyncFollowUp: !run.jobId,
     parentTaskId: run.parentTaskId,
-    parentRunId: run.jobId
-      ? null
-      : (input.laneInput.correlationRunId ?? run.runId),
+    parentRunId: run.runId ?? null,
+    parentJobId: run.jobId ?? null,
     workspaceFolder: input.laneInput.group.folder,
     ...(run.parentTaskId
       ? {}
@@ -213,7 +210,7 @@ export function createInlineAgentTaskLifecycle(input: {
                 },
                 async (agentOutput: AgentOutput) => {
                   if (!agentOutput.result) return;
-                  latestResult = agentOutput.result;
+                  latestResult = (latestResult ?? '') + agentOutput.result;
                   await delegated.onProgress?.(agentOutput.result);
                 },
                 {

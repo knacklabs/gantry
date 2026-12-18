@@ -1,0 +1,51 @@
+{
+  "accounting_since": "2026-12-18T03:50:33.771978+00:00",
+  "branch": "task/SLACK-LIVE-1-T1",
+  "human_touches": 0,
+  "known": [],
+  "land": {
+    "rounds": 0,
+    "stop": null
+  },
+  "review": {
+    "branch_diff": "bfeb2a89252888f335207bf6f8aad63a2d9043f3f126066504e7556b33fb31b8",
+    "changed": "5ca792b51c9e4730383ac13e6b0492f76c940bfd268aa150202cb67d5e370ecc",
+    "commit": "c2e1952105dd3d3d9dff6775b1e2e6e7f362608f",
+    "dismissals": [],
+    "finding_numbers": {},
+    "findings": [],
+    "id": "a81eeb5b-e5b4-4dd8-abde-da56140ff576",
+    "last_finding_number": 0,
+    "mechanical": true,
+    "skipped": {
+      "by": "Ashirwad Shetye",
+      "reason": "Owner asked to review with subagents because Codex is over its limit and the Claude CLI is signed out. An independent subagent that did not build reviewed the diff: ready, two low items only."
+    },
+    "status": "clean"
+  },
+  "round": 1,
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-18T03:50:33.750549+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-18T03:50:42.932542+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-18T04:17:47.281928+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": null,
+    "head": "d06ce8604b322923ed6e9c24ed522833e8a1e0e1",
+    "keys": {},
+    "round": null
+  },
+  "touch_tracking": true,
+  "worker": "claude"
+}

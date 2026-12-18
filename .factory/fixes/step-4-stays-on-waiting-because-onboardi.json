@@ -1,0 +1,68 @@
+{
+  "accounting_since": "2026-12-17T19:33:53.910355+00:00",
+  "allow_large": "Owner allowed it: the routes change only passes the provider jid-prefix lookup into the channel discovery service; request and response shapes are unchanged.",
+  "base": "6ea71e8ff87a4dd9b06e29e57bc68139885be99f",
+  "branch": "fix/step-4-stays-on-waiting-because-onboardi",
+  "done_when": "After the approver sends the code and the employee replies in Slack, the onboarding verification becomes satisfied and step 4 moves on, proven by a Postgres integration test in which the conversation row is not pre-created by the harness.",
+  "fix_kind": "backend",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "known": [],
+  "land": {
+    "rounds": 0,
+    "stop": null
+  },
+  "review": {
+    "branch_diff": "523d9d6e5121f31803b76a29297614d9897f6198a2591545261ed5ca55cfac47",
+    "changed": "2418bedcb67f8d1ef13194a7557e659d50ec7c3e26af736d6f4561ba32907822",
+    "commit": "98a2c579b0f89b21b11e04afec03bc8d3bc3422b",
+    "dismissals": [],
+    "finding_numbers": {},
+    "findings": [],
+    "id": "8d61df0c-d50f-4da5-8b7d-159bf10af3d4",
+    "last_finding_number": 0,
+    "mechanical": true,
+    "skipped": {
+      "by": "Ashirwad Shetye",
+      "reason": "Owner asked to review with subagents because Codex is over its limit and the Claude CLI is signed out. An independent Claude subagent that did not build reviewed the diff; its blocking findings were f"
+    },
+    "status": "clean"
+  },
+  "round": 1,
+  "scope": [
+    "apps/core/src/adapters/storage/postgres/repositories/onboarding/assignment-store.postgres.ts",
+    "apps/core/src/adapters/storage/postgres/repositories/onboarding/workspace-store.postgres.ts",
+    "apps/core/test/harness/onboarding-verification.ts",
+    "apps/core/test/integration/onboarding-verification.postgres.integration.test.ts"
+  ],
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-17T19:33:53.859885+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-17T19:34:39.756161+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-17T19:51:20.283172+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-17T20:00:34.977481+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": null,
+    "head": "bf3858389cf9c60aa3a5f73465f5239de64d51dc",
+    "keys": {},
+    "round": null
+  },
+  "touch_tracking": true,
+  "why": "Step 4 stays on waiting because onboarding saves the Slack channel conversation as conversation:<account>:<channel>, while the runtime stores the employee's Slack messages under conversation:<account>:sl:<channel>, so the challenge reply is never matched.",
+  "worker": "claude"
+}

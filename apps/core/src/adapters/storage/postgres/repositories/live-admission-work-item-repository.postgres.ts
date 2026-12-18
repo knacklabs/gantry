@@ -4,17 +4,20 @@ import {
   count,
   eq,
   inArray,
-  isNotNull,
   isNull,
+  lt,
+  min,
+  ne,
   sql,
 } from 'drizzle-orm';
 
+import type { InboundStopScope } from '../../../../domain/ports/inbound-events.js';
 import type {
   LiveAdmissionWorkItem,
   LiveAdmissionWorkItemEnqueueResult,
-  LiveAdmissionInputScope,
   LiveAdmissionWorkItemRepository,
 } from '../../../../domain/ports/live-turns.js';
+import { getProvider } from '../../../../channels/provider-registry.js';
 import { nowIso as currentIso } from '../../../../shared/time/datetime.js';
 import * as pgSchema from '../schema/schema.js';
 import type {
@@ -22,54 +25,35 @@ import type {
   CanonicalExecutor,
 } from './canonical-graph-repository.postgres.js';
 
-type LiveAdmissionWorkItemRow =
-  typeof pgSchema.liveAdmissionWorkItemsPostgres.$inferSelect;
+import {
+  toLiveAdmissionWorkItem,
+  type LiveAdmissionWorkItemRow,
+} from './live-turn-row.postgres.js';
 type EnqueueLiveAdmissionWorkItemInput = Parameters<
   LiveAdmissionWorkItemRepository['enqueueLiveAdmissionWorkItem']
 >[0];
+
+const QUIET_WINDOW_MS = 1_500;
+const NEAR_LIMIT_QUIET_WINDOW_MS = 4_000;
+const QUIET_WINDOW_CAP_SECONDS = 6;
+export const QUIET_WINDOW_REASON = 'quiet_window';
+
+/**
+ * How long a new message waits for the rest of its batch: 4 s when the text is
+ * at least 90% of the platform's length limit (probably split), otherwise
+ * 1.5 s. Session commands skip it; the caller decides that.
+ */
+export function quietWindowMs(text: string, providerId: string): number {
+  const limit = getProvider(providerId)?.maxInboundTextLength;
+  return limit !== undefined && text.length >= limit * 0.9
+    ? NEAR_LIMIT_QUIET_WINDOW_MS
+    : QUIET_WINDOW_MS;
+}
 
 const LIVE_ADMISSION_RETENTION_DELETE_BATCH_SIZE = 5_000;
 const LIVE_ADMISSION_RETENTION_MAX_BATCHES_PER_SWEEP = 4;
 const LIVE_ADMISSION_RETENTION_LOCK_KEY =
   'live_admission_terminal_retention_sweep';
-
-function toLiveAdmissionWorkItem(
-  row: LiveAdmissionWorkItemRow,
-): LiveAdmissionWorkItem {
-  return {
-    id: row.id,
-    appId: row.appId,
-    agentId: row.agentId,
-    agentSessionId: row.agentSessionId,
-    conversationId: row.conversationId,
-    threadId: row.threadId,
-    providerAccountId: row.providerAccountId,
-    queueJid: row.queueJid,
-    messageId: row.messageId,
-    messageCursor: row.messageCursor,
-    receiveOrder: row.receiveOrder,
-    consumedAt: row.consumedAt,
-    consumedBy: row.consumedBy,
-    senderUserId: row.senderUserId,
-    senderDisplayName: row.senderDisplayName,
-    idempotencyKey: row.idempotencyKey,
-    state: row.state as LiveAdmissionWorkItem['state'],
-    sourceKind: 'message',
-    triggerDecision: (row.triggerDecisionJson ?? {}) as Record<string, unknown>,
-    claimWorkerInstanceId: row.claimWorkerInstanceId,
-    claimToken: row.claimToken,
-    claimExpiresAt: row.claimExpiresAt,
-    fencingVersion: row.fencingVersion,
-    retryCount: row.retryCount,
-    failureCount: row.failureCount,
-    deferUntil: row.deferUntil,
-    deferredReason: row.deferredReason,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
-    claimedAt: row.claimedAt,
-    endedAt: row.endedAt,
-  };
-}
 
 export async function enqueueLiveAdmissionWorkItem(
   db: CanonicalDb,
@@ -87,7 +71,7 @@ export async function enqueueLiveAdmissionWorkItem(
 
 export async function enqueueLiveAdmissionWorkItemWithExecutor(
   db: CanonicalExecutor,
-  input: EnqueueLiveAdmissionWorkItemInput,
+  input: EnqueueLiveAdmissionWorkItemInput & { stopped?: boolean },
   maxLiveAdmissionBacklog: number,
 ): Promise<LiveAdmissionWorkItemEnqueueResult> {
   await db.execute(
@@ -112,10 +96,27 @@ export async function enqueueLiveAdmissionWorkItemWithExecutor(
         inArray(items.state, ['queued', 'claimed', 'deferred']),
       ),
     );
-  if ((active?.count ?? 0) >= maxLiveAdmissionBacklog) {
+  if (!input.stopped && (active?.count ?? 0) >= maxLiveAdmissionBacklog) {
     return { outcome: 'overloaded' };
   }
   const now = input.now ?? currentIso();
+  const windowMs = input.stopped ? 0 : (input.quietWindowMs ?? 0);
+  // The conversation's batch: items still in their quiet window. A new
+  // message restarts the wait for all of them, capped 6 s after the first.
+  const waiting = and(
+    eq(items.appId, input.appId),
+    eq(items.conversationId, input.conversationId),
+    input.threadId == null
+      ? isNull(items.threadId)
+      : eq(items.threadId, input.threadId),
+    input.agentId == null
+      ? isNull(items.agentId)
+      : eq(items.agentId, input.agentId),
+    sql`${items.providerAccountId} IS NOT DISTINCT FROM ${input.providerAccountId ?? null}`,
+    eq(items.state, 'deferred'),
+    eq(items.deferredReason, QUIET_WINDOW_REASON),
+    isNull(items.consumedAt),
+  );
   const row: typeof items.$inferInsert = {
     id: input.id,
     appId: input.appId,
@@ -127,10 +128,18 @@ export async function enqueueLiveAdmissionWorkItemWithExecutor(
     queueJid: input.queueJid,
     messageId: input.messageId,
     messageCursor: input.messageCursor,
+    inboundEventId: input.inboundOrigin?.eventId ?? null,
+    inboundSeq: input.inboundOrigin?.seq ?? null,
+    inboundProviderId: input.inboundOrigin?.providerId ?? null,
+    inboundConnectionId: input.inboundOrigin?.connectionId ?? null,
+    inboundRawChannelId: input.inboundOrigin?.rawChannelId ?? null,
+    inboundRawThreadId: input.inboundOrigin?.rawThreadId ?? null,
     senderUserId: input.senderUserId ?? null,
     senderDisplayName: input.senderDisplayName ?? null,
     idempotencyKey: input.idempotencyKey,
-    state: 'queued',
+    state: input.stopped ? 'canceled' : windowMs > 0 ? 'deferred' : 'queued',
+    consumedAt: input.stopped ? now : null,
+    consumedBy: input.stopped ? 'inbound_stop' : null,
     sourceKind: 'message',
     triggerDecisionJson: input.triggerDecision ?? {},
     claimWorkerInstanceId: null,
@@ -140,18 +149,41 @@ export async function enqueueLiveAdmissionWorkItemWithExecutor(
     retryCount: 0,
     failureCount: 0,
     deferUntil: null,
-    deferredReason: null,
+    deferredReason: windowMs > 0 ? QUIET_WINDOW_REASON : null,
     updatedAt: now,
     claimedAt: null,
-    endedAt: null,
+    endedAt: input.stopped ? now : null,
   };
+  const turns = pgSchema.liveTurnsPostgres;
+  // The agent is working only once a turn's runner registered; a claimed turn
+  // may still keep its batch as history without running it. A turn runs one
+  // queue, so its key pins the same chat, thread, agent and account.
+  const receivedDuringTurn = sql`case when exists (select 1 from ${turns}
+    where ${turns.appId} = ${input.appId}
+    and ${turns.pendingMessageJson}->>'queueJid' = ${input.queueJid}
+    and ${turns.state} in ('running', 'awaiting_interaction', 'setup_required'))
+    then '{"receivedDuringTurn": true}'::jsonb else '{}'::jsonb end`;
   const inserted = await db
     .insert(pgSchema.liveAdmissionWorkItemsPostgres)
-    .values(row)
+    .values({
+      ...row,
+      triggerDecisionJson: sql`${JSON.stringify(row.triggerDecisionJson)}::jsonb || ${receivedDuringTurn}`,
+      deferUntil:
+        windowMs > 0
+          ? sql`least(clock_timestamp() + make_interval(secs => ${windowMs / 1000}), coalesce((select min(${items.createdAt}) from ${items} where ${waiting}), clock_timestamp()) + make_interval(secs => ${QUIET_WINDOW_CAP_SECONDS}))`
+          : null,
+    })
     .onConflictDoNothing()
     .returning();
   if (inserted.length > 0) {
-    return { outcome: 'enqueued', item: toLiveAdmissionWorkItem(inserted[0]!) };
+    const item = inserted[0]!;
+    if (windowMs > 0) {
+      await db
+        .update(items)
+        .set({ deferUntil: item.deferUntil })
+        .where(and(waiting, ne(items.id, item.id)));
+    }
+    return { outcome: 'enqueued', item: toLiveAdmissionWorkItem(item) };
   }
   const conflicting = await findLiveAdmissionWorkItemByIdempotencyKey(
     db,
@@ -165,66 +197,84 @@ export async function enqueueLiveAdmissionWorkItemWithExecutor(
   return { outcome: 'replayed', item: conflictReplay };
 }
 
-export async function takeInput(
+export async function listUnconsumedLiveAdmissionQueueJids(
   db: CanonicalDb,
-  input: { scope: LiveAdmissionInputScope; consumedBy: string; limit: number },
-): Promise<LiveAdmissionWorkItem[]> {
+  input: { appId: string },
+): Promise<string[]> {
   const items = pgSchema.liveAdmissionWorkItemsPostgres;
-  return db.transaction(async (tx) => {
-    const candidates = await tx
-      .select({ id: items.id })
-      .from(items)
-      .where(
-        and(
-          eq(items.appId, input.scope.appId),
-          eq(items.conversationId, input.scope.conversationId),
-          input.scope.threadId === null
-            ? isNull(items.threadId)
-            : eq(items.threadId, input.scope.threadId),
-          input.scope.agentId === null
-            ? isNull(items.agentId)
-            : eq(items.agentId, input.scope.agentId),
-          sql`${items.providerAccountId} IS NOT DISTINCT FROM ${input.scope.providerAccountId}`,
-          isNull(items.consumedAt),
-        ),
-      )
-      .orderBy(asc(items.receiveOrder), asc(items.id))
-      .limit(Math.max(1, Math.floor(input.limit)))
-      .for('update', { skipLocked: true });
-    if (candidates.length === 0) return [];
-    const rows = await tx
-      .update(items)
-      .set({ consumedAt: sql`clock_timestamp()`, consumedBy: input.consumedBy })
-      .where(
-        inArray(
-          items.id,
-          candidates.map(({ id }) => id),
-        ),
-      )
-      .returning();
-    const byId = new Map(rows.map((row) => [row.id, row]));
-    return candidates.map(({ id }) => toLiveAdmissionWorkItem(byId.get(id)!));
-  });
+  const rows = await db
+    .selectDistinct({ queueJid: items.queueJid })
+    .from(items)
+    .where(and(eq(items.appId, input.appId), isNull(items.consumedAt)))
+    .orderBy(asc(items.queueJid));
+  return rows.map(({ queueJid }) => queueJid);
 }
 
-export async function releaseInput(
-  db: CanonicalDb,
-  input: { consumedBy: string },
-): Promise<number> {
+export async function consumeInputItem(
+  db: CanonicalExecutor,
+  input: Parameters<LiveAdmissionWorkItemRepository['consumeInputItem']>[0],
+): Promise<boolean> {
   const items = pgSchema.liveAdmissionWorkItemsPostgres;
   const rows = await db
     .update(items)
-    .set({ consumedAt: null, consumedBy: null })
+    .set({
+      committedAt: input.commit ? sql`clock_timestamp()` : undefined,
+      consumedAt: sql`clock_timestamp()`,
+      consumedBy: input.consumedBy,
+    })
     .where(
-      and(eq(items.consumedBy, input.consumedBy), isNotNull(items.consumedAt)),
+      and(
+        eq(items.id, input.id),
+        isNull(items.committedAt),
+        isNull(items.consumedAt),
+      ),
     )
     .returning({ id: items.id });
-  return rows.length;
+  return rows.length === 1;
+}
+
+// The caller holds the app admission lock. Only unconsumed predecessors in
+// this exact source and destination are canceled; intake order is unchanged.
+export async function cancelWaitingInboundPredecessors(
+  tx: CanonicalExecutor,
+  scope: InboundStopScope,
+  seq: number,
+): Promise<void> {
+  const items = pgSchema.liveAdmissionWorkItemsPostgres;
+  await tx
+    .update(items)
+    .set({
+      consumedAt: sql`clock_timestamp()`,
+      consumedBy: 'inbound_stop',
+      state: 'canceled',
+      endedAt: sql`clock_timestamp()`,
+      updatedAt: sql`clock_timestamp()`,
+      claimToken: null,
+      claimWorkerInstanceId: null,
+      claimExpiresAt: null,
+      deferUntil: null,
+      deferredReason: null,
+    })
+    .where(
+      and(
+        eq(items.appId, scope.appId),
+        eq(items.conversationId, scope.conversationId),
+        sql`${items.threadId} IS NOT DISTINCT FROM ${scope.threadId}`,
+        sql`${items.agentId} IS NOT DISTINCT FROM ${scope.agentId}`,
+        sql`${items.providerAccountId} IS NOT DISTINCT FROM ${scope.providerAccountId}`,
+        eq(items.inboundProviderId, scope.providerId),
+        eq(items.inboundConnectionId, scope.connectionId),
+        eq(items.inboundRawChannelId, scope.rawChannelId),
+        sql`${items.inboundRawThreadId} IS NOT DISTINCT FROM ${scope.rawThreadId}`,
+        lt(items.inboundSeq, seq),
+        isNull(items.consumedAt),
+      ),
+    );
 }
 
 export async function consumeAll(
   db: CanonicalDb,
-  input: { scope: LiveAdmissionInputScope; consumedBy: string },
+  input: Parameters<LiveAdmissionWorkItemRepository['consumeAll']>[0],
 ): Promise<number> {
   const items = pgSchema.liveAdmissionWorkItemsPostgres;
   const rows = await db
@@ -242,6 +292,11 @@ export async function consumeAll(
           : eq(items.agentId, input.scope.agentId),
         sql`${items.providerAccountId} IS NOT DISTINCT FROM ${input.scope.providerAccountId}`,
         isNull(items.consumedAt),
+        // Whatever its admission state: a batch whose window ended while it
+        // waited for capacity is still a batch that hasn't started.
+        input.waitingBefore === undefined
+          ? undefined
+          : lt(items.receiveOrder, input.waitingBefore),
       ),
     )
     .returning({ id: items.id });
@@ -343,6 +398,18 @@ export async function claimLiveAdmissionWorkItems(
       .filter((row): row is LiveAdmissionWorkItemRow => Boolean(row))
       .map(toLiveAdmissionWorkItem);
   });
+}
+
+export async function nextLiveAdmissionDueAt(
+  db: CanonicalDb,
+  input: { appId: string },
+): Promise<string | null> {
+  const items = pgSchema.liveAdmissionWorkItemsPostgres;
+  const [row] = await db
+    .select({ dueAt: min(items.deferUntil) })
+    .from(items)
+    .where(and(eq(items.appId, input.appId), eq(items.state, 'deferred')));
+  return row?.dueAt ?? null;
 }
 
 export async function renewLiveAdmissionWorkItemClaim(
@@ -511,4 +578,16 @@ async function findLiveAdmissionWorkItemById(
   const rows = await db.select().from(items).where(eq(items.id, id)).limit(1);
   const row = rows[0];
   return row ? toLiveAdmissionWorkItem(row) : null;
+}
+
+// Caller holds the admission lock, before any canonical message replacement.
+export async function findLiveAdmissionReplay(
+  db: CanonicalExecutor,
+  id: string,
+  idempotencyKey: string,
+): Promise<LiveAdmissionWorkItem | null> {
+  return (
+    (await findLiveAdmissionWorkItemByIdempotencyKey(db, idempotencyKey)) ??
+    findLiveAdmissionWorkItemById(db, id)
+  );
 }

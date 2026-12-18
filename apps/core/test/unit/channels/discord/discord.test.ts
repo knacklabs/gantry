@@ -31,23 +31,28 @@ import {
   createDiscordChannel,
   DiscordChannel,
 } from '@core/channels/discord/index.js';
+import { createInboundUnpackWiring } from '@core/app/bootstrap/inbound-unpack-wiring.js';
+import type {
+  InboundEventRepository,
+  InboundSaveResult,
+  InboundEvent,
+} from '@core/domain/ports/inbound-events.js';
 import { DiscordGatewayConnection } from '@core/channels/discord/gateway.js';
 import {
   parsePermissionCustomId,
   permissionCustomId,
 } from '@core/channels/discord/components.js';
-import { createPermissionBatchRequest } from '@core/channels/permission-batch-coalescer.js';
 import {
   consume as consumeDiscordPermissionPrompt,
   pending as pendingDiscordPermissionPrompt,
   settle as settleDiscordPermissionPrompt,
 } from '@core/channels/discord/permission-prompt-settlement.js';
-import {
-  InboundMessageDeliveryError,
-  type ChannelOpts,
-} from '@core/channels/channel-provider.js';
+import { type ChannelOpts } from '@core/channels/channel-provider.js';
 import type { PermissionApprovalRequest } from '@core/domain/types.js';
-import { DISCORD_LIVE_ATTACHMENT_DEADLINE_MS } from '@core/channels/discord/live-attachment-capture.js';
+import type {
+  InboundAttemptContext,
+  InboundSaveableEvent,
+} from '@core/domain/ports/inbound-events.js';
 import { DISCORD_MESSAGE_MAX_LENGTH } from '@core/channels/discord/limits.js';
 import { discordMessageContent } from '@core/channels/discord/conversation-context.js';
 import { createLiveReactionLifecycle } from '@core/app/bootstrap/live-reaction-lifecycle.js';
@@ -118,9 +123,7 @@ function discordPermissionCallback(
       sourceAgentFolder: 'main_agent',
       interactionId,
     },
-    matchKind: interactionId.startsWith('batch:')
-      ? ('batch' as const)
-      : ('individual' as const),
+    matchKind: 'individual' as const,
   };
 }
 
@@ -200,7 +203,7 @@ describe('DiscordChannel', () => {
     expect(channel).toBeInstanceOf(DiscordChannel);
   });
 
-  it('sends messages through Discord REST with Stop buttons', async () => {
+  it('sends messages through Discord REST with scheduler actions', async () => {
     const fetchMock = vi
       .spyOn(globalThis, 'fetch')
       .mockImplementation(async () => jsonResponse({ id: 'message-1' }));
@@ -209,7 +212,7 @@ describe('DiscordChannel', () => {
     await expect(
       channel.sendMessage('dc:channel-1', 'Working', {
         actionAffordances: [
-          { kind: 'live_turn_stop', label: 'Stop', actionToken: 'token-1' },
+          { kind: 'scheduler_pause_job', label: 'Pause', jobId: 'job-1' },
         ],
       }),
     ).resolves.toMatchObject({ externalMessageId: 'message-1' });
@@ -227,9 +230,9 @@ describe('DiscordChannel', () => {
               components: [
                 {
                   type: 2,
-                  style: 4,
-                  label: 'Stop',
-                  custom_id: 'gantry:live_stop:token-1',
+                  style: 2,
+                  label: 'Pause',
+                  custom_id: 'gantry:scheduler_pause_job:job-1',
                 },
               ],
             },
@@ -458,6 +461,7 @@ describe('DiscordChannel', () => {
       String(fetchMock.mock.calls[1]?.[1]?.body),
     ) as Record<string, unknown>;
     expect(plainPayload.content).toBe('plain fallback text');
+    expect(plainPayload).not.toHaveProperty('message_reference');
     expect(plainPayload).not.toHaveProperty('embeds');
     fetchMock.mockRestore();
   });
@@ -791,7 +795,10 @@ describe('DiscordChannel', () => {
           },
         ],
       }),
-    ).resolves.toMatchObject({ externalMessageId: 'text-message-1' });
+    ).resolves.toMatchObject({
+      externalMessageId: 'text-message-1',
+      externalMessageIds: ['text-message-1', 'warning-message-1'],
+    });
 
     const textBody = JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body));
     expect(textBody.content).toBe('Report attached');
@@ -836,7 +843,7 @@ describe('DiscordChannel', () => {
     fetchMock.mockRestore();
   });
 
-  it('renders todo messages in place with Stop buttons', async () => {
+  it('renders todo messages in place', async () => {
     const fetchMock = vi
       .spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(jsonResponse({ id: 'todo-1' }))
@@ -846,19 +853,17 @@ describe('DiscordChannel', () => {
     await channel.renderAgentTodo('dc:channel-1', {
       headline: 'Searching the web',
       status: 'running',
-      stop: { label: 'Stop', actionToken: 'stop-token-1' },
       items: [{ id: '1', title: 'First', status: 'pending' }],
     });
     await channel.renderAgentTodo('dc:channel-1', {
       headline: 'Done',
       status: 'done',
-      stop: { label: 'Stop', actionToken: 'stale-stop-token' },
       items: [{ id: '1', title: 'First', status: 'completed' }],
     });
 
     const posted = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
     expect(posted.content).toContain('⏳ Searching the web');
-    expect(JSON.stringify(posted.components)).toContain('stop-token-1');
+    expect(posted.components).toEqual([]);
     expect(fetchMock.mock.calls[1]?.[0]).toBe(
       'https://discord.com/api/v10/channels/channel-1/messages/todo-1',
     );
@@ -867,7 +872,7 @@ describe('DiscordChannel', () => {
     expect(updated.components).toEqual([]);
   });
 
-  it('omits broken Stop buttons on threaded todo messages', async () => {
+  it('renders todo messages in the originating thread', async () => {
     const fetchMock = vi
       .spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(jsonResponse({ id: 'todo-1' }));
@@ -877,7 +882,6 @@ describe('DiscordChannel', () => {
       headline: 'Searching the web',
       status: 'running',
       threadId: 'thread-1',
-      stop: { label: 'Stop', actionToken: 'stop-token-1' },
       items: [{ id: '1', title: 'First', status: 'pending' }],
     });
 
@@ -895,8 +899,9 @@ describe('DiscordChannel', () => {
 
     await expect(
       channel.sendMessage('dc:channel-1', 'x'.repeat(2001), {
+        replyTo: { messageId: 'late', providerRef: '312' },
         actionAffordances: [
-          { kind: 'live_turn_stop', label: 'Stop', actionToken: 'token-1' },
+          { kind: 'scheduler_pause_job', label: 'Pause', jobId: 'job-1' },
         ],
       }),
     ).resolves.toMatchObject({
@@ -913,6 +918,11 @@ describe('DiscordChannel', () => {
       String(fetchMock.mock.calls[1]?.[1]?.body || '{}'),
     );
     expect(firstBody.content).toHaveLength(2000);
+    expect(firstBody.message_reference).toMatchObject({
+      message_id: '312',
+      fail_if_not_exists: false,
+    });
+    expect(secondBody.message_reference).toBeUndefined();
     expect(firstBody.components).toBeUndefined();
     expect(secondBody.content).toHaveLength(1);
     expect(secondBody.components).toEqual([
@@ -921,9 +931,9 @@ describe('DiscordChannel', () => {
         components: [
           {
             type: 2,
-            style: 4,
-            label: 'Stop',
-            custom_id: 'gantry:live_stop:token-1',
+            style: 2,
+            label: 'Pause',
+            custom_id: 'gantry:scheduler_pause_job:job-1',
           },
         ],
       },
@@ -967,7 +977,7 @@ describe('DiscordChannel', () => {
     await channel.sendProgressUpdate('dc:channel-1', 'Working', {
       generation: 1,
       actionAffordances: [
-        { kind: 'live_turn_stop', label: 'Stop', actionToken: 'token-1' },
+        { kind: 'scheduler_pause_job', label: 'Pause', jobId: 'job-1' },
       ],
     });
     await channel.sendProgressUpdate('dc:channel-1', '**Completed** in text', {
@@ -1047,14 +1057,14 @@ describe('DiscordChannel', () => {
     await channel.sendProgressUpdate('dc:channel-1', 'Working', {
       generation: 1,
       actionAffordances: [
-        { kind: 'live_turn_stop', label: 'Stop', actionToken: 'token-1' },
+        { kind: 'scheduler_pause_job', label: 'Pause', jobId: 'job-1' },
       ],
     });
     await channel.sendProgressUpdate('dc:channel-1', 'Still working', {
       generation: 1,
       replaceOnly: true,
       actionAffordances: [
-        { kind: 'live_turn_stop', label: 'Stop', actionToken: 'token-1' },
+        { kind: 'scheduler_pause_job', label: 'Pause', jobId: 'job-1' },
       ],
     });
     await channel.sendProgressUpdate('dc:channel-1', 'Done', {
@@ -1256,24 +1266,24 @@ describe('DiscordChannel', () => {
       .spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(jsonResponse({}));
     const channel = new DiscordChannel('bot-token', 'app-id', opts());
-    const stopOptions = {
+    const progressOptions = {
       generation: 1,
       actionOnly: true,
       actionAffordances: [
         {
-          kind: 'live_turn_stop' as const,
-          label: 'Stop',
-          actionToken: 'token-1',
+          kind: 'scheduler_pause_job' as const,
+          label: 'Pause',
+          jobId: 'job-1',
         },
       ],
     };
     const currentIdentity = channel.progressCardIdentity(
       'dc:channel-1',
-      stopOptions,
+      progressOptions,
     );
 
     await expect(
-      channel.sendProgressUpdate('dc:channel-1', '', stopOptions),
+      channel.sendProgressUpdate('dc:channel-1', '', progressOptions),
     ).resolves.toBe(true);
     await expect(
       channel.sendProgressUpdate('dc:channel-1', 'I hit an issue.', {
@@ -1295,24 +1305,24 @@ describe('DiscordChannel', () => {
       .spyOn(globalThis, 'fetch')
       .mockRejectedValueOnce(new Error('response lost after POST'));
     const channel = new DiscordChannel('bot-token', 'app-id', opts());
-    const stopOptions = {
+    const progressOptions = {
       generation: 1,
       actionOnly: true,
       actionAffordances: [
         {
-          kind: 'live_turn_stop' as const,
-          label: 'Stop',
-          actionToken: 'token-1',
+          kind: 'scheduler_pause_job' as const,
+          label: 'Pause',
+          jobId: 'job-1',
         },
       ],
     };
     const currentIdentity = channel.progressCardIdentity(
       'dc:channel-1',
-      stopOptions,
+      progressOptions,
     );
 
     await expect(
-      channel.sendProgressUpdate('dc:channel-1', '', stopOptions),
+      channel.sendProgressUpdate('dc:channel-1', '', progressOptions),
     ).rejects.toThrow('response lost after POST');
     await expect(
       channel.sendProgressUpdate('dc:channel-1', 'I hit an issue.', {
@@ -1322,87 +1332,6 @@ describe('DiscordChannel', () => {
       }),
     ).resolves.toBe(false);
 
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    fetchMock.mockRestore();
-  });
-
-  it('settles the Discord Stop progress message across generation rollover', async () => {
-    const fetchMock = vi
-      .spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(jsonResponse({ id: 'progress-1' }))
-      .mockResolvedValue(new Response('{}', { status: 200 }));
-    const channel = new DiscordChannel('bot-token', 'app-id', opts());
-    const stopOptions = {
-      generation: 1,
-      actionOnly: true,
-      actionAffordances: [
-        {
-          kind: 'live_turn_stop' as const,
-          label: 'Stop',
-          actionToken: 'token-1',
-        },
-      ],
-    };
-    const controlIdentity = channel.progressCardIdentity(
-      'dc:channel-1',
-      stopOptions,
-    );
-
-    expect(
-      channel.progressCardIdentity('dc:channel-1', { generation: 1 }),
-    ).not.toBe(channel.progressCardIdentity('dc:channel-1', { generation: 2 }));
-
-    await channel.sendProgressUpdate('dc:channel-1', '', stopOptions);
-    expect(
-      channel.progressCardIdentity('dc:channel-1', {
-        generation: 2,
-        done: true,
-      }),
-    ).toBe(controlIdentity);
-    await channel.sendProgressUpdate('dc:channel-1', 'Done', {
-      generation: 2,
-      done: true,
-    });
-
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(fetchMock).toHaveBeenNthCalledWith(
-      2,
-      'https://discord.com/api/v10/channels/channel-1/messages/progress-1',
-      expect.objectContaining({ method: 'PATCH' }),
-    );
-    const doneBody = JSON.parse(
-      String(fetchMock.mock.calls[1]?.[1]?.body || '{}'),
-    );
-    expect(doneBody).toMatchObject({ content: 'Done', components: [] });
-    fetchMock.mockRestore();
-  });
-
-  it('honors a queued terminal identity after a newer control card appears', async () => {
-    const fetchMock = vi
-      .spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(jsonResponse({ id: 'control-progress' }));
-    const channel = new DiscordChannel('bot-token', 'app-id', opts());
-    const oldGenerationIdentity = channel.progressCardIdentity('dc:channel-1', {
-      generation: 1,
-    });
-
-    await channel.sendProgressUpdate('dc:channel-1', 'Working generation 2', {
-      generation: 2,
-      actionAffordances: [
-        { kind: 'live_turn_stop', label: 'Stop', actionToken: 'token-2' },
-      ],
-    });
-    const landed = await channel.sendProgressUpdate(
-      'dc:channel-1',
-      'Done generation 1',
-      {
-        generation: 1,
-        done: true,
-        progressCardIdentity: oldGenerationIdentity,
-      },
-    );
-
-    expect(landed).toBe(false);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     fetchMock.mockRestore();
   });
@@ -1419,14 +1348,14 @@ describe('DiscordChannel', () => {
     await channel.sendProgressUpdate('dc:channel-1', 'Working', {
       generation: 1,
       actionAffordances: [
-        { kind: 'live_turn_stop', label: 'Stop', actionToken: 'token-1' },
+        { kind: 'scheduler_pause_job', label: 'Pause', jobId: 'job-1' },
       ],
     });
     await channel.sendProgressUpdate('dc:channel-1', `${'a'.repeat(2000)}b`, {
       generation: 1,
       replaceOnly: true,
       actionAffordances: [
-        { kind: 'live_turn_stop', label: 'Stop', actionToken: 'token-1' },
+        { kind: 'scheduler_pause_job', label: 'Pause', jobId: 'job-1' },
       ],
     });
 
@@ -1455,8 +1384,14 @@ describe('DiscordChannel', () => {
     const channel = new DiscordChannel('bot-token', 'app-id', opts());
 
     try {
-      await channel.sendStreamingChunk('dc:channel-1', 'Hello');
-      await channel.sendStreamingChunk('dc:channel-1', ' world');
+      await expect(
+        channel.sendStreamingChunk('dc:channel-1', 'Hello', {
+          replyTo: { messageId: 'late', providerRef: '312' },
+        }),
+      ).resolves.toEqual({ externalMessageIds: ['stream-1'] });
+      await expect(
+        channel.sendStreamingChunk('dc:channel-1', ' world'),
+      ).resolves.toEqual({ externalMessageIds: ['stream-1'] });
       expect(fetchMock).toHaveBeenCalledTimes(1);
 
       await vi.advanceTimersByTimeAsync(1200);
@@ -1464,6 +1399,12 @@ describe('DiscordChannel', () => {
       await channel.sendStreamingChunk('dc:channel-1', '', { done: true });
 
       expect(fetchMock).toHaveBeenCalledTimes(3);
+      expect(
+        fetchMock.mock.calls.map(
+          ([, init]) =>
+            JSON.parse(String(init?.body)).message_reference?.message_id,
+        ),
+      ).toEqual(['312', undefined, undefined]);
       expect(fetchMock).toHaveBeenNthCalledWith(
         1,
         'https://discord.com/api/v10/channels/channel-1/messages',
@@ -1487,31 +1428,6 @@ describe('DiscordChannel', () => {
       vi.useRealTimers();
       fetchMock.mockRestore();
     }
-  });
-
-  it('drops stale Discord streaming chunks after reset seals the generation', async () => {
-    const fetchMock = vi
-      .spyOn(globalThis, 'fetch')
-      .mockImplementation(async () => jsonResponse({ id: 'stream-1' }));
-    const channel = new DiscordChannel('bot-token', 'app-id', opts());
-
-    await expect(
-      channel.sendStreamingChunk('dc:channel-1', 'old', { generation: 1 }),
-    ).resolves.toBe(true);
-    channel.resetStreaming('dc:channel-1');
-    await expect(
-      channel.sendStreamingChunk('dc:channel-1', 'stale', { generation: 1 }),
-    ).resolves.toBe(false);
-    await expect(
-      channel.sendStreamingChunk('dc:channel-1', 'new', { generation: 2 }),
-    ).resolves.toBe(true);
-
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    const bodies = fetchMock.mock.calls.map((call) =>
-      JSON.parse(String((call[1] as RequestInit).body)),
-    );
-    expect(bodies.map((body) => body.content)).toEqual(['old', 'new']);
-    fetchMock.mockRestore();
   });
 
   it('resets only the targeted Discord thread stream', async () => {
@@ -1571,7 +1487,9 @@ describe('DiscordChannel', () => {
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     channel.resetStreaming('dc:channel-1', { threadId: 'thread-a' });
     resolveFirstSend(jsonResponse({ id: 'stream-old' }));
-    await inFlight;
+    await expect(inFlight).resolves.toEqual({
+      externalMessageIds: ['stream-old'],
+    });
 
     await channel.sendStreamingChunk('dc:channel-1', 'new', {
       threadId: 'thread-a',
@@ -1585,7 +1503,6 @@ describe('DiscordChannel', () => {
   });
 
   it('stops Discord overflow sends when the stream resets between parts', async () => {
-    let channel!: DiscordChannel;
     const fetchMock = vi
       .spyOn(globalThis, 'fetch')
       .mockImplementation(async () => {
@@ -1593,13 +1510,13 @@ describe('DiscordChannel', () => {
           channel.resetStreaming('dc:channel-1');
         return jsonResponse({ id: `stream-${fetchMock.mock.calls.length}` });
       });
-    channel = new DiscordChannel('bot-token', 'app-id', opts());
+    const channel = new DiscordChannel('bot-token', 'app-id', opts());
 
     await expect(
       channel.sendStreamingChunk('dc:channel-1', 'a'.repeat(8000), {
         done: true,
       }),
-    ).resolves.toBe(true);
+    ).resolves.toEqual({ externalMessageIds: ['stream-1', 'stream-2'] });
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([
@@ -1608,24 +1525,44 @@ describe('DiscordChannel', () => {
     ]);
   });
 
-  it('reports final Discord streaming overflow failure for retry', async () => {
-    const fetchMock = vi
-      .spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(jsonResponse({ id: 'stream-1' }))
-      .mockResolvedValueOnce(new Response('{}', { status: 200 }))
-      .mockResolvedValueOnce(new Response('{}', { status: 500 }));
-    const channel = new DiscordChannel('bot-token', 'app-id', opts());
+  it.each([-1, 0, 1])(
+    'retains Discord stream receipts when part %i fails (-1 is the final edit)',
+    async (failedPart) => {
+      const deliveredOverflow = Math.max(0, failedPart);
+      const fetchMock = vi
+        .spyOn(globalThis, 'fetch')
+        .mockResolvedValueOnce(jsonResponse({ id: 'stream-1' }));
+      if (failedPart >= 0)
+        fetchMock.mockResolvedValueOnce(new Response('{}', { status: 200 }));
+      if (deliveredOverflow)
+        fetchMock.mockResolvedValueOnce(jsonResponse({ id: 'overflow-1' }));
+      fetchMock.mockResolvedValueOnce(new Response('{}', { status: 500 }));
+      const channel = new DiscordChannel('bot-token', 'app-id', opts());
 
-    await expect(
-      channel.sendStreamingChunk('dc:channel-1', `${'a'.repeat(2000)}b`),
-    ).resolves.toBe(true);
-    await expect(
-      channel.sendStreamingChunk('dc:channel-1', '', { done: true }),
-    ).resolves.toBe(false);
+      await expect(
+        channel.sendStreamingChunk('dc:channel-1', 'a'.repeat(4001)),
+      ).resolves.toEqual({ externalMessageIds: ['stream-1'] });
+      await expect(
+        channel.sendStreamingChunk('dc:channel-1', '', { done: true }),
+      ).rejects.toMatchObject({
+        partialMessageDelivery: true,
+        deliveredChunks: 1 + deliveredOverflow,
+        externalMessageIds: deliveredOverflow
+          ? ['stream-1', 'overflow-1']
+          : ['stream-1'],
+        ...(failedPart >= 0
+          ? {
+              retryTail: {
+                canonicalText: 'a'.repeat(deliveredOverflow ? 1 : 2001),
+              },
+            }
+          : {}),
+      });
 
-    expect(fetchMock).toHaveBeenCalledTimes(3);
-    fetchMock.mockRestore();
-  });
+      expect(fetchMock).toHaveBeenCalledTimes(2 + Math.max(0, failedPart + 1));
+      fetchMock.mockRestore();
+    },
+  );
 
   it('retries Discord REST calls after rate-limit headers', async () => {
     vi.useFakeTimers();
@@ -1657,249 +1594,210 @@ describe('DiscordChannel', () => {
     }
   });
 
-  it('identifies on gateway hello and routes message create events', async () => {
-    let socket!: FakeWebSocket;
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
-      jsonResponse({ url: 'wss://gateway.discord.test' }),
+  const scope = { appId: 'app', providerId: 'discord', connectionId: 'shared' };
+  const rawMessage = {
+    id: 'message-2',
+    channel_id: 'channel-1',
+    content: 'hello',
+    author: { id: 'user-1', username: 'Ravi' },
+    timestamp: '2026-06-22T00:00:00.000Z',
+  };
+  function unpack(
+    channel: DiscordChannel,
+    saved: InboundSaveableEvent,
+    signal = new AbortController().signal,
+  ) {
+    const end = Date.now() + 1000;
+    return channel.inboundCodec.unpack(
+      { ...saved, receivedAt: '2026-06-23T00:00:00.000Z' } as InboundEvent,
+      { signal, remainingMs: () => end - Date.now() } as InboundAttemptContext,
     );
-    const onMessage = vi.fn();
-    const onChatMetadata = vi.fn();
-    const channel = new DiscordChannel(
-      'bot-token',
-      'app-id',
-      opts({ onMessage, onChatMetadata }),
-      (url) => {
-        socket = new FakeWebSocket(url);
-        return socket;
-      },
+  }
+  function decode(
+    channel: DiscordChannel,
+    fields: object,
+    signal?: AbortSignal,
+  ) {
+    const classified = channel.inboundCodec.classify(
+      { ...rawMessage, ...fields },
+      scope,
     );
+    if (classified.outcome !== 'supported')
+      throw new Error('Expected a supported message');
+    return unpack(channel, classified.event, signal);
+  }
 
-    await channel.connect();
-    socket.receive({ op: 10, d: { heartbeat_interval: 60_000 } });
-    socket.receive({ op: 0, t: 'READY', s: 1, d: { user: { id: 'bot-1' } } });
+  // Gateway completion now means saved. The worker owns lookup and delivery.
+  it('identifies on gateway hello and saves before parent lookup and resume', async () => {
+    const { channel, socket, save, calls, heartbeat } =
+      await interactionGateway();
+
+    expect(JSON.parse(socket.sent.at(-1)!)).toMatchObject({
+      op: 2,
+      d: { token: 'bot', intents: 37377 },
+    });
+    const pending = Promise.withResolvers<InboundSaveResult>();
+    save
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockReturnValueOnce(pending.promise);
     socket.receive({
       op: 0,
       t: 'MESSAGE_CREATE',
-      s: 2,
-      d: {
-        id: 'message-2',
-        channel_id: 'channel-1',
-        content: 'hello',
-        timestamp: '2026-06-22T00:00:00.000Z',
-        author: { id: 'user-1', username: 'Ravi' },
-      },
+      s: 4,
+      d: { ...rawMessage, content: '/stop' },
     });
-    await new Promise((resolve) => setTimeout(resolve, 0));
-
-    expect(JSON.parse(socket.sent[1] || '{}')).toMatchObject({
-      op: 2,
-      d: {
-        token: 'bot-token',
-        intents: 37377,
-      },
+    await vi.advanceTimersByTimeAsync(150);
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(save.mock.calls[1]![0]).toMatchObject({
+      ...scope,
+      kind: 'message',
+      rawChannelId: 'channel-1',
+      rawMessageId: 'message-2',
+      eventKey: 'channel-1:message-2',
+      payload: { ...rawMessage, content: '/stop' },
+      control: { actorId: 'user-1', text: '/stop' },
     });
-    expect(onChatMetadata).toHaveBeenCalledWith(
-      'dc:channel-1',
-      '2026-06-22T00:00:00.000Z',
-      undefined,
-      'discord',
-      true,
-    );
-    expect(onMessage).toHaveBeenCalledWith(
-      'dc:channel-1',
-      expect.objectContaining({
-        provider: 'discord',
-        sender: 'user-1',
-        sender_name: 'Ravi',
-        content: 'hello',
-      }),
-    );
+    expect(heartbeat().d).toBe(3);
+    pending.resolve({ outcome: 'saved', event: {} as InboundEvent });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(heartbeat().d).toBe(4);
+    expect(calls.some((call) => call.url.includes('/channels/'))).toBe(false);
     await channel.disconnect();
-    vi.restoreAllMocks();
   });
 
   it('covers the registered Discord paired-message shape at the adapter seam', async () => {
-    let socket!: FakeWebSocket;
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
-      jsonResponse({ url: 'wss://gateway.discord.test' }),
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      jsonResponse({ id: 'channel-1', type: 0 }),
     );
-    const onMessage = vi.fn();
-    const onChatMetadata = vi.fn();
-    const channel = new DiscordChannel(
-      'bot-token',
-      'app-id',
-      opts({
-        providerAccountId: 'discord_default',
-        conversationRoutes: () => ({
-          'dc:channel-1': {
-            name: 'Discord Latency',
-            folder: 'main_agent',
-            trigger: '@Main',
-            added_at: '2026-07-29T00:00:00.000Z',
-            providerAccountId: 'discord_default',
-          },
-        }),
-        onMessage,
-        onChatMetadata,
+    const options = deletionOpts();
+    const channel = new DiscordChannel('token', 'bot', options);
+    await expect(
+      decode(channel, {
+        content: '  <@!bot> hello',
+        mentions: [{ id: 'bot' }],
+        referenced_message: {
+          id: 'root',
+          content: 'question',
+          author: { username: 'Sam' },
+        },
       }),
-      (url) => {
-        socket = new FakeWebSocket(url);
-        return socket;
-      },
-    );
-
-    await channel.connect();
-    socket.receive({ op: 10, d: { heartbeat_interval: 60_000 } });
-    socket.receive({ op: 0, t: 'READY', s: 1, d: { user: { id: 'bot-1' } } });
-    socket.receive({
-      op: 0,
-      t: 'MESSAGE_CREATE',
-      s: 2,
-      d: {
-        id: 'message-2',
-        channel_id: 'channel-1',
-        content: 'hello',
-        timestamp: '2026-07-29T00:00:00.000Z',
-        author: { id: 'user-1', username: 'Ravi' },
+    ).resolves.toMatchObject({
+      outcome: 'message',
+      value: {
+        chatJid: 'dc:channel-1',
+        message: {
+          name: 'Discord deletion route',
+          isGroup: true,
+          provider: 'discord',
+          sender: 'user-1',
+          sender_name: 'Ravi',
+          content: '  <@!bot> hello',
+          mentionsBot: true,
+          reply_to_message_id: 'root',
+          reply_to_message_content: 'question',
+          reply_to_sender_name: 'Sam',
+          timestamp: rawMessage.timestamp,
+        },
       },
     });
-    await new Promise((resolve) => setTimeout(resolve, 0));
-
-    expect(onChatMetadata).not.toHaveBeenCalled();
-    expect(onMessage).toHaveBeenCalledTimes(1);
-    expect(onMessage).toHaveBeenCalledWith(
-      'dc:channel-1',
-      expect.objectContaining({
-        name: 'Discord Latency',
-        isGroup: true,
-      }),
-    );
-    await channel.disconnect();
-    vi.restoreAllMocks();
+    expect(options.onChatMetadata).not.toHaveBeenCalled();
+    expect(options.onMessage).not.toHaveBeenCalled();
   });
 
   it('routes live Discord attachment-only messages with metadata only', async () => {
-    let socket!: FakeWebSocket;
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
-      jsonResponse({ url: 'wss://gateway.discord.test' }),
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      jsonResponse({ id: 'channel-1', type: 0 }),
     );
-    const onMessage = vi.fn();
-    const channel = new DiscordChannel(
-      'bot-token',
-      'app-id',
-      opts({ onMessage }),
-      (url) => {
-        socket = new FakeWebSocket(url);
-        return socket;
-      },
-    );
-
-    await channel.connect();
-    socket.receive({ op: 10, d: { heartbeat_interval: 60_000 } });
-    socket.receive({ op: 0, t: 'READY', s: 1, d: { user: { id: 'bot-1' } } });
-    socket.receive({
-      op: 0,
-      t: 'MESSAGE_CREATE',
-      s: 2,
-      d: {
-        id: 'message-2',
-        channel_id: 'channel-1',
-        content: '',
-        timestamp: '2026-06-22T00:00:00.000Z',
-        author: { id: 'user-1', username: 'Ravi' },
-        attachments: [
-          {
-            id: 'attachment-image',
-            filename: 'screen.png',
-            content_type: 'image/png',
-            size: 4096,
-            url: 'https://cdn.discordapp.com/attachments/private/image',
-          },
-          {
-            id: 'attachment-file',
-            filename: 'report.pdf',
-            content_type: 'application/pdf',
-            size: 8192,
-            url: 'https://cdn.discordapp.com/attachments/private/file',
-          },
-          {
-            id: 'attachment-voice',
-            filename: 'voice-message.ogg',
-            content_type: 'audio/ogg',
-            size: 2048,
-            url: 'https://cdn.discordapp.com/attachments/private/voice',
-          },
-          {
-            id: 'attachment-ephemeral',
-            filename: 'secret.txt',
-            content_type: 'text/plain',
-            size: 12,
-            url: 'https://cdn.discordapp.com/attachments/private/ephemeral',
-            ephemeral: true,
-          },
-        ],
-      },
+    const channel = new DiscordChannel('token', 'bot', opts());
+    const result = await decode(channel, {
+      content: '',
+      attachments: [
+        {
+          id: 'attachment-image',
+          filename: 'screen.png',
+          content_type: 'image/png',
+          size: 4096,
+          url: 'https://cdn.discordapp.com/attachments/private/image',
+        },
+        {
+          id: 'attachment-file',
+          filename: 'report.pdf',
+          content_type: 'application/pdf',
+          size: 8192,
+          url: 'https://cdn.discordapp.com/attachments/private/file',
+        },
+        {
+          id: 'attachment-voice',
+          filename: 'voice-message.ogg',
+          content_type: 'audio/ogg',
+          size: 2048,
+          url: 'https://cdn.discordapp.com/attachments/private/voice',
+        },
+        {
+          id: 'attachment-ephemeral',
+          filename: 'secret.txt',
+          content_type: 'text/plain',
+          size: 12,
+          url: 'https://cdn.discordapp.com/attachments/private/ephemeral',
+          ephemeral: true,
+        },
+      ],
     });
-    await new Promise((resolve) => setTimeout(resolve, 0));
-
-    expect(onMessage).toHaveBeenCalledWith(
-      'dc:channel-1',
-      expect.objectContaining({
-        content: '',
-        attachments: [
-          {
-            id: 'discord-attachment:attachment-image',
-            kind: 'image',
-            contentType: 'image/png',
-            sizeBytes: 4096,
-            externalId: 'attachment-image',
-            file_name: 'screen.png',
-            provider_fetch: {
-              provider: 'discord',
-              kind: 'attachment_id',
-              id: 'attachment-image',
-              channelId: 'channel-1',
-              messageId: 'message-2',
-            },
+    if (result.outcome !== 'message')
+      throw new Error('Missing attachment message');
+    const delivered = result.value.message;
+    expect(delivered).toMatchObject({
+      content: '',
+      attachments: [
+        {
+          id: 'discord-attachment:attachment-image',
+          kind: 'image',
+          contentType: 'image/png',
+          sizeBytes: 4096,
+          externalId: 'attachment-image',
+          file_name: 'screen.png',
+          provider_fetch: {
+            provider: 'discord',
+            kind: 'attachment_id',
+            id: 'attachment-image',
+            channelId: 'channel-1',
+            messageId: 'message-2',
           },
-          {
-            id: 'discord-attachment:attachment-file',
-            kind: 'file',
-            contentType: 'application/pdf',
-            sizeBytes: 8192,
-            externalId: 'attachment-file',
-            file_name: 'report.pdf',
-            provider_fetch: {
-              provider: 'discord',
-              kind: 'attachment_id',
-              id: 'attachment-file',
-              channelId: 'channel-1',
-              messageId: 'message-2',
-            },
+        },
+        {
+          id: 'discord-attachment:attachment-file',
+          kind: 'file',
+          contentType: 'application/pdf',
+          sizeBytes: 8192,
+          externalId: 'attachment-file',
+          file_name: 'report.pdf',
+          provider_fetch: {
+            provider: 'discord',
+            kind: 'attachment_id',
+            id: 'attachment-file',
+            channelId: 'channel-1',
+            messageId: 'message-2',
           },
-          {
-            id: 'discord-attachment:attachment-voice',
-            kind: 'audio',
-            contentType: 'audio/ogg',
-            sizeBytes: 2048,
-            externalId: 'attachment-voice',
-            file_name: 'voice-message.ogg',
-            provider_fetch: {
-              provider: 'discord',
-              kind: 'attachment_id',
-              id: 'attachment-voice',
-              channelId: 'channel-1',
-              messageId: 'message-2',
-            },
+        },
+        {
+          id: 'discord-attachment:attachment-voice',
+          kind: 'audio',
+          contentType: 'audio/ogg',
+          sizeBytes: 2048,
+          externalId: 'attachment-voice',
+          file_name: 'voice-message.ogg',
+          provider_fetch: {
+            provider: 'discord',
+            kind: 'attachment_id',
+            id: 'attachment-voice',
+            channelId: 'channel-1',
+            messageId: 'message-2',
           },
-        ],
-      }),
-    );
-    const delivered = onMessage.mock.calls[0]?.[1];
+        },
+      ],
+    });
     expect(delivered.attachments).toHaveLength(3);
-    expect(delivered.attachments[0]).not.toHaveProperty('url');
-    await channel.disconnect();
-    vi.restoreAllMocks();
+    expect(delivered.attachments?.[0]).not.toHaveProperty('url');
   });
 
   it('folds all human-readable Discord embed text under a UTF-8 byte cap', () => {
@@ -1936,352 +1834,132 @@ describe('DiscordChannel', () => {
     expect(foldedEmbed).toContain('...[truncated]');
   });
 
+  function file(id: string) {
+    return {
+      id,
+      filename: id + '.txt',
+      url: 'https://cdn.discordapp.com/attachments/private/' + id,
+    };
+  }
+
   it('admits the route before attachment network I/O or materialization', async () => {
-    let socket!: FakeWebSocket;
     const fetchMock = vi
       .spyOn(globalThis, 'fetch')
-      .mockImplementation(async () =>
-        jsonResponse({ url: 'wss://gateway.discord.test' }),
-      );
+      .mockResolvedValue(jsonResponse({ id: 'channel-1', type: 0 }));
     const ensureMessageRoute = vi.fn(async () => false);
     const materializeProviderAttachment = vi.fn();
-    const onMessage = vi.fn();
     const channel = new DiscordChannel(
-      'bot-token',
-      'app-id',
-      opts({
-        ensureMessageRoute,
-        materializeProviderAttachment,
-        onMessage,
-      }),
-      (url) => {
-        socket = new FakeWebSocket(url);
-        return socket;
-      },
+      'token',
+      'bot',
+      opts({ ensureMessageRoute, materializeProviderAttachment }),
     );
-
-    await channel.connect();
-    socket.receive({ op: 10, d: { heartbeat_interval: 60_000 } });
-    socket.receive({ op: 0, t: 'READY', s: 1, d: { user: { id: 'bot-1' } } });
-    socket.receive({
-      op: 0,
-      t: 'MESSAGE_CREATE',
-      s: 2,
-      d: {
-        id: 'message-unconfigured',
-        channel_id: 'channel-1',
-        author: { id: 'user-1' },
-        attachments: [
-          {
-            id: 'attachment-1',
-            filename: 'private.txt',
-            url: 'https://cdn.discordapp.com/attachments/private/file',
-          },
-        ],
-      },
-    });
-    await new Promise((resolve) => setTimeout(resolve, 0));
-
+    await expect(
+      decode(channel, { attachments: [file('private')] }),
+    ).resolves.toEqual({ outcome: 'dropped' });
     expect(ensureMessageRoute).toHaveBeenCalledOnce();
-    expect(
-      fetchMock.mock.calls.filter(([input]) =>
-        String(input).startsWith('https://cdn.discordapp.com/'),
-      ),
-    ).toHaveLength(0);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(materializeProviderAttachment).not.toHaveBeenCalled();
-    expect(onMessage).not.toHaveBeenCalled();
-    await channel.disconnect();
-  });
-
-  it('keeps partial live capture metadata and reclaims captures after delivery rejection', async () => {
-    let socket!: FakeWebSocket;
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      const url = String(input);
-      if (url.endsWith('/gateway/bot')) {
-        return jsonResponse({ url: 'wss://gateway.discord.test' });
-      }
-      if (url.endsWith('/success')) return new Response('captured bytes');
-      return new Response('unreachable', { status: 403 });
-    });
-    const reclaim = vi.fn(async () => undefined);
-    const materializeProviderAttachment = vi.fn(async () => ({
-      storageRef: 'provider-attachments/captured.txt',
-      reclaim,
-    }));
-    const onMessage = vi.fn(async () => {
-      throw new Error('persistence rejected');
-    });
-    const channel = new DiscordChannel(
-      'bot-token',
-      'app-id',
-      opts({
-        ensureMessageRoute: vi.fn(async () => true),
-        materializeProviderAttachment,
-        onMessage,
-      }),
-      (url) => {
-        socket = new FakeWebSocket(url);
-        return socket;
-      },
-    );
-
-    await channel.connect();
-    socket.receive({ op: 10, d: { heartbeat_interval: 60_000 } });
-    socket.receive({ op: 0, t: 'READY', s: 1, d: { user: { id: 'bot-1' } } });
-    socket.receive({
-      op: 0,
-      t: 'MESSAGE_CREATE',
-      s: 2,
-      d: {
-        id: 'message-2',
-        channel_id: 'channel-1',
-        author: { id: 'user-1' },
-        attachments: [
-          {
-            id: 'success',
-            filename: 'captured.txt',
-            url: 'https://cdn.discordapp.com/attachments/private/success',
-          },
-          {
-            id: 'failed',
-            filename: 'failed.txt',
-            url: 'https://cdn.discordapp.com/attachments/private/failed',
-          },
-        ],
-      },
-    });
-
-    await vi.waitFor(() => expect(reclaim).toHaveBeenCalledOnce());
-    expect(onMessage).toHaveBeenCalledWith(
-      'dc:channel-1',
-      expect.objectContaining({
-        attachments: [
-          expect.objectContaining({
-            externalId: 'success',
-            storageRef: 'provider-attachments/captured.txt',
-          }),
-          expect.objectContaining({ externalId: 'failed' }),
-        ],
-      }),
-    );
-    expect(onMessage.mock.calls[0]?.[1].attachments?.[1]).not.toHaveProperty(
-      'storageRef',
-    );
-    await channel.disconnect();
   });
 
   it('bounds a stalled live CDN body while persisting metadata and capturing its sibling', async () => {
-    let socket!: FakeWebSocket;
-    let stalledSignal: AbortSignal | undefined;
-    const stalledCancel = vi.fn();
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-      const url = String(input);
-      if (url.endsWith('/gateway/bot')) {
-        return jsonResponse({ url: 'wss://gateway.discord.test' });
-      }
-      if (url.endsWith('/stalled')) {
-        stalledSignal = init?.signal ?? undefined;
-        return new Response(
-          new ReadableStream<Uint8Array>({ pull() {}, cancel: stalledCancel }),
-        );
-      }
-      return new Response('sibling bytes');
-    });
-    const materializeProviderAttachment = vi.fn(
-      async ({ fileName, content }) => {
-        let bytes = 0;
-        for (;;) {
-          const chunk = await content.read();
-          if (chunk.done) break;
-          bytes += chunk.value?.byteLength ?? 0;
-        }
-        if (bytes === 0) throw new Error('empty aborted capture');
-        return {
-          storageRef: `provider-attachments/${fileName}`,
-          reclaim: vi.fn(async () => undefined),
-        };
-      },
-    );
-    const onMessage = vi.fn(async () => 'stored' as const);
-    const channel = new DiscordChannel(
-      'bot-token',
-      'app-id',
-      opts({
-        ensureMessageRoute: vi.fn(async () => true),
-        materializeProviderAttachment,
-        onMessage,
-      }),
-      (url) => {
-        socket = new FakeWebSocket(url);
-        return socket;
-      },
-    );
-
-    await channel.connect();
-    socket.receive({ op: 10, d: { heartbeat_interval: 60_000 } });
-    socket.receive({ op: 0, t: 'READY', s: 1, d: { user: { id: 'bot-1' } } });
     vi.useFakeTimers();
-    socket.receive({
-      op: 0,
-      t: 'MESSAGE_CREATE',
-      s: 2,
-      d: {
-        id: 'message-stalled-live-file',
-        channel_id: 'channel-1',
-        author: { id: 'user-1' },
-        attachments: [
-          {
-            id: 'stalled',
-            filename: 'stalled.txt',
-            url: 'https://cdn.discordapp.com/attachments/private/stalled',
-          },
-          {
-            id: 'sibling',
-            filename: 'sibling.txt',
-            url: 'https://cdn.discordapp.com/attachments/private/sibling',
-          },
-        ],
-      },
+    const cancel = vi.fn();
+    const reclaim = vi.fn(async () => undefined);
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith('/channels/channel-1'))
+        return jsonResponse({ id: 'channel-1', type: 0 });
+      if (url.endsWith('/stalled'))
+        return new Response(new ReadableStream({ cancel }));
+      if (url.endsWith('/failed')) return new Response(null, { status: 403 });
+      return new Response('bytes');
     });
-
-    await vi.advanceTimersByTimeAsync(DISCORD_LIVE_ATTACHMENT_DEADLINE_MS);
-    await vi.advanceTimersByTimeAsync(0);
-
-    expect(stalledSignal?.aborted).toBe(true);
-    expect(stalledCancel).toHaveBeenCalledOnce();
-    expect(onMessage).toHaveBeenCalledWith(
-      'dc:channel-1',
-      expect.objectContaining({
-        attachments: [
-          expect.objectContaining({ externalId: 'stalled' }),
-          expect.objectContaining({
-            externalId: 'sibling',
-            storageRef: 'provider-attachments/sibling.txt',
-          }),
-        ],
+    const channel = new DiscordChannel(
+      'token',
+      'bot',
+      opts({
+        materializeProviderAttachment: async ({ fileName, content }) => {
+          if ((await content.read()).done) throw new Error('empty');
+          return { storageRef: 'provider-attachments/' + fileName, reclaim };
+        },
       }),
     );
-    expect(onMessage.mock.calls[0]?.[1].attachments?.[0]).not.toHaveProperty(
-      'storageRef',
-    );
-    await channel.disconnect();
+    const result = decode(channel, {
+      attachments: [file('stalled'), file('sibling'), file('failed')],
+    });
+    await vi.advanceTimersByTimeAsync(999);
+    expect(cancel).toHaveBeenCalledOnce();
+    const decoded = await result;
+    if (decoded.outcome !== 'message') throw new Error('Missing message');
+    const files = decoded.value.message.attachments;
+    expect(files).toMatchObject([
+      { externalId: 'stalled' },
+      { externalId: 'sibling', storageRef: 'provider-attachments/sibling.txt' },
+      { externalId: 'failed' },
+    ]);
+    expect(files?.[0]).not.toHaveProperty('storageRef');
+    expect(files?.[2]).not.toHaveProperty('storageRef');
+    expect(reclaim).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ['stored', 0],
-    ['dropped', 1],
-    [new InboundMessageDeliveryError([new Error('target rejected')], true), 0],
-  ] as const)(
-    '%s delivery acknowledgment controls live attachment ownership',
-    async (deliveryResult, expectedReclaims) => {
-      let socket!: FakeWebSocket;
-      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
-        String(input).endsWith('/gateway/bot')
-          ? jsonResponse({ url: 'wss://gateway.discord.test' })
-          : new Response('captured bytes'),
-      );
-      const reclaim = vi.fn(async () => undefined);
-      const channel = new DiscordChannel(
-        'bot-token',
-        'app-id',
-        opts({
-          ensureMessageRoute: vi.fn(async () => true),
-          materializeProviderAttachment: vi.fn(async () => ({
-            storageRef: 'provider-attachments/captured.txt',
-            reclaim,
-          })),
-          onMessage: vi.fn(async () => {
-            if (deliveryResult instanceof Error) throw deliveryResult;
-            return deliveryResult;
-          }),
-        }),
-        (url) => {
-          socket = new FakeWebSocket(url);
-          return socket;
+  // The worker owns returned files. Until then a cancelled decode owns even late captures.
+  it('reclaims completed and late Discord captures when the worker cancels', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
+      String(input).endsWith('/channels/channel-1')
+        ? jsonResponse({ id: 'channel-1', type: 0 })
+        : new Response('bytes'),
+    );
+    const first = vi.fn(async () => undefined);
+    const late = vi.fn(async () => undefined);
+    const started = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    const channel = new DiscordChannel(
+      'token',
+      'bot',
+      opts({
+        materializeProviderAttachment: async ({ fileName }) => {
+          if (fileName === 'second.txt') {
+            started.resolve();
+            await finish.promise;
+          }
+          return {
+            storageRef: 'provider-attachments/' + fileName,
+            reclaim: fileName === 'first.txt' ? first : late,
+          };
         },
-      );
-
-      await channel.connect();
-      socket.receive({ op: 10, d: { heartbeat_interval: 60_000 } });
-      socket.receive({
-        op: 0,
-        t: 'READY',
-        s: 1,
-        d: { user: { id: 'bot-1' } },
-      });
-      socket.receive({
-        op: 0,
-        t: 'MESSAGE_CREATE',
-        s: 2,
-        d: {
-          id: `message-${deliveryResult}`,
-          channel_id: 'channel-1',
-          author: { id: 'user-1' },
-          attachments: [
-            {
-              id: 'attachment-1',
-              filename: 'captured.txt',
-              url: 'https://cdn.discordapp.com/attachments/private/file',
-            },
-          ],
-        },
-      });
-
-      if (expectedReclaims > 0) {
-        await vi.waitFor(() =>
-          expect(reclaim).toHaveBeenCalledTimes(expectedReclaims),
-        );
-      } else {
-        await new Promise((resolve) => setTimeout(resolve, 0));
-        expect(reclaim).not.toHaveBeenCalled();
-      }
-      await channel.disconnect();
-    },
-  );
+      }),
+    );
+    const controller = new AbortController();
+    const result = decode(
+      channel,
+      { attachments: [file('first'), file('second')] },
+      controller.signal,
+    );
+    await started.promise;
+    controller.abort();
+    await expect(result).rejects.toThrow();
+    expect(first).toHaveBeenCalledOnce();
+    finish.resolve();
+    await vi.waitFor(() => expect(late).toHaveBeenCalledOnce());
+  });
 
   it('drops live ephemeral Discord messages before metadata or message ingress', async () => {
-    let socket!: FakeWebSocket;
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
-      jsonResponse({ url: 'wss://gateway.discord.test' }),
-    );
-    const onMessage = vi.fn();
-    const onChatMetadata = vi.fn();
-    const channel = new DiscordChannel(
-      'bot-token',
-      'app-id',
-      opts({ onMessage, onChatMetadata }),
-      (url) => {
-        socket = new FakeWebSocket(url);
-        return socket;
-      },
-    );
-
-    await channel.connect();
-    socket.receive({ op: 10, d: { heartbeat_interval: 60_000 } });
-    socket.receive({ op: 0, t: 'READY', s: 1, d: { user: { id: 'bot-1' } } });
+    const { channel, socket, save, heartbeat } = await interactionGateway();
     socket.receive({
       op: 0,
       t: 'MESSAGE_CREATE',
-      s: 2,
-      d: {
-        id: 'ephemeral-message',
-        channel_id: 'channel-1',
-        flags: 64,
-        content: 'secret text',
-        author: { id: 'user-1', username: 'Ravi' },
-        attachments: [
-          {
-            id: 'secret-file',
-            filename: 'secret.txt',
-            url: 'https://cdn.discordapp.com/attachments/private/secret',
-          },
-        ],
-      },
+      s: 4,
+      d: { ...rawMessage, flags: 64 },
     });
-    await new Promise((resolve) => setTimeout(resolve, 0));
-
-    expect(onChatMetadata).not.toHaveBeenCalled();
-    expect(onMessage).not.toHaveBeenCalled();
+    socket.receive({
+      op: 0,
+      t: 'MESSAGE_CREATE',
+      s: 5,
+      d: { ...rawMessage, author: { id: 'other', bot: true } },
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(heartbeat().d).toBe(5);
+    expect(save).not.toHaveBeenCalled();
     await channel.disconnect();
   });
 
@@ -2323,114 +2001,74 @@ describe('DiscordChannel', () => {
     expect(distrustHistoryCoverage).not.toHaveBeenCalled();
   });
 
-  it('normalizes Discord thread channel events to the parent conversation', async () => {
-    let socket!: FakeWebSocket;
+  it('retries a saved Discord message only through the worker and routes reactions to its thread', async () => {
     const fetchMock = vi
       .spyOn(globalThis, 'fetch')
-      .mockImplementation(async (input) => {
-        const url = String(input);
-        if (url === 'https://discord.com/api/v10/gateway/bot') {
-          return jsonResponse({ url: 'wss://gateway.discord.test' });
-        }
-        if (url === 'https://discord.com/api/v10/channels/thread-1') {
-          return jsonResponse({
-            id: 'thread-1',
-            type: 11,
-            parent_id: 'parent-1',
-          });
-        }
-        if (
-          url ===
-          'https://discord.com/api/v10/channels/thread-1/messages/message-2/reactions/%F0%9F%91%80/@me'
-        ) {
-          return jsonResponse({});
-        }
-        return new Response('{}', { status: 404 });
-      });
-    let channel!: DiscordChannel;
-    const onMessage = vi.fn(
-      async (
-        jid: string,
-        message: { external_message_id?: string; id: string },
-      ) => {
-        await channel.addReaction(
-          jid,
-          message.external_message_id || message.id,
-          'seen',
-        );
-      },
-    );
-    const onChatMetadata = vi.fn();
-    channel = new DiscordChannel(
-      'bot-token',
-      'app-id',
-      opts({ onMessage, onChatMetadata }),
-      (url) => {
-        socket = new FakeWebSocket(url);
-        return socket;
-      },
-    );
-
-    await channel.connect();
-    socket.receive({ op: 10, d: { heartbeat_interval: 60_000 } });
-    socket.receive({ op: 0, t: 'READY', s: 1, d: { user: { id: 'bot-1' } } });
-    socket.receive({
-      op: 0,
-      t: 'MESSAGE_CREATE',
-      s: 2,
-      d: {
-        id: 'message-2',
-        channel_id: 'thread-1',
-        content: 'thread reply',
-        timestamp: '2026-06-22T00:00:00.000Z',
-        author: { id: 'user-1', username: 'Ravi' },
-        attachments: [
-          {
-            id: 'thread-attachment',
-            filename: 'thread.txt',
-            url: 'https://cdn.discordapp.com/attachments/private/thread',
-          },
-        ],
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(jsonResponse({ id: 'thread-1', type: 11 }))
+      .mockResolvedValueOnce(
+        jsonResponse({ id: 'thread-1', type: 11, parent_id: 'parent-1' }),
+      )
+      .mockResolvedValueOnce(jsonResponse({}));
+    const distrustHistoryCoverage = vi.fn();
+    const options = opts({ distrustHistoryCoverage });
+    const channel = new DiscordChannel('token', 'bot', options);
+    const fields = {
+      channel_id: 'thread-1',
+      attachments: [file('thread-attachment')],
+      mentions: [{ id: 'another' }],
+    };
+    await expect(decode(channel, fields)).rejects.toThrow();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await expect(decode(channel, fields)).rejects.toThrow();
+    expect(options.onMessage).not.toHaveBeenCalled();
+    expect(options.onChatMetadata).not.toHaveBeenCalled();
+    expect(distrustHistoryCoverage).not.toHaveBeenCalled();
+    const result = await decode(channel, fields);
+    expect(result).toMatchObject({
+      outcome: 'message',
+      value: {
+        chatJid: 'dc:parent-1',
+        message: {
+          chat_jid: 'dc:parent-1',
+          thread_id: 'thread-1',
+          external_message_id: 'message-2',
+          attachments: [
+            {
+              provider_fetch: {
+                id: 'thread-attachment',
+                channelId: 'thread-1',
+                messageId: 'message-2',
+                parentChannelId: 'parent-1',
+              },
+            },
+          ],
+        },
       },
     });
-    await new Promise((resolve) => setTimeout(resolve, 0));
-
-    expect(onChatMetadata).toHaveBeenCalledWith(
+    if (result.outcome !== 'message') throw new Error('Missing thread message');
+    expect(result.value.message.mentionsBot).toBeFalsy();
+    expect(options.onChatMetadata).toHaveBeenCalledWith(
       'dc:parent-1',
-      '2026-06-22T00:00:00.000Z',
+      rawMessage.timestamp,
       undefined,
       'discord',
       true,
     );
-    expect(onMessage).toHaveBeenCalledWith(
-      'dc:parent-1',
-      expect.objectContaining({
-        chat_jid: 'dc:parent-1',
-        thread_id: 'thread-1',
-        external_message_id: 'message-2',
-        attachments: [
-          expect.objectContaining({
-            provider_fetch: expect.objectContaining({
-              id: 'thread-attachment',
-              channelId: 'thread-1',
-              messageId: 'message-2',
-              parentChannelId: 'parent-1',
-            }),
-          }),
-        ],
-      }),
+    await channel.addReaction(
+      result.value.chatJid,
+      result.value.message.id,
+      'seen',
     );
     expect(fetchMock).toHaveBeenCalledWith(
       'https://discord.com/api/v10/channels/thread-1/messages/message-2/reactions/%F0%9F%91%80/@me',
       expect.objectContaining({ method: 'PUT' }),
     );
-    await channel.disconnect();
-    vi.restoreAllMocks();
   });
 
   it('retains Discord thread message channel ids used after the cache TTL', async () => {
     const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(0);
-    let socket!: FakeWebSocket;
+
     const fetchMock = vi
       .spyOn(globalThis, 'fetch')
       .mockImplementation(async (input) => {
@@ -2453,28 +2091,8 @@ describe('DiscordChannel', () => {
         }
         return new Response('{}', { status: 404 });
       });
-    const channel = new DiscordChannel('bot-token', 'app-id', opts(), (url) => {
-      socket = new FakeWebSocket(url);
-      return socket;
-    });
-
-    await channel.connect();
-    socket.receive({ op: 10, d: { heartbeat_interval: 60_000 } });
-    socket.receive({ op: 0, t: 'READY', s: 1, d: { user: { id: 'bot-1' } } });
-    socket.receive({
-      op: 0,
-      t: 'MESSAGE_CREATE',
-      s: 2,
-      d: {
-        id: 'message-2',
-        channel_id: 'thread-1',
-        content: 'thread reply',
-        timestamp: '2026-06-22T00:00:00.000Z',
-        author: { id: 'user-1', username: 'Ravi' },
-      },
-    });
-    await new Promise((resolve) => setTimeout(resolve, 0));
-
+    const channel = new DiscordChannel('token', 'bot', opts());
+    await decode(channel, { channel_id: 'thread-1' });
     nowSpy.mockReturnValue(11 * 60 * 1000);
     const target = channel.liveUx.canonicalTarget({
       operation: 'reaction',
@@ -2497,9 +2115,7 @@ describe('DiscordChannel', () => {
     await channel.disconnect();
   });
 
-  it('completes a plain-channel reaction flip after the cache TTL', async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(0);
+  it('adds the seen reaction in a plain channel through the lifecycle', async () => {
     const fetchMock = vi
       .spyOn(globalThis, 'fetch')
       .mockImplementation(async () => jsonResponse({}));
@@ -2510,17 +2126,12 @@ describe('DiscordChannel', () => {
     messageChannelIds.remember('dc:channel-1', 'message-1', 'channel-1');
     const lifecycle = createLiveReactionLifecycle({
       addReaction: channel.addReaction.bind(channel),
-      removeReaction: channel.removeReaction.bind(channel),
-      removalMode: 'exact',
     });
 
     await lifecycle.onFirstProgress({
       jid: 'dc:channel-1',
       messageRef: 'message-1',
     });
-    vi.setSystemTime(11 * 60 * 1000);
-    await vi.advanceTimersByTimeAsync(5_000);
-    await lifecycle.onTerminal();
 
     expect(
       fetchMock.mock.calls.map(([url, init]) => [
@@ -2532,28 +2143,10 @@ describe('DiscordChannel', () => {
         'https://discord.com/api/v10/channels/channel-1/messages/message-1/reactions/%F0%9F%91%80/@me',
         'PUT',
       ],
-      [
-        'https://discord.com/api/v10/channels/channel-1/messages/message-1/reactions/%F0%9F%91%80/@me',
-        'DELETE',
-      ],
-      [
-        'https://discord.com/api/v10/channels/channel-1/messages/message-1/reactions/%E2%8F%B3/@me',
-        'PUT',
-      ],
-      [
-        'https://discord.com/api/v10/channels/channel-1/messages/message-1/reactions/%E2%8F%B3/@me',
-        'DELETE',
-      ],
-      [
-        'https://discord.com/api/v10/channels/channel-1/messages/message-1/reactions/%F0%9F%91%80/@me',
-        'PUT',
-      ],
     ]);
   });
 
-  it('keeps a thread reaction flip in its thread after the cache TTL', async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(0);
+  it('keeps the seen reaction of a thread message in its thread', async () => {
     const fetchMock = vi
       .spyOn(globalThis, 'fetch')
       .mockImplementation(async () => jsonResponse({}));
@@ -2564,8 +2157,6 @@ describe('DiscordChannel', () => {
     messageChannelIds.remember('dc:parent-1', 'message-1', 'thread-1');
     const lifecycle = createLiveReactionLifecycle({
       addReaction: channel.addReaction.bind(channel),
-      removeReaction: channel.removeReaction.bind(channel),
-      removalMode: 'exact',
       options: { threadId: 'thread-1' },
     });
 
@@ -2573,21 +2164,11 @@ describe('DiscordChannel', () => {
       jid: 'dc:parent-1',
       messageRef: 'message-1',
     });
-    vi.setSystemTime(11 * 60 * 1000);
-    await vi.advanceTimersByTimeAsync(5_000);
-    await lifecycle.onTerminal();
 
-    expect(fetchMock).toHaveBeenCalledTimes(5);
-    expect(
-      fetchMock.mock.calls.every(([url]) =>
-        String(url).includes('/channels/thread-1/'),
-      ),
-    ).toBe(true);
-    expect(
-      fetchMock.mock.calls.some(([url]) =>
-        String(url).includes('/channels/parent-1/'),
-      ),
-    ).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain(
+      '/channels/thread-1/',
+    );
   });
 
   it('hydrates Discord attachment-only messages with provider metadata only', async () => {
@@ -2733,54 +2314,52 @@ describe('DiscordChannel', () => {
   });
 
   it('drops ephemeral Discord messages and attachments from hydrated context', async () => {
-    const fetchMock = vi
-      .spyOn(globalThis, 'fetch')
-      .mockImplementation(async (input) => {
-        const url = String(input);
-        if (url.includes('/messages?')) {
-          return jsonResponse([
-            {
-              id: 'message-ephemeral',
-              channel_id: 'channel-1',
-              flags: 64,
-              content: 'secret text',
-              timestamp: '2026-06-22T00:00:02.000Z',
-              author: { id: 'user-1', username: 'Ravi' },
-              attachments: [
-                {
-                  id: 'secret-file',
-                  filename: 'secret.txt',
-                  url: 'https://cdn.discordapp.com/attachments/private/secret',
-                },
-              ],
-            },
-            {
-              id: 'message-durable',
-              channel_id: 'channel-1',
-              content: 'durable text',
-              timestamp: '2026-06-22T00:00:01.000Z',
-              author: { id: 'user-2', username: 'Maya' },
-              attachments: [
-                {
-                  id: 'durable-file',
-                  filename: 'durable.txt',
-                  url: 'https://cdn.discordapp.com/attachments/private/durable',
-                },
-                {
-                  id: 'ephemeral-file',
-                  filename: 'ephemeral.txt',
-                  url: 'https://cdn.discordapp.com/attachments/private/ephemeral',
-                  ephemeral: true,
-                },
-              ],
-            },
-          ]);
-        }
-        if (url === 'https://discord.com/api/v10/channels/channel-1') {
-          return jsonResponse({ id: 'channel-1', type: 0 });
-        }
-        return new Response('{}', { status: 404 });
-      });
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes('/messages?')) {
+        return jsonResponse([
+          {
+            id: 'message-ephemeral',
+            channel_id: 'channel-1',
+            flags: 64,
+            content: 'secret text',
+            timestamp: '2026-06-22T00:00:02.000Z',
+            author: { id: 'user-1', username: 'Ravi' },
+            attachments: [
+              {
+                id: 'secret-file',
+                filename: 'secret.txt',
+                url: 'https://cdn.discordapp.com/attachments/private/secret',
+              },
+            ],
+          },
+          {
+            id: 'message-durable',
+            channel_id: 'channel-1',
+            content: 'durable text',
+            timestamp: '2026-06-22T00:00:01.000Z',
+            author: { id: 'user-2', username: 'Maya' },
+            attachments: [
+              {
+                id: 'durable-file',
+                filename: 'durable.txt',
+                url: 'https://cdn.discordapp.com/attachments/private/durable',
+              },
+              {
+                id: 'ephemeral-file',
+                filename: 'ephemeral.txt',
+                url: 'https://cdn.discordapp.com/attachments/private/ephemeral',
+                ephemeral: true,
+              },
+            ],
+          },
+        ]);
+      }
+      if (url === 'https://discord.com/api/v10/channels/channel-1') {
+        return jsonResponse({ id: 'channel-1', type: 0 });
+      }
+      return new Response('{}', { status: 404 });
+    });
     const channel = new DiscordChannel('bot-token', 'app-id', opts());
 
     const result = await channel.hydrateConversationContext({
@@ -3582,6 +3161,7 @@ describe('DiscordChannel', () => {
       s: 3,
       d: { session_id: 'session-1', user: { id: 'bot-1' } },
     });
+    await vi.advanceTimersByTimeAsync(0);
     sockets[0]!.close();
     await vi.advanceTimersByTimeAsync(1_000);
     sockets[1]!.receive({ op: 10, d: { heartbeat_interval: 60_000 } });
@@ -3602,7 +3182,7 @@ describe('DiscordChannel', () => {
       op: 6,
       d: { token: 'bot-token', session_id: 'session-1', seq: 3 },
     });
-    channel.disconnect();
+    await channel.disconnect();
   });
 
   it('distrusts Discord history before failed reconnect discovery', async () => {
@@ -3636,10 +3216,11 @@ describe('DiscordChannel', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(sockets).toHaveLength(1);
-    channel.disconnect();
+    await channel.disconnect();
   });
 
-  it('distrusts Discord history before a rejected live dispatch is swallowed', async () => {
+  it('retains Discord history coverage when saved-message dispatch rejects', async () => {
+    vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
     let socket!: FakeWebSocket;
     const order: string[] = [];
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
@@ -3659,13 +3240,19 @@ describe('DiscordChannel', () => {
         order.push('dispatch');
         throw new Error('persistence rejected');
       }),
-      onDispatchFailure: () => order.push('distrust'),
+      onHistoryGap: () => order.push('distrust'),
     });
 
     await gateway.connect();
     socket.receive({ op: 0, t: 'MESSAGE_CREATE', s: 1, d: { id: 'm-1' } });
 
-    await vi.waitFor(() => expect(order).toEqual(['dispatch', 'distrust']));
+    await vi.waitFor(() =>
+      expect(logger.warn).toHaveBeenCalledWith(
+        { err: expect.any(Error) },
+        'Discord gateway message handling failed',
+      ),
+    );
+    expect(order).toEqual(['dispatch']);
     gateway.disconnect();
   });
 
@@ -3819,6 +3406,7 @@ describe('DiscordChannel', () => {
       expect.objectContaining({
         providerId: 'discord',
         channelId: 'dc:channel-1',
+        rawSource: { channelId: 'channel-1', messageIds: ['message-2'] },
         externalMessageIds: ['message-2'],
       }),
     );
@@ -3827,6 +3415,10 @@ describe('DiscordChannel', () => {
       expect.objectContaining({
         providerId: 'discord',
         channelId: 'dc:channel-1',
+        rawSource: {
+          channelId: 'channel-1',
+          messageIds: ['message-1', 'message-3'],
+        },
         externalMessageIds: ['message-1', 'message-3'],
       }),
     );
@@ -3938,6 +3530,10 @@ describe('DiscordChannel', () => {
     expect(onMessageAttachmentsDeleted).toHaveBeenCalledWith({
       providerId: 'discord',
       providerAccountIds: ['discord-default'],
+      rawSource: {
+        channelId: 'unconfigured-channel',
+        messageIds: ['message-1'],
+      },
       channelId: 'unconfigured-channel',
       fallbackConversationJid: 'dc:unconfigured-channel',
       requireStoredMessageMatch: true,
@@ -3953,7 +3549,7 @@ describe('DiscordChannel', () => {
       vi.useFakeTimers();
       let socket!: FakeWebSocket;
       const order: string[] = [];
-      vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
         jsonResponse({ url: 'wss://gateway.discord.test' }),
       );
       const distrustHistoryCoverage = vi.fn(() => order.push('distrust'));
@@ -3972,20 +3568,333 @@ describe('DiscordChannel', () => {
       );
 
       await channel.connect();
-      socket.receive({ op: opcode, d: opcode === 9 ? false : null });
+      try {
+        const previousSocket = socket;
+        socket.receive({ op: opcode, d: opcode === 9 ? false : null });
 
-      expect(distrustHistoryCoverage).toHaveBeenCalledOnce();
-      expect(order).toEqual(['distrust', 'close']);
-      await vi.advanceTimersByTimeAsync(1_000);
-      socket.receive({ op: 0, t: 'READY', s: 1, d: { session_id: 'next' } });
+        expect(distrustHistoryCoverage).toHaveBeenCalledOnce();
+        expect(order).toEqual(['distrust', 'close']);
+        await vi.advanceTimersByTimeAsync(1_000);
+        expect(socket).not.toBe(previousSocket);
+        socket.receive({ op: 0, t: 'READY', s: 1, d: { session_id: 'next' } });
 
-      expect(distrustHistoryCoverage).toHaveBeenCalledTimes(2);
-      expect(order).toEqual(['distrust', 'close', 'distrust']);
-      channel.disconnect();
+        expect(distrustHistoryCoverage).toHaveBeenCalledTimes(2);
+        expect(order).toEqual(['distrust', 'close', 'distrust']);
+      } finally {
+        await channel.disconnect();
+      }
     },
   );
 
-  it('routes /gantry slash interactions and live Stop button interactions', async () => {
+  async function interactionGateway() {
+    vi.useFakeTimers();
+    const sockets: FakeWebSocket[] = [];
+    const calls: Array<{ url: string; body: unknown }> = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      calls.push({
+        url: String(url),
+        body: init?.body && JSON.parse(String(init.body)),
+      });
+      return jsonResponse({ url: 'wss://gateway.discord.test', id: 'prompt' });
+    });
+    const save = vi.fn<InboundEventRepository['save']>();
+    const connection = createInboundUnpackWiring({
+      repository: () => ({ save }) as unknown as InboundEventRepository,
+      destinations: vi.fn(),
+      worker: vi.fn(),
+    }).bind({ appId: 'app', providerId: 'discord', connectionId: 'shared' }, [
+      'account',
+    ]);
+    const onMessageAction = vi.fn();
+    const channel = new DiscordChannel(
+      'bot',
+      'app',
+      opts({
+        appId: 'app',
+        inboundConnectionId: connection.connectionId,
+        saveInboundEvent: connection.save,
+        onMessageAction,
+      }),
+      (url) => {
+        const socket = new FakeWebSocket(url);
+        sockets.push(socket);
+        return socket;
+      },
+    );
+    await channel.connect();
+    const socket = sockets[0]!;
+    socket.receive({ op: 10, d: { heartbeat_interval: 60000 } });
+    socket.receive({ op: 0, t: 'READY', s: 3, d: { session_id: 'session' } });
+    await vi.advanceTimersByTimeAsync(0);
+    const send = (
+      s: number,
+      customId?: string,
+      type = customId ? 3 : 2,
+      command: Record<string, unknown> = { name: 'stop' },
+    ) =>
+      socket.receive({
+        op: 0,
+        t: 'INTERACTION_CREATE',
+        s,
+        d: {
+          id: String(s),
+          token: 'secret-' + s,
+          type,
+          channel_id: 'thread',
+          user: { id: 'actor' },
+          data: customId
+            ? { custom_id: customId }
+            : { name: 'gantry', options: [command] },
+        },
+      });
+    const callbacks = (s: number) =>
+      calls
+        .filter((call) =>
+          call.url.endsWith(
+            '/interactions/' + s + '/secret-' + s + '/callback',
+          ),
+        )
+        .map((call) => call.body);
+    const heartbeat = () => {
+      socket.receive({ op: 1 });
+      return JSON.parse(socket.sent.at(-1)!);
+    };
+    return {
+      channel,
+      socket,
+      sockets,
+      save,
+      calls,
+      send,
+      callbacks,
+      heartbeat,
+      onMessageAction,
+    };
+  }
+
+  it('opens a rich form immediately while earlier dispatch work is stalled', async () => {
+    const { channel, send, calls, callbacks, onMessageAction, heartbeat } =
+      await interactionGateway();
+    const action = Promise.withResolvers<void>();
+    onMessageAction.mockReturnValue(action.promise);
+    await channel.renderRichInteraction('dc:thread', {
+      requestId: 'form',
+      sourceAgentFolder: 'main',
+      descriptor: {
+        id: 'form',
+        title: 'Check',
+        rich: { kind: 'form', payload: {}, fallbackText: 'Check' },
+      },
+    });
+    send(5, 'jp:decision');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onMessageAction).toHaveBeenCalledOnce();
+    send(7, 'gantry:rich_form_open:form');
+    send(8, 'gantry:rich_form_open:missing');
+    send(9, 'unknown');
+    send(10, 'gantry:rich_form_submit:form', 5);
+    await vi.advanceTimersByTimeAsync(2999);
+    expect(callbacks(5)).toEqual([{ type: 5, data: { flags: 64 } }]);
+    expect(callbacks(7)).toEqual([
+      expect.objectContaining({
+        type: 9,
+        data: expect.objectContaining({ title: 'Check' }),
+      }),
+    ]);
+    expect(callbacks(8)).toEqual([
+      {
+        type: 4,
+        data: expect.objectContaining({
+          content: 'This form is no longer active.',
+        }),
+      },
+    ]);
+    for (const [id, content] of [
+      [9, 'This action is no longer active.'],
+      [10, 'Submitted by actor.'],
+    ]) {
+      expect(
+        calls.find(({ url }) =>
+          url.endsWith(`/webhooks/app/secret-${id}/messages/@original`),
+        )?.body,
+      ).toMatchObject({ content });
+    }
+    expect(callbacks(10)).toEqual([{ type: 5, data: { flags: 64 } }]);
+    expect(heartbeat()).toEqual({ op: 1, d: 3 });
+    action.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(heartbeat()).toEqual({ op: 1, d: 10 });
+    expect(callbacks(7)).toHaveLength(1);
+    expect(callbacks(8)).toHaveLength(1);
+    await channel.disconnect();
+  });
+
+  it('decodes a saved /gantry command in its parent thread without another acknowledgement', async () => {
+    const { channel, send, save, callbacks } = await interactionGateway();
+    save.mockResolvedValueOnce({ outcome: 'saved', event: {} as InboundEvent });
+    send(5, undefined, 2, { name: 'help' });
+    await vi.advanceTimersByTimeAsync(0);
+    vi.mocked(globalThis.fetch).mockResolvedValueOnce(
+      jsonResponse({ id: 'thread', type: 11, parent_id: 'parent' }),
+    );
+    await expect(
+      unpack(channel, save.mock.calls[0]![0]),
+    ).resolves.toMatchObject({
+      outcome: 'message',
+      value: {
+        chatJid: 'dc:parent',
+        message: {
+          id: '5',
+          sender: 'actor',
+          thread_id: 'thread',
+          content: '/gantry help',
+          timestamp: '2026-06-23T00:00:00.000Z',
+        },
+      },
+    });
+    expect(callbacks(5)).toHaveLength(1);
+    await channel.disconnect();
+  });
+
+  // The raw thread now reaches storage before parent normalization in unpack.
+  it('saves /gantry before receipt and cancels a waiting command without skipping a resume gap', async () => {
+    const {
+      channel,
+      socket,
+      sockets,
+      save,
+      calls,
+      send,
+      callbacks,
+      heartbeat,
+    } = await interactionGateway();
+    const pending = Promise.withResolvers<InboundSaveResult>();
+    save.mockImplementationOnce((_, interaction) => {
+      interaction?.onCommit();
+      return pending.promise;
+    });
+    send(5);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: 'slash',
+        eventKey: '5',
+        rawChannelId: 'thread',
+        control: expect.objectContaining({
+          actorId: 'actor',
+          text: '/gantry stop',
+        }),
+      }),
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+    expect(JSON.stringify(save.mock.calls)).not.toContain('secret-5');
+    expect(callbacks(5)).toEqual([]);
+    expect(calls.some((call) => call.url.includes('/channels/'))).toBe(false);
+    send(8);
+    send(9, 'jp:decision');
+    await vi.advanceTimersByTimeAsync(2001);
+    expect(save.mock.calls[0]![1]?.signal.aborted).toBe(true);
+    expect(callbacks(9)).toEqual([{ type: 5, data: { flags: 64 } }]);
+    expect(callbacks(8)).toEqual([
+      {
+        type: 4,
+        data: expect.objectContaining({
+          content: 'Gantry could not save this command. Please try again.',
+        }),
+      },
+    ]);
+    expect(callbacks(5)).toEqual([]);
+    expect(heartbeat()).toEqual({ op: 1, d: 3 });
+    socket.receive({ op: 7 });
+    await vi.advanceTimersByTimeAsync(1000);
+    pending.resolve({ outcome: 'saved', event: {} as InboundEvent });
+    await vi.advanceTimersByTimeAsync(0);
+    sockets[1]!.receive({ op: 10, d: {} });
+    expect(JSON.parse(sockets[1]!.sent[1]!)).toMatchObject({
+      op: 6,
+      d: { seq: 3 },
+    });
+    expect(save).toHaveBeenCalledOnce();
+    expect(callbacks(5)).toEqual([]);
+    await channel.disconnect();
+  });
+
+  it('keeps a resume gap when Discord rejects a saved command receipt', async () => {
+    const { channel, save, send, heartbeat } = await interactionGateway();
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    save.mockResolvedValueOnce({ outcome: 'saved', event: {} as InboundEvent });
+    vi.mocked(globalThis.fetch).mockResolvedValueOnce(
+      new Response(null, { status: 404 }),
+    );
+    send(5);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(save).toHaveBeenCalledOnce();
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      expect.stringContaining('/interactions/5/secret-5/callback'),
+      expect.objectContaining({ method: 'POST' }),
+    );
+    expect(warn).toHaveBeenCalledWith(
+      {
+        err: expect.objectContaining({
+          message: expect.stringContaining('replay gap'),
+        }),
+      },
+      'Discord gateway message handling failed',
+    );
+    send(7, 'jp:decision');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(heartbeat()).toEqual({ op: 1, d: 3 });
+    await channel.disconnect();
+  });
+
+  it('confirms a saved slash command while an earlier direct action still holds resume', async () => {
+    const {
+      channel,
+      socket,
+      sockets,
+      save,
+      send,
+      callbacks,
+      onMessageAction,
+      heartbeat,
+    } = await interactionGateway();
+    const action = Promise.withResolvers<void>();
+    onMessageAction.mockReturnValue(action.promise);
+    const pending = Promise.withResolvers<InboundSaveResult>();
+    save.mockReturnValueOnce(pending.promise);
+    send(5, 'jp:decision');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onMessageAction).toHaveBeenCalledOnce();
+    send(7, undefined, 2, {
+      name: 'model',
+      options: [{ name: 'value', type: 3, value: 'opus' }],
+    });
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(callbacks(7)).toEqual([]);
+    pending.resolve({ outcome: 'saved', event: {} as InboundEvent });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(callbacks(7)).toEqual([
+      {
+        type: 4,
+        data: expect.objectContaining({
+          content: 'Gantry received /gantry model opus.',
+        }),
+      },
+    ]);
+    expect(heartbeat()).toEqual({ op: 1, d: 3 });
+    socket.receive({ op: 7 });
+    await vi.advanceTimersByTimeAsync(1000);
+    action.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    sockets[1]!.receive({ op: 10, d: {} });
+    expect(JSON.parse(sockets[1]!.sent[1]!)).toMatchObject({
+      op: 6,
+      d: { seq: 3 },
+    });
+    await channel.disconnect();
+  });
+
+  it('defers Discord memory and scheduler actions before editing their responses', async () => {
     let socket!: FakeWebSocket;
     const fetchMock = vi
       .spyOn(globalThis, 'fetch')
@@ -3993,12 +3902,11 @@ describe('DiscordChannel', () => {
         jsonResponse({ url: 'wss://gateway.discord.test' }),
       )
       .mockResolvedValue(jsonResponse({}));
-    const onMessage = vi.fn();
     const onMessageAction = vi.fn();
     const channel = new DiscordChannel(
       'bot-token',
       'app-id',
-      opts({ onMessage, onMessageAction }),
+      opts({ onMessageAction }),
       (url) => {
         socket = new FakeWebSocket(url);
         return socket;
@@ -4010,31 +3918,11 @@ describe('DiscordChannel', () => {
       op: 0,
       t: 'INTERACTION_CREATE',
       d: {
-        id: 'interaction-1',
-        token: 'token-1',
-        type: 2,
-        channel_id: 'channel-1',
-        data: {
-          name: 'gantry',
-          options: [
-            {
-              name: 'model',
-              options: [{ name: 'value', type: 3, value: 'opus' }],
-            },
-          ],
-        },
-        member: { user: { id: 'user-1', username: 'Ravi' } },
-      },
-    });
-    socket.receive({
-      op: 0,
-      t: 'INTERACTION_CREATE',
-      d: {
         id: 'interaction-2',
         token: 'token-2',
         type: 3,
         channel_id: 'channel-1',
-        data: { custom_id: 'gantry:live_stop:stop-token' },
+        data: { custom_id: 'gantry:memory_forget:memory-1:agent-1' },
         member: { user: { id: 'user-1', username: 'Ravi' } },
       },
     });
@@ -4050,17 +3938,13 @@ describe('DiscordChannel', () => {
         member: { user: { id: 'user-1', username: 'Ravi' } },
       },
     });
-    await new Promise((resolve) => setTimeout(resolve, 0));
-
-    expect(onMessage).toHaveBeenCalledWith(
-      'dc:channel-1',
-      expect.objectContaining({ content: '/gantry model opus' }),
-    );
+    await vi.waitFor(() => expect(onMessageAction).toHaveBeenCalledTimes(2));
     expect(onMessageAction).toHaveBeenCalledWith({
-      kind: 'live_turn_stop',
+      kind: 'memory_forget',
       conversationJid: 'dc:channel-1',
       userId: 'user-1',
-      actionToken: 'stop-token',
+      recordId: 'memory-1',
+      agentRouteKey: 'agent-1',
     });
     expect(onMessageAction).toHaveBeenCalledWith({
       kind: 'scheduler_run_now',
@@ -4068,102 +3952,29 @@ describe('DiscordChannel', () => {
       userId: 'user-1',
       jobId: 'job-1',
     });
-    expect(fetchMock).toHaveBeenCalledWith(
-      'https://discord.com/api/v10/interactions/interaction-2/token-2/callback',
-      expect.objectContaining({
-        body: JSON.stringify({
-          type: 4,
-          data: {
-            content: 'Checking stop request.',
-            flags: 64,
-            allowed_mentions: { parse: [] },
-          },
+    for (const [id, content] of [
+      ['2', 'Not available yet.'],
+      ['3', 'Checking retry request.'],
+    ]) {
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining(
+          `/interactions/interaction-${id}/token-${id}/callback`,
+        ),
+        expect.objectContaining({
+          body: JSON.stringify({ type: 5, data: { flags: 64 } }),
         }),
-      }),
-    );
-    expect(fetchMock).toHaveBeenCalledWith(
-      'https://discord.com/api/v10/interactions/interaction-3/token-3/callback',
-      expect.objectContaining({
-        body: JSON.stringify({
-          type: 4,
-          data: {
-            content: 'Checking retry request.',
-            flags: 64,
-            allowed_mentions: { parse: [] },
-          },
+      );
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining(
+          `/webhooks/app-id/token-${id}/messages/@original`,
+        ),
+        expect.objectContaining({
+          method: 'PATCH',
+          body: JSON.stringify({ content, allowed_mentions: { parse: [] } }),
         }),
-      }),
-    );
+      );
+    }
     await channel.disconnect();
-    vi.restoreAllMocks();
-  });
-
-  it('normalizes /gantry slash interactions in Discord threads to the parent conversation', async () => {
-    let socket!: FakeWebSocket;
-    const fetchMock = vi
-      .spyOn(globalThis, 'fetch')
-      .mockImplementation(async (input) => {
-        const url = String(input);
-        if (url === 'https://discord.com/api/v10/gateway/bot') {
-          return jsonResponse({ url: 'wss://gateway.discord.test' });
-        }
-        if (url === 'https://discord.com/api/v10/channels/thread-1') {
-          return jsonResponse({
-            id: 'thread-1',
-            type: 11,
-            parent_id: 'parent-1',
-          });
-        }
-        return jsonResponse({});
-      });
-    const onMessage = vi.fn();
-    const channel = new DiscordChannel(
-      'bot-token',
-      'app-id',
-      opts({ onMessage }),
-      (url) => {
-        socket = new FakeWebSocket(url);
-        return socket;
-      },
-    );
-
-    await channel.connect();
-    socket.receive({
-      op: 0,
-      t: 'INTERACTION_CREATE',
-      d: {
-        id: 'interaction-1',
-        token: 'token-1',
-        type: 2,
-        channel_id: 'thread-1',
-        data: {
-          name: 'gantry',
-          options: [
-            {
-              name: 'model',
-              options: [{ name: 'value', type: 3, value: 'opus' }],
-            },
-          ],
-        },
-        member: { user: { id: 'user-1', username: 'Ravi' } },
-      },
-    });
-    await new Promise((resolve) => setTimeout(resolve, 0));
-
-    expect(fetchMock).toHaveBeenCalledWith(
-      'https://discord.com/api/v10/channels/thread-1',
-      expect.objectContaining({ method: 'GET' }),
-    );
-    expect(onMessage).toHaveBeenCalledWith(
-      'dc:parent-1',
-      expect.objectContaining({
-        chat_jid: 'dc:parent-1',
-        thread_id: 'thread-1',
-        content: '/gantry model opus',
-      }),
-    );
-    await channel.disconnect();
-    vi.restoreAllMocks();
   });
 
   it('normalizes Discord thread component callbacks to the parent conversation', async () => {
@@ -4204,7 +4015,7 @@ describe('DiscordChannel', () => {
         token: 'token-1',
         type: 3,
         channel_id: 'thread-1',
-        data: { custom_id: 'gantry:live_stop:stop-token' },
+        data: { custom_id: 'gantry:memory_forget:memory-1:agent-1' },
         member: { user: { id: 'user-1', username: 'Ravi' } },
       },
     });
@@ -4215,11 +4026,12 @@ describe('DiscordChannel', () => {
       expect.objectContaining({ method: 'GET' }),
     );
     expect(onMessageAction).toHaveBeenCalledWith({
-      kind: 'live_turn_stop',
+      kind: 'memory_forget',
       conversationJid: 'dc:parent-1',
       threadId: 'thread-1',
       userId: 'user-1',
-      actionToken: 'stop-token',
+      recordId: 'memory-1',
+      agentRouteKey: 'agent-1',
     });
     await channel.disconnect();
     vi.restoreAllMocks();
@@ -4484,12 +4296,8 @@ describe('DiscordChannel', () => {
       'https://discord.com/api/v10/interactions/forget-interaction/forget-token/callback',
       expect.objectContaining({
         body: JSON.stringify({
-          type: 4,
-          data: {
-            content: 'Processing.',
-            flags: 64,
-            allowed_mentions: { parse: [] },
-          },
+          type: 5,
+          data: { flags: 64 },
         }),
       }),
     );
@@ -5104,9 +4912,16 @@ describe('DiscordChannel', () => {
       permissionLane: 'autonomous';
     });
     let settled = false;
-    void answer.then(() => {
-      settled = true;
-    });
+    // Observe either outcome without creating a second unhandled rejection.
+    // The assertion below still checks the original answer promise.
+    void answer.then(
+      () => {
+        settled = true;
+      },
+      () => {
+        settled = true;
+      },
+    );
     durabilityMocks.recordDurableQuestionAnswerProgress.mockImplementation(
       async () => {
         expect(settled).toBe(false);
@@ -5258,134 +5073,6 @@ describe('DiscordChannel', () => {
     await channel.disconnect();
   });
 
-  it('deletes an approved Discord batch prompt before Review each settles', async () => {
-    let socket!: FakeWebSocket;
-    durabilityMocks.bindPendingPermissionInteractionMessage.mockResolvedValue(
-      true,
-    );
-    const fetchMock = vi
-      .spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(
-        jsonResponse({ url: 'wss://gateway.discord.test' }),
-      )
-      .mockResolvedValueOnce(jsonResponse({ id: 'batch-message-1' }))
-      .mockResolvedValue(jsonResponse({}));
-    const channel = new DiscordChannel(
-      'bot-token',
-      'app-id',
-      opts({ isControlApproverAllowed: vi.fn(async () => true) }),
-      (url) => {
-        socket = new FakeWebSocket(url);
-        return socket;
-      },
-    );
-    const batchRequest = createPermissionBatchRequest(
-      [
-        {
-          requestId: 'permission-1',
-          sourceAgentFolder: 'main_agent',
-          targetJid: 'dc:channel-1',
-          toolName: 'RunCommand',
-        },
-        {
-          requestId: 'permission-2',
-          sourceAgentFolder: 'main_agent',
-          targetJid: 'dc:channel-1',
-          toolName: 'RunCommand',
-        },
-      ],
-      ['1. Command (git status)', '2. Command (git diff)'],
-    );
-
-    await channel.connect();
-    const approval = channel
-      .requestPermissionApproval('dc:channel-1', batchRequest)
-      .then(requirePermissionDecision);
-    await vi.waitFor(() =>
-      expect(fetchMock).toHaveBeenCalledWith(
-        'https://discord.com/api/v10/channels/channel-1/messages',
-        expect.objectContaining({ method: 'POST' }),
-      ),
-    );
-    socket.receive({
-      op: 0,
-      t: 'INTERACTION_CREATE',
-      d: {
-        id: 'interaction-review',
-        token: 'token-review',
-        type: 3,
-        channel_id: 'channel-1',
-        data: {
-          custom_id: permissionCustomId(
-            latestDiscordPermissionAlias(),
-            'allow_persistent_rule',
-          ),
-        },
-        member: { user: { id: 'user-1', username: 'Ravi' } },
-      },
-    });
-
-    await expect(approval).resolves.toMatchObject({
-      approved: true,
-      batchDecision: 'review_each',
-    });
-    expect(fetchMock).toHaveBeenCalledWith(
-      'https://discord.com/api/v10/channels/channel-1/messages/batch-message-1',
-      expect.objectContaining({
-        method: 'DELETE',
-      }),
-    );
-    await channel.disconnect();
-  });
-
-  it('clears a live Discord batch prompt when its post-send binding is already resolved', async () => {
-    durabilityMocks.bindPendingPermissionInteractionMessage
-      .mockResolvedValueOnce(true)
-      .mockResolvedValueOnce(false);
-    const fetchMock = vi
-      .spyOn(globalThis, 'fetch')
-      .mockResolvedValue(jsonResponse({ id: 'batch-message-1' }));
-    const channel = new DiscordChannel('bot-token', 'app-id', opts());
-    const batch = createPermissionBatchRequest(
-      [
-        {
-          requestId: 'permission-1',
-          sourceAgentFolder: 'main_agent',
-          targetJid: 'dc:channel-1',
-          toolName: 'RunCommand',
-        },
-        {
-          requestId: 'permission-2',
-          sourceAgentFolder: 'main_agent',
-          targetJid: 'dc:channel-1',
-          toolName: 'RunCommand',
-        },
-      ],
-      ['1. Command', '2. File action'],
-    );
-    const onPromptDelivered = vi.fn();
-
-    await expect(
-      channel.requestPermissionApproval(
-        'dc:channel-1',
-        batch,
-        onPromptDelivered,
-      ),
-    ).resolves.toMatchObject({
-      kind: 'delivery_failure',
-      code: 'provider_failed',
-      retryable: false,
-      delivered: 'unknown',
-    });
-
-    expect(fetchMock).toHaveBeenCalledOnce();
-    expect(
-      durabilityMocks.bindPendingPermissionInteractionMessage,
-    ).toHaveBeenCalledTimes(2);
-    expect(onPromptDelivered).not.toHaveBeenCalled();
-    expect((channel as any).interactions.pendingPermissions.size).toBe(0);
-  });
-
   it('propagates a typed Discord post-send binding failure and retains the live waiter', async () => {
     const persistenceError =
       new durabilityMocks.DurableInteractionPersistenceError('binding failed');
@@ -5415,29 +5102,29 @@ describe('DiscordChannel', () => {
     await channel.disconnect();
   });
 
-  it('binds chunked Discord prompts to the final message for restart recovery', async () => {
+  it('keeps a long Discord permission prompt in one bounded message', async () => {
     durabilityMocks.bindPendingPermissionInteractionMessage
       .mockResolvedValueOnce(true)
       .mockResolvedValueOnce(false);
     const fetchMock = vi
       .spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(jsonResponse({ id: 'batch-message-1' }))
-      .mockResolvedValueOnce(jsonResponse({ id: 'batch-message-2' }));
+      .mockResolvedValueOnce(jsonResponse({ id: 'permission-message-1' }));
     const channel = new DiscordChannel('bot-token', 'app-id', opts());
-    const batch = createPermissionBatchRequest(
-      [
-        {
-          requestId: 'permission-chunked',
-          sourceAgentFolder: 'main_agent',
-          targetJid: 'dc:channel-1',
-          toolName: 'RunCommand',
-        },
-      ],
-      [`1. ${'x'.repeat(2100)}`],
-    );
+    const request = {
+      requestId: 'permission-chunked',
+      sourceAgentFolder: 'main_agent',
+      targetJid: 'dc:channel-1',
+      toolName: 'request_settings_update',
+      toolInput: {
+        diffSummary: Array.from(
+          { length: 12 },
+          (_, index) => `${index} ${'x'.repeat(240)}`,
+        ),
+      },
+    };
 
     await expect(
-      channel.requestPermissionApproval('dc:channel-1', batch),
+      channel.requestPermissionApproval('dc:channel-1', request),
     ).resolves.toMatchObject({
       kind: 'delivery_failure',
       code: 'provider_failed',
@@ -5445,23 +5132,22 @@ describe('DiscordChannel', () => {
       delivered: 'unknown',
     });
 
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const sentBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+    expect(sentBody.content).toContain('request_settings_update');
+    expect(sentBody.content).toContain('Open the pending approvals list');
+    expect(sentBody.content.length).toBeLessThanOrEqual(2_000);
     expect(
       durabilityMocks.bindPendingPermissionInteractionMessage,
     ).toHaveBeenLastCalledWith(
-      expect.objectContaining({ externalMessageId: 'batch-message-2' }),
+      expect.objectContaining({ externalMessageId: 'permission-message-1' }),
     );
   });
 
-  it('replaces an approved Discord prompt before releasing after delete failure', async () => {
-    let finishPatch!: () => void;
-    const patchResponse = new Promise<Response>((resolve) => {
-      finishPatch = () => resolve(jsonResponse({}));
-    });
+  it('edits an approved Discord prompt in place before resolving', async () => {
     const fetchMock = vi
       .spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(new Response('{}', { status: 500 }))
-      .mockImplementationOnce(async () => patchResponse);
+      .mockResolvedValue(jsonResponse({}));
     const resolve = vi.fn();
     const decision = { approved: true, mode: 'allow_once' } as const;
     const timeout = setTimeout(() => undefined, 60_000);
@@ -5490,10 +5176,9 @@ describe('DiscordChannel', () => {
       decision,
       { botToken: 'bot-token' },
     );
-    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
 
-    expect(fetchMock).toHaveBeenNthCalledWith(
-      2,
+    expect(fetchMock).toHaveBeenCalledWith(
       'https://discord.com/api/v10/channels/channel-1/messages/message-1',
       expect.objectContaining({
         method: 'PATCH',
@@ -5503,16 +5188,13 @@ describe('DiscordChannel', () => {
         }),
       }),
     );
-    expect(resolve).not.toHaveBeenCalled();
-
-    finishPatch();
     await expect(settlement).resolves.toBe(true);
     expect(resolve).toHaveBeenCalledWith(decision);
   });
 
-  it('does not release a Discord decision when delete and fallback update fail', async () => {
-    vi.spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(new Response('{}', { status: 500 }))
+  it('applies a Discord decision when the prompt edit fails', async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(new Response('{}', { status: 500 }));
     const resolve = vi.fn();
     const timeout = setTimeout(() => undefined, 60_000);
@@ -5541,18 +5223,20 @@ describe('DiscordChannel', () => {
         { approved: true, mode: 'allow_once' },
         { botToken: 'bot-token' },
       ),
-    ).resolves.toBe(false);
+    ).resolves.toBe(true);
 
-    expect(resolve).not.toHaveBeenCalled();
-    expect(pendingPermissions.get(pending.callback.providerAlias)).toBe(
-      pending,
-    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ method: 'PATCH' });
+    expect(resolve).toHaveBeenCalledWith({
+      approved: true,
+      mode: 'allow_once',
+    });
+    expect(pendingPermissions.has(pending.callback.providerAlias)).toBe(false);
     clearTimeout(timeout);
   });
 
-  it('releases the durable claim after failed settlement so a retry click succeeds', async () => {
+  it('keeps the Discord claim after an edit failure so approval applies only once', async () => {
     let socket!: FakeWebSocket;
-    let deleteAttempts = 0;
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input);
       if (url.endsWith('/gateway/bot')) {
@@ -5563,12 +5247,6 @@ describe('DiscordChannel', () => {
       }
       if (url.includes('/interactions/')) return jsonResponse({});
       if (url.endsWith('/channels/channel-1/messages/message-1')) {
-        if (init?.method === 'DELETE') {
-          deleteAttempts += 1;
-          return new Response('{}', {
-            status: deleteAttempts === 1 ? 500 : 200,
-          });
-        }
         if (init?.method === 'PATCH') {
           return new Response('{}', { status: 500 });
         }
@@ -5579,7 +5257,7 @@ describe('DiscordChannel', () => {
     durabilityMocks.claimPermissionInteractionCallback.mockImplementation(
       async (input: any) => {
         if (heldClaim) return { status: 'already_decided' };
-        heldClaim = { id: `claim-${deleteAttempts}`, scope: input.scope };
+        heldClaim = { id: 'claim-permission-retry', scope: input.scope };
         return { status: 'claimed', claim: heldClaim };
       },
     );
@@ -5635,59 +5313,36 @@ describe('DiscordChannel', () => {
       });
 
     click('interaction-first');
-    await vi.waitFor(() =>
-      expect(
-        durabilityMocks.releasePermissionInteractionCallback,
-      ).toHaveBeenCalledWith({
-        claim: expect.objectContaining({
-          scope: expect.objectContaining({
-            interactionId: 'permission-retry',
-          }),
-        }),
-      }),
-    );
-    click('interaction-retry');
-
     await expect(approval).resolves.toMatchObject({
       approved: true,
       mode: 'allow_once',
     });
     expect(
+      durabilityMocks.releasePermissionInteractionCallback,
+    ).not.toHaveBeenCalled();
+    click('interaction-retry');
+    expect(
       durabilityMocks.claimPermissionInteractionCallback,
-    ).toHaveBeenCalledTimes(2);
-    expect(deleteAttempts).toBe(2);
+    ).toHaveBeenCalledTimes(1);
     await channel.disconnect();
   });
 
-  it('settles the final component-bearing message for chunked batch prompts', async () => {
+  it('edits the Discord permission prompt message when denied', async () => {
     const fetchMock = vi
       .spyOn(globalThis, 'fetch')
       .mockResolvedValue(jsonResponse({}));
-    const batchRequest = createPermissionBatchRequest(
-      [
-        {
-          requestId: 'permission-1',
-          sourceAgentFolder: 'main_agent',
-          targetJid: 'dc:channel-1',
-          toolName: 'RunCommand',
-        },
-        {
-          requestId: 'permission-2',
-          sourceAgentFolder: 'main_agent',
-          targetJid: 'dc:channel-1',
-          toolName: 'RunCommand',
-        },
-      ],
-      ['1. Command (git status)', '2. Command (git diff)'],
-    );
+    const chunkedRequest = {
+      requestId: 'permission-1',
+      sourceAgentFolder: 'main_agent',
+      targetJid: 'dc:channel-1',
+      toolName: 'RunCommand',
+      toolInput: { command: 'git status' },
+    };
     const timeout = setTimeout(() => undefined, 60_000);
     const pending = pendingDiscordPermissionPrompt(
-      discordPermissionCallback(batchRequest.requestId),
-      batchRequest,
-      {
-        externalMessageId: 'batch-message-1',
-        externalMessageIds: ['batch-message-1', 'batch-message-2'],
-      },
+      discordPermissionCallback(chunkedRequest.requestId),
+      chunkedRequest,
+      { externalMessageId: 'permission-message-1' },
       'channel-1',
       vi.fn(),
       timeout,
@@ -5702,11 +5357,11 @@ describe('DiscordChannel', () => {
     ).resolves.toBe(true);
 
     expect(fetchMock).toHaveBeenCalledWith(
-      'https://discord.com/api/v10/channels/channel-1/messages/batch-message-2',
+      'https://discord.com/api/v10/channels/channel-1/messages/permission-message-1',
       expect.objectContaining({
         method: 'PATCH',
         body: JSON.stringify({
-          content: 'Canceled: Review 2 permission requests. Nothing changed.',
+          content: 'Canceled: Command (git status). Nothing changed.',
           components: [],
         }),
       }),
@@ -5825,20 +5480,25 @@ describe('DiscordChannel', () => {
     });
     await new Promise((resolve) => setTimeout(resolve, 0));
 
+    expect(
+      fetchMock.mock.calls
+        .filter(([url]) =>
+          String(url).endsWith(
+            '/interactions/interaction-full-view/token-full-view/callback',
+          ),
+        )
+        .map(([, init]) => JSON.parse(String(init?.body))),
+    ).toEqual([{ type: 5, data: { flags: 64 } }]);
     const fullViewCall = fetchMock.mock.calls.find(([url]) =>
       String(url).includes(
-        '/interactions/interaction-full-view/token-full-view/callback',
+        '/webhooks/app-id/token-full-view/messages/@original',
       ),
     );
     expect(fullViewCall).toBeTruthy();
     expect(JSON.parse(String((fullViewCall?.[1] as RequestInit).body))).toEqual(
       {
-        type: 4,
-        data: {
-          content: `Full command\n\`\`\`\n${command}\n\`\`\``,
-          flags: 64,
-          allowed_mentions: { parse: [] },
-        },
+        content: `Full command\n\`\`\`\n${command}\n\`\`\``,
+        allowed_mentions: { parse: [] },
       },
     );
     expect(isControlApproverAllowed).toHaveBeenCalledWith({
@@ -5915,20 +5575,25 @@ describe('DiscordChannel', () => {
     });
     await new Promise((resolve) => setTimeout(resolve, 0));
 
+    expect(
+      fetchMock.mock.calls
+        .filter(([url]) =>
+          String(url).endsWith(
+            '/interactions/interaction-full-view/token-full-view/callback',
+          ),
+        )
+        .map(([, init]) => JSON.parse(String(init?.body))),
+    ).toEqual([{ type: 5, data: { flags: 64 } }]);
     const fullViewCall = fetchMock.mock.calls.find(([url]) =>
       String(url).includes(
-        '/interactions/interaction-full-view/token-full-view/callback',
+        '/webhooks/app-id/token-full-view/messages/@original',
       ),
     );
     expect(fullViewCall).toBeTruthy();
     expect(JSON.parse(String((fullViewCall?.[1] as RequestInit).body))).toEqual(
       {
-        type: 4,
-        data: {
-          content: 'Full command\n```\ngit status --short\n```',
-          flags: 64,
-          allowed_mentions: { parse: [] },
-        },
+        content: 'Full command\n```\ngit status --short\n```',
+        allowed_mentions: { parse: [] },
       },
     );
 
@@ -6099,10 +5764,11 @@ describe('DiscordChannel', () => {
       const interactionId = /\/interactions\/(interaction-\d+)\//.exec(
         url,
       )?.[1];
-      if (interactionId) events.push(`ack:${interactionId}`);
+      if (interactionId) events.push(`defer:${interactionId}`);
+      const token = /webhooks\/app-id\/token-(\d+)\/messages/.exec(url)?.[1];
+      if (token) events.push(`ack:interaction-${token}`);
       return jsonResponse({ id: 'message-1' });
     });
-    let channel!: DiscordChannel;
     durabilityMocks.resolveDurableQuestionInteractionByRequestId.mockImplementation(
       async (input: { optionIndex?: number }) => {
         const pending = [
@@ -6113,7 +5779,7 @@ describe('DiscordChannel', () => {
         return true;
       },
     );
-    channel = new DiscordChannel(
+    const channel = new DiscordChannel(
       'bot-token',
       'app-id',
       opts({ isControlApproverAllowed: vi.fn(async () => true) }),
@@ -6186,12 +5852,15 @@ describe('DiscordChannel', () => {
       answeredBy: 'user-1',
     });
     expect(localSelectionsBeforePersistence).toEqual([undefined, ['Unit']]);
-    expect(events.indexOf('persist:0')).toBeLessThan(
-      events.indexOf('ack:interaction-1'),
-    );
-    expect(events.indexOf('persist:1')).toBeLessThan(
-      events.indexOf('ack:interaction-2'),
-    );
+    // Only the deferred response edit confirms a persisted selection.
+    expect(events.slice(0, 6)).toEqual([
+      'defer:interaction-1',
+      'persist:0',
+      'ack:interaction-1',
+      'defer:interaction-2',
+      'persist:1',
+      'ack:interaction-2',
+    ]);
     await channel.disconnect();
     vi.restoreAllMocks();
   });
@@ -6220,8 +5889,7 @@ describe('DiscordChannel', () => {
       return jsonResponse({});
     });
     const durable = {
-      requestId: 'batch:permission-1:2',
-      batchCallbackId: 'batch:permission-1:2',
+      requestId: 'permission-1',
       sourceAgentFolder: 'main_agent',
       targetJid: 'dc:parent-1',
       approvalContextJid: 'dc:parent-1',
@@ -6236,11 +5904,11 @@ describe('DiscordChannel', () => {
         toolName: 'Bash',
       },
       claim: {
-        id: 'review-each-expired',
+        id: 'permission-claim',
         scope: {
           appId: 'default',
           sourceAgentFolder: 'main_agent',
-          interactionId: 'batch:permission-1:2',
+          interactionId: 'permission-1',
         },
         intent: {
           mode: 'cancel',
@@ -6248,9 +5916,9 @@ describe('DiscordChannel', () => {
           decidedAt: '2026-07-19T00:00:00.000Z',
         },
         match: {
-          kind: 'batch',
-          canonicalId: 'batch:permission-1:2',
-          providerAliases: ['alias-batch'],
+          kind: 'individual',
+          canonicalId: 'permission-1',
+          providerAliases: ['permission-alias'],
         },
       },
     } as any;
@@ -6262,10 +5930,10 @@ describe('DiscordChannel', () => {
           kind: 'message',
           appId: 'default',
           provider: 'discord',
-          conversationId: 'parent-1',
+          conversationId: 'thread-1',
           externalMessageId: 'message-1',
           threadId: 'thread-1',
-          providerAlias: 'alias-batch',
+          providerAlias: 'permission-alias',
         });
         expect(hooks.surfaceJid).toBe('dc:parent-1');
         await expect(hooks.authorize(durable)).resolves.toBe(true);
@@ -6312,12 +5980,20 @@ describe('DiscordChannel', () => {
         channel_id: 'thread-1',
         message: { id: 'message-1' },
         data: {
-          custom_id: permissionCustomId('alias-batch', 'allow_persistent_rule'),
+          custom_id: permissionCustomId(
+            'permission-alias',
+            'allow_persistent_rule',
+          ),
         },
         member: { user: { id: 'user-1', username: 'Ravi' } },
       },
     });
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await vi.waitFor(() =>
+      expect(globalThis.fetch).toHaveBeenCalledWith(
+        'https://discord.com/api/v10/webhooks/app-id/token-1/messages/@original',
+        expect.objectContaining({ method: 'PATCH' }),
+      ),
+    );
 
     expect(
       durabilityMocks.recoverDurablePermissionDecision,

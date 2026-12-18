@@ -3,13 +3,11 @@ import type {
   MessageSendOptions,
   NewMessage,
 } from '../domain/types.js';
-import { logger } from '../infrastructure/logging/logger.js';
 import { formatMessages } from '../messaging/router.js';
 import type { SessionCommandDeps } from '../session/session-commands.js';
 import { getGroupBrowserStatus } from './group-browser-status.js';
 import { getGroupMemoryStatus } from './group-memory-commands.js';
 import {
-  createAdvanceCursorHandler,
   createSaveProcedureHandler,
   createSenderCommandPolicy,
   createSessionArchiveHandlers,
@@ -44,6 +42,9 @@ export function createGroupProcessingSessionCommandHandlers(input: {
   deps: GroupProcessingDeps;
   queueJid: string;
   missedMessages: NewMessage[];
+  cancelWaitingInput: SessionCommandDeps['cancelWaitingInput'];
+  beforeCommand: SessionCommandDeps['beforeCommand'];
+  sendCommandNotice: SessionCommandDeps['sendCommandNotice'];
   runAgent: Parameters<typeof createSessionCommandAgentRunners>[0]['runAgent'];
   processOptions: GroupProcessOptions;
   commandOverrideRouteKey: string;
@@ -97,8 +98,12 @@ export function createGroupProcessingSessionCommandHandlers(input: {
     publishRuntimeEvent: deps.publishRuntimeEvent,
   };
   return {
-    sendMessage: (text: string, options?: { threadId?: string }) =>
-      input.sendMessage(text, input.buildMessageOptions(options?.threadId)),
+    sendMessage: (text: string, options?: MessageSendOptions) =>
+      input.sendMessage(text, {
+        ...options,
+        ...input.buildMessageOptions(options?.threadId),
+        hostNotice: options?.hostNotice ?? true,
+      }),
     setTyping: input.setTyping,
     ...createSessionCommandAgentRunners({
       runAgent: input.runAgent,
@@ -117,16 +122,6 @@ export function createGroupProcessingSessionCommandHandlers(input: {
     }),
     closeStdin: () => deps.queue.closeStdin(input.queueJid),
     compactionScopeKey: input.queueJid,
-    advanceCursor: createAdvanceCursorHandler({
-      queueJid: input.queueJid,
-      setCursor: deps.setCursor,
-      saveState: deps.saveState,
-      warn: (err) =>
-        logger.warn(
-          { group: group.name, err },
-          'Failed to persist session command cursor',
-        ),
-    }),
     formatMessages,
     getDefaultModel: input.getDefaultModel,
     getJobModelDefaults: input.getJobModelDefaults,
@@ -180,6 +175,9 @@ export function createGroupProcessingSessionCommandHandlers(input: {
         memoryUserId: await resolveMemoryUserId(),
       }),
     stopCurrentRun: () => deps.queue.stopGroup?.(input.queueJid) ?? false,
+    cancelWaitingInput: input.cancelWaitingInput,
+    beforeCommand: input.beforeCommand,
+    sendCommandNotice: input.sendCommandNotice,
     runMemoryDreaming: async () =>
       runDreamingForGroup({
         folder: group.folder,

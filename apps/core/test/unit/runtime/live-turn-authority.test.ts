@@ -86,6 +86,7 @@ interface HookLog {
   stops: number;
   closes: number;
   uiRestarts: number;
+  inputCommits: number;
 }
 
 function makeHooks(): {
@@ -97,12 +98,18 @@ function makeHooks(): {
     stops: 0,
     closes: 0,
     uiRestarts: 0,
+    inputCommits: 0,
   };
   return {
     log,
     hooks: {
-      applyContinuation: ({ text, sequence }) => {
+      applyContinuation: async ({ text, sequence, commitInput }) => {
+        if (commitInput) {
+          await commitInput();
+          log.inputCommits += 1;
+        }
         log.continuations.push({ text, sequence });
+        return true;
       },
       applyCloseStdin: () => {
         log.closes += 1;
@@ -130,6 +137,9 @@ describe('LiveTurnAuthority', () => {
     expect(authority.ownsQueue(QUEUE_JID)).toBe(true);
 
     const { hooks, log } = makeHooks();
+    Object.assign(liveTurns, {
+      commitInput: async () => true,
+    });
     await authority.registerLocalRunner(QUEUE_JID, hooks);
     expect(liveTurns.turns.get('turn-1')?.state).toBe('running');
 
@@ -140,10 +150,13 @@ describe('LiveTurnAuthority', () => {
       queueJid: QUEUE_JID,
       text: 'follow-up',
       idempotencyKey: 'continuation:msg-1',
+      admissionItemId: 'admission-1',
     });
     expect(routed).toBe('queued_to_owner');
     await authority.drainQueue(QUEUE_JID);
     expect(log.continuations).toEqual([{ text: 'follow-up', sequence: 1 }]);
+    expect(log.inputCommits).toBe(1);
+    expect(liveTurns.commands[0]?.payload.admissionItemId).toBe('admission-1');
     expect(log.uiRestarts).toBe(1);
 
     await expect(authority.finalize(QUEUE_JID, 'completed')).resolves.toBe(
@@ -206,8 +219,8 @@ describe('LiveTurnAuthority', () => {
     expect(coordination.slotHolders(liveTurnSlotKey('w1'))).toEqual([]);
   });
 
-  it('releases the owner without finalizing when routed continuations are still pending', async () => {
-    const { authority, liveTurns, coordination } = makeAuthority();
+  it('rejects undelivered continuations before completing their turn', async () => {
+    const { authority, liveTurns } = makeAuthority();
     const admission = await authority.admit({
       queueJid: QUEUE_JID,
       scope: makeScope(),
@@ -221,20 +234,19 @@ describe('LiveTurnAuthority', () => {
       text: 'pending follow-up',
       idempotencyKey: 'continuation:pending',
     });
+    const rejectCommand = vi.spyOn(liveTurns, 'markLiveTurnCommandRejected');
+    const finalizeTurn = vi.spyOn(liveTurns, 'finalizeLiveTurnWithLease');
 
     await expect(authority.finalize(QUEUE_JID, 'completed')).resolves.toBe(
-      false,
+      true,
     );
-    expect(authority.ownsQueue(QUEUE_JID)).toBe(false);
-    expect(liveTurns.turns.get('turn-1')?.state).toBe('claimed');
-    expect(liveTurns.commands[0]?.status).toBe('pending');
-    expect(coordination.leases).toContainEqual(
-      expect.objectContaining({
-        runId: 'run-1',
-        status: 'released',
-      }),
+    expect(liveTurns.turns.get('turn-1')?.state).toBe('completed');
+    expect(liveTurns.commands[0]?.status).toBe('rejected');
+    expect(rejectCommand).toHaveBeenCalledOnce();
+    expect(finalizeTurn).toHaveBeenCalledOnce();
+    expect(rejectCommand.mock.invocationCallOrder[0]).toBeLessThan(
+      finalizeTurn.mock.invocationCallOrder[0]!,
     );
-    expect(coordination.slotHolders(liveTurnSlotKey('w1'))).toEqual([]);
     await authority.shutdown();
   });
 
@@ -351,41 +363,6 @@ describe('LiveTurnAuthority', () => {
         senderUserIds: ['user-1'],
       }),
     ).resolves.toBe('queued_to_owner');
-    await authority.finalize(QUEUE_JID, 'completed');
-    await authority.shutdown();
-  });
-
-  it('registers Stop aliases without clearing continuation sender restrictions', async () => {
-    const { authority, liveTurns } = makeAuthority();
-    await authority.admit({
-      queueJid: QUEUE_JID,
-      scope: makeScope(),
-      turnId: 'turn-1',
-      runId: 'run-1',
-      requiredContinuationUserId: 'user-1',
-    });
-    const { hooks } = makeHooks();
-    await authority.registerLocalRunner(QUEUE_JID, hooks, {
-      requiredContinuationUserId: 'user-1',
-    });
-
-    await expect(
-      authority.registerStopAliases(QUEUE_JID, ['stop-token-1']),
-    ).resolves.toBe(true);
-
-    expect(liveTurns.turns.get('turn-1')).toMatchObject({
-      stopAliasJids: ['stop-token-1'],
-      requiredContinuationUserId: 'user-1',
-    });
-    await expect(
-      authority.routeMessage({
-        scope: makeScope(),
-        queueJid: QUEUE_JID,
-        text: 'wrong sender',
-        idempotencyKey: 'continuation:wrong-after-stop-alias',
-        senderUserIds: ['user-2'],
-      }),
-    ).resolves.toBe('sender_not_allowed');
     await authority.finalize(QUEUE_JID, 'completed');
     await authority.shutdown();
   });

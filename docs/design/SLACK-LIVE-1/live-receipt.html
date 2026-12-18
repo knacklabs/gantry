@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SLACK-LIVE-1 · Instant receipt and thinking status</title>
+<!-- impeccable-disable design-system-font -- mockup stands in for Slack native UI, not a Gantry screen -->
+<style>
+  :root { --bg:#f6f6f4; --panel:#ffffff; --line:rgba(20,20,20,.10); --text:#1c1c1a; --muted:#55554f; --accent:#2f7d4f; --chip:#eef3ef; --name:#1c1c1a; }
+  [data-theme="dark"] { --bg:#141413; --panel:#1d1d1b; --line:rgba(255,255,255,.10); --text:#ecece8; --muted:#b4b4ac; --accent:#7fc79a; --chip:#23302a; --name:#f4f4f0; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  header { padding:24px 32px 8px; display:flex; justify-content:space-between; align-items:center; }
+  h1 { font-size:18px; font-weight:500; margin:0; }
+  button.toggle { font:inherit; font-size:13px; padding:6px 12px; border-radius:8px; border:1px solid var(--line); background:var(--panel); color:var(--text); }
+  .grid { display:grid; grid-template-columns:repeat(4,1fr); gap:16px; padding:16px 32px 32px; }
+  .frame { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:16px; display:flex; flex-direction:column; gap:12px; min-height:360px; }
+  .label { font-size:12px; color:var(--muted); }
+  .label b { color:var(--text); font-weight:500; display:block; font-size:14px; margin-bottom:2px; }
+  .time { font-variant-numeric:tabular-nums; font-family:ui-monospace,Menlo,monospace; font-size:12px; color:var(--muted); }
+  .msg { display:grid; grid-template-columns:32px 1fr; gap:10px; }
+  .av { width:32px; height:32px; border-radius:8px; display:grid; place-items:center; font-size:12px; font-weight:500; color:#fff; }
+  .av.p { background:#5b6b8c; } .av.d { background:#b5527a; }
+  .who { font-weight:500; color:var(--name); } .who small { font-weight:400; color:var(--muted); font-size:12px; margin-left:6px; }
+  .tag { font-size:12px; color:var(--muted); border:1px solid var(--line); border-radius:4px; padding:0 4px; margin-left:4px; }
+  .reacts { display:flex; gap:6px; margin-top:6px; }
+  .react { font-size:13px; padding:2px 8px; border-radius:999px; border:1px solid var(--accent); background:var(--chip); }
+  .status { font-size:13px; color:var(--muted); display:flex; align-items:center; gap:8px; padding-left:42px; }
+  .dots { display:inline-flex; gap:3px; } .dots i { width:5px; height:5px; border-radius:50%; background:var(--muted); display:block; }
+  .note { margin-top:auto; font-size:12px; color:var(--muted); border-top:1px solid var(--line); padding-top:10px; }
+  .gone { text-decoration:line-through; color:var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Slack: the employee shows it got the message and is working on it</h1>
+  <button class="toggle" onclick="const r=document.documentElement;r.dataset.theme=r.dataset.theme==='dark'?'light':'dark'">Toggle theme</button>
+</header>
+<div class="grid">
+  <section class="frame">
+    <div class="label"><b>A · Message arrives</b><span class="time">+0.0 s → +0.5 s</span></div>
+    <div class="msg"><div class="av p">AS</div><div><span class="who">Ashirwad Shetye<small>9:41 AM</small></span><div>@Donna can you summarise yesterday's standup?</div>
+      <div class="reacts"><span class="react">👀 1</span></div></div></div>
+    <div class="note">👀 appears within about half a second, before Gantry looks up the sender's name or downloads files. Today it takes about 3.5 seconds.</div>
+  </section>
+  <section class="frame">
+    <div class="label"><b>B · Employee is working</b><span class="time">+0.5 s → reply</span></div>
+    <div class="msg"><div class="av p">AS</div><div><span class="who">Ashirwad Shetye<small>9:41 AM</small></span><div>@Donna can you summarise yesterday's standup?</div>
+      <div class="reacts"><span class="react">👀 1</span></div></div></div>
+    <div class="status"><span class="dots"><i></i><i></i><i></i></span>Donna is thinking…</div>
+    <div class="note">The thread shows "is thinking…" until the reply lands. If the employee shares progress, that text shows instead. 👀 stays; the ⏳ swap is gone.</div>
+  </section>
+  <section class="frame">
+    <div class="label"><b>C · Reply lands</b><span class="time">reply</span></div>
+    <div class="msg"><div class="av p">AS</div><div><span class="who">Ashirwad Shetye<small>9:41 AM</small></span><div>@Donna can you summarise yesterday's standup?</div>
+      <div class="reacts"><span class="react">👀 1</span></div></div></div>
+    <div class="msg"><div class="av d">D</div><div><span class="who">Donna<span class="tag">APP</span><small>9:41 AM</small></span><div>Here's the summary: the release moved to Thursday, and Priya owns the onboarding fixes.</div></div></div>
+    <div class="note">The status line clears as soon as the reply is posted. 👀 stays on the message as "seen".</div>
+  </section>
+  <section class="frame">
+    <div class="label"><b>D · Permission not granted yet</b><span class="time">workspace without the new permission</span></div>
+    <div class="msg"><div class="av p">AS</div><div><span class="who">Ashirwad Shetye<small>9:41 AM</small></span><div>@Donna can you summarise yesterday's standup?</div>
+      <div class="reacts"><span class="react">👀 1</span></div></div></div>
+    <div class="msg"><div class="av d">D</div><div><span class="who">Donna<span class="tag">APP</span><small>9:41 AM</small></span><div>Here's the summary: the release moved to Thursday, and Priya owns the onboarding fixes.</div></div></div>
+    <div class="note">If Slack refuses the status, nothing errors in Slack. 👀 still shows right away and the reply arrives as normal.</div>
+  </section>
+</div>
+</body>
+</html>

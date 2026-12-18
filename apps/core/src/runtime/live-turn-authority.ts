@@ -22,10 +22,12 @@ import {
 } from './live-turn-command-pump.js';
 import {
   routeLiveCloseStdin,
+  type LiveContinuationRouteResult,
   routeLiveContinuation,
   routeLiveStop,
 } from './live-turn-routing.js';
 import { writeResolvedInteractionResponse } from './interaction-resolution-response.js';
+import * as continuationCommand from './live-turn-continuation-command.js';
 import {
   hostExecutionSlotHolderId,
   hostExecutionSlotKey,
@@ -42,12 +44,15 @@ import {
 type WarnLog = (context: Record<string, unknown>, message: string) => void;
 
 export interface LiveTurnLocalRunnerHooks {
-  /** Write the continuation into the local runner's IPC input. */
+  /** Return whether the continuation reached the local runner's IPC input. */
   applyContinuation: (input: {
     text: string;
+    message?: import('../shared/steering-protocol.js').SteeringMessage;
+    commandId: string;
     sequence: number;
     threadId: string | null;
-  }) => void;
+    commitInput?: () => Promise<void>;
+  }) => boolean | Promise<boolean>;
   /** Close the local runner's stdin (end of turn input). */
   applyCloseStdin: () => void;
   /** Stop the local runner (SIGTERM path). */
@@ -56,6 +61,8 @@ export interface LiveTurnLocalRunnerHooks {
   onContinuationApplied?: () => void;
   /** A durable interaction resolution arrived for this turn. */
   onInteractionResolved?: (payload: Record<string, unknown>) => boolean;
+  /** Released input is waiting; schedule the next turn for this queue. */
+  requeueInput?: () => void;
 }
 
 interface ActiveLiveTurnRegistration {
@@ -225,12 +232,15 @@ export class LiveTurnAuthority {
           !!this.active.get(queueJid)?.hooks,
         handlers: {
           continuation: (command) =>
-            this.applyContinuationCommand(
-              queueJid,
-              command.payload,
-              command.seq,
+            continuationCommand.applyLiveContinuationCommand(
+              command,
+              this.active.get(queueJid),
+              this.deps.leaseDeps.liveTurns,
             ),
-          stop: () => this.applyLocalHook(queueJid, 'applyStop'),
+          stop: (command) =>
+            this.active.get(queueJid)?.turnId === command.liveTurnId
+              ? this.applyLocalHook(queueJid, 'applyStop')
+              : 'retry',
           close_stdin: () => this.applyLocalHook(queueJid, 'applyCloseStdin'),
           interaction_resolved: (command) =>
             this.applyInteractionResolvedCommand(queueJid, command),
@@ -317,19 +327,6 @@ export class LiveTurnAuthority {
     void this.drainQueue(queueJid);
   }
 
-  async registerStopAliases(
-    queueJid: string,
-    stopAliasJids: string[],
-  ): Promise<boolean> {
-    const registration = this.active.get(queueJid);
-    if (!registration) return false;
-    return this.deps.leaseDeps.liveTurns.updateLiveTurnRouting({
-      id: registration.turnId,
-      fence: registration.fence,
-      stopAliasJids,
-    });
-  }
-
   /** Fenced state transition for the locally owned turn. */
   async transitionOwnedTurn(
     queueJid: string,
@@ -352,30 +349,37 @@ export class LiveTurnAuthority {
     });
   }
 
-  /**
-   * Inbound follow-up message for an active scope. Returns true when the
-   * message was durably queued to the owner (local or remote).
-   */
+  /** Route a follow-up and distinguish a new command from a replay. */
   async routeMessage(input: {
     scope: LiveTurnScope;
     queueJid: string;
     text: string;
     senderUserIds?: readonly string[] | null;
     idempotencyKey: string;
-    cursorAfter?: string | null;
-  }): Promise<'queued_to_owner' | 'no_active_turn' | 'sender_not_allowed'> {
+    commandId?: string;
+    message?: import('../shared/steering-protocol.js').SteeringMessage;
+    expectedTurnId?: string;
+    admissionItemId?: string;
+  }): Promise<LiveContinuationRouteResult['outcome'] | 'already_queued'> {
+    const commandId = input.commandId ?? globalThis.crypto.randomUUID();
     const result = await routeLiveContinuation({
       liveTurns: this.deps.leaseDeps.liveTurns,
       scope: input.scope,
       text: input.text,
       senderUserIds: input.senderUserIds,
-      commandId: globalThis.crypto.randomUUID(),
+      commandId,
+      message: input.message,
+      expectedTurnId: input.expectedTurnId,
+      admissionItemId: input.admissionItemId,
       idempotencyKey: input.idempotencyKey,
-      cursorAfter: input.cursorAfter,
       createdByWorkerId: this.deps.leaseDeps.workerInstanceId,
     });
     if (result.outcome === 'queued_to_owner') {
       void this.drainQueue(input.queueJid);
+      // Two workers can peek the same input. Only the winning command owns
+      // the receipt, even though both workers see a successful route.
+      if (input.admissionItemId && result.command.id !== commandId)
+        return 'already_queued';
     }
     return result.outcome;
   }
@@ -520,6 +524,18 @@ export class LiveTurnAuthority {
           limit: 1,
         });
       const command = pending[0];
+      if (command?.commandType === 'continuation') {
+        // The runner is done, so this follow-up goes to the next turn.
+        if (
+          !(await continuationCommand.releaseLiveContinuationCommand(
+            command,
+            registration,
+            this.deps.leaseDeps.liveTurns,
+          ))
+        )
+          return;
+        continue;
+      }
       if (!command || command.commandType !== 'interaction_resolved') return;
       const result = this.applyInteractionResolvedCommand(queueJid, command);
       if (result !== 'applied') {
@@ -654,23 +670,6 @@ export class LiveTurnAuthority {
     for (const queueJid of this.active.keys()) {
       void this.tick(queueJid);
     }
-  }
-
-  private applyContinuationCommand(
-    queueJid: string,
-    payload: Record<string, unknown>,
-    sequence: number,
-  ): LiveTurnCommandApplyResult {
-    const registration = this.active.get(queueJid);
-    const hooks = registration?.hooks;
-    if (!hooks) return 'retry';
-    const text = typeof payload.text === 'string' ? payload.text : null;
-    if (!text) return 'rejected';
-    const threadId =
-      typeof payload.threadId === 'string' ? payload.threadId : null;
-    hooks.applyContinuation({ text, sequence, threadId });
-    hooks.onContinuationApplied?.();
-    return 'applied';
   }
 
   private applyInteractionResolvedCommand(

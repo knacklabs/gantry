@@ -99,6 +99,7 @@ export interface CoreTaskLifecycleService {
   startDelegatedAgent(
     input: CoreTaskOwner & {
       parentRunId?: string | null;
+      parentJobId?: string | null;
       objective: string;
       context?: string | null;
       expectedOutput?: string | null;
@@ -138,6 +139,7 @@ export function createCoreTaskLifecycleBackend(input: {
   owner: CoreTaskOwner;
   parentTaskId?: string | null;
   parentRunId?: string | null;
+  parentJobId?: string | null;
   authorityToolName?: 'AgentDelegation';
   enableDelegatedAsyncFollowUp?: boolean;
   workspaceFolder: string;
@@ -195,6 +197,7 @@ export function createCoreTaskLifecycleBackend(input: {
       const result = await input.service.startDelegatedAgent({
         ...input.owner,
         parentRunId: input.parentRunId ?? null,
+        parentJobId: input.parentJobId ?? null,
         objective,
         context: optionalString(args.context),
         expectedOutput: optionalString(args.expectedOutput),
@@ -214,28 +217,23 @@ export function createCoreTaskLifecycleBackend(input: {
         if (completion) {
           return delegatedCompletionResult(completion);
         }
-        if (input.enableDelegatedAsyncFollowUp) {
-          if (!input.service.markDelegatedTaskAsyncFallback) {
-            return unavailable(
-              'Delegated task follow-up persistence is unavailable.',
-            );
-          }
-          const terminal = await input.service.markDelegatedTaskAsyncFallback({
-            ...input.owner,
-            taskId: result.task.id,
-          });
-          if (terminal) return delegatedCompletionResult(terminal);
+      }
+      if (result.ok && input.enableDelegatedAsyncFollowUp) {
+        if (!input.service.markDelegatedTaskAsyncFallback) {
+          return unavailable(
+            'Delegated task follow-up persistence is unavailable.',
+          );
         }
-        return {
-          ok: true,
-          message: `Queued: ${result.task.id}`,
-          data: result.task,
-        };
+        const terminal = await input.service.markDelegatedTaskAsyncFallback({
+          ...input.owner,
+          taskId: result.task.id,
+        });
+        if (terminal) return delegatedCompletionResult(terminal);
       }
       return result.ok
         ? {
             ok: true,
-            message: `Queued: ${result.task.summary || result.task.id}`,
+            message: `Queued: ${typeof args.syncWaitTimeoutMs === 'number' ? result.task.id : result.task.summary || result.task.id}`,
             data: result.task,
           }
         : { ok: false, message: result.message, code: 'forbidden' };

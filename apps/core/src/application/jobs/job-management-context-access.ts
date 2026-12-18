@@ -7,6 +7,7 @@ import {
   assertExecutionContextMatchesAuthenticatedContext,
   authenticatedContextFromAccess,
   normalizeExecutionContext,
+  type AuthenticatedJobRouteContext,
 } from './job-management-helpers.js';
 import { normalizeOptional } from './job-management-access.js';
 import type {
@@ -23,11 +24,7 @@ export async function resolveAuthenticatedRouteContextForUpdate(input: {
   access?: SchedulerJobAccess;
   workspaceKey: string;
   patchExecutionContext?: JobUpdatePatch['executionContext'];
-}): Promise<{
-  conversationJid: string;
-  threadId: string | null;
-  workspaceKey: string;
-} | null> {
+}): Promise<AuthenticatedJobRouteContext | null> {
   if (input.access) {
     const authenticatedContext = authenticatedContextFromAccess(
       input.access,

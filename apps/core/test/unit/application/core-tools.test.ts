@@ -49,6 +49,8 @@ function registryDeps(
       answers: {},
     })),
     taskLifecycleBackend: taskBackend(),
+    // The conversation route exists and no safety judge is wired.
+    permissionGate: { routeRefusal: () => undefined },
     requestId: (prefix) => `${prefix}-1`,
     evaluateToolPreChecks: evaluateNeutralToolPreChecks,
     evaluateToolPolicy: evaluateNeutralToolPolicy,
@@ -60,11 +62,14 @@ function registryDeps(
 }
 
 describe('core tool registry', () => {
-  it('registers only the exact Stage 2 core tool names', () => {
+  it('registers the core tools without notifications when no sender is present', () => {
     const registry = createCoreToolRegistry(registryDeps());
 
-    expect(registry.tools.map((tool) => tool.name)).toEqual(CORE_TOOL_NAMES);
-    expect(Object.keys(registry.byName)).toEqual(CORE_TOOL_NAMES);
+    const expected = CORE_TOOL_NAMES.filter(
+      (name) => name !== 'send_notification',
+    );
+    expect(registry.tools.map((tool) => tool.name)).toEqual(expected);
+    expect(Object.keys(registry.byName)).toEqual(expected);
     expect(inlineCoreToolsMountMcpInventory()).toBe(false);
   });
 
@@ -701,9 +706,10 @@ describe('core tool registry', () => {
         },
       },
     });
-    expect(record.mock.calls[0]?.[0].payload.request).not.toHaveProperty(
-      'toolInput',
-    );
+    // The stored request keeps exactly what the prompt shows.
+    expect(record.mock.calls[0]?.[0].payload.request.toolInput).toEqual({
+      objective: 'Investigate',
+    });
     expect(
       publishRuntimeEvent.mock.calls.map(([event]) => event.eventType),
     ).toEqual([

@@ -212,7 +212,7 @@ Cited at:
   imported by `apps/core/src/runtime/agent-spawn.ts`.
 
 The Gantry MCP allowlist composed by the `gantry-mcp` provider is the
-agent-visible tool surface (`apps/core/src/runner/gantry-mcp-tool-surface.ts`):
+agent-visible tool surface (`apps/core/src/shared/gantry-mcp-tool-surface.ts`):
 
 ```text
 send_message            ask_user_question
@@ -445,7 +445,7 @@ Cited at:
 - IPC handlers — `apps/core/src/runtime/ipc.ts` and
   `apps/core/src/runtime/ipc-interaction-handler.ts`.
 - Runner-side `canUseTool` —
-  `apps/core/src/adapters/llm/anthropic-claude-agent/runner/permission-callback.ts`.
+  `apps/core/src/runner/permission-ipc-client.ts`.
 - conversation approver vs Conversation approver routing —
   [channel-interactions.md §Conversation Administration Model](./channel-interactions.md#conversation-administration-model).
 
