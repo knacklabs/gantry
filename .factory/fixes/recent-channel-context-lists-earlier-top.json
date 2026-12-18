@@ -2,6 +2,17 @@
   "accounting_since": "2026-12-18T08:41:00.892765+00:00",
   "base": "f965c9929cebb9c3e905c4395da33bc34ad9520d",
   "branch": "fix/recent-channel-context-lists-earlier-top",
+  "chat": {
+    "approval": null,
+    "claude": {
+      "id": "0aaaea3f-3e38-48c0-82bf-e6c6567bdcab",
+      "rounds": 0,
+      "start": "903a35fc65512060bf9a2cd7197b9d3ecbc45b18"
+    },
+    "conversation": null,
+    "head": null,
+    "start": null
+  },
   "done_when": "Recent channel context marks each earlier top-level message that already has a thread reply, and the employee's system prompt tells it to answer only the current message.",
   "fix_kind": "backend",
   "fix_kind_explicit": true,
