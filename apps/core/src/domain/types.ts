@@ -151,6 +151,8 @@ export interface NewMessage {
   external_message_id?: string;
   external_message_ids?: string[];
   mentionsBot?: boolean;
+  /** Set on recent channel context: this message already has a reply in its own thread. */
+  hasThreadReply?: boolean;
   delivery_status?: MessageDeliveryStatus;
   delivered_at?: string;
   delivery_error?: string;

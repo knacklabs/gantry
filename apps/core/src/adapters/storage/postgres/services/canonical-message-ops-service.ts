@@ -292,10 +292,20 @@ export class CanonicalMessageOpsService {
       limit,
       order: 'desc',
     });
-    return rows
+    const messages = rows
       .map((row) => this.mapMessage(row))
       .reverse()
       .slice(0, limit);
+    const replied = await this.repository.listRepliedThreadRoots(
+      chatJid,
+      messages.map((message) => message.external_message_id ?? message.id),
+      { providerAccountId: options.providerAccountId },
+    );
+    return messages.map((message) =>
+      replied.has(message.external_message_id ?? message.id)
+        ? { ...message, hasThreadReply: true }
+        : message,
+    );
   }
 
   async getFirstThreadMessages(
