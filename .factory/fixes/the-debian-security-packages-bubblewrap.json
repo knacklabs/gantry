@@ -1,0 +1,22 @@
+{
+  "accounting_since": "2026-12-21T19:34:14.714870+00:00",
+  "base": "6bad47936de0f4729913b5ae9f71be5a3b11d4a2",
+  "branch": "fix/the-debian-security-packages-bubblewrap",
+  "done_when": "The image rebuilds with the newer Debian security packages and the image scan passes.",
+  "fix_kind": "mechanical",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "scope": [
+    "ops/docker/Dockerfile"
+  ],
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-21T19:34:14.692281+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true,
+  "why": "The Debian security packages (bubblewrap and libexpat1, 6 HIGH findings, all fixed upstream) are stale because the cached apt upgrade layer is still reused."
+}
