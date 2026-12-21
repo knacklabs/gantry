@@ -128,6 +128,7 @@ export abstract class SlackChannelInteractions extends SlackChannelState {
         signal.throwIfAborted();
         if (!auth.user_id) throw new Error('Slack identity is not ready');
         this.botUserId = auth.user_id;
+        this.teamId ??= auth.team_id ?? null;
       }
       const readers = this.slackReaders(signal);
       const message =

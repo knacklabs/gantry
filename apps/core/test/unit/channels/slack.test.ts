@@ -73,9 +73,12 @@ vi.mock('@slack/bolt', () => ({
 
     client = {
       auth: {
-        test: vi
-          .fn()
-          .mockResolvedValue({ ok: true, user_id: 'U_BOT', team: 'My Team' }),
+        test: vi.fn().mockResolvedValue({
+          ok: true,
+          user_id: 'U_BOT',
+          team: 'My Team',
+          team_id: 'T_TEAM',
+        }),
       },
       users: {
         info: vi.fn().mockResolvedValue({
@@ -223,7 +226,10 @@ function createOpts(
     onMessage: vi.fn(),
     onChatMetadata: vi.fn(),
     providerAccountId: 'slack_default',
-    conversationRoutes: vi.fn(() => ({})),
+    conversationRoutes: vi.fn(() => ({
+      [makeAgentThreadQueueKey('sl:C1234567890', null, null, 'slack_default')]:
+        { folder: 'slack_ops', name: 'Ops' },
+    })),
     runtimeSettings: vi.fn(() => ({
       providers: {
         slack: { enabled: true },
@@ -319,6 +325,26 @@ function savedSlackInput(
     expect(opts.onMessage).not.toHaveBeenCalled();
   };
   return { receive, decoded };
+}
+
+/** A person writes in a thread, so the employee's reply there is for them. */
+async function askInThread(
+  threadTs: string,
+  user = 'U_ASKER',
+  channelId = 'C1234567890',
+  extra: Record<string, string> = {},
+) {
+  const handler = appRef.current.eventHandlers.get('message')?.[0];
+  await handler!({
+    event: {
+      channel: channelId,
+      user,
+      ts: `${Number(threadTs) + 1}`,
+      thread_ts: threadTs,
+      text: 'question',
+      ...extra,
+    },
+  });
 }
 
 function createOptsWithApproverHook(
@@ -1656,7 +1682,7 @@ describe('Slack channel', () => {
     expect(handlers.length).toBeGreaterThan(0);
     await handlers[0]({
       event: {
-        channel: 'C1234567890',
+        channel: 'C9999999999',
         ts: '1710000000.000100',
         user: 'U123',
         text: 'hello',
@@ -1664,7 +1690,7 @@ describe('Slack channel', () => {
     });
 
     expect(opts.onChatMetadata).toHaveBeenCalledWith(
-      'sl:C1234567890',
+      'sl:C9999999999',
       expect.any(String),
       'ops',
       'slack',
@@ -5869,6 +5895,7 @@ describe('Slack channel', () => {
         createOpts(),
       );
       await channel.connect();
+      await askInThread('1710000000.000100');
       let appendCalls = 0;
       vi.mocked(appRef.current.client.apiCall).mockImplementation(
         async (method: string) => {
@@ -9419,6 +9446,7 @@ describe('Slack channel', () => {
         createOpts() as any,
       );
       await channel.connect();
+      await askInThread('1710000000.111222');
 
       vi.mocked(appRef.current.client.apiCall).mockImplementation(
         async (method: string) => {
@@ -9450,6 +9478,147 @@ describe('Slack channel', () => {
     },
   );
 
+  describe('native stream recipients', () => {
+    async function startedStreamParams(
+      before: (channel: SlackChannel) => Promise<void>,
+    ) {
+      const channel = new SlackChannel(
+        'xoxb-token',
+        'xapp-token',
+        createOpts() as any,
+      );
+      await channel.connect();
+      vi.mocked(appRef.current.client.apiCall).mockImplementation(
+        async (method: string) =>
+          method === 'chat.startStream'
+            ? { ok: true, stream_ts: '1710000000.222333' }
+            : { ok: true },
+      );
+      await before(channel);
+      await channel.sendStreamingChunk('sl:C1234567890', 'hello', {
+        threadId: '1710000000.000100',
+      });
+      return vi
+        .mocked(appRef.current.client.apiCall)
+        .mock.calls.filter(
+          ([method]: [string]) => method === 'chat.startStream',
+        )
+        .map(([, params]: [string, Record<string, string>]) => params);
+    }
+
+    it('starts the thread reply stream for the workspace and the person who asked', async () => {
+      const starts = await startedStreamParams(async () => {
+        await askInThread('1710000000.000100', 'U_FIRST');
+        await askInThread('1710000000.000100', 'U_LATEST');
+      });
+
+      expect(starts).toHaveLength(1);
+      expect(starts[0]).toMatchObject({
+        channel: 'C1234567890',
+        thread_ts: '1710000000.000100',
+        recipient_team_id: 'T_TEAM',
+        recipient_user_id: 'U_LATEST',
+      });
+    });
+
+    it('posts a normal reply when nobody is known to have asked in the thread', async () => {
+      const starts = await startedStreamParams(async () => {
+        await askInThread('1710000000.999999', 'U_ELSEWHERE');
+      });
+
+      expect(starts).toHaveLength(0);
+      expect(appRef.current.client.chat.postMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ channel: 'C1234567890', text: 'hello' }),
+      );
+    });
+
+    it('prefers the workspace Slack reports for the asker', async () => {
+      const starts = await startedStreamParams(async () => {
+        await askInThread('1710000000.000100', 'U_GUEST', 'C1234567890', {
+          user_team: 'T_GUEST',
+        });
+      });
+
+      expect(starts[0]).toMatchObject({
+        recipient_team_id: 'T_GUEST',
+        recipient_user_id: 'U_GUEST',
+      });
+    });
+
+    it('does not note the sender of a message in a conversation the employee ignores', async () => {
+      const starts = await startedStreamParams(async () => {
+        await askInThread('1710000000.000100', 'U_STRANGER', 'C9999999999');
+      });
+
+      expect(starts).toHaveLength(0);
+    });
+
+    it('keeps the asker when a bot or the employee itself writes in the thread', async () => {
+      const starts = await startedStreamParams(async () => {
+        await askInThread('1710000000.000100', 'U_ASKER');
+        const handler = appRef.current.eventHandlers.get('message')?.[0];
+        for (const sender of [
+          { user: 'U_BOT' },
+          { user: 'U_OTHER_APP', bot_id: 'B1' },
+        ]) {
+          await handler!({
+            event: {
+              channel: 'C1234567890',
+              ts: '1710000000.000900',
+              thread_ts: '1710000000.000100',
+              text: 'automated',
+              ...sender,
+            },
+          });
+        }
+      });
+
+      expect(starts).toHaveLength(1);
+      expect(starts[0].recipient_user_id).toBe('U_ASKER');
+    });
+  });
+
+  it('appends only the new Markdown when a streamed heading grows', async () => {
+    const channel = new SlackChannel(
+      'xoxb-token',
+      'xapp-token',
+      createOpts() as any,
+    );
+    await channel.connect();
+    await askInThread('1710000000.000100');
+    vi.mocked(appRef.current.client.apiCall).mockImplementation(
+      async (method: string) =>
+        method === 'chat.startStream'
+          ? { ok: true, stream_ts: '1710000000.222333' }
+          : { ok: true },
+    );
+    const threadId = '1710000000.000100';
+
+    await channel.sendStreamingChunk('sl:C1234567890', '# Ti', { threadId });
+    await channel.sendStreamingChunk(
+      'sl:C1234567890',
+      'tle with **bold** and [a link](https://example.com/x)',
+      {
+        threadId,
+        done: true,
+      },
+    );
+
+    const calls = vi.mocked(appRef.current.client.apiCall).mock.calls;
+    const bodies = (method: string) =>
+      calls
+        .filter(([m]: [string]) => m === method)
+        .map(
+          ([, params]: [string, Record<string, string>]) =>
+            params.markdown_text,
+        );
+    expect(bodies('chat.startStream')).toEqual(['# Ti']);
+    expect(bodies('chat.appendStream')).toEqual([
+      'tle with **bold** and [a link](https://example.com/x)',
+    ]);
+    expect(calls.map(([m]: [string]) => m).at(-1)).toBe('chat.stopStream');
+  });
+
   it('falls back to a regular message rather than starting a root-channel native stream', async () => {
     const channel = new SlackChannel(
       'xoxb-token',
@@ -9477,6 +9646,7 @@ describe('Slack channel', () => {
       createOpts() as any,
     );
     await channel.connect();
+    await askInThread('1710000000.000100');
 
     vi.mocked(appRef.current.client.apiCall).mockImplementation(
       async (method: string, payload: Record<string, unknown>) => {
@@ -9519,6 +9689,7 @@ describe('Slack channel', () => {
       createOpts() as any,
     );
     await channel.connect();
+    await askInThread('1710000000.000100');
     vi.useFakeTimers();
 
     let appendCallCount = 0;
@@ -9593,6 +9764,7 @@ describe('Slack channel', () => {
       createOpts() as any,
     );
     await channel.connect();
+    await askInThread('1710000000.000100');
 
     let appendCallCount = 0;
     vi.mocked(appRef.current.client.apiCall).mockImplementation(
@@ -9660,6 +9832,7 @@ describe('Slack channel', () => {
       createOpts() as any,
     );
     await channel.connect();
+    await askInThread('1710000000.111222');
 
     let startCount = 0;
     let oldAppendCount = 0;
@@ -9739,6 +9912,7 @@ describe('Slack channel', () => {
       createOpts() as any,
     );
     await channel.connect();
+    await askInThread('1710000000.000100');
 
     vi.mocked(appRef.current.client.apiCall).mockImplementation(
       async (method: string) => {
@@ -9797,6 +9971,7 @@ describe('Slack channel', () => {
       createOpts() as any,
     );
     await channel.connect();
+    await askInThread('1710000000.000100');
 
     let appendCallCount = 0;
     vi.mocked(appRef.current.client.apiCall).mockImplementation(
@@ -9858,6 +10033,7 @@ describe('Slack channel', () => {
       createOpts() as any,
     );
     await channel.connect();
+    await askInThread('1710000000.000100');
 
     let appendCallCount = 0;
     vi.mocked(appRef.current.client.apiCall).mockImplementation(
@@ -9925,6 +10101,7 @@ describe('Slack channel', () => {
       createOpts() as any,
     );
     await channel.connect();
+    await askInThread('1710000000.000100');
 
     vi.mocked(appRef.current.client.apiCall).mockImplementation(
       async (method: string, payload: Record<string, unknown>) => {
@@ -9974,6 +10151,7 @@ describe('Slack channel', () => {
       createOpts() as any,
     );
     await channel.connect();
+    await askInThread('1710000000.000100');
 
     vi.mocked(appRef.current.client.apiCall).mockImplementation(
       async (method: string) => {
@@ -10136,6 +10314,7 @@ describe('Slack channel', () => {
       createOpts() as any,
     );
     await channel.connect();
+    await askInThread('1710000000.111222');
     let resolveAppend!: (value: { ok: boolean; error: string }) => void;
     vi.mocked(appRef.current.client.apiCall).mockImplementation(
       async (method: string) => {
@@ -10191,6 +10370,7 @@ describe('Slack channel', () => {
       createOpts() as any,
     );
     await channel.connect();
+    await askInThread('1710000000.111223');
     let appendCount = 0;
     let resolveSecondAppend!: (value: { ok: boolean; error: string }) => void;
     vi.mocked(appRef.current.client.apiCall).mockImplementation(
@@ -10239,6 +10419,7 @@ describe('Slack channel', () => {
         createOpts(),
       );
       await channel.connect();
+      await askInThread('1710000000.111224');
       let resolveUpload!: (value: {
         ok: boolean;
         files: Array<{ id: string; title: string }>;
@@ -10436,6 +10617,7 @@ describe('Slack channel', () => {
       createOpts() as any,
     );
     await channel.connect();
+    await askInThread('1710000000.111222');
     let resolveFirstStart!: (result: {
       ok: boolean;
       stream_ts: string;

@@ -1,0 +1,61 @@
+{
+  "accounting_since": "2026-12-18T12:07:38.847065+00:00",
+  "base": "105ad8eabad23a581d78fd6888b619191ae7ed73",
+  "branch": "fix/streamed-slack-replies-show-bold-as-ital",
+  "done_when": "A Slack reply that the model writes with **bold** and [text](url) streams with real bold and clickable links, and the fallback post path still converts them to mrkdwn.",
+  "fix_kind": "backend",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "known": [],
+  "land": {
+    "rounds": 0,
+    "stop": null
+  },
+  "review": {
+    "branch_diff": "c171d994eddf85752a67eec7841e28cdec8f05f161884be66c746d6442816325",
+    "changed": "315e82df0358c122fe2e505ffd0f3a3c48ef4eeb048e117d758810990ee5ea7f",
+    "commit": "3309dc4e6b41196e0020a26b51918a8a7df1346c",
+    "dismissals": [],
+    "finding_numbers": {},
+    "findings": [],
+    "id": "96c77b0e-3d28-4221-9d4f-137da6cf306d",
+    "last_finding_number": 0,
+    "mechanical": true,
+    "skipped": {
+      "by": "Ashirwad Shetye",
+      "reason": "Owner asked to review with subagents because Codex is over its limit and the Claude CLI is signed out. One-line prompt text change plus its test; coordinator (not the builder) read the full diff; fall"
+    },
+    "status": "clean"
+  },
+  "round": 1,
+  "scope": [
+    "apps/core/src/channels/register-builtins.ts",
+    "apps/core/test/unit/runtime/prompt-profile.test.ts"
+  ],
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-18T12:07:38.824323+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-18T12:07:57.994201+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-18T12:10:04.406295+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": null,
+    "head": "2c9a1b6d4c5f67982a86feb401ba1c8a296c6db2",
+    "keys": {},
+    "round": null
+  },
+  "touch_tracking": true,
+  "why": "Streamed Slack replies show bold as italic because the model is told Slack renders mrkdwn, so it writes single-asterisk bold, which standard Markdown reads as italic.",
+  "worker": "claude"
+}

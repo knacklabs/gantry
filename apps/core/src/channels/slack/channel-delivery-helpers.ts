@@ -14,10 +14,10 @@ import {
 } from '../progress-state-file.js';
 import {
   ActiveProgressState,
-  ActiveStreamState,
-  slackStreamMessageIds,
   PendingUserQuestionState,
 } from './channel-state.js';
+import type { ActiveStreamState } from './stream-state.js';
+import { slackStreamMessageIds } from './stream-state.js';
 import {
   SLACK_FALLBACK_CHUNK_MAX_LENGTH,
   splitSlackTextByCodeUnits,
