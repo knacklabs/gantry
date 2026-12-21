@@ -26,6 +26,14 @@
     "id": "78f0befc-a084-4ca9-be6c-91b164fbf5df",
     "last_finding_number": 0,
     "mechanical": true,
+    "review_inputs": {
+      "cited": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "product": "82934f58e4d805c1af111f90a374c1429b79081c8d41a894b0b87a076e73c81f",
+      "proof": "a459744b519c67d5967a610c6cc02bd39f5b7dbcb9685d796e2ce191ec3c4046",
+      "requirements": "19fc3f74e58ccf16f91813699230f7e96543d2c202ccf406081219d9c815c370",
+      "review_level": "P1",
+      "tests_workflows": "1c17618a08078d4e883277da5ecfdf2701267de51f729c171ba9b447c8525568"
+    },
     "skipped": {
       "by": "Ashirwad Shetye",
       "reason": "Owner asked to finish and merge. Test-only change reviewed clean twice; coordinator re-read the diff; proof line added; image scan fixed on main. Autoreview cannot start because the Claude CLI is sign"
