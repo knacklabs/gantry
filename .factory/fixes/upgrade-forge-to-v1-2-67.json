@@ -1,0 +1,15 @@
+{
+  "accounting_since": "2026-12-21T20:06:56.103094+00:00",
+  "base": "2fa8c745e4b3adf510050ec0c01c54d75add1191",
+  "branch": "fix/upgrade-forge-to-v1-2-67",
+  "done_when": "This repo pins and runs Forge v1.2.67.",
+  "kind": "fix",
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-21T20:06:56.076333+00:00",
+      "step": "start"
+    }
+  ],
+  "why": "Upgrade Forge to v1.2.67."
+}
