@@ -7,7 +7,7 @@ In a prototype repo, `--kind <kind>` means `--kind ui`, `--kind backend`, or `--
 
 | The human says | Run |
 |---|---|
-| "Ask Codex, Claude or Gemini" | `forge ask "<question>" [--model <model>] [--effort <level>] [--new]` continues the last conversation in the same checkout and model family. Use `--new` or switch model families to start fresh. Every ask is read-only. |
+| "Ask Codex, Claude or Gemini" | `forge ask "<question>" [--model <model>] [--effort <level>] [--new]` continues the last conversation in the same checkout and model family. Use `--new` or switch model families to start fresh. Every ask is read-only and runs immediately on demand without joining the worker queue. |
 | "Read the plan cold by hand" | `forge read <KEY>`; a started story is read and updated by the runner. Use `forge read <slug>` for a spec or decision |
 | "I've amended a plan" | Commit the story plan and record for the runner. For a spec or decision, use `forge read <slug>` |
 | "Name this fix" | `forge fix start "<why>" --done "<done when>" --kind <kind> --slug <name>` |
@@ -75,6 +75,7 @@ Show the user the exact Host access block from that run.
 | "Change who builds just for me" | Edit `forge.local.toml` beside `forge.toml` in the main checkout. Git ignores it. Every worktree of that clone uses it. |
 | "Close takes too long running every test" | In a local-test repo, ask, then start a settings fix with `--done` naming `forge.toml` to set `fast_test`, a command close runs instead of `test`, with `{base}` replaced by the merge base with the default branch (for example `npx vitest run --changed {base}` plus the app's lint command, such as `oxlint` or `eslint`). In a CI-test repo, its pull request check runs the tests that import the changed source files, not only the changed test files (see step 9 of [Adopt a live app](adopt-reference.md)); the nightly full run covers the rest. For browser tests, parallel groups and small pytest selections, see [Slow CI](slow-ci-reference.md) |
 | "Change who reviews or cold reads just for me" | Set `reviews` to `codex`, `claude` or `antigravity` in that clone's `forge.local.toml`. Choose a family that did not build the change or write the plan. |
+| "Turn an SSH build box on or off just for me" | Set `boxes` to `ssh` or `off` in that clone's `forge.local.toml`. |
 | "Choose a reviewer for this task or fix" | Run `forge close <item> --reviewer <family>`. Forge saves the choice for this item. |
 | "Upgrade Forge" | Ask which release, then `forge upgrade <release>`. See [Upgrade Forge](SKILL.md#upgrade-forge). |
 
@@ -170,7 +171,7 @@ on the same machine and raise effort after a failed check or blocking finding. F
 its command guard and skills path in a separate profile for each worktree. Sign in with Google,
 a Gemini API key or Vertex AI.
 
-A developer's own `tools`, `workers`, `reviews` and `[models.<kind>]` choices go in the git-ignored
+A developer's own `tools`, `workers`, `reviews`, `boxes` and `[models.<kind>]` choices go in the git-ignored
 `forge.local.toml` instead, which you edit directly when they ask; Forge refuses any other key there.
 When Forge picks a plan reviewer, an explicit `reviews` choice takes priority over `tools`,
 the coordinator's tool and the previous reader. Set `reviews` in `forge.toml` or override it
@@ -180,8 +181,7 @@ For code review on a single task or fix, run `forge close <item> --reviewer <fam
 of the item. The command choice takes priority over the saved item choice, then Forge uses the
 clone and repository settings and defaults. A valid choice stays with the item until you
 choose another. Forge uses it when another model review is needed, including in the background.
-If all three families built the item, Forge selects an installed family that did not build
-the latest round. If merge needs a new review, Forge uses the family that reviewed at close.
+If no third unbuilt family is installed and signed in (or all three families built the item), Forge selects an installed family that did not build the latest round. If a third family is installed and signed in but unavailable (for example out of quota), run `forge close <item> --reviewer <non-latest-family> --reason "<why>"` to let a non-latest builder review the new round; Forge still refuses the latest round's builder. If merge needs a new review, Forge uses the family that reviewed at close.
 Use the option separately from `--show`, `--no-review` and `--resolve`.
 
 ### Review routing and retries
@@ -349,7 +349,7 @@ subagent role. It uses the explore entry in `forge.toml`.
 To ask Codex, Claude or Gemini, run `forge ask "<question>" [--model <model>] [--effort <level>] [--new]`.
 Forge continues the last conversation in the same checkout and model family. Use `--new` to start a fresh conversation.
 Switch model families to start a fresh conversation in the selected family.
-Every ask runs one read-only turn in an agent place and prints the answer.
+Every ask runs one read-only turn immediately on demand without joining the worker queue and prints the answer.
 The model name picks the family (`--model` wins over `[models.ask]`), and with no model Forge asks the other family of the session.
 Use `--effort low|medium|high|xhigh|max` to replace the configured thinking level for that question only.
 If Gemini does not offer the requested level, Forge refuses to send the question and lists the available levels.

@@ -120,7 +120,17 @@ recording succeeds; if the repo pins a newer release, install that pinned releas
 - Keep new story plans to at most six Done when items. `forge read` refuses larger plans in one
   line asking you to split them into smaller stories; already approved larger stories stay as they are.
 - Each item's evidence, edge cases and the test or check that proves it go under the same number in
-  `### Done-when details`, the first section under `## For the builders`. Workers and reviewers
+  `### Done-when details`, the first section under `## For the builders`. For runtime items, include:
+  (a) the primary end-to-end journey plus 1–2 realistic mid-flow transition or failure cases with
+  concrete observable assertions (both persisted and visible state after reload or re-query whenever
+  a change touches visible and persisted data; refusal reason and unchanged state on failure), and
+  (b) real entry points with third-party edge-only fakes and no internal-module monkeypatching.
+  Whenever packaging, build, entry-point, or app-shell files change and selective CI omits it
+  (including packaging/build-only changes), include a named built-artifact or production-build smoke
+  command (run and recorded in a separate `Smoke check:` paragraph before `Proof list:` in the
+  commit body and in the handoff, keeping the named runtime test in `Proof list:`; never add a
+  `check:` line inside `Proof list:` for a runtime item, neither replacing nor alongside its named
+  runtime test). Workers and reviewers
   get the entries of the items their task covers. An item with nothing to add has no entry.
 - Done-when or Notes names supported inputs and exclusions. A dismissal that narrows those
   inputs needs an amendment to the story doc before the review can close.
@@ -155,6 +165,11 @@ recording succeeds; if the repo pins a newer release, install that pinned releas
   These sizing signals are guidance. Forge still prints a reminder at part start and close warns
   when a part is larger than about 400 changed lines, counting additions and removals outside
   tests, Markdown files, docs/, plans/ and .factory/.
+  When edits are small and touch the same files or depend directly on each other, keep them in one
+  part instead of splitting into extra pull requests and CI runs. When adding or planning a new task
+  (or small fix) for a story, check already-available unstarted tasks in that story that touch the
+  same files or Scope and club them together below `## For the builders` when the combined size stays
+  within part limits (about 4–8 hand-edited production files and about 400 changed lines).
 - Keep each part's builder notes to its goal, files and one test per rule.
 - When a plan adds a new feature to a TypeScript or Python starter app, name its plural,
   singular and fields in the builder notes, and give the worker's first-step command:

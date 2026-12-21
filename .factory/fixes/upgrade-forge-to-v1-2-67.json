@@ -1,0 +1,40 @@
+{
+  "accounting_since": "2026-12-21T20:06:56.103094+00:00",
+  "base": "2fa8c745e4b3adf510050ec0c01c54d75add1191",
+  "branch": "fix/upgrade-forge-to-v1-2-67",
+  "done_when": "This repo pins and runs Forge v1.2.67.",
+  "kind": "fix",
+  "known": [],
+  "review": {
+    "branch_diff": "eb7db7a249f54879d984605865490d6ad1fcaa61c3429a66adccadf7483154d2",
+    "changed": "6c7ecdd2d5abc445d8ce3a3451cfa3858ee656a5f804c52428995197afe006f8",
+    "commit": "effec804717bd73e90acab9a9fa798dfa533c1dd",
+    "dismissals": [],
+    "finding_numbers": {},
+    "findings": [],
+    "id": "522c4082-dffd-401f-a236-bc45a6f6106c",
+    "last_finding_number": 0,
+    "mechanical": true,
+    "review_inputs": {
+      "cited": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "product": "41b1793b5e9bf543b3e390866030851c60dc7663dfd091079475e3bfdd121739",
+      "proof": "afda295d805a29458ac8ec96a2e7de58e522117545c500fe59135d2e8088b5c2",
+      "requirements": "d85e591454fdda75a72d5de4352dfb0dacec960586bef6ca0f0a5c895a59a965",
+      "review_level": "P1",
+      "tests_workflows": "fef38f0f08c719867f602b003edeb287038afda8016f9517699be2668904029e"
+    },
+    "status": "clean"
+  },
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-21T20:06:56.076333+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-21T20:08:14.319416+00:00",
+      "step": "review"
+    }
+  ],
+  "why": "Upgrade Forge to v1.2.67."
+}

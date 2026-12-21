@@ -27,17 +27,20 @@ A fix gets one full code review and a story part gets up to two.
 Ordinary open findings become named follow-ups at the round limit. After two reviews (two blocked
 reviews for a fix), an open P0 or unmet approved requirement needs the owner's choice unless close
 applies the policy above. Forge asks the owner to choose one more round, split or accept.
-An open P1 finding with a title that starts with `Test:` waits for the same choice at the
-review limit. This is one full review for a fix and the configured limit for a story part.
+An open P1 `Test:` or `Simpler:` finding on a fix goes back to the worker after the first blocked
+review. If it stays open after the second blocked review, Forge asks the owner. For a story part,
+these findings need the owner's choice at the configured limit.
+A fix created by splitting review or sign-off findings offers one more round or accept. Forge refuses another split.
 Accept makes the open findings follow-ups in Known issues with the owner's reason.
 
 From the second review round, close checks the previous round's findings and new P0s that
 happen in normal use. The reviewer rechecks only open blocking findings from the previous round,
-not already-fixed or settled findings, plus P0 regressions and unmet mandatory or plan checks.
+not already-fixed or settled findings, plus P0 regressions, unmet mandatory or plan checks, and new
+blocking P1 `Simpler:` findings.
 Forge records each new finding below P0 as a follow-up in the item's advice.
 This rule applies only after a real blocked model review, never after a skipped review.
 Fixes and story parts keep these follow-ups as advice in every later round.
-It matches earlier findings by title and file. Must and Gate findings keep their usual rules.
+It matches earlier findings by title and file. Must, Gate and blocking P1 `Simpler:` findings keep their usual rules.
 A round-one fix that breaks the main path counts as a P0 (Harm 4 or more).
 A `Case: rare` finding blocks only if the reviewer rates it P0 or it breaks a required rule.
 A security hole or data loss that any user can reach is normal use. Reviewers and readers do not
@@ -60,9 +63,10 @@ New repos get these rules at setup. Existing repos get them on upgrade.
 The owner can set added_work_min_gain to 3, 4 or 5 and always_block to a list of kinds in
 forge.toml. Record the owner's settings in a fix whose `--done` names `forge.toml`. They apply after it merges, from the default
 branch. `Adds work: <what>` marks a finding that asks for another check, retry, guard or flag.
-An unfloored fix-now finding below the minimum becomes a Known issue with its scores and reason.
-Harm 4 or more, Gain 5 and every score floor still block. `Must: <kind>: <gap>` holds a listed
-kind at any score, even for a rare case or in a light review. The worker cannot decline it.
+An unfloored fix-now finding below the minimum, or with `F x H < 2 x C`, becomes a follow-up in
+Known issues with its scores and reason. Harm 4 or more, Gain 5, Security, Data loss, Migration,
+approved `Not done:` blockers, and every score floor still block. `Must: <kind>: <gap>` holds a
+listed kind at any score, even for a rare case or in a light review. The worker cannot decline it.
 Only the owner can accept it. Without these settings, new and existing repos keep today's bar.
 An upgrade adds no setting. Plan reads and prototype sign-off keep today's bar.
 
