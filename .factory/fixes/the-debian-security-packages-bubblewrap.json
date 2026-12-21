@@ -1,0 +1,60 @@
+{
+  "accounting_since": "2026-12-21T19:34:14.714870+00:00",
+  "base": "6bad47936de0f4729913b5ae9f71be5a3b11d4a2",
+  "branch": "fix/the-debian-security-packages-bubblewrap",
+  "done_when": "The image rebuilds with the newer Debian security packages and the image scan passes.",
+  "fix_kind": "mechanical",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "known": [],
+  "land": {
+    "rounds": 0,
+    "stop": null
+  },
+  "review": {
+    "branch_diff": "147b8e073093784565cbeae54de7838178979e32364adfd114082a427c8eea7b",
+    "changed": "b45db3396afa2b172c24e24a66326f9888215848f35203a184be1e4f73332326",
+    "commit": "6fdee68d941e15031afd10420a75dd380b652153",
+    "dismissals": [],
+    "finding_numbers": {},
+    "findings": [],
+    "id": "76ad8fa2-0cb1-4241-a89f-ad34480e2c03",
+    "last_finding_number": 0,
+    "mechanical": true,
+    "skipped": {
+      "by": "Ashirwad Shetye",
+      "reason": "Owner asked to finish PR 819, which is blocked by this main-wide image scan failure. One-value build-argument bump; coordinator read the diff; CI image job and Trivy scan are the proof."
+    },
+    "status": "clean"
+  },
+  "round": 1,
+  "scope": [
+    "ops/docker/Dockerfile"
+  ],
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-21T19:34:14.692281+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-21T19:34:26.464623+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-21T19:35:12.411472+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": null,
+    "head": "cf3c7abbce3882b1b8c8e20e1f5041a88c2a5a90",
+    "keys": {},
+    "round": null
+  },
+  "touch_tracking": true,
+  "why": "The Debian security packages (bubblewrap and libexpat1, 6 HIGH findings, all fixed upstream) are stale because the cached apt upgrade layer is still reused.",
+  "worker": "claude"
+}
