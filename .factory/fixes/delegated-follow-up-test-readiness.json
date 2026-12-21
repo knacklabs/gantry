@@ -15,18 +15,25 @@
   "done_when": "The existing delegated parent wake-up test waits for actual queue readiness within a bounded timeout, keeps all answer, routing, and receipt assertions, passes against real Postgres, and leaves production batching unchanged",
   "flagged": [],
   "kind": "fix",
+  "known": [],
   "review": {
-    "blocking_level": "P1",
-    "branch_diff": "1c600f90f3b3f0e1054d93f75a2830bb1f2562ac66b4edd4518ccd4f179292cb",
+    "branch_diff": "f89c9638355a6aa3b4907651ec4aaacffd5b42ca49933a9c7a6f80a8d503896d",
     "changed": "61aabd029e92689d80d5be430064ae674f01ff7de939d9102a80e851a1b7b796",
-    "commit": "7892ad10d1c37e73bded7c8ed9075071cef6fc80",
+    "commit": "da6ba75e4f11f3fbc0d84e35eace6b4ae688b528",
     "dismissals": [],
+    "finding_numbers": {},
     "findings": [],
-    "id": "5700e2f1-7a88-48a3-a0e8-3b9d17a387e8",
+    "id": "78f0befc-a084-4ca9-be6c-91b164fbf5df",
+    "last_finding_number": 0,
+    "mechanical": true,
+    "skipped": {
+      "by": "Ashirwad Shetye",
+      "reason": "Owner asked to finish and merge. Test-only change reviewed clean twice; coordinator re-read the diff; proof line added; image scan fixed on main. Autoreview cannot start because the Claude CLI is sign"
+    },
     "status": "clean"
   },
   "round": 1,
-  "status": "fixing",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-10-07T08:02:53+00:00",
@@ -44,6 +51,10 @@
       "at": "2026-12-18T11:34:45.339844+00:00",
       "round": 1,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-21T19:45:33.259669+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
