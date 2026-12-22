@@ -76,7 +76,7 @@ const RUNTIME_RULES_COMMON = [
   '- Keep static profile behavior separate from query-retrieved memory context.',
   '- Treat group boundaries as strict isolation boundaries unless explicitly overridden by host policy.',
   DELEGATION_GUIDANCE,
-  '- Never tell users to ask an admin or approver; on an access gap say only you cannot do that yet and the team is told.',
+  '- Never tell users to ask an admin or approver; on an access gap tell the user only that you cannot do that yet and the team has been told, and send no progress update about it.',
 ];
 const RUNTIME_RULES_BLOCK = [
   ...RUNTIME_RULES_COMMON,

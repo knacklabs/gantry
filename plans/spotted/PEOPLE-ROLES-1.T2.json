@@ -1,0 +1,26 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/core/test/e2e/connection-popup-position.postgres.e2e.test.ts\tSame exact /ui wait after sign-in; the same pattern is in console-employee-tabs, console-employee-profiles, console-mcp-browse, console-mcp-attachments, console-mcp-connect and console-model-provider-credentials.",
+      "kind": "bug",
+      "path": "apps/core/test/e2e/connection-popup-position.postgres.e2e.test.ts",
+      "line": 62,
+      "text": "Same exact /ui wait after sign-in; the same pattern is in console-employee-tabs, console-employee-profiles, console-mcp-browse, console-mcp-attachments, console-mcp-connect and console-model-provider-credentials.",
+      "from": "worker",
+      "item": "PEOPLE-ROLES-1/T2",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/core/test/e2e/console-employee-map.postgres.e2e.test.ts\tWaits for exactly /ui after sign-in, but sign-in now lands on /ui/, so this nightly case likely times out like console-people did.",
+      "kind": "bug",
+      "path": "apps/core/test/e2e/console-employee-map.postgres.e2e.test.ts",
+      "line": 302,
+      "text": "Waits for exactly /ui after sign-in, but sign-in now lands on /ui/, so this nightly case likely times out like console-people did.",
+      "from": "worker",
+      "item": "PEOPLE-ROLES-1/T2",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

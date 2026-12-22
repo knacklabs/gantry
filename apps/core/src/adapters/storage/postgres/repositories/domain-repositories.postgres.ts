@@ -60,6 +60,7 @@ import type {
   ConversationRepository,
   MessageRepository,
   McpServerRepository,
+  OwnerAttentionRepository,
   PendingAccessRequestsRepository,
   PermissionRepository,
   ProviderSessionRepository,
@@ -119,6 +120,7 @@ import type { SetupPermissionPromptRepository } from '../../../../domain/ports/s
 import { PostgresCapabilitySecretRepository } from './capability-secret-repository.postgres.js';
 import { PostgresModelCredentialRepository } from './model-credential-repository.postgres.js';
 import { PostgresPendingAccessRequestsRepository } from './pending-access-request-repository.postgres.js';
+import { PostgresOwnerAttentionRepository } from './owner-attention-repository.postgres.js';
 import { PostgresWorkerCoordinationRepository } from './worker-coordination-repository.postgres.js';
 import type { WorkerCoordinationRepository } from '../../../../domain/ports/worker-coordination.js';
 import { PostgresLiveTurnRepository } from './live-turn-repository.postgres.js';
@@ -188,6 +190,7 @@ export interface PostgresDomainRepositoryBundle {
   mcpServers: McpServerRepository;
   permissions: PermissionRepository;
   pendingAccessRequests: PendingAccessRequestsRepository;
+  ownerAttention: OwnerAttentionRepository;
   sandboxes: SandboxRepository;
   outboundDeliveries: OutboundDeliveryRepository;
   setupPermissionPrompts: SetupPermissionPromptRepository;
@@ -2003,6 +2006,7 @@ export function createPostgresDomainRepositories(
     mcpServers: new PostgresMcpServerRepository(db),
     permissions: new PostgresPermissionRepository(db),
     pendingAccessRequests: new PostgresPendingAccessRequestsRepository(db),
+    ownerAttention: new PostgresOwnerAttentionRepository(db),
     sandboxes: new PostgresSandboxRepository(db),
     outboundDeliveries: new PostgresOutboundDeliveryRepository(db, {
       setupPermissionPrompts,

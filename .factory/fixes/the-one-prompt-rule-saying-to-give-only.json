@@ -1,0 +1,101 @@
+{
+  "accounting_since": "2026-12-22T10:11:13.252929+00:00",
+  "allow_large": "Access-gap refusals reach employees from seven places, including the locked-employee runner path the review required; all small text changes",
+  "base": "8bfce9491fe2dddb1c6bb74e7d80178840f39bfc",
+  "branch": "fix/the-one-prompt-rule-saying-to-give-only",
+  "done_when": "When an employee hits an access gap, every tool result that shows the gap ends with an explicit instruction to tell the chat user only that it cannot do that yet and the team has been told, and to send no progress update about it, and the system rule says the same.",
+  "fix_kind": "backend",
+  "fix_kind_explicit": true,
+  "human_touches": 1,
+  "kind": "fix",
+  "known": [],
+  "land": {
+    "rounds": 0,
+    "stop": null
+  },
+  "review": {
+    "branch_diff": "7bc598323ac163db28245591151dd41ee6e1e3ccb8767e932010a06d4e9cc050",
+    "changed": "0371bfc209a471298e07bb74841f1518128603309b95587140763694904ce850",
+    "commit": "5835beb5c7ad76a99843ec9805f2102dc5b53a6b",
+    "dismissals": [],
+    "finding_numbers": {},
+    "findings": [],
+    "id": "c6a9550d-d6d6-4b0d-be03-79f8b1c67766",
+    "last_finding_number": 0,
+    "mechanical": true,
+    "review_inputs": {
+      "cited": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "product": "f1d0d59ac7963ecf93ac00c099c2f37def1a1b03ae21516639faa849a940bf7b",
+      "proof": "69fa7f14623e2e2dc8d2e1df12c46c4b0c84386731a6d328470a91b6d43d6dc9",
+      "requirements": "8198979f06e8e49e4a01e2d218d425774ddca1fc52026ab094e9d5651ea95a93",
+      "review_level": "P1",
+      "tests_workflows": "4c55fe0537680bc3ebf7e849bc4e6517ad2e9fa02b0a1957d68b307b666b6b4c"
+    },
+    "skipped": {
+      "by": "Ashirwad Shetye",
+      "reason": "Round 4 is a formatting-only change; independent review across three rounds found no blocking findings; Claude CLI signed out"
+    },
+    "status": "clean"
+  },
+  "round": 4,
+  "scope": [
+    "apps/core/src/application/agents/prompt-profile-service.ts",
+    "apps/core/src/application/mcp/mcp-reviewed-tool-resolution.ts",
+    "apps/core/src/application/mcp/mcp-tool-inventory.ts",
+    "apps/core/src/jobs/ipc-admin-handlers.ts",
+    "apps/core/src/runner/mcp/tools/service-formatters.ts",
+    "apps/core/src/shared/capability-guidance.ts",
+    "apps/core/test/unit/application/mcp-tool-proxy.test.ts",
+    "apps/core/test/unit/application/prompt-profile-service.test.ts",
+    "apps/core/test/unit/jobs/ipc-admin-handlers.test.ts",
+    "apps/core/test/unit/runner/mcp/locked-introspection.test.ts"
+  ],
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-22T10:11:13.225040+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-22T10:11:35.693432+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-22T10:31:19.783583+00:00",
+      "round": 2,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-22T10:36:15.132839+00:00",
+      "round": 3,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-22T10:41:25.705683+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-22T10:44:52.076374+00:00",
+      "round": 4,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-22T10:45:49.885542+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": "62d7bfb0-0a20-46d8-bece-d060d8a99f95",
+    "head": "a86f1f6a209c64e04a0ae2dedceb65a0822ce742",
+    "keys": {},
+    "round": 3
+  },
+  "touch_ids": [
+    "f6baa8c6c84eeeb30df3fbda"
+  ],
+  "touch_tracking": true,
+  "touches": 1,
+  "why": "The one prompt rule saying to give only a neutral line is not enough against these results, so she narrated the gap and told the user to ask an admin.",
+  "worker": "claude"
+}

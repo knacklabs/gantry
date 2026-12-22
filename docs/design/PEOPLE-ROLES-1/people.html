@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1440">
+<title>PEOPLE-ROLES-1 · People page and person page</title>
+<style>
+/* Fonts come from the repo's installed packages when present; the stacks fall back to system fonts. */
+@font-face{font-family:'DM Sans';font-weight:400;src:local('DM Sans'),url('../../../node_modules/@fontsource/dm-sans/files/dm-sans-latin-400-normal.woff2') format('woff2')}
+@font-face{font-family:'DM Sans';font-weight:500;src:local('DM Sans Medium'),url('../../../node_modules/@fontsource/dm-sans/files/dm-sans-latin-500-normal.woff2') format('woff2')}
+@font-face{font-family:'DM Mono';font-weight:400;src:local('DM Mono'),url('../../../node_modules/@fontsource/dm-mono/files/dm-mono-latin-400-normal.woff2') format('woff2')}
+@font-face{font-family:'Schibsted Grotesk';font-weight:700;src:local('Schibsted Grotesk Bold'),url('../../../node_modules/@fontsource/schibsted-grotesk/files/schibsted-grotesk-latin-700-normal.woff2') format('woff2')}
+
+/* Tokens copied from apps/web/src/styles.css (:root, the dark theme and the .console-shell overrides). */
+:root{
+  --canvas:#f2f1ee;--surface:#ffffff;--surface-muted:#f9f8f6;--surface-strong:#edebe7;
+  --text:#1b1a18;--text-secondary:#555350;--text-muted:#8b8881;
+  --border:#e6e4df;--border-strong:#d4d1cb;
+  --ink:#1b1a18;--ink-hover:#302e2a;--ink-on:#f7f6f4;
+  --status-success:#5d7f58;--status-success-soft:#e2ebdf;
+  --status-attention:#1c5c46;--status-attention-soft:#dceee6;
+  --danger:#a85439;--danger-soft:#f2e0d8;
+  --focus-ring:#2f6b55;
+  --shadow-panel:0 1px 2px rgb(27 26 24 / 5%);
+  --console-font:'DM Sans',system-ui,sans-serif;
+  --app-mono:'DM Mono',ui-monospace,monospace;
+  --console-display-font:'Schibsted Grotesk',var(--console-font);
+}
+[data-theme=dark]{
+  --canvas:#131211;--surface:#1d1c1a;--surface-muted:#242220;--surface-strong:#2b2926;
+  --text:#f0eeea;--text-secondary:#b5b1aa;--text-muted:#807c75;
+  --border:#2c2a27;--border-strong:#3b3833;
+  --ink:#f0eeea;--ink-hover:#ffffff;--ink-on:#1b1a18;
+  --status-success:#84a87e;--status-success-soft:#222b20;
+  --status-attention:#5fae8c;--status-attention-soft:#14251e;
+  --danger:#c97f63;--danger-soft:#32231d;
+  --focus-ring:#6fbb99;
+  --shadow-panel:0 1px 2px rgb(0 0 0 / 40%);
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{width:1440px;background:var(--canvas);color:var(--text);font:14px/1.5 var(--console-font)}
+button{font:inherit;color:inherit;cursor:pointer}
+a{color:inherit}
+svg{flex:none;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+h1,h2,h3,p{margin:0}
+
+/* Page chrome around the 1440x900 scenes. */
+.top{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:20px 36px 12px}
+.top h1{font-family:var(--console-display-font);font-weight:700;font-size:24px;letter-spacing:-.03em}
+.top p{margin-top:2px;color:var(--text-secondary);font-size:13px}
+.theme-btn{height:32px;padding:0 12px;border:1px solid var(--border-strong);border-radius:8px;background:var(--surface);font-size:13px}
+.label{padding:18px 36px 10px;display:grid;gap:2px}
+.label h2{font-family:var(--app-mono);font-weight:400;font-size:13px}
+.label p{font-size:13px;color:var(--text-secondary);max-width:1100px}
+
+/* One 1440x900 browser viewport with the existing Console shell. */
+.scene{position:relative;width:1440px;height:900px;overflow:hidden;display:grid;grid-template-columns:232px 1fr;background:var(--canvas);border-block:1px solid var(--border-strong)}
+.side{border-right:1px solid var(--border);background:var(--surface-muted);padding:20px 16px;display:grid;align-content:start;gap:4px}
+.side b{font-family:var(--console-display-font);font-size:16px;margin:0 8px 16px}
+.side small{margin:12px 8px 4px;font:12px var(--app-mono);color:var(--text-secondary)}
+.side span{font-size:13px;color:var(--text-secondary);padding:6px 8px;border-radius:6px}
+.side span.on{background:var(--surface-strong);color:var(--text)}
+.main{min-width:0;overflow:hidden;padding:28px 32px;display:grid;align-content:start;gap:16px}
+
+/* PageHeader. */
+.head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px}
+.head h1{font-family:var(--console-display-font);font-weight:700;font-size:26px;letter-spacing:-.03em;line-height:1.2}
+.head p{margin-top:4px;font-size:14px;color:var(--text-secondary)}
+.back{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:500;color:var(--text-secondary);text-decoration:none}
+.back svg{width:15px;height:15px}
+
+/* ConsoleSearch and SelectField. */
+.tools{display:grid;grid-template-columns:minmax(0,1fr) 180px 180px;gap:12px;align-items:end}
+.field{display:grid;gap:6px;font-size:12px;font-weight:500;color:var(--text)}
+.input,.select{display:flex;align-items:center;gap:8px;height:36px;padding:0 12px;border:1px solid var(--border);border-radius:6px;background:var(--surface);font-size:13px;font-weight:400}
+.input{color:var(--text-secondary)}
+.select{justify-content:space-between}
+.input svg,.select svg{width:14px;height:14px;color:var(--text-secondary)}
+
+/* Panel + DataTable. */
+.panel{min-width:0;border:1px solid var(--border);border-radius:10px;background:var(--surface);box-shadow:var(--shadow-panel);overflow:hidden}
+.panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:58px;padding:10px 15px;border-bottom:1px solid var(--border)}
+.panel-head h2{font-size:14px;font-weight:500}
+.panel-head p{font-size:12px;color:var(--text-secondary)}
+.panel-head > svg{color:var(--text-secondary)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{height:39px;padding:0 12px;text-align:left;font-size:12px;font-weight:500;color:var(--text-secondary);background:var(--surface-muted);border-bottom:1px solid var(--border);white-space:nowrap}
+th .sort{display:inline-flex;align-items:center;gap:4px}
+th .sort svg{width:12px;height:12px}
+td{padding:9px 12px;border-bottom:1px solid var(--border);vertical-align:middle}
+tr:last-child td{border-bottom:0}
+.who{display:flex;align-items:center;gap:10px;min-width:0}
+.avatar{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--surface-strong);font-size:12px;font-weight:500;color:var(--text);flex:none}
+.who a{font-weight:500;text-decoration:none}
+.who a:hover{text-decoration:underline}
+.who small{display:block;font-size:12px;color:var(--text-secondary)}
+.role{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 9px;border-radius:999px;font-size:12px;font-weight:500;white-space:nowrap}
+.role svg{width:13px;height:13px}
+.role.approver{background:var(--status-attention-soft);color:var(--status-attention)}
+.role.member{background:var(--surface-strong);color:var(--text-secondary)}
+.role-for{display:block;margin-top:3px;font-size:12px;color:var(--text-secondary)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 9px;border:1px solid var(--border);border-radius:6px;background:var(--surface);font-size:12px;color:var(--text);text-decoration:none;white-space:nowrap}
+.chip .dot{width:6px;height:6px;border-radius:50%;background:var(--status-success)}
+.channels{display:grid;gap:4px}
+.channel{display:flex;align-items:center;gap:6px;font-size:12px;white-space:nowrap}
+.channel .prov{min-width:62px;font:12px var(--app-mono);color:var(--text-secondary)}
+.channel svg{width:13px;height:13px;color:var(--text-secondary)}
+.muted{font-size:12px;color:var(--text-secondary)}
+.when{font-size:12px;white-space:nowrap}
+.when small{display:block;font-size:12px;color:var(--text-secondary)}
+.pager{display:flex;align-items:center;justify-content:space-between;height:52px;padding:0 15px;border-top:1px solid var(--border);font-size:12px;color:var(--text-secondary)}
+.pager div{display:flex;gap:6px}
+.pager button{width:29px;height:29px;display:grid;place-items:center;border:1px solid var(--border);border-radius:6px;background:var(--surface)}
+.pager button:disabled{opacity:.5}
+
+/* Person page. */
+.summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.tile{display:grid;gap:4px;padding:14px 16px;border:1px solid var(--border);border-radius:10px;background:var(--surface);box-shadow:var(--shadow-panel)}
+.tile span{font-size:12px;color:var(--text-secondary)}
+.tile strong{font-size:18px;font-weight:500}
+.tile small{font-size:12px;color:var(--text-secondary)}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:16px;align-items:start}
+.accounts{display:grid;gap:10px;padding:15px}
+.account{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:12px 14px;border:1px solid var(--border);border-radius:8px}
+.account strong{display:block;font-size:13px;font-weight:500}
+.account span{font-size:12px;color:var(--text-secondary)}
+.badge{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:999px;font-size:12px;font-weight:500;background:var(--status-success-soft);color:var(--status-success)}
+.note{padding:0 15px 15px;font-size:12px;color:var(--text-secondary)}
+.pid{font:12px var(--app-mono);color:var(--text-secondary)}
+</style>
+</head>
+<body>
+<div class="top">
+  <div>
+    <h1>People: real people, with their roles</h1>
+    <p>Two Console screens at 1440x900. The table lists only real people. The person page shows each role per AI employee and channel.</p>
+  </div>
+  <button class="theme-btn" type="button" onclick="document.documentElement.dataset.theme=document.documentElement.dataset.theme==='dark'?'':'dark'">Toggle theme</button>
+</div>
+
+<div class="label">
+  <h2>A · People</h2>
+  <p>AI employees, the Local console sign-in and rows left over from deleted employees are gone. Each row says what the person does: their role, the AI employees they work with, the channels they use and when they last wrote.</p>
+</div>
+<section class="scene" aria-label="People page">
+  <!-- forge-ui-ignore shell-fold: static backdrop of the existing Console shell, which already folds -->
+  <aside class="side" aria-label="Console navigation">
+    <b>Gantry</b>
+    <small>Today</small>
+    <span>Overview</span><span>Waiting on you</span><span>Conversations</span>
+    <small>Employees</small>
+    <span>Roster</span><span>Skills</span>
+    <small>Workspace</small>
+    <span class="on">People</span><span>Model providers</span><span>Tools</span>
+  </aside>
+  <main class="main">
+    <div class="head">
+      <div>
+        <h1>People</h1>
+        <p>The people your AI employees work with, and what each one can do.</p>
+      </div>
+    </div>
+    <div class="tools">
+      <label class="field">Search people
+        <span class="input"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Name, AI employee or channel</span>
+      </label>
+      <label class="field">Role
+        <span class="select">All roles<svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span>
+      </label>
+      <label class="field">Channel provider
+        <span class="select">All providers<svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span>
+      </label>
+    </div>
+    <div class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>People directory</h2>
+          <p>6 of 6 people shown. Approvers answer an AI employee's approval requests in their channel.</p>
+        </div>
+        <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0"/><path d="M16 4a4 4 0 0 1 0 8"/><path d="M22 21a7 7 0 0 0-5-6.7"/></svg>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th><span class="sort">Person<svg viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></span></th>
+            <th>Role</th>
+            <th>AI employees</th>
+            <th>Channels</th>
+            <th><span class="sort">Last active</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><div class="who"><span class="avatar">PR</span><div><a href="#person">Priya Raman</a><small>Slack account</small></div></div></td>
+            <td><span class="role approver"><svg viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg>Approver</span><span class="role-for">for Donna and Harvey</span></td>
+            <td><div class="chips"><a class="chip" href="#"><span class="dot"></span>Donna</a><a class="chip" href="#"><span class="dot"></span>Harvey</a></div></td>
+            <td><div class="channels">
+              <span class="channel"><span class="prov">Slack</span><svg viewBox="0 0 24 24"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></svg>support-escalations</span>
+              <span class="channel"><span class="prov">Slack</span><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 21l1.9-5.4A8 8 0 1 1 21 12z"/></svg>Direct message</span>
+            </div></td>
+            <td class="when">12 minutes ago<small>22 Dec 2026</small></td>
+          </tr>
+          <tr>
+            <td><div class="who"><span class="avatar">ML</span><div><a href="#person">Marcus Lee</a><small>Slack account</small></div></div></td>
+            <td><span class="role approver"><svg viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg>Approver</span><span class="role-for">for Donna</span></td>
+            <td><div class="chips"><a class="chip" href="#"><span class="dot"></span>Donna</a></div></td>
+            <td><div class="channels">
+              <span class="channel"><span class="prov">Slack</span><svg viewBox="0 0 24 24"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></svg>finance-ops</span>
+            </div></td>
+            <td class="when">2 hours ago<small>22 Dec 2026</small></td>
+          </tr>
+          <tr>
+            <td><div class="who"><span class="avatar">EP</span><div><a href="#person">Elena Petrova</a><small>Slack and Telegram accounts</small></div></div></td>
+            <td><span class="role member">Member</span></td>
+            <td><div class="chips"><a class="chip" href="#"><span class="dot"></span>Donna</a><a class="chip" href="#"><span class="dot"></span>Harvey</a></div></td>
+            <td><div class="channels">
+              <span class="channel"><span class="prov">Slack</span><svg viewBox="0 0 24 24"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></svg>support-escalations</span>
+              <span class="channel"><span class="prov">Telegram</span><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0"/></svg>Ops team</span>
+            </div></td>
+            <td class="when">Yesterday<small>21 Dec 2026</small></td>
+          </tr>
+          <tr>
+            <td><div class="who"><span class="avatar">TO</span><div><a href="#person">Tom Okafor</a><small>Telegram account</small></div></div></td>
+            <td><span class="role member">Member</span></td>
+            <td><div class="chips"><a class="chip" href="#"><span class="dot"></span>Harvey</a></div></td>
+            <td><div class="channels">
+              <span class="channel"><span class="prov">Telegram</span><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0"/></svg>Ops team</span>
+            </div></td>
+            <td class="when">3 days ago<small>19 Dec 2026</small></td>
+          </tr>
+          <tr>
+            <td><div class="who"><span class="avatar">SK</span><div><a href="#person">Sara Kim</a><small>Slack account</small></div></div></td>
+            <td><span class="role member">Member</span></td>
+            <td><div class="chips"><a class="chip" href="#"><span class="dot"></span>Donna</a></div></td>
+            <td><div class="channels">
+              <span class="channel"><span class="prov">Slack</span><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 21l1.9-5.4A8 8 0 1 1 21 12z"/></svg>Direct message</span>
+            </div></td>
+            <td class="when">Last week<small>15 Dec 2026</small></td>
+          </tr>
+          <tr>
+            <td><div class="who"><span class="avatar">JW</span><div><a href="#person">Jun Watanabe</a><small>Console sign-in</small></div></div></td>
+            <td><span class="role member">Member</span></td>
+            <td><span class="muted">None yet</span></td>
+            <td><span class="muted">No channels yet</span></td>
+            <td class="when"><span class="muted">Not yet</span></td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="pager">
+        <span>Showing 1 to 6 of 6</span>
+        <div>
+          <button type="button" disabled aria-label="Previous page"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button>
+          <button type="button" disabled aria-label="Next page"><svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></button>
+        </div>
+      </div>
+    </div>
+  </main>
+</section>
+
+<div class="label">
+  <h2>B · Person page</h2>
+  <p>Opening a person shows the same facts in full: one row per AI employee and channel, with the role in that channel and when they last wrote there. The AI employee names link to the employee's page.</p>
+</div>
+<section class="scene" id="person" aria-label="Person page">
+  <!-- forge-ui-ignore shell-fold: static backdrop of the existing Console shell, which already folds -->
+  <aside class="side" aria-label="Console navigation">
+    <b>Gantry</b>
+    <small>Today</small>
+    <span>Overview</span><span>Waiting on you</span><span>Conversations</span>
+    <small>Employees</small>
+    <span>Roster</span><span>Skills</span>
+    <small>Workspace</small>
+    <span class="on">People</span><span>Model providers</span><span>Tools</span>
+  </aside>
+  <main class="main">
+    <a class="back" href="#"><svg viewBox="0 0 24 24"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>People</a>
+    <div class="head">
+      <div>
+        <h1>Priya Raman</h1>
+        <p>Approver for Donna and Harvey · Last active 12 minutes ago</p>
+      </div>
+    </div>
+    <div class="summary">
+      <div class="tile"><span>Role</span><strong>Approver</strong><small>for Donna and Harvey in support-escalations</small></div>
+      <div class="tile"><span>AI employees</span><strong>2</strong><small>Donna, Harvey</small></div>
+      <div class="tile"><span>Channels</span><strong>2</strong><small>Slack support-escalations, Slack direct message</small></div>
+    </div>
+    <div class="grid2">
+      <div class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>AI employees and channels</h2>
+            <p>Approvers answer the AI employee's approval requests in that channel.</p>
+          </div>
+        </div>
+        <table>
+          <thead>
+            <tr><th>AI employee</th><th>Channel</th><th>Role</th><th>Last active</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><a class="chip" href="#"><span class="dot"></span>Donna</a></td>
+              <td><span class="channel"><span class="prov">Slack</span><svg viewBox="0 0 24 24"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></svg>support-escalations</span></td>
+              <td><span class="role approver"><svg viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg>Approver</span></td>
+              <td class="when">12 minutes ago</td>
+            </tr>
+            <tr>
+              <td><a class="chip" href="#"><span class="dot"></span>Harvey</a></td>
+              <td><span class="channel"><span class="prov">Slack</span><svg viewBox="0 0 24 24"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></svg>support-escalations</span></td>
+              <td><span class="role approver"><svg viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg>Approver</span></td>
+              <td class="when">12 minutes ago</td>
+            </tr>
+            <tr>
+              <td><a class="chip" href="#"><span class="dot"></span>Donna</a></td>
+              <td><span class="channel"><span class="prov">Slack</span><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 21l1.9-5.4A8 8 0 1 1 21 12z"/></svg>Direct message</span></td>
+              <td><span class="role member">Member</span></td>
+              <td class="when">3 days ago</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>Accounts</h2>
+            <p>1 account linked to this person</p>
+          </div>
+        </div>
+        <div class="accounts">
+          <div class="account">
+            <div><strong>Priya Raman</strong><span>Slack</span></div>
+            <span class="badge">Verified</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <p class="pid">Gantry person ID: person:4f1c0a9e2b7d4c58a1e3</p>
+  </main>
+</section>
+</body>
+</html>

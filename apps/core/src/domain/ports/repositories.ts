@@ -8,6 +8,10 @@ import type {
 } from '../agent/agent.js';
 import type { App, AppId } from '../app/app.js';
 import type {
+  OwnerAttentionItem,
+  OwnerAttentionRecordInput,
+} from '../attention/owner-attention.js';
+import type {
   CapabilitySecret,
   CapabilitySecretMetadata,
 } from '../capability-secrets/capability-secrets.js';
@@ -646,6 +650,25 @@ export interface PendingAccessRequestsRepository {
     now?: string;
   }): Promise<void>;
   countPendingAccessRequests(input: { appId: AppId }): Promise<number>;
+}
+
+/** Items the owner must see on Waiting on you, one row per dedupe key. */
+export interface OwnerAttentionRepository {
+  /** One upsert: an open row counts up; a resolved or dismissed row reopens at 1. */
+  record(input: OwnerAttentionRecordInput): Promise<OwnerAttentionItem>;
+  listOpen(input: {
+    appId: AppId;
+    limit?: number;
+  }): Promise<OwnerAttentionItem[]>;
+  countOpen(input: { appId: AppId }): Promise<number>;
+  /** Dismisses one open item in this app; false when there was none. */
+  dismiss(input: { appId: AppId; id: string; now?: string }): Promise<boolean>;
+  /** Resolves open items whose key is `prefix` or starts with `prefix:`. */
+  resolveByKeyPrefix(input: {
+    appId: AppId;
+    prefix: string;
+    now?: string;
+  }): Promise<number>;
 }
 
 export interface SandboxRepository {
