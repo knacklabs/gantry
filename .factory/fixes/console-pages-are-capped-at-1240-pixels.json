@@ -7,9 +7,34 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
+  "known": [],
   "land": {
     "rounds": 0,
     "stop": null
+  },
+  "review": {
+    "branch_diff": "e8a4f523f0dfeca8421ce6b78d676d5b92b9256a3616baf2fda2b69b03521f75",
+    "changed": "ef679dbafbe03d3faaf0f148ac983cdbde5a3ac3770d09cc6b56da56310c71ce",
+    "commit": "45c4ad6b2aab634f5194ee0e8fd548f16933c196",
+    "dismissals": [],
+    "finding_numbers": {},
+    "findings": [],
+    "id": "b91527c4-0223-48ba-be2f-9a7f3d084022",
+    "last_finding_number": 0,
+    "mechanical": true,
+    "review_inputs": {
+      "cited": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "product": "d509128fe30b27fe68d2c8454a9d6505d742ab22a9f0f931ed47a4392ae56c19",
+      "proof": "436ee33d78e1ec89470d53f43b0a3069d26c23faa97533338a0f659c1e4389ea",
+      "requirements": "bfe4ea5aba23fb05923aff758bb404ff0308dce594c1052adf7f63d076683a3b",
+      "review_level": "P1",
+      "tests_workflows": "3d1d9b5f41ebe838fbe98b9081034a366201673c56e9ecb83e6a4f009145c563"
+    },
+    "skipped": {
+      "by": "Ashirwad Shetye",
+      "reason": "Owner asked for full-width pages. Coordinator (not the builder) reviewed the 4-line class diff and the updated width e2e test; clean. Autoreview cannot start because the Claude CLI is signed out."
+    },
+    "status": "clean"
   },
   "round": 1,
   "scope": [
@@ -18,7 +43,7 @@
     "apps/web/src/features/preferences/preferences-route.tsx",
     "apps/web/src/ui/compositions/page-container.tsx"
   ],
-  "status": "working",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-22T09:17:00.772909+00:00",
@@ -28,6 +53,10 @@
       "at": "2026-12-22T09:17:23.036517+00:00",
       "round": 1,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-22T09:25:54.659015+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
