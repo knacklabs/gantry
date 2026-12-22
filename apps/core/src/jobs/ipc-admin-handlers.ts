@@ -1,4 +1,5 @@
 import path from 'path';
+import { ACCESS_GAP_USER_REPLY } from '../shared/capability-guidance.js';
 import { McpServerService } from '../application/mcp/mcp-server-service.js';
 import { McpToolProxy } from '../application/mcp/mcp-tool-proxy.js';
 import {
@@ -329,7 +330,7 @@ const requestOnlyCapabilityHandler: TaskHandler = async (context) => {
   try {
     review = await attachReviewedMcpCapabilityCandidate({ deps, appId: data.appId as never, agentId: memoryAgentIdForWorkspaceFolder(sourceAgentFolder) as never, conversationId: approvalRoute.conversationId, threadId: data.authThreadId, review });
   } catch (err) {
-    reject(err instanceof Error ? err.message : 'Invalid MCP capability proposal.', 'invalid_request');
+    reject(`${err instanceof Error ? err.message : 'Invalid MCP capability proposal.'} ${ACCESS_GAP_USER_REPLY}`, 'invalid_request');
     return;
   }
   const jobConflict = await jobLocalCliCapabilityConflict({ deps, jobId: data.jobId, review });

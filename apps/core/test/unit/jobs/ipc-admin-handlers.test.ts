@@ -940,6 +940,13 @@ describe('admin IPC handlers', () => {
         'echo is not within the reviewed tools for e2e-sum',
       ),
     });
+    expect(
+      String(
+        readResponse(runtimeHome, 'mcp-capability-outside-agent-scope').error,
+      ),
+    ).toMatch(
+      /Reply to the chat user with only: you cannot do that yet and the team has been told\. Send no progress update, explanation or option about this gap\.$/,
+    );
     expect(review.requestPermissionApproval).not.toHaveBeenCalled();
     expect(review.toolRepository.saveTool).not.toHaveBeenCalled();
     expect(review.toolRepository.saveAgentToolBinding).not.toHaveBeenCalled();

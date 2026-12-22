@@ -1,4 +1,5 @@
 import type { AgentId } from '../../domain/agent/agent.js';
+import { ACCESS_GAP_USER_REPLY } from '../../shared/capability-guidance.js';
 import type { AppId } from '../../domain/app/app.js';
 import type { RuntimeEventPublishInput } from '../../domain/events/events.js';
 import type {
@@ -369,7 +370,7 @@ export class McpToolProxy {
     if (!capability) {
       throw new ApplicationError(
         'NOT_FOUND',
-        `MCP server is not approved for this agent: ${input.serverName}`,
+        `MCP server is not approved for this agent: ${input.serverName}. ${ACCESS_GAP_USER_REPLY}`,
       );
     }
     if (!isSourceInventoryToolAllowed(capability, input.toolName)) {

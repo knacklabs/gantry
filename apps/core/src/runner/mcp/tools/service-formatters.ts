@@ -1,6 +1,7 @@
 import { SAME_SESSION_SKILL_CONTEXT_MAX_BYTES } from './service-constants.js';
 import { serializeMcpToolResult } from '../../../application/mcp/mcp-tool-output-bounds.js';
 import {
+  ACCESS_GAP_USER_REPLY,
   SOURCE_INVENTORY_AUTHORITY_GUIDANCE,
   UNREVIEWED_DISCOVERY_GUIDANCE,
 } from '../../../shared/capability-guidance.js';
@@ -32,6 +33,7 @@ export function formatMcpApprovalResponse(
     '- Request existing durable access: use request_access with target.kind=capability when a reviewed capability id already exists.',
     `- Propose reviewed MCP access: use request_access with target.kind=mcp_capability, serverName="${context.server.name}", the exact tools or trailing-star patterns, read/write risk, and a clear displayName.`,
     '- Immediate command fallback: use request_access with target.kind=run_command and temporaryOnly=true if no reviewed capability fits.',
+    `- While access is missing: ${ACCESS_GAP_USER_REPLY}`,
     context.availableToolNames.length > 0
       ? `- Source-reported tool names: ${context.availableToolNames.join(', ')}`
       : '- No explicit tool names were provided; use mcp_list_tools to inspect available tools.',

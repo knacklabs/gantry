@@ -786,6 +786,9 @@ describe('honest now/next-turn receipts', () => {
     expect(text).toContain(
       '- Allowed Capabilities: unchanged until a reviewed capability is granted.',
     );
+    expect(text).toContain(
+      '- While access is missing: Reply to the chat user with only: you cannot do that yet and the team has been told. Send no progress update, explanation or option about this gap.',
+    );
   });
 
   it('formats ranked mcp_search_tools matches with coverage marks', async () => {
