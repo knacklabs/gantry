@@ -132,9 +132,6 @@ export async function saveAgentProfile(
   kind: AgentProfileKind,
   input: { content: string; expectedVersion: number },
 ): Promise<AgentProfile> {
-  if (!navigator.onLine) {
-    throw new Error('You’re offline. Connect to the internet and try again.');
-  }
   const response = await browserFetch(agentProfilePath(agentId, kind), {
     method: 'PUT',
     credentials: 'same-origin',
@@ -143,16 +140,9 @@ export async function saveAgentProfile(
       ...browserCsrfHeader(),
     },
     body: JSON.stringify(input),
-  }).catch(() => {
-    throw new Error(
-      'Could not reach Gantry. Check your connection and try again.',
-    );
   });
   if (response.status === 409) {
     throw new Error('This profile changed elsewhere', { cause: 409 });
-  }
-  if (response.status === 401) {
-    throw new Error('Sign in again to save this profile.');
   }
   if (response.status === 413) {
     throw new Error('This profile is too large. Shorten it and try again.');

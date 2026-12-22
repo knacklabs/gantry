@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 
+import { notify } from '../../ui/compositions/notify';
 import { PageContainer } from '../../ui/compositions/page-container';
 import { PageHeader } from '../../ui/compositions/page-header';
 import { PageState } from '../../ui/compositions/page-state';
@@ -38,20 +39,16 @@ export function AuthenticationAccessRoute() {
   >('loading');
   const [mode, setMode] = useState<'local' | 'hosted'>('local');
   const [authorizationUrl, setAuthorizationUrl] = useState<string>();
-  const [error, setError] = useState<string>();
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteRole, setInviteRole] = useState<'administrator' | 'viewer'>(
     'viewer',
   );
   const [invitationUrl, setInvitationUrl] = useState<string>();
-  const [receipt, setReceipt] = useState<string>();
   const [configurationMessage, setConfigurationMessage] = useState<string>();
   const [grants, setGrants] = useState<AccessGrant[]>([]);
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [sessions, setSessions] = useState<BrowserSession[]>([]);
   const [currentSessionId, setCurrentSessionId] = useState<string>();
-  const [reauthenticationRequired, setReauthenticationRequired] =
-    useState(false);
   const [candidate, setCandidate] = useState<CandidateForm>({
     issuer: '',
     clientId: '',
@@ -59,7 +56,6 @@ export function AuthenticationAccessRoute() {
     companyDomain: '',
     providerLabel: 'Google',
   });
-  const receiptRef = useRef<HTMLParagraphElement>(null);
 
   const reloadAccessData = async (viewer = false) => {
     const read = (path: string) =>
@@ -113,33 +109,25 @@ export function AuthenticationAccessRoute() {
       );
     }
     if (search.has('configuration-test-failed')) {
-      setError(
-        'Sign-in configuration could not be verified. The active configuration was not changed.',
-      );
+      notify.error('Sign-in configuration could not be verified', {
+        description: 'The active configuration was not changed.',
+      });
     }
   }, []);
 
-  const showReceipt = (message: string) => {
-    setReceipt(message);
-    window.requestAnimationFrame(() => receiptRef.current?.focus());
-  };
   const actions = useAuthenticationAccessActions({
     candidate,
     inviteEmail,
     inviteRole,
     reloadAccessData: () =>
       reloadAccessData(accessState === 'viewer').catch(() => {
-        setError(
-          'Console access could not be refreshed. Reload the page to see the latest changes.',
-        );
+        notify.error('Console access could not be refreshed', {
+          description: 'Reload the page to see the latest changes.',
+        });
       }),
     setAuthorizationUrl,
     setConfigurationMessage,
-    setError,
     setInvitationUrl,
-    setReauthenticationRequired,
-    setReceipt,
-    showReceipt,
   });
 
   const content =
@@ -200,28 +188,7 @@ export function AuthenticationAccessRoute() {
         id="authentication-access-title"
         title="Authentication & Access"
       />
-      <div className="min-w-0">
-        {content}
-        {error ? (
-          <p className="mt-4 text-sm text-danger" role="alert">
-            {error}
-          </p>
-        ) : null}
-        {receipt ? (
-          <p className="mt-4 text-sm text-text" ref={receiptRef} tabIndex={-1}>
-            {receipt}
-          </p>
-        ) : null}
-        {reauthenticationRequired ? (
-          <Button
-            className="mt-4"
-            onClick={() => window.location.assign('/ui/auth/reauthenticate')}
-            variant="outline"
-          >
-            Sign in again
-          </Button>
-        ) : null}
-      </div>
+      <div className="min-w-0">{content}</div>
     </PageContainer>
   );
 }

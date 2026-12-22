@@ -6,6 +6,8 @@ import {
   browserCsrfHeader,
   browserFetch,
 } from '../../../lib/auth/browser-auth';
+import { isReportedRequestError } from '../../../lib/auth/request-errors';
+import { notify } from '../../../ui/compositions/notify';
 import {
   ConsoleTitle,
   PendingTitle,
@@ -58,13 +60,15 @@ export function AgentDetailRoute() {
       );
       if (!response.ok) throw new Error('Availability could not be updated.');
     },
-    onSuccess: () =>
+    onSuccess: (_, action) => {
+      notify.success(`AI employee ${action}d`);
       void Promise.all([
         queryClient.invalidateQueries({ queryKey: agentQueryKeys.all }),
         queryClient.invalidateQueries({
           queryKey: navigationSummaryQuery.queryKey,
         }),
-      ]),
+      ]);
+    },
   });
   useLayoutEffect(() => {
     if (pendingMapTab === null || tab !== pendingMapTab) return;
@@ -150,7 +154,7 @@ export function AgentDetailRoute() {
         <AgentStatusDialog
           action={action}
           agent={agent}
-          failed={status.isError}
+          failed={status.isError && !isReportedRequestError(status.error)}
           open={statusOpen}
           pending={status.isPending}
           onOpenChange={setStatusOpen}

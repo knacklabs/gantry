@@ -5,6 +5,7 @@ import {
   browserCsrfHeader,
   browserFetch,
 } from '../../../lib/auth/browser-auth';
+import { notify } from '../../../ui/compositions/notify';
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -38,9 +39,9 @@ export function CustomRolesTable({
 }) {
   const queryClient = useQueryClient();
   const remove = useMutation({
-    mutationFn: async (id: string) => {
+    mutationFn: async (role: BrowserRole) => {
       const response = await browserFetch(
-        `/ui/api/roles/${encodeURIComponent(id)}`,
+        `/ui/api/roles/${encodeURIComponent(role.id)}`,
         {
           method: 'DELETE',
           credentials: 'same-origin',
@@ -49,7 +50,10 @@ export function CustomRolesTable({
       );
       if (!response.ok) throw new Error('Role could not be deleted.');
     },
-    onSuccess: () =>
+    onSuccess: (_, role) => notify.success(`${role.name} deleted`),
+    onError: (error, role) =>
+      notify.failed(error, `Couldn't delete ${role.name}`),
+    onSettled: () =>
       queryClient.invalidateQueries({ queryKey: ['agents', 'roles'] }),
   });
 
@@ -145,7 +149,7 @@ export function CustomRolesTable({
                       <Button
                         disabled={remove.isPending}
                         variant="destructive"
-                        onClick={() => remove.mutate(role.id)}
+                        onClick={() => remove.mutate(role)}
                       >
                         Delete role
                       </Button>

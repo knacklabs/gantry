@@ -6,6 +6,8 @@ import {
   browserCsrfHeader,
   browserFetch,
 } from '../../../lib/auth/browser-auth';
+import { isReportedRequestError } from '../../../lib/auth/request-errors';
+import { notify } from '../../../ui/compositions/notify';
 import { Badge, type BadgeVariant } from '../../../ui/primitives/badge';
 import { Button } from '../../../ui/primitives/button';
 import {
@@ -143,7 +145,6 @@ export function ProviderDialog({
   const queryClient = useQueryClient();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [removalConfirmation, setRemovalConfirmation] = useState('');
   const [removalOpen, setRemovalOpen] = useState(false);
   const [selectedModeId, setSelectedModeId] = useState('');
@@ -151,7 +152,6 @@ export function ProviderDialog({
     if (!provider) {
       setSelectedModeId('');
       setError(null);
-      setNotice(null);
       return;
     }
     setSelectedModeId(
@@ -166,6 +166,44 @@ export function ProviderDialog({
   );
   const isDisabled = provider?.health === 'disabled';
   const isSameMode = Boolean(provider && mode && provider.authMode === mode.id);
+
+  /** Sends one change and holds `saving` until it ends. A lost request ends it too. */
+  async function send(
+    path: string,
+    init: { method: string; headers?: Record<string, string>; body?: string },
+    failure: string,
+  ): Promise<Response | undefined> {
+    if (!provider) return undefined;
+    setSaving(true);
+    setError(null);
+    try {
+      const response = await browserFetch(
+        `/ui/api/model-providers/${encodeURIComponent(provider.providerId)}${path}`,
+        {
+          credentials: 'same-origin',
+          ...init,
+          headers: { ...init.headers, ...browserCsrfHeader() },
+        },
+      );
+      if (response.ok) return response;
+      setError(failure);
+    } catch (caught) {
+      // A toast already reported a lost connection or session.
+      if (!isReportedRequestError(caught)) setError(failure);
+    } finally {
+      setSaving(false);
+    }
+    return undefined;
+  }
+
+  async function refreshProviders() {
+    await queryClient.invalidateQueries({
+      queryKey: modelProviderQuery.queryKey,
+    });
+    await queryClient.invalidateQueries({
+      queryKey: navigationSummaryQuery.queryKey,
+    });
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -182,58 +220,35 @@ export function ProviderDialog({
       setError('Enter a value to update this credential.');
       return;
     }
-    setSaving(true);
-    const response = await browserFetch(
-      `/ui/api/model-providers/${encodeURIComponent(provider.providerId)}`,
+    const response = await send(
+      '',
       {
         method: isSameMode ? 'PATCH' : 'PUT',
-        credentials: 'same-origin',
-        headers: {
-          'content-type': 'application/json',
-          ...browserCsrfHeader(),
-        },
+        headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           ...(isSameMode ? {} : { authMode: mode.id }),
           payload,
         }),
       },
+      'Credential changes could not be saved.',
     );
-    setSaving(false);
-    if (!response.ok) {
-      setError('Credential changes could not be saved.');
-      return;
-    }
-    await queryClient.invalidateQueries({
-      queryKey: modelProviderQuery.queryKey,
-    });
-    await queryClient.invalidateQueries({
-      queryKey: navigationSummaryQuery.queryKey,
-    });
+    if (!response) return;
+    await refreshProviders();
+    notify.success(`${provider.label} saved`);
     onOpenChange(false);
   }
 
   async function verify() {
-    if (!provider) return;
-    setSaving(true);
-    setError(null);
-    setNotice(null);
-    const response = await browserFetch(
-      `/ui/api/model-providers/${encodeURIComponent(provider.providerId)}/verify`,
-      {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: browserCsrfHeader(),
-      },
+    const response = await send(
+      '/verify',
+      { method: 'POST' },
+      'Configuration check could not be completed.',
     );
+    if (!response) return;
     const body = (await response.json().catch(() => null)) as {
       message?: string;
     } | null;
-    setSaving(false);
-    if (!response.ok) {
-      setError('Configuration check could not be completed.');
-      return;
-    }
-    setNotice(body?.message ?? 'Configuration check finished.');
+    notify.info(body?.message ?? 'Configuration check finished.');
   }
 
   async function disable() {
@@ -244,53 +259,27 @@ export function ProviderDialog({
       )
     )
       return;
-    setSaving(true);
-    setError(null);
-    const response = await browserFetch(
-      `/ui/api/model-providers/${encodeURIComponent(provider.providerId)}`,
-      {
-        method: 'DELETE',
-        credentials: 'same-origin',
-        headers: browserCsrfHeader(),
-      },
+    const response = await send(
+      '',
+      { method: 'DELETE' },
+      'Credential could not be disabled.',
     );
-    setSaving(false);
-    if (!response.ok) {
-      setError('Credential could not be disabled.');
-      return;
-    }
-    await queryClient.invalidateQueries({
-      queryKey: modelProviderQuery.queryKey,
-    });
-    await queryClient.invalidateQueries({
-      queryKey: navigationSummaryQuery.queryKey,
-    });
+    if (!response) return;
+    await refreshProviders();
+    notify.success(`${provider.label} disabled`);
     onOpenChange(false);
   }
 
   async function remove() {
     if (!provider || removalConfirmation !== provider.label) return;
-    setSaving(true);
-    setError(null);
-    const response = await browserFetch(
-      `/ui/api/model-providers/${encodeURIComponent(provider.providerId)}/credential`,
-      {
-        method: 'DELETE',
-        credentials: 'same-origin',
-        headers: browserCsrfHeader(),
-      },
+    const response = await send(
+      '/credential',
+      { method: 'DELETE' },
+      'Credential could not be removed.',
     );
-    setSaving(false);
-    if (!response.ok) {
-      setError('Credential could not be removed.');
-      return;
-    }
-    await queryClient.invalidateQueries({
-      queryKey: modelProviderQuery.queryKey,
-    });
-    await queryClient.invalidateQueries({
-      queryKey: navigationSummaryQuery.queryKey,
-    });
+    if (!response) return;
+    await refreshProviders();
+    notify.success(`${provider.label} credential removed`);
     setRemovalConfirmation('');
     setRemovalOpen(false);
     onOpenChange(false);
@@ -331,7 +320,6 @@ export function ProviderDialog({
                   onValueChange={(next) => {
                     setSelectedModeId(next);
                     setError(null);
-                    setNotice(null);
                   }}
                   options={provider.credentialModes.map((item) => ({
                     label: item.label,
@@ -413,14 +401,6 @@ export function ProviderDialog({
               {error ? (
                 <p aria-live="polite" className="m-0 text-sm text-danger">
                   {error} Check the values and try again.
-                </p>
-              ) : null}
-              {notice ? (
-                <p
-                  aria-live="polite"
-                  className="m-0 text-sm text-text-secondary"
-                >
-                  {notice}
                 </p>
               ) : null}
               <DialogFooter>

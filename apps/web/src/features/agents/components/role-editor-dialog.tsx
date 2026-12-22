@@ -5,6 +5,8 @@ import {
   browserCsrfHeader,
   browserFetch,
 } from '../../../lib/auth/browser-auth';
+import { isReportedRequestError } from '../../../lib/auth/request-errors';
+import { notify } from '../../../ui/compositions/notify';
 import { Button } from '../../../ui/primitives/button';
 import {
   Dialog,
@@ -71,6 +73,7 @@ export function RoleEditorDialog({
     },
     onSuccess: async ({ role: savedRole }) => {
       await queryClient.invalidateQueries({ queryKey: ['agents', 'roles'] });
+      notify.success(`${savedRole.name} saved`);
       onSaved?.(savedRole);
       onOpenChange(false);
     },
@@ -109,7 +112,7 @@ export function RoleEditorDialog({
               rows={12}
             />
           </label>
-          {save.isError ? (
+          {save.isError && !isReportedRequestError(save.error) ? (
             <p className="m-0 text-xs text-danger">{save.error.message}</p>
           ) : null}
         </div>

@@ -37,8 +37,6 @@ const SOURCE_LABELS: Record<BrowserSkill['source'], string> = {
   agent_created: 'Created by an AI employee',
   admin_uploaded: 'Admin uploaded',
 };
-const attachmentsSaved =
-  'Attachments saved. Changes apply on each AI employee’s next run.';
 
 export function SkillsRoute() {
   const search = useSearch({ from: '/skills' });
@@ -68,7 +66,6 @@ export function SkillsRoute() {
   const [installOpen, setInstallOpen] = useState(false);
   const [attachmentSkill, setAttachmentSkill] = useState<BrowserSkill>();
   const [attachmentOpen, setAttachmentOpen] = useState(false);
-  const [receiptSkillId, setReceiptSkillId] = useState<string>();
 
   function changeSearch(q: string) {
     setSearchDraft(q);
@@ -107,20 +104,6 @@ export function SkillsRoute() {
         title="Skills"
         description="Skill packs your employees can use."
       />
-
-      {selectedSkill ? null : (
-        <p
-          aria-atomic="true"
-          aria-live="polite"
-          className={
-            receiptSkillId
-              ? 'm-0 rounded-lg border border-status-success/40 bg-status-success-soft px-4 py-3 text-sm text-text'
-              : 'sr-only'
-          }
-        >
-          {receiptSkillId ? attachmentsSaved : ''}
-        </p>
-      )}
 
       <ConsoleSearchSlot>
         <SearchField
@@ -255,9 +238,6 @@ export function SkillsRoute() {
           onTabChange={(tab) => {
             void navigate({ search: (previous) => ({ ...previous, tab }) });
           }}
-          receipt={
-            receiptSkillId === selectedSkill.id ? attachmentsSaved : undefined
-          }
           skill={selectedSkill}
           sourceLabel={SOURCE_LABELS[selectedSkill.source]}
           tab={search.tab}
@@ -288,7 +268,6 @@ export function SkillsRoute() {
           />
           <SkillAttachmentsDialog
             onOpenChange={setAttachmentOpen}
-            onSaved={(skill) => setReceiptSkillId(skill.id)}
             open={attachmentOpen}
             returnFocusRef={attachmentReturnFocusRef}
             skill={attachmentSkill}
