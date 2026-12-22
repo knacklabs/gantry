@@ -228,17 +228,31 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
             .check();
           await page.getByRole('checkbox', { name: 'Smoke test' }).check();
           await page.getByRole('checkbox', { name: 'Alert coverage' }).check();
+          // Hold the save, close its drawer and open another question meanwhile.
+          const release = Promise.withResolvers<void>();
+          await page.route(
+            `${origin}/ui/api/questions/*/answer`,
+            async (route) => {
+              await release.promise;
+              await route.continue();
+            },
+            { times: 1 },
+          );
           await page.getByRole('button', { name: 'Send answer' }).click();
-          await waitForToast(page, 'Answer saved', 'success');
-          // A saved answer closes the drawer.
+          await page.keyboard.press('Escape');
           await page.getByRole('dialog').waitFor({ state: 'hidden' });
-          // The saved message belongs to that answer, not the next drawer.
-          // The toast may still show, so look inside the drawer only.
           await listRow(page, otherQuestion)
             .getByRole('button', { name: 'Open details' })
             .click();
           const nextDrawer = page.getByRole('dialog', { name: otherQuestion });
           await nextDrawer.getByText('Today', { exact: true }).waitFor();
+          release.resolve();
+          await waitForToast(page, 'Answer saved', 'success');
+          await expect
+            .poll(() => listRow(page, unansweredQuestion).count())
+            .toBe(0);
+          // The saved answer closes only its own drawer, and its message is not in the next one.
+          expect(await nextDrawer.isVisible()).toBe(true);
           expect(
             await nextDrawer.getByText('Answer saved', { exact: true }).count(),
           ).toBe(0);

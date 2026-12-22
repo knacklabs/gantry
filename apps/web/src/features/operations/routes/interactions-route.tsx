@@ -87,6 +87,12 @@ export function InteractionsRoute() {
   );
   const drawerOpen = Boolean(openQuestion ?? openStuck);
 
+  // A finished save closes its own drawer only, never the one opened since.
+  const selectedRef = useRef(search.selected);
+  useEffect(() => {
+    selectedRef.current = search.selected;
+  }, [search.selected]);
+
   function openItem(selected: string | undefined) {
     // A message about one item must not show in the next item's drawer.
     // A save still running keeps its result, so a failure after the drawer closes is not lost.
@@ -94,7 +100,7 @@ export function InteractionsRoute() {
       if (!answerMutation.isPending) answerMutation.reset();
       if (!dismiss.isPending) dismiss.reset();
     }
-    void navigate({ search: { ...search, selected } });
+    void navigate({ search: (previous) => ({ ...previous, selected }) });
   }
 
   const answerMutation = useMutation({
@@ -109,7 +115,7 @@ export function InteractionsRoute() {
     mutationFn: dismissAttention,
     onSuccess: (_, id) => {
       notify.success('Item dismissed');
-      if (search.selected === `stuck:${id}`) openItem(undefined);
+      if (selectedRef.current === `stuck:${id}`) openItem(undefined);
     },
     onSettled: () =>
       Promise.all([
@@ -120,7 +126,13 @@ export function InteractionsRoute() {
       ]),
   });
 
-  // A failure shows in the open drawer. One that arrives with no drawer open is a toast.
+  // A failure shows in the open drawer when the drawer is for the item that failed.
+  // Otherwise it is a toast.
+  const answerInDrawer =
+    Boolean(openQuestion) &&
+    answerMutation.variables?.requestId === openQuestion?.requestId;
+  const dismissInDrawer =
+    Boolean(openStuck) && dismiss.variables === openStuck?.id;
   const seenErrors = useRef(new WeakSet<Error>());
   const answerError = answerMutation.error;
   const dismissError = dismiss.error;
@@ -128,20 +140,20 @@ export function InteractionsRoute() {
     toastUnseen(
       seenErrors.current,
       answerError,
-      drawerOpen,
+      answerInDrawer,
       "Couldn't save your answer",
       'The question list was refreshed. Review your choices and try again.',
     );
-  }, [answerError, drawerOpen]);
+  }, [answerError, answerInDrawer]);
   useEffect(() => {
     toastUnseen(
       seenErrors.current,
       dismissError,
-      drawerOpen,
+      dismissInDrawer,
       "Couldn't dismiss the item",
       'Reload the page and try again.',
     );
-  }, [dismissError, drawerOpen]);
+  }, [dismissError, dismissInDrawer]);
 
   // The sidebar's count is the source for stuck items, so both totals agree
   // even past the list's 100-item cap.
@@ -181,7 +193,8 @@ export function InteractionsRoute() {
   // Ones a toast already reported show nowhere else.
   const feedback = (
     <>
-      {answerMutation.isError &&
+      {answerInDrawer &&
+      answerMutation.isError &&
       !isReportedRequestError(answerMutation.error) ? (
         <p role="alert" className="m-0 text-sm text-danger">
           {questionsResult.isError
@@ -189,7 +202,9 @@ export function InteractionsRoute() {
             : answerErrorMessage}
         </p>
       ) : null}
-      {dismiss.isError && !isReportedRequestError(dismiss.error) ? (
+      {dismissInDrawer &&
+      dismiss.isError &&
+      !isReportedRequestError(dismiss.error) ? (
         <p role="alert" className="m-0 text-sm text-danger">
           This item could not be dismissed. Reload the page and try again.
         </p>
@@ -357,11 +372,18 @@ export function InteractionsRoute() {
                   sourceAgentFolder: openQuestion.sourceAgentFolder,
                   selections,
                 },
-                { onSettled: done, onSuccess: () => openItem(undefined) },
+                {
+                  onSettled: done,
+                  onSuccess: () => {
+                    if (selectedRef.current === `question:${openQuestion.id}`) {
+                      openItem(undefined);
+                    }
+                  },
+                },
               )
             }
             onEdit={() => answerMutation.reset()}
-            pending={answerMutation.isPending}
+            pending={answerMutation.isPending && answerInDrawer}
           />
         ) : openStuck ? (
           <StuckDetails item={openStuck} />
