@@ -39,7 +39,6 @@ export function SkillDetailDialog({
   onManageAttachments,
   onReturnFocus,
   onTabChange,
-  receipt,
   skill,
   sourceLabel,
   tab,
@@ -49,7 +48,6 @@ export function SkillDetailDialog({
   onManageAttachments: (trigger: HTMLButtonElement) => void;
   onReturnFocus: () => void;
   onTabChange: (tab: SkillTab) => void;
-  receipt?: string;
   skill: BrowserSkill;
   sourceLabel: string;
   tab: SkillTab;
@@ -170,17 +168,6 @@ export function SkillDetailDialog({
                 Manage attachments
               </Button>
             ) : null}
-            <p
-              aria-atomic="true"
-              aria-live="polite"
-              className={
-                receipt
-                  ? 'm-0 rounded-lg border border-status-success/40 bg-status-success-soft p-3 text-text'
-                  : 'sr-only'
-              }
-            >
-              {receipt ?? ''}
-            </p>
             <AgentsTab skill={skill} />
           </TabsContent>
         </Tabs>

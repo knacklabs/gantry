@@ -5,6 +5,8 @@ import {
   browserCsrfHeader,
   browserFetch,
 } from '../../../lib/auth/browser-auth';
+import { isReportedRequestError } from '../../../lib/auth/request-errors';
+import { notify } from '../../../ui/compositions/notify';
 import {
   agentCapabilitiesQuery,
   agentCatalogQuery,
@@ -127,6 +129,9 @@ export function AgentSetupManager({
           refetchType: 'active',
         }),
       ]);
+      notify.success(
+        kind === 'sources' ? 'Sources saved' : 'Capabilities saved',
+      );
       onSaved();
     },
   });
@@ -225,7 +230,7 @@ export function AgentSetupManager({
         }}
         onToggle={toggle}
       />
-      {save.isError ? (
+      {save.isError && !isReportedRequestError(save.error) ? (
         <p className="text-sm text-destructive">{save.error.message}</p>
       ) : null}
     </>

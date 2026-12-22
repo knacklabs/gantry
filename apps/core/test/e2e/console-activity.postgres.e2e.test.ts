@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { checkTableScroll } from '../harness/console-table-scroll.js';
+import { waitForToast } from '../harness/console-toasts.js';
 import { checkScreen } from '../../../../.forge/design/render-check.mjs';
 import { pendingInteractionsPostgres } from '@core/adapters/storage/postgres/schema/worker-coordination.js';
 import { OwnerAttentionService } from '@core/application/attention/owner-attention-service.js';
@@ -228,21 +229,19 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           await page.getByRole('checkbox', { name: 'Smoke test' }).check();
           await page.getByRole('checkbox', { name: 'Alert coverage' }).check();
           await page.getByRole('button', { name: 'Send answer' }).click();
-          const success = 'Your answer was saved.';
-          await page.getByText(success, { exact: true }).waitFor();
+          await waitForToast(page, 'Answer saved', 'success');
           // A saved answer closes the drawer.
           await page.getByRole('dialog').waitFor({ state: 'hidden' });
           // The saved message belongs to that answer, not the next drawer.
+          // The toast may still show, so look inside the drawer only.
           await listRow(page, otherQuestion)
             .getByRole('button', { name: 'Open details' })
             .click();
-          await page
-            .getByRole('dialog', { name: otherQuestion })
-            .getByText('Today', { exact: true })
-            .waitFor();
-          expect(await page.getByText(success, { exact: true }).count()).toBe(
-            0,
-          );
+          const nextDrawer = page.getByRole('dialog', { name: otherQuestion });
+          await nextDrawer.getByText('Today', { exact: true }).waitFor();
+          expect(
+            await nextDrawer.getByText('Answer saved', { exact: true }).count(),
+          ).toBe(0);
           await page.keyboard.press('Escape');
           await page.getByRole('dialog').waitFor({ state: 'hidden' });
           await page.reload();
@@ -256,25 +255,18 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
 
           // An older tab still offers the answered question. Its answer must not replace the saved one.
           await stalePage.getByRole('button', { name: 'Send answer' }).click();
-          await stalePage
-            .getByRole('alert')
-            .filter({
-              hasText:
-                'Your answer could not be saved. The question list has been refreshed. Review your choices and try again.',
-            })
-            .waitFor();
+          // The refreshed list closes the drawer, so the refusal is a toast.
+          await waitForToast(stalePage, "Couldn't save your answer", 'error');
           await stalePage.getByText('2 waiting', { exact: true }).waitFor();
           await listRow(stalePage, otherQuestion).waitFor();
           expect(await listRow(stalePage, unansweredQuestion).count()).toBe(0);
-          expect(
-            await stalePage.getByText(success, { exact: true }).count(),
-          ).toBe(0);
 
           // With the stuck item gone, its group shrinks to one quiet line.
           await page.goto(path);
           await listRow(page, 'Cedar hit an internal error')
             .getByRole('button', { name: 'Dismiss' })
             .click();
+          await waitForToast(page, 'Item dismissed', 'success');
           await page.getByText('1 waiting', { exact: true }).waitFor();
           await page
             .getByText('Nothing is stuck right now', { exact: true })

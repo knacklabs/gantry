@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CloudUpload } from 'lucide-react';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 
+import { isReportedRequestError } from '../../../lib/auth/request-errors';
 import { Button } from '../../../ui/primitives/button';
 import {
   Dialog,
@@ -170,16 +171,16 @@ function UploadSkill({
         queryKey: navigationSummaryQuery.queryKey,
       });
       void queryClient.invalidateQueries({ queryKey: agentQueryKeys.all });
-      setError(
-        !navigator.onLine
-          ? 'You’re offline. Reconnect, then try installing again.'
-          : caught instanceof TypeError
+      if (!isReportedRequestError(caught)) {
+        setError(
+          caught instanceof TypeError
             ? 'The skill ZIP could not be uploaded. Try again.'
             : messageFor(
                 caught,
                 'The skill ZIP could not be installed. Try again.',
               ),
-      );
+        );
+      }
     } finally {
       onBusyChange(false);
     }

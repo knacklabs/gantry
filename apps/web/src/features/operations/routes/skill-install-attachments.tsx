@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 
+import { notify } from '../../../ui/compositions/notify';
 import { Button } from '../../../ui/primitives/button';
 import {
   DialogDescription,
@@ -71,12 +72,24 @@ export function InstallAttachments({
     }
     onBusyChange(true);
     try {
-      const result = await replaceSkillAttachments(skill.id, [...desired]);
+      // The step rechecks after a lost response, so no connection toast.
+      const result = await replaceSkillAttachments(skill.id, [...desired], {
+        reportNetworkFailure: false,
+      });
       queryClient.setQueryData(options.queryKey, result);
+      notify.success('Skill attachments saved');
       onClose();
     } catch {
       // A write can commit before its response is lost. Confirm before offering Retry.
-      await query.refetch();
+      const checked = await query.refetch();
+      const stillMissing = checked.data?.agents.some(
+        (agent) => pending.has(agent.id) && !agent.attached,
+      );
+      if (checked.isSuccess && !stillMissing) {
+        notify.success('Skill attachments saved');
+        onClose();
+        return;
+      }
       setFailed(true);
     } finally {
       void queryClient.invalidateQueries({
@@ -110,9 +123,8 @@ export function InstallAttachments({
         </p>
         {loadError ? (
           <p className="m-0 text-sm text-danger" role="alert">
-            {navigator.onLine
-              ? 'Attachments could not be checked. Refresh attachments to check who has this skill.'
-              : 'You’re offline. Reconnect, then refresh attachments.'}
+            Attachments could not be checked. Refresh attachments to check who
+            has this skill.
           </p>
         ) : query.isFetching && !query.data ? (
           <p className="m-0 text-sm text-text-secondary" role="status">
@@ -129,17 +141,12 @@ export function InstallAttachments({
               selected={failed ? confirmed : desired}
               skillName={skill.name}
             />
-            {failed &&
-              (pending.size ? (
-                <p className="m-0 text-sm text-danger" role="alert">
-                  Some AI employees are still missing this skill. Retry to
-                  attach them.
-                </p>
-              ) : (
-                <p className="m-0 text-sm text-text-secondary" role="status">
-                  Attachments checked. You can close this step.
-                </p>
-              ))}
+            {failed && pending.size ? (
+              <p className="m-0 text-sm text-danger" role="alert">
+                Some AI employees are still missing this skill. Retry to attach
+                them.
+              </p>
+            ) : null}
           </>
         ) : null}
       </div>

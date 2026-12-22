@@ -5,6 +5,8 @@ import {
   browserCsrfHeader,
   browserFetch,
 } from '../../../lib/auth/browser-auth';
+import { isReportedRequestError } from '../../../lib/auth/request-errors';
+import { notify } from '../../../ui/compositions/notify';
 import { Button } from '../../../ui/primitives/button';
 import {
   Dialog,
@@ -134,6 +136,7 @@ function RoleAssignmentDialog({
       await queryClient.invalidateQueries({
         queryKey: navigationSummaryQuery.queryKey,
       });
+      notify.success(hasRole ? 'Role updated' : 'Role assigned');
       onOpenChange(false);
     },
   });
@@ -167,7 +170,11 @@ function RoleAssignmentDialog({
         <div className="min-h-0 overflow-y-auto p-5">
           <AgentRoleSelector
             currentRoleId={agent.roleId}
-            error={saveRole.isError ? saveRole.error.message : undefined}
+            error={
+              saveRole.isError && !isReportedRequestError(saveRole.error)
+                ? saveRole.error.message
+                : undefined
+            }
             value={selectedRole}
             onChange={setSelectedRole}
             onCreateCustom={() => setRoleEditor({ mode: 'create' })}
