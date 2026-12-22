@@ -1,0 +1,13 @@
+{
+  "accounting_since": "2026-12-22T17:04:01.637090+00:00",
+  "branch": "task/TOAST-1-T1",
+  "human_touches": 0,
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-22T17:04:01.611060+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true
+}
