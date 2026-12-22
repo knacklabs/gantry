@@ -17,6 +17,7 @@ import type {
 import type { AppId } from '../../../domain/app/app.js';
 import { nowIso } from '../../../shared/time/datetime.js';
 import { listModelCatalogEntries } from '../../../shared/model-catalog.js';
+import { listAttachedToolServers } from '../../../application/mcp/mcp-attachment-capability.js';
 import { semanticCapabilityFromToolCatalogItem } from '../../../shared/semantic-capabilities.js';
 import { isCanonicalBrowserOrigin } from '../browser-auth-boundary.js';
 import { browserRoleAllowsScope } from '../browser-scope-policy.js';
@@ -264,9 +265,10 @@ export async function handleBrowserAgentRoutes(
       const agent = await storage.repositories.agents.getAgent(agentId);
       if (!agent || agent.appId !== appId)
         return (sendError(res, 404, 'NOT_FOUND', 'Agent not found.'), true);
-      const [capabilities, catalog] = await Promise.all([
+      const [capabilities, catalog, toolServers] = await Promise.all([
         capabilityService(storage).getCapabilities({ appId, agentId }),
         capabilityService(storage).listCatalog(appId),
+        listAttachedToolServers({ ...storage.repositories, appId, agentId }),
       ]);
       const catalogKind = url.searchParams.get('catalog');
       const search = url.searchParams.get('search')?.trim().toLowerCase() ?? '';
@@ -310,6 +312,7 @@ export async function handleBrowserAgentRoutes(
             ),
           ),
         },
+        toolServers,
       });
       return true;
     }

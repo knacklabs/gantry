@@ -1,5 +1,8 @@
 import type { AppId } from '../../domain/app/app.js';
-import { resolveAgentToolReference } from '../../domain/tools/agent-tool-catalog-references.js';
+import {
+  findInactiveCapabilityCatalogItem,
+  resolveAgentToolReference,
+} from '../../domain/tools/agent-tool-catalog-references.js';
 import {
   formatSkillMaterializationCollisionFragment,
   skillMaterializationCollisions,
@@ -102,7 +105,19 @@ export async function validateDesiredStateCapabilityReferences(input: {
         reference: toolReference,
         semanticCapabilityDefinitions: skillActionDefinitions,
       });
-      if (resolved.error) {
+      if (
+        resolved.error &&
+        (await findInactiveCapabilityCatalogItem({
+          repository: deps.repositories.tools,
+          appId,
+          capabilityId: capability,
+        }))
+      ) {
+        // Switched off (an emptied tool server): inactive, not an error.
+        console.warn(
+          `[settings] capability ${capability} is switched off for agents.${folder}.capabilities; keeping it as inactive`,
+        );
+      } else if (resolved.error) {
         errors.push(
           `agents.${folder}.capabilities contains unavailable capability ${capability}: ${resolved.error}`,
         );
