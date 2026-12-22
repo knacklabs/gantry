@@ -101,7 +101,6 @@ describe.skipIf(!hasPostgresIntegrationDatabase)('Console sessions', () => {
     for (const mode of ['local', 'hosted']) {
       await withSignedInConsole(async ({ page, origin }) => {
         const session = origin + '/ui/api/auth/session';
-        const people = origin + '/ui/api/people';
         if (mode === 'hosted') {
           await page.route(session, async (route) => {
             const response = await route.fetch();
@@ -126,35 +125,61 @@ describe.skipIf(!hasPostgresIntegrationDatabase)('Console sessions', () => {
           )
             visits.push(request.url());
         });
-        for (const path of [people, session]) {
-          await page.goto(origin + '/ui/overview');
-          const shell = sidebar(page);
-          await shell.waitFor();
-          if (path === people) {
-            // Only the data request loses its cookie, after a successful route check.
-            await page.route(people, withoutSession, { times: 1 });
-          } else {
-            await page.context().clearCookies();
-          }
-          visits.length = 0;
-          const denied = page.waitForResponse(path);
-          await shell
-            .getByRole('link', { name: 'People', exact: true })
-            .press('Enter');
-          const response = await denied;
-          expect(response.request().method()).toBe('GET');
-          expect(response.status()).toBe(401);
-          await page.waitForURL(destination);
-          await page.getByText(title, { exact: true }).waitFor();
-          expect(await shell.isVisible()).toBe(false);
-          expect(
-            await page
-              .getByRole('heading', { name: 'People', exact: true })
-              .isVisible(),
-          ).toBe(false);
-          expect(visits).toEqual([destination]);
-        }
+        await page.goto(origin + '/ui/overview');
+        const shell = sidebar(page);
+        await shell.waitFor();
+        // A navigation checks the session first. With no session it goes to sign-in.
+        await page.context().clearCookies();
+        visits.length = 0;
+        const denied = page.waitForResponse(session);
+        await shell
+          .getByRole('link', { name: 'People', exact: true })
+          .press('Enter');
+        const response = await denied;
+        expect(response.request().method()).toBe('GET');
+        expect(response.status()).toBe(401);
+        await page.waitForURL(destination);
+        await page.getByText(title, { exact: true }).waitFor();
+        expect(await shell.isVisible()).toBe(false);
+        expect(
+          await page
+            .getByRole('heading', { name: 'People', exact: true })
+            .isVisible(),
+        ).toBe(false);
+        expect(visits).toEqual([destination]);
       });
     }
   }, 90_000);
+
+  it('a data request that finds the session ended keeps the page open', async () => {
+    await withSignedInConsole(async ({ page, origin }) => {
+      const people = origin + '/ui/api/people';
+      const visits: string[] = [];
+      page.on('request', (request) => {
+        if (
+          request.isNavigationRequest() &&
+          request.url().includes('/ui/auth/')
+        )
+          visits.push(request.url());
+      });
+      await page.goto(origin + '/ui/overview');
+      const shell = sidebar(page);
+      await shell.waitFor();
+      // Only the data request loses its cookie, after a successful route check.
+      await page.route(people, withoutSession, { times: 1 });
+      const denied = page.waitForResponse(people);
+      await shell
+        .getByRole('link', { name: 'People', exact: true })
+        .press('Enter');
+      expect((await denied).status()).toBe(401);
+      const loadError = page
+        .getByRole('main')
+        .getByText('People could not be loaded', { exact: true });
+      await loadError.waitFor();
+      await page.getByRole('button', { name: 'Retry' }).waitFor();
+      expect(page.url()).toBe(origin + '/ui/people');
+      expect(await shell.isVisible()).toBe(true);
+      expect(visits).toEqual([]);
+    });
+  }, 60_000);
 });

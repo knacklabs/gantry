@@ -1,0 +1,41 @@
+import { CircleAlert, CircleCheck, Info, TriangleAlert } from 'lucide-react';
+
+import { Toaster } from '../primitives/toast';
+
+const icon = 'size-4';
+
+export function NotificationHost({
+  onboarding,
+  theme,
+}: {
+  onboarding: boolean;
+  theme: 'light' | 'dark';
+}) {
+  return (
+    <Toaster
+      className={onboarding ? 'onboarding-notifications' : undefined}
+      theme={theme}
+      position="bottom-right"
+      closeButton
+      icons={{
+        success: <CircleCheck aria-hidden="true" className={icon} />,
+        error: <CircleAlert aria-hidden="true" className={icon} />,
+        info: <Info aria-hidden="true" className={icon} />,
+        warning: <TriangleAlert aria-hidden="true" className={icon} />,
+      }}
+      toastOptions={{
+        style: {
+          background: 'var(--surface)',
+          color: 'var(--text)',
+          borderColor: 'var(--border-strong)',
+        },
+        classNames: {
+          success: '[&_[data-icon]]:text-status-success',
+          error: '[&_[data-icon]]:text-danger',
+          info: '[&_[data-icon]]:text-text-secondary',
+          warning: '[&_[data-icon]]:text-status-attention',
+        },
+      }}
+    />
+  );
+}
