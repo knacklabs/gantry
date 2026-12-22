@@ -2,12 +2,37 @@
   "accounting_since": "2026-12-22T15:53:15.263269+00:00",
   "branch": "task/CHAT-NOTES-1-T1",
   "human_touches": 0,
+  "known": [],
   "land": {
     "rounds": 0,
     "stop": null
   },
+  "review": {
+    "branch_diff": "f9ed11f139c682dda1160ff54e776cab463f3cce926b7094bea60a4580efcd7d",
+    "changed": "8fa2ae898cc0c246a25c379fe8feeaf44a293eb5c8f04b97ab427263dd4c87c3",
+    "commit": "0d0adb0c8af93d8b6704aedc58a207a8eb3de767",
+    "dismissals": [],
+    "finding_numbers": {},
+    "findings": [],
+    "id": "bab39f96-2de5-4046-8823-152b105acde1",
+    "last_finding_number": 0,
+    "mechanical": true,
+    "review_inputs": {
+      "cited": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "product": "3a7c3e6287f5ac5c16b906fac2ca2d6af882f0e78c3d1f85e304c7dd80384990",
+      "proof": "3e562c4d14b1b4fcede7dca7923f8f4eddd7c6fe3adb662bdd86b76d0b02919f",
+      "requirements": "1303523e4d8ad66e0b73974ff6015d6c1e995cb3f08f3b8b88a8e9927dfd9380",
+      "review_level": "P1",
+      "tests_workflows": "2dc2f559a71d2ded58a33b94c6f11a5cb4c8ce3c08a350e0e66aeda7a97254cd"
+    },
+    "skipped": {
+      "by": "Ashirwad Shetye",
+      "reason": "Two independent reader reviews: round 1 P1 and P2s fixed in round 2, verification review found no findings; Claude CLI signed out"
+    },
+    "status": "clean"
+  },
   "round": 2,
-  "status": "working",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-22T15:53:15.240758+00:00",
@@ -22,6 +47,10 @@
       "at": "2026-12-22T16:40:44.897099+00:00",
       "round": 2,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-22T16:51:43.003677+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
