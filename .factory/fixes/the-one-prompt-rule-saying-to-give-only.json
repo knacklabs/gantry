@@ -1,11 +1,12 @@
 {
   "accounting_since": "2026-12-22T10:11:13.252929+00:00",
+  "allow_large": "Every access-gap message lives in a different file and the owner asked that no chat user sees internal wording; six small text changes in one fix",
   "base": "8bfce9491fe2dddb1c6bb74e7d80178840f39bfc",
   "branch": "fix/the-one-prompt-rule-saying-to-give-only",
   "done_when": "When an employee hits an access gap, every tool result that shows the gap ends with an explicit instruction to tell the chat user only that it cannot do that yet and the team has been told, and to send no progress update about it, and the system rule says the same.",
   "fix_kind": "backend",
   "fix_kind_explicit": true,
-  "human_touches": 0,
+  "human_touches": 1,
   "kind": "fix",
   "scope": [
     "apps/core/src/application/agents/prompt-profile-service.ts",
@@ -26,19 +27,10 @@
       "step": "start"
     }
   ],
-  "stop": {
-    "at": "2026-12-22T10:11:12.346523+00:00",
-    "predicted_files": [
-      "apps/core/src/application/agents/prompt-profile-service.ts",
-      "apps/core/src/application/mcp/mcp-reviewed-tool-resolution.ts",
-      "apps/core/src/application/mcp/mcp-tool-inventory.ts",
-      "apps/core/src/jobs/ipc-admin-handlers.ts",
-      "apps/core/src/runner/mcp/tools/service-formatters.ts",
-      "apps/core/src/shared/capability-guidance.ts"
-    ],
-    "question": "Allow this fix to change 6 code files: apps/core/src/application/agents/prompt-profile-service.ts, apps/core/src/application/mcp/mcp-reviewed-tool-resolution.ts, apps/core/src/application/mcp/mcp-tool-inventory.ts, apps/core/src/jobs/ipc-admin-handlers.ts, apps/core/src/runner/mcp/tools/service-formatters.ts, apps/core/src/shared/capability-guidance.ts?",
-    "wait_id": "b04f586a-8fef-4f06-801d-750acb813ff1"
-  },
+  "touch_ids": [
+    "f6baa8c6c84eeeb30df3fbda"
+  ],
   "touch_tracking": true,
+  "touches": 1,
   "why": "The one prompt rule saying to give only a neutral line is not enough against these results, so she narrated the gap and told the user to ask an admin."
 }
