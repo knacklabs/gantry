@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/core/src/runtime/working-steps.ts\tSaved step labels keep the \"Gantry \" and \"Mcp \" prefixes.",
+      "kind": "bug",
+      "path": "apps/core/src/runtime/working-steps.ts",
+      "line": 30,
+      "text": "Saved step labels keep the \"Gantry \" and \"Mcp \" prefixes.",
+      "from": "worker",
+      "item": "CHAT-NOTES-1/T3",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

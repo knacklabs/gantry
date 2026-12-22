@@ -2612,6 +2612,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ui/api/conversations/{conversationId}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the latest 50 messages in the selected conversation, optionally within a date range, oldest first.
+         * @description Each message says whether the AI employee or a person sent it, and whether that person can approve in this conversation. An AI employee reply also returns its working notes (null when none) and the steps it took (empty when none). Chat-app user ids are never returned. hasMore is true when the range holds more than the 50 messages returned.
+         */
+        get: operations["listBrowserConversationMessages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ui/api/agents/{agentId}": {
         parameters: {
             query?: never;
@@ -2748,26 +2768,6 @@ export interface paths {
          * @description Requires an administrator browser session. Cross-site reads are refused. Returns 50 events per page ordered by creation time and event id descending, without event payloads. Runtime cursor subscriptions keep their ascending order.
          */
         get: operations["getBrowserAgentAudit"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/ui/api/conversations/{conversationId}/messages": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Read the latest 50 messages in the selected conversation, optionally within a date range, oldest first.
-         * @description Each message says whether the AI employee or a person sent it, and whether that person can approve in this conversation. Chat-app user ids are never returned. hasMore is true when the range holds more than the 50 messages returned.
-         */
-        get: operations["listBrowserConversationMessages"];
         put?: never;
         post?: never;
         delete?: never;
@@ -11106,6 +11106,80 @@ export interface operations {
             403: components["responses"]["Forbidden"];
         };
     };
+    listBrowserConversationMessages: {
+        parameters: {
+            query?: {
+                /** @description Only messages created at or after this ISO date-time. */
+                from?: string;
+                /** @description Only messages created before this ISO date-time. Must be after from. */
+                to?: string;
+            };
+            header?: never;
+            path: {
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Recent messages for display. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        messages: {
+                            id: string;
+                            sender: string;
+                            /** @enum {string} */
+                            senderKind: "agent" | "person";
+                            isApprover: boolean;
+                            agentName: string | null;
+                            /** Format: date-time */
+                            createdAt: string;
+                            workingNotes: string | null;
+                            workingSteps: {
+                                label: string;
+                                /** @enum {string} */
+                                status: "done" | "failed" | "refused" | "waiting" | "unfinished";
+                            }[];
+                            text: string;
+                        }[];
+                        hasMore: boolean;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            /** @description Sign in is required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Access to this conversation is required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Conversation not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
     deleteBrowserEmployee: {
         parameters: {
             query?: never;
@@ -11607,74 +11681,6 @@ export interface operations {
                 };
             };
             /** @description Employee not found in this app. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": Record<string, never>;
-                };
-            };
-        };
-    };
-    listBrowserConversationMessages: {
-        parameters: {
-            query?: {
-                /** @description Only messages created at or after this ISO date-time. */
-                from?: string;
-                /** @description Only messages created before this ISO date-time. Must be after from. */
-                to?: string;
-            };
-            header?: never;
-            path: {
-                conversationId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Recent messages for display. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        messages: {
-                            id: string;
-                            sender: string;
-                            /** @enum {string} */
-                            senderKind: "agent" | "person";
-                            isApprover: boolean;
-                            agentName: string | null;
-                            /** Format: date-time */
-                            createdAt: string;
-                            text: string;
-                        }[];
-                        hasMore: boolean;
-                    };
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            /** @description Sign in is required. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": Record<string, never>;
-                };
-            };
-            /** @description Access to this conversation is required. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": Record<string, never>;
-                };
-            };
-            /** @description Conversation not found. */
             404: {
                 headers: {
                     [name: string]: unknown;

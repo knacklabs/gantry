@@ -97,7 +97,8 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
             el.evaluate((node) => node.getBoundingClientRect().top);
           const titleTop = await top(title);
 
-          for (const height of [1100, 1300]) {
+          // Shrinking last matters: the newest message must stay in view as the panel loses height.
+          for (const height of [1300, 1100]) {
             await page.setViewportSize({ width: 1440, height });
             await expect
               .poll(() =>
@@ -111,6 +112,17 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
                 }),
               )
               .toBeLessThan(36);
+            await expect
+              .poll(() =>
+                newest.evaluate((node) => {
+                  const panel = node.closest('[role=region]')!;
+                  return (
+                    node.getBoundingClientRect().bottom <=
+                    panel.getBoundingClientRect().bottom + 1
+                  );
+                }),
+              )
+              .toBe(true);
           }
           const scroll = await region.evaluate((node) => ({
             scrollHeight: node.scrollHeight,

@@ -6,6 +6,7 @@ import type {
 import type {
   MessageDirection,
   MessageId,
+  WorkingStep,
 } from '@core/domain/messages/messages.js';
 
 import type { PeopleRolesFixture } from './people-roles-seed.js';
@@ -19,6 +20,8 @@ export type SeededMessage = {
   createdAt: string;
   senderUserId?: string;
   senderDisplayName?: string;
+  workingNotes?: string;
+  workingSteps?: WorkingStep[];
 };
 
 /** Saves messages through the real message repository. */
@@ -43,6 +46,8 @@ export async function saveMessages(
       createdAt: message.createdAt,
       parts: [{ kind: 'text', text: message.text }],
       attachments: [],
+      ...(message.workingNotes ? { workingNotes: message.workingNotes } : {}),
+      ...(message.workingSteps ? { workingSteps: message.workingSteps } : {}),
     });
 }
 
