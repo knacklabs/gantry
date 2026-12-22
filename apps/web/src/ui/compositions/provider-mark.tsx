@@ -27,7 +27,7 @@ export function ProviderMark({
           aria-hidden="true"
         />
       )}
-      <span className="wrap-anywhere">{label}</span>
+      <span className="whitespace-nowrap">{label}</span>
     </span>
   );
 }
