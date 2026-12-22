@@ -28,9 +28,9 @@
     },
     "status": "clean"
   },
-  "round": 2,
+  "round": 3,
   "stacked_on": "TOAST-1/T1",
-  "status": "waiting for checks",
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-22T17:03:18.069207+00:00",
@@ -69,13 +69,18 @@
     {
       "at": "2026-12-22T20:00:52.354218+00:00",
       "step": "review"
+    },
+    {
+      "at": "2026-12-22T20:04:15.973879+00:00",
+      "round": 3,
+      "step": "resume"
     }
   ],
   "stuck": {
-    "close": "15af373f-5438-4045-9565-8f667aa3911b",
-    "head": "832d8d471fa92db906aea69b441a01dc56d98a72",
+    "close": "c236cc29-4ac2-4dd2-99b4-bcdb05379859",
+    "head": "b366b03da3371f0887f3f4bca7912b4be15d766c",
     "keys": {},
-    "round": 1
+    "round": 2
   },
   "touch_tracking": true,
   "worker": "claude"
