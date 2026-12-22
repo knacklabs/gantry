@@ -30,6 +30,9 @@ export function NotificationHost({
           borderColor: 'var(--border-strong)',
         },
         classNames: {
+          description: 'text-text-secondary!',
+          closeButton:
+            'border-border-strong! bg-surface! text-text-secondary! hover:bg-surface-strong!',
           success: '[&_[data-icon]]:text-status-success',
           error: '[&_[data-icon]]:text-danger',
           info: '[&_[data-icon]]:text-text-secondary',
