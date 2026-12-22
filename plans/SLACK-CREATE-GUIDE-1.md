@@ -13,7 +13,7 @@
 - For Telegram, Discord and Teams, the token boxes stay as they are today.
 - The same flow opens when you connect a channel account from an existing employee's page.
 
-Design: docs/design/SLACK-CREATE-GUIDE-1/ (ded1432053cf354668cd2fef74dd0a7a0ad5d880)
+Design: docs/design/SLACK-CREATE-GUIDE-1/ (88b8bf5a2db27f6989b25a1d1334a33472237eb5)
 
 ## Why
 
