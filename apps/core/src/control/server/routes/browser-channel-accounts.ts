@@ -4,6 +4,10 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { getRuntimeStorage } from '../../../adapters/storage/postgres/runtime-store.js';
 import { CapabilitySecretService } from '../../../application/capability-secrets/capability-secret-service.js';
 import { ConversationControlService } from '../../../application/conversations/conversation-control-use-cases.js';
+import {
+  describeMessageSenders,
+  loadMessageSenderContext,
+} from '../../../application/conversations/message-senders.js';
 import { ConversationAdministrationService } from '../../../application/provider-conversations/conversation-administration-service.js';
 import {
   ConversationInstallControlService,
@@ -27,7 +31,10 @@ import {
   joinBrowserConversation,
 } from './browser-channel-conversation-discovery.js';
 import { sendBrowserConversationDirectory } from './browser-conversation-directory.js';
-import { browserMessageToResponse } from './provider-conversation-mappers.js';
+import {
+  browserMessageToResponse,
+  parseMessageRange,
+} from './provider-conversation-mappers.js';
 import { browserRoleAllowsScope } from '../browser-scope-policy.js';
 import type { ControlRouteContext } from '../handler-context.js';
 import {
@@ -245,13 +252,37 @@ export async function handleBrowserChannelAccountRoutes(
     return true;
   }
   if (messagesMatch) {
+    const range = parseMessageRange(req.url);
+    if (!range) {
+      sendError(
+        res,
+        400,
+        'INVALID_REQUEST',
+        'Use ISO date-times, with from before to.',
+      );
+      return true;
+    }
     try {
-      const messages = await history.listRecentMessages({
-        appId,
-        conversationId: decodeURIComponent(messagesMatch[1]!) as ConversationId,
-        limit: 50,
+      const conversationId = decodeURIComponent(
+        messagesMatch[1]!,
+      ) as ConversationId;
+      const conversation = await history.get({ appId, conversationId });
+      const [{ messages, hasMore }, senderContext] = await Promise.all([
+        history.listRecentMessages({
+          appId,
+          conversationId,
+          ...range,
+          limit: 50,
+        }),
+        loadMessageSenderContext(storage.repositories, conversation),
+      ]);
+      const senders = describeMessageSenders(messages, senderContext);
+      sendJson(res, 200, {
+        messages: messages.map((message, index) =>
+          browserMessageToResponse(message, senders[index]!),
+        ),
+        hasMore,
       });
-      sendJson(res, 200, { messages: messages.map(browserMessageToResponse) });
     } catch (error) {
       if (!sendApplicationError(res, error)) throw error;
     }

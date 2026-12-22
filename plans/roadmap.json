@@ -2724,6 +2724,11 @@
       "key": "CONV-LIST-1",
       "title": "The Conversations list shows the chat app, workspace and AI employees for each conversation",
       "order": 182
+    },
+    {
+      "key": "CONV-VIEW-1",
+      "title": "Conversation messages fill the screen, can be searched, and show who sent each one",
+      "order": 181
     }
   ],
   "epics": [
