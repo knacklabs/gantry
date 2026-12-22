@@ -5,22 +5,22 @@
   "human_touches": 0,
   "known": [],
   "review": {
-    "branch_diff": "b725874fdbde761ce6e75d64a4998a0e9b29a10cb7731a451f751868f640350e",
-    "changed": "6e80ad7d9f3a1e17e0accdabf1e0633fa9b51e20b28732c732fe41d67745d286",
-    "commit": "361d5e549663912996b46f257b8d5c4526aad699",
+    "branch_diff": "450e8ffbc9dcdd4551a3b176c33f9650dcc273cc5b0ce369d35d847043954ab6",
+    "changed": "64d0546b96730c0c512e46aafccffa958e2581403c40674e3465ba486757deca",
+    "commit": "80511c3774c15c6b54fcb163f80683029c3e245b",
     "dismissals": [],
     "finding_numbers": {},
     "findings": [],
-    "id": "fcc77338-5bc4-4af9-a1c2-24c377f4f500",
+    "id": "9acc9f28-dd8d-4b58-9e46-e80d63fdde87",
     "last_finding_number": 0,
     "mechanical": true,
     "review_inputs": {
       "cited": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      "product": "ea9a3d6b2ff10ac207053cf8d7094bda499f22254d80e44a691b70edc7f0a1ac",
-      "proof": "3aaf3f539de15c886e9ed966c29bc49ddcf2b2c0fe8dd010b07569348b019e18",
+      "product": "9a19168a56494ff4d51e244e6208f8d20c0b52ecd3becbdf9c66bb9b0cf826f2",
+      "proof": "f85ff104e17498b5dc1eb12b20e8a6f1e72d24e95114590f9acef61f5e1ab195",
       "requirements": "1a52b7dcef1929c7ede8decfcd62992555891338fc98d63573e4d84bcdd75e22",
       "review_level": "P1",
-      "tests_workflows": "0c859deeba65c835cd3f57d5728e33a9f2cf38923d849129ea14b1585f4bef39"
+      "tests_workflows": "6b1222c882c82401ae48372838ee9d80e4a3926a92c9f0adf0e1ff5d5bd2bae2"
     },
     "skipped": {
       "by": "Ashirwad Shetye",
@@ -30,7 +30,7 @@
   },
   "round": 2,
   "stacked_on": "TOAST-1/T1",
-  "status": "working",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-22T17:03:18.069207+00:00",
@@ -65,6 +65,10 @@
       "at": "2026-12-22T19:57:53.484613+00:00",
       "round": 2,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-22T20:00:52.354218+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
