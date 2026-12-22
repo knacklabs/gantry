@@ -7,19 +7,36 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
+  "land": {
+    "rounds": 0,
+    "stop": null
+  },
+  "round": 1,
   "scope": [
     "apps/core/test/e2e/console-page-width.postgres.e2e.test.ts",
     "apps/web/src/features/auth/authentication-access-route.tsx",
     "apps/web/src/features/preferences/preferences-route.tsx",
     "apps/web/src/ui/compositions/page-container.tsx"
   ],
-  "status": "started",
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-22T09:17:00.772909+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-22T09:17:23.036517+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
+  "stuck": {
+    "close": null,
+    "head": "98f5f5fc02f6559df70a1deb3332c70bb215366a",
+    "keys": {},
+    "round": null
+  },
   "touch_tracking": true,
-  "why": "Console pages are capped at 1240 pixels in the shared PageContainer, the Profile page adds an inner 840 pixel cap, and the Authentication and Access page adds an inner 960 pixel cap, which leaves empty side space on wide screens."
+  "why": "Console pages are capped at 1240 pixels in the shared PageContainer, the Profile page adds an inner 840 pixel cap, and the Authentication and Access page adds an inner 960 pixel cap, which leaves empty side space on wide screens.",
+  "worker": "claude"
 }
