@@ -225,6 +225,9 @@ export class GroupQueue {
     const state = this.getGroup(groupJid);
     if (state.active) {
       state.pendingMessages = true;
+      if (state.idleWaiting && !state.isTaskRun) {
+        this.closeStdin(groupJid);
+      }
       logger.debug({ groupJid }, 'Agent run active, message queued');
       return true;
     }
@@ -402,7 +405,10 @@ export class GroupQueue {
   notifyIdle(groupJid: string): void {
     const state = this.getGroup(groupJid);
     state.idleWaiting = true;
-    if (state.pendingTasks.length > 0) {
+    if (
+      state.pendingTasks.length > 0 ||
+      (state.pendingMessages && !state.isTaskRun)
+    ) {
       this.closeStdin(groupJid);
     }
   }

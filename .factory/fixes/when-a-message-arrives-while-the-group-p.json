@@ -1,0 +1,69 @@
+{
+  "accounting_since": "2026-12-22T08:47:30.690289+00:00",
+  "base": "5a001fe0b150769a4d7f8df03a55f0b449afa0e4",
+  "branch": "fix/when-a-message-arrives-while-the-group-p",
+  "done_when": "A message admitted while the group run is idle-waiting makes that run close at once and start a new run that answers the message, instead of waiting for the idle timeout.",
+  "fix_kind": "backend",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "known": [],
+  "land": {
+    "rounds": 0,
+    "stop": null
+  },
+  "review": {
+    "branch_diff": "6f1e914ba3ec90a3556d3c9971fd22a571574153225c0bde2580b8c5452f258c",
+    "changed": "c8c4c8543e5d925a93f52a9772c7027e479026d9d982f4bbde210468f9565b2c",
+    "commit": "6009c5075f5f6452c11c32c339924560e23868fb",
+    "dismissals": [],
+    "finding_numbers": {},
+    "findings": [],
+    "id": "6591f980-2ac3-4494-87d7-4c80a6bb7a5f",
+    "last_finding_number": 0,
+    "mechanical": true,
+    "review_inputs": {
+      "cited": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "product": "e56e64014c83734e755317d42470dd4116f99df860958a838b7936fca18db3bb",
+      "proof": "1542e7d15c38774652e1d299202ae5bfa1baafe7631d0f3b3df6a9eaa273388d",
+      "requirements": "353936c2550feb2e62c346fb7aa907a8e299a5f4cb40f1ee691fa360b550aeb2",
+      "review_level": "P1",
+      "tests_workflows": "83d168612d6a1eb0053e7faf13dce668b6eeb84c98c79d33c4e905a37f042850"
+    },
+    "skipped": {
+      "by": "Ashirwad Shetye",
+      "reason": "Owner asked to fix once diagnosed. Independent review subagent (opus, not the builder) returned clean after checking lost/double input, closing a working run, threads, and fail-before/pass-after tests"
+    },
+    "status": "clean"
+  },
+  "round": 1,
+  "scope": [
+    "apps/core/src/runtime/group-queue.ts",
+    "apps/core/test/unit/runtime/group-queue.test.ts"
+  ],
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-22T08:47:30.666442+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-22T08:47:48.515800+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-22T08:56:58.907123+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": null,
+    "head": "5238f028aef80a0807692097cd447ed14ae6b81f",
+    "keys": {},
+    "round": null
+  },
+  "touch_tracking": true,
+  "why": "When a message arrives while the group previous run is still alive but idle-waiting, the queue only sets pendingMessages, and nothing closes the idle runner, so the reply waits until the 30 minute idle timeout.",
+  "worker": "claude"
+}

@@ -719,7 +719,7 @@ describe('GroupQueue', () => {
     await vi.advanceTimersByTimeAsync(10);
   });
 
-  it('pipes follow-up messages into an idle-waiting live run', async () => {
+  it('closes an idle-waiting live run when a new message check arrives', async () => {
     const control = observeRunnerControl();
     let resolveProcess: () => void;
 
@@ -748,11 +748,15 @@ describe('GroupQueue', () => {
       threadId: null,
     });
 
-    // enqueueMessageCheck while active records pending work without closing the
-    // stream; task runs still preempt when the live run is idle again.
+    // A message check arriving while the run is idle closes it so a fresh run
+    // can take the unconsumed input.
     queue.notifyIdle('group1@g.us');
     queue.enqueueMessageCheck('group1@g.us');
-    expect(control.writeCloseSignal).not.toHaveBeenCalled();
+    expect(control.writeCloseSignal).toHaveBeenCalledExactlyOnceWith({
+      workspaceFolder: 'test-group',
+      threadId: null,
+    });
+    control.writeCloseSignal.mockClear();
 
     const taskFn = vi.fn(async () => {});
     queue.enqueueTask('group1@g.us', 'task-1', taskFn);
@@ -762,6 +766,54 @@ describe('GroupQueue', () => {
     });
 
     resolveProcess!();
+    await vi.advanceTimersByTimeAsync(10);
+  });
+
+  it('closes the live run when it goes idle with a message already pending', async () => {
+    const control = observeRunnerControl();
+    let resolveProcess: () => void;
+    queue.setProcessMessagesFn(
+      vi.fn(async () => {
+        await new Promise<void>((resolve) => {
+          resolveProcess = resolve;
+        });
+        return true;
+      }),
+    );
+    queue.enqueueMessageCheck('group1@g.us');
+    await vi.advanceTimersByTimeAsync(10);
+    queue.registerProcess('group1@g.us', {} as any, 'run-1', 'test-group');
+
+    queue.enqueueMessageCheck('group1@g.us');
+    expect(control.writeCloseSignal).not.toHaveBeenCalled();
+    queue.notifyIdle('group1@g.us');
+    expect(control.writeCloseSignal).toHaveBeenCalledExactlyOnceWith({
+      workspaceFolder: 'test-group',
+      threadId: null,
+    });
+
+    resolveProcess!();
+    await vi.advanceTimersByTimeAsync(10);
+  });
+
+  it('does not close an idle task run when a message check arrives', async () => {
+    const control = observeRunnerControl();
+    let resolveTask: () => void;
+    queue.setProcessMessagesFn(vi.fn(async () => true));
+    queue.enqueueTask('group1@g.us', 'task-1', async () => {
+      await new Promise<void>((resolve) => {
+        resolveTask = resolve;
+      });
+    });
+    await vi.advanceTimersByTimeAsync(10);
+    queue.registerProcess('group1@g.us', {} as any, 'run-1', 'test-group');
+
+    queue.notifyIdle('group1@g.us');
+    queue.enqueueMessageCheck('group1@g.us');
+    queue.notifyIdle('group1@g.us');
+    expect(control.writeCloseSignal).not.toHaveBeenCalled();
+
+    resolveTask!();
     await vi.advanceTimersByTimeAsync(10);
   });
 
@@ -813,7 +865,7 @@ describe('GroupQueue', () => {
     await vi.advanceTimersByTimeAsync(10);
   });
 
-  it('task enqueue after queued idle messages preempts with a single close write', async () => {
+  it('a task enqueued after an idle message check keeps the run closing', async () => {
     const control = observeRunnerControl();
     let resolveProcess: () => void;
 
@@ -831,14 +883,16 @@ describe('GroupQueue', () => {
     queue.notifyIdle('group1@g.us');
 
     queue.enqueueMessageCheck('group1@g.us');
-    expect(control.writeCloseSignal).not.toHaveBeenCalled();
+    expect(control.writeCloseSignal).toHaveBeenCalledTimes(1);
 
     const taskFn = vi.fn(async () => {});
     queue.enqueueTask('group1@g.us', 'task-1', taskFn);
-    expect(control.writeCloseSignal).toHaveBeenCalledExactlyOnceWith({
+    expect(control.writeCloseSignal).toHaveBeenLastCalledWith({
       workspaceFolder: 'test-group',
       threadId: null,
     });
+
+    expect(control.writeCloseSignal).toHaveBeenCalledTimes(2);
 
     resolveProcess!();
     await vi.advanceTimersByTimeAsync(10);
