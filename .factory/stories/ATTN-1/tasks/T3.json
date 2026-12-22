@@ -1,0 +1,67 @@
+{
+  "accounting_since": "2026-12-22T12:16:31.134978+00:00",
+  "branch": "task/ATTN-1-T3",
+  "human_touches": 0,
+  "known": [],
+  "land": {
+    "rounds": 0,
+    "stop": null
+  },
+  "review": {
+    "branch_diff": "3928d358e22b02bd0ec4a30684579f84d57ec5b56fd948554003aeeaafc96df1",
+    "changed": "da198ca6d2085a55b994aa4e1116445dd7b6520caf8cbf29ad2d77bce6688e35",
+    "commit": "2444bc0e7b17d10c031879593f103878bc259812",
+    "dismissals": [],
+    "finding_numbers": {},
+    "findings": [],
+    "id": "f93d8f18-6a71-4f58-a9f6-46438501596b",
+    "last_finding_number": 0,
+    "mechanical": true,
+    "review_inputs": {
+      "cited": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "product": "be57dfa5b34abc7323750304b0af1e3a443c6fc5addbf4a7dbc1df692a971cc4",
+      "proof": "65c38ddd7232390f6fa91abac519c615d6c9aa9404b26f9b484dc4501bd07b67",
+      "requirements": "50878418a6eb611dacdc301128c2d41827064b8e75d66f8535797a8f079681cb",
+      "review_level": "P1",
+      "tests_workflows": "41f89ab14f1267b1273496c3bfb8286960c40d4db9e704d6a06320ae59bfa716"
+    },
+    "skipped": {
+      "by": "Ashirwad Shetye",
+      "reason": "Independent reader review found no findings; Claude CLI signed out"
+    },
+    "status": "clean"
+  },
+  "round": 1,
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-22T10:21:59.756965+00:00",
+      "dependency": "ATTN-1/T2",
+      "ended_at": "2026-12-22T12:06:30.294463+00:00",
+      "phase": "pre_start",
+      "step": "dependency wait",
+      "wait_id": "4e33c762-6e09-44e1-a39e-671defd94524"
+    },
+    {
+      "at": "2026-12-22T12:16:31.112676+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-22T12:16:47.247675+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-22T12:51:38.901668+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": null,
+    "head": "f44a24afd04799b9938ed2bf4597f3a4a708d9c1",
+    "keys": {},
+    "round": null
+  },
+  "touch_tracking": true,
+  "worker": "claude"
+}

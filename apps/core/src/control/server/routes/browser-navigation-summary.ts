@@ -53,14 +53,17 @@ export async function handleBrowserNavigationSummary(
     sendJson(res, 200, { skills: await summarizeSkills(storage, appId) });
     return true;
   }
-  const [agents, servers, providers, skills] = await Promise.all([
-    summarizeAgents(storage, appId),
-    summarizeMcpServers(storage, appId),
-    new ModelCredentialService(storage.repositories.modelCredentials).list({
-      appId,
-    }),
-    summarizeSkills(storage, appId),
-  ]);
+  const [agents, servers, providers, skills, openAttention] = await Promise.all(
+    [
+      summarizeAgents(storage, appId),
+      summarizeMcpServers(storage, appId),
+      new ModelCredentialService(storage.repositories.modelCredentials).list({
+        appId,
+      }),
+      summarizeSkills(storage, appId),
+      storage.repositories.ownerAttention.countOpen({ appId }),
+    ],
+  );
   sendJson(res, 200, {
     agents,
     mcpServers: servers,
@@ -72,6 +75,7 @@ export async function handleBrowserNavigationSummary(
       disabled: providers.filter((provider) => provider.health === 'disabled')
         .length,
     },
+    attention: { open: openAttention },
   });
   return true;
 }

@@ -24,6 +24,10 @@ import {
   isBrowserChannelAccountsPath,
 } from './routes/browser-channel-accounts.js';
 import {
+  handleBrowserAttentionRoutes,
+  isBrowserAttentionPath,
+} from './routes/browser-attention.js';
+import {
   activityPath,
   handleBrowserActivity,
 } from './routes/browser-activity.js';
@@ -92,6 +96,7 @@ type BrowserSettings = Parameters<typeof handleBrowserOnboardingRoutes>[4] &
   Parameters<typeof handleBrowserNavigationSummary>[4] &
   Parameters<typeof handleBrowserPeopleRoutes>[3] &
   Parameters<typeof handleBrowserQuestionRoutes>[3] &
+  Parameters<typeof handleBrowserAttentionRoutes>[3] &
   Parameters<typeof handleBrowserRuntimeStatus>[4] &
   Parameters<typeof handleBrowserSkillRoutes>[4];
 
@@ -114,6 +119,7 @@ function isBrowserControlPath(pathname: string): boolean {
     pathname === diagnosticsPath ||
     isBrowserJobPath(pathname) ||
     isBrowserQuestionPath(pathname) ||
+    isBrowserAttentionPath(pathname) ||
     pathname.startsWith('/ui/api/model-providers') ||
     isBrowserMcpServerPath(pathname) ||
     isBrowserSkillsPath(pathname)
@@ -271,6 +277,16 @@ export async function handleBrowserControlRoutes(input: {
       input.pathname,
       settings,
     )
+  )
+    return true;
+  if (
+    isBrowserAttentionPath(input.pathname) &&
+    (await handleBrowserAttentionRoutes(
+      input.req,
+      input.res,
+      input.pathname,
+      settings,
+    ))
   )
     return true;
   if (

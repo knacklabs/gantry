@@ -24,6 +24,7 @@ import {
   navigationSummaryQuery,
   type NavigationSummary,
 } from '../features/navigation/navigation-summary-query';
+import { attentionCountLabel } from '../features/operations/attention-queries';
 import {
   Tooltip,
   TooltipContent,
@@ -277,6 +278,13 @@ function navigationCountDetails(item: string, summary?: NavigationSummary) {
         `${summary.modelProviders.missing} need credentials`,
         `${summary.modelProviders.disabled} disabled`,
       ],
+    };
+  }
+  if (item === '/interactions' && summary.attention?.open) {
+    const open = summary.attention.open;
+    return {
+      count: open,
+      lines: [attentionCountLabel(open)],
     };
   }
   if (item === '/skills') {

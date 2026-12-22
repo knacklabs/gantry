@@ -33,6 +33,7 @@ import {
 import { capacityOperation, capacityPath } from './routes/browser-capacity.js';
 import { guardrailsSchema } from './routes/browser-guardrails.js';
 import { questionAnswerSchema } from './routes/browser-questions.js';
+import { attentionOpenApiPaths } from './routes/browser-attention.js';
 import { onboardingOpenApiPaths } from './openapi-onboarding-routes.js';
 
 const routeDocs: RouteDoc[] = [
@@ -386,6 +387,7 @@ function buildPaths(): Record<string, Record<string, Record<string, unknown>>> {
         },
       },
     },
+    ...attentionOpenApiPaths,
     ...employeeDeletionOpenApiPaths,
     ...archiveOpenApiPaths,
     '/ui/api/agents/{agentId}/workflow-map': {
