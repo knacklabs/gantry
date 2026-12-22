@@ -383,7 +383,7 @@ export function InteractionsRoute() {
               )
             }
             onEdit={() => answerMutation.reset()}
-            pending={answerMutation.isPending && answerInDrawer}
+            pending={answerMutation.isPending}
           />
         ) : openStuck ? (
           <StuckDetails item={openStuck} />
