@@ -66,6 +66,15 @@ const cases: Array<[string, unknown, number, RegExp]> = [
     /^This server address is on a private network\. Use a public address\.$/,
   ],
   [
+    'address on the egress denylist',
+    new ApplicationError(
+      'FORBIDDEN',
+      'Network access denied: MCP server console-preview host records.example.com:443 matches the egress denylist.',
+    ),
+    403,
+    /^This server address is blocked by your network rules\. Choose another address\.$/,
+  ],
+  [
     'address that does not resolve',
     new ApplicationError(
       'INVALID_REQUEST',

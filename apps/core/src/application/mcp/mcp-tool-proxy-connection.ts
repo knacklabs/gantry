@@ -22,7 +22,7 @@ import { invalidateMcpToolProxyInventoryCacheForCapability } from './mcp-tool-in
 
 const MCP_PROXY_TIMEOUT_MS = 60_000;
 
-type ConnectableMcpClient<TTransport> = {
+export type ConnectableMcpClient<TTransport> = {
   connect(
     transport: TTransport,
     options: { timeout: number },
@@ -85,6 +85,8 @@ export async function connectMcpToolProxyClient<
     lookupHostname?: HostnameLookup;
     dnsValidationCache?: RemoteMcpDnsValidationCache;
     egressDenylist?: readonly string[];
+    /** Connect limit; the runtime's 60 seconds by default. */
+    timeoutMs?: number;
   },
   adapters: McpToolProxyClientAdapters<TTransport, TClient>,
 ): Promise<TClient> {
@@ -95,7 +97,9 @@ export async function connectMcpToolProxyClient<
     invalidateMcpToolProxyInventoryCacheForCapability(capability),
   );
   const transport = await createTransport(capability, options, adapters);
-  await client.connect(transport, { timeout: MCP_PROXY_TIMEOUT_MS });
+  await client.connect(transport, {
+    timeout: options.timeoutMs ?? MCP_PROXY_TIMEOUT_MS,
+  });
   const existing = readCachedMcpClient(capability) as TClient | null;
   if (existing) {
     await client.close();
