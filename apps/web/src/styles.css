@@ -80,6 +80,7 @@
 }
 
 :root {
+  --top-bar-control: 30px;
   --app-mono:
     'Spline Sans Mono Variable', 'Spline Sans Mono', ui-monospace, monospace;
   --console-font: 'DM Sans', system-ui, sans-serif;
