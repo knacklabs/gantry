@@ -1,0 +1,453 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1440">
+<title>SLACK-CREATE-GUIDE-1 · Create AI employee, Slack channel step</title>
+<style>
+/* Fonts come from the repo's installed packages when present; the stacks fall back to system fonts. */
+@font-face{font-family:'DM Sans';font-weight:400;src:local('DM Sans'),url('../../../node_modules/@fontsource/dm-sans/files/dm-sans-latin-400-normal.woff2') format('woff2')}
+@font-face{font-family:'DM Sans';font-weight:500;src:local('DM Sans Medium'),url('../../../node_modules/@fontsource/dm-sans/files/dm-sans-latin-500-normal.woff2') format('woff2')}
+@font-face{font-family:'DM Sans';font-weight:600;src:local('DM Sans SemiBold'),url('../../../node_modules/@fontsource/dm-sans/files/dm-sans-latin-600-normal.woff2') format('woff2')}
+@font-face{font-family:'DM Mono';font-weight:400;src:local('DM Mono'),url('../../../node_modules/@fontsource/dm-mono/files/dm-mono-latin-400-normal.woff2') format('woff2')}
+@font-face{font-family:'Schibsted Grotesk';font-weight:700;src:local('Schibsted Grotesk Bold'),url('../../../node_modules/@fontsource/schibsted-grotesk/files/schibsted-grotesk-latin-700-normal.woff2') format('woff2')}
+
+/* Tokens copied from apps/web/src/styles.css (Console palette). */
+:root{
+  --canvas:#f2f1ee;--surface:#ffffff;--surface-muted:#f9f8f6;--surface-strong:#edebe7;
+  --text:#1b1a18;--text-secondary:#555350;--text-muted:#6b6863;
+  --border:#e6e4df;--border-strong:#d4d1cb;
+  --ink:#1b1a18;--ink-hover:#302e2a;--ink-on:#f7f6f4;
+  --status-success:#5d7f58;--status-success-soft:#e2ebdf;
+  --status-attention:#1c5c46;--status-attention-soft:#dceee6;
+  --danger:#a85439;--danger-soft:#f2e0d8;
+  --overlay:rgb(27 26 24 / 42%);
+  --focus-ring:#2f6b55;
+  --shadow-panel:0 1px 2px rgb(27 26 24 / 5%);
+  --shadow-popover:0 16px 40px -16px rgb(27 26 24 / 30%);
+  --font-sans:'DM Sans',system-ui,sans-serif;
+  --font-mono:'DM Mono',ui-monospace,monospace;
+  --font-display:'Schibsted Grotesk','DM Sans',system-ui,sans-serif;
+}
+[data-theme=dark]{
+  --canvas:#131211;--surface:#1d1c1a;--surface-muted:#242220;--surface-strong:#2b2926;
+  --text:#f0eeea;--text-secondary:#b5b1aa;--text-muted:#a39f98;
+  --border:#2c2a27;--border-strong:#3b3833;
+  --ink:#f0eeea;--ink-hover:#ffffff;--ink-on:#1b1a18;
+  --status-success:#84a87e;--status-success-soft:#222b20;
+  --status-attention:#1c5c46;--status-attention-soft:#dceee6;
+  --danger:#c97f63;--danger-soft:#32231d;
+  --overlay:rgb(0 0 0 / 62%);
+  --focus-ring:#6fbb99;
+  --shadow-panel:0 1px 2px rgb(0 0 0 / 40%);
+  --shadow-popover:0 16px 40px -16px rgb(0 0 0 / 70%);
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{width:1440px;background:var(--canvas);color:var(--text);font:14px/1.5 var(--font-sans)}
+button{font:inherit;color:inherit;cursor:pointer}
+svg{flex:none;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+h1,h2,h3,p{margin:0}
+
+/* Page chrome around the 1440x900 scenes. */
+.top{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:20px 36px 12px}
+.top h1{font-family:var(--font-display);font-weight:700;font-size:24px;letter-spacing:-.03em}
+.top p{margin-top:2px;color:var(--text-secondary);font-size:13px}
+.theme-btn{height:32px;padding:0 12px;border:1px solid var(--border-strong);border-radius:8px;background:var(--surface);font-size:13px}
+.label{padding:18px 36px 10px;display:grid;gap:2px}
+.label h2{font-family:var(--font-mono);font-weight:400;font-size:13px;color:var(--text)}
+.label p{font-size:13px;color:var(--text-secondary);max-width:1100px}
+
+/* A 1440x900 browser viewport: Roster behind, dimmed, with the dialog on top. */
+.scene{position:relative;width:1440px;height:900px;overflow:hidden;background:var(--canvas);border-block:1px solid var(--border-strong)}
+.bg{position:absolute;inset:0;display:grid;grid-template-columns:232px 1fr}
+.bg-side{border-right:1px solid var(--border);background:var(--surface-muted);padding:20px 16px;display:grid;align-content:start;gap:8px}
+.bg-side b{font-family:var(--font-display);font-size:16px;margin-bottom:14px}
+.bg-side span{font-size:13px;color:var(--text-secondary);padding:6px 8px;border-radius:6px}
+.bg-side span.on{background:var(--surface-strong);color:var(--text)}
+.bg-main{padding:28px 32px;display:grid;align-content:start;gap:14px}
+.bg-main h3{font-family:var(--font-display);font-size:24px;letter-spacing:-.03em}
+.bg-row{height:54px;border:1px solid var(--border);border-radius:10px;background:var(--surface);display:flex;align-items:center;padding:0 16px;font-size:13px;color:var(--text-secondary)}
+.veil{position:absolute;inset:0;background:var(--overlay);backdrop-filter:blur(3px)}
+.veil.second{background:var(--overlay)}
+
+/* Dialog: DialogContent size="editor" (940px), as in agent-create-route.tsx. */
+.dialog{position:absolute;left:250px;top:16px;width:940px;height:868px;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;border:1px solid var(--border);border-radius:11px;background:var(--surface);box-shadow:var(--shadow-popover);overflow:hidden}
+.dlg-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:16px 20px;border-bottom:1px solid var(--border)}
+.dlg-head h2{font-size:18px;font-weight:600;line-height:1.3}
+.dlg-head p{margin-top:2px;font-size:14px;color:var(--text-secondary)}
+.icon-btn{display:grid;place-items:center;width:28px;height:28px;border:0;border-radius:7px;background:transparent}
+.icon-btn:hover{background:var(--surface-muted)}
+.steps{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));margin:0;padding:0;list-style:none;border-bottom:1px solid var(--border);background:var(--surface-muted);font-size:12px;font-weight:600;color:var(--text-secondary)}
+.steps li{padding:11px 12px;border-right:1px solid var(--border)}
+.steps li:last-child{border-right:0}
+.steps li small{display:block;font:400 12px var(--font-mono);color:var(--text-secondary)}
+.steps li.done{color:var(--status-success)}
+.steps li.done small{color:var(--status-success)}
+.steps li.now{background:var(--surface);color:var(--text)}
+.dlg-body{min-height:0;overflow-y:auto;padding:12px 20px;display:grid;align-content:start;gap:8px}
+.dlg-body h2{font-size:18px;font-weight:600;line-height:1.3}
+.dlg-body .lede{margin-top:4px;font-size:14px;color:var(--text-secondary)}
+.dlg-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 20px;border-top:1px solid var(--border);background:var(--surface-muted)}
+.dlg-foot > span{font-size:12px;line-height:1.5;color:var(--text-secondary)}
+.dlg-foot div{display:flex;gap:8px}
+
+/* Buttons (Button primitive variants). */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 12px;border:1px solid transparent;border-radius:6px;font-size:14px;font-weight:500;white-space:nowrap}
+.btn.secondary{background:var(--surface-strong)}
+.btn.ghost{background:transparent}
+.btn.ghost:hover{background:var(--surface-muted)}
+.btn.default{background:var(--ink);color:var(--ink-on)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+
+/* Add-account card. */
+.card{display:grid;gap:12px;padding:16px;border:1px solid var(--border);border-radius:8px;background:var(--surface-muted)}
+.card h3{font-size:14px;font-weight:600}
+.card .sub{margin-top:2px;font-size:12px;color:var(--text-secondary)}
+.field{display:grid;gap:6px;font-size:12px;font-weight:600}
+.select{display:flex;align-items:center;justify-content:space-between;height:36px;padding:0 12px;border:1px solid var(--border);border-radius:6px;background:var(--surface);font-size:13px;font-weight:400;color:var(--text)}
+.select svg{width:14px;height:14px;color:var(--text-secondary)}
+.note{font-size:12px;color:var(--text-secondary)}
+
+/* Slack steps: same look as onboarding step 2 (workspace.css). */
+.steps-stack{display:grid;gap:9px}
+.phase{min-width:0;border:1px solid var(--border);border-radius:13px;background:var(--surface);box-shadow:var(--shadow-panel)}
+.phase.open{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink),var(--shadow-panel)}
+.phase .sum{display:grid;grid-template-columns:26px minmax(0,1fr) auto;align-items:center;gap:12px;padding:11px 14px}
+.phase .sum > span:nth-child(2){display:grid;gap:2px}
+.phase strong{font-weight:500;font-size:13.5px}
+.phase .sum span span{color:var(--text-secondary);font-size:12px}
+.phase .sum small{font:12px var(--font-mono);color:var(--text-secondary);white-space:nowrap}
+.num{display:grid;place-items:center;width:26px;height:26px;border:1px solid var(--border-strong);border-radius:50%;background:var(--surface-muted);font:12px var(--font-mono)}
+.num[data-done=true]{border-color:var(--status-success);background:var(--status-success-soft)}
+.num svg{width:14px;height:14px}
+.pbody{display:grid;gap:9px;padding:0 14px 13px 50px}
+.pbody p{color:var(--text-secondary);font-size:13px;line-height:1.6}
+.pbody p b{color:var(--text);font-weight:500}
+.primary{display:inline-flex;justify-self:start;align-items:center;gap:8px;min-height:40px;padding:0 18px;border:1px solid var(--ink);border-radius:9px;background:var(--ink);color:var(--ink-on);font-size:13px;font-weight:500;text-decoration:none}
+.primary svg{width:12px;height:12px}
+.link{display:inline-flex;justify-self:start;align-items:center;gap:6px;height:26px;padding:0;border:0;background:none;font-size:12px;color:var(--text-secondary);text-decoration:underline}
+.link svg{width:14px;height:14px}
+.token{display:grid;gap:2px;font-size:12px;font-weight:500}
+.token label{font-size:13px}
+.token small{font:12px var(--font-mono);color:var(--text-secondary)}
+.input{margin-top:4px;display:flex;align-items:center;height:36px;padding:0 12px;border:1px solid var(--border-strong);border-radius:9px;background:var(--surface-muted);color:var(--text);font:12px var(--font-mono)}
+.input.ph{color:var(--text-secondary)}
+.input.bad{border-color:var(--danger)}
+.token .err{margin-top:4px;font:400 12px var(--font-sans);color:color-mix(in srgb,var(--danger) 75%,var(--text))}
+.row-actions{display:flex;align-items:center;gap:16px;margin-top:2px}
+
+/* Drawer: SideDrawer, width clamp(40rem,40vw,45rem). */
+.drawer{position:absolute;right:0;top:0;width:640px;height:900px;display:flex;flex-direction:column;border-left:1px solid var(--border);background:var(--surface);box-shadow:var(--shadow-popover)}
+.drw-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:19px 20px 16px;border-bottom:1px solid var(--border)}
+.drw-head .eyebrow{font:12px var(--font-mono);letter-spacing:.04em;color:var(--text-secondary)}
+.drw-head h2{font-size:17px;font-weight:500;line-height:1.3;margin-top:4px}
+.drw-head p{font-size:13px;color:var(--text-secondary);margin-top:4px}
+.drw-body{flex:1;min-height:0;overflow-y:auto;padding:20px;display:grid;align-content:start;gap:24px}
+.guide{display:grid;gap:12px}
+.guide .path{font:12px var(--font-mono);color:var(--text-secondary)}
+.guide h2{font-size:15px;font-weight:500;margin-top:2px}
+.shot{overflow:hidden;border:1px solid var(--border-strong);border-radius:10px;background:var(--surface)}
+.shot .bar{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--border);background:var(--surface-strong)}
+.shot .bar i{width:8px;height:8px;border-radius:50%;background:var(--border-strong)}
+.shot .bar span{margin-left:6px;font:12px var(--font-mono);color:var(--text-secondary)}
+.shot .pane{display:grid;grid-template-columns:172px minmax(0,1fr)}
+.shot nav{display:grid;align-content:start;gap:3px;padding:8px;border-right:1px solid var(--border);background:var(--surface-muted)}
+.shot nav span{padding:4px 8px;border-radius:5px;font-size:12px;color:var(--text-secondary)}
+.shot nav span.on{border:1px solid var(--status-attention);background:var(--status-attention-soft);color:#1b1a18}
+.shot .main{display:grid;align-content:start;gap:8px;padding:12px}
+.shot .main b{font-size:12px;font-weight:500}
+.shot .bone{height:6px;border-radius:3px;background:var(--surface-strong)}
+.shot .hl{position:relative;display:grid;gap:6px;padding:10px;border-radius:7px;background:var(--surface-muted);outline:2px solid var(--status-attention);outline-offset:2px}
+.shot .hl span{font-size:12px;color:var(--text-secondary)}
+.shot .hl .val{display:flex;align-items:center;gap:6px}
+.shot .hl .val i{flex:1;font:normal 12px var(--font-mono);padding:4px 8px;border:1px solid var(--border-strong);border-radius:5px;background:var(--surface);color:var(--text)}
+.shot .hl .val em{font:normal 12px var(--font-sans);padding:3px 8px;border-radius:5px;background:var(--surface-strong);color:var(--text-secondary)}
+.guide .gnote{font-size:13px;color:var(--text-secondary)}
+</style>
+</head>
+<body>
+
+<div class="top">
+  <div>
+    <h1>Create AI employee · Slack channel step</h1>
+    <p>Three moments of the Channel account step at 1440x900, with Slack chosen. Same two steps as onboarding step 2. No account label box.</p>
+  </div>
+  <button class="theme-btn" type="button" onclick="const r=document.documentElement;r.dataset.theme=r.dataset.theme==='dark'?'light':'dark'">Toggle theme</button>
+</div>
+
+<!-- ============ A · Before the link is clicked ============ -->
+<div class="label">
+  <h2>A · Before the link is clicked</h2>
+  <p>Slack is already chosen. Step 1 is open. The button opens Slack in a new tab with Mara Support's settings filled in. Step 2 waits.</p>
+</div>
+<section class="scene" aria-label="Frame A: before the link is clicked">
+  <div class="bg" aria-hidden="true">
+    <div class="bg-side"><b>Gantry</b><span>Home</span><span class="on">Roster</span><span>Tools</span><span>Channel accounts</span></div>
+    <div class="bg-main"><h3>Roster</h3><div class="bg-row">Donna · Support</div><div class="bg-row">Priya · Onboarding</div><div class="bg-row">Sam · Finance</div></div>
+  </div>
+  <div class="veil"></div>
+
+  <div class="dialog" role="dialog" aria-label="Onboard an AI employee">
+    <header class="dlg-head">
+      <div><h2>Onboard an AI employee</h2><p>Mara Support · employee saved</p></div>
+      <button class="icon-btn" type="button" aria-label="Close onboarding"><svg viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+    </header>
+    <ol class="steps" aria-label="Onboarding steps">
+      <li class="done"><small>01</small>Employee</li>
+      <li class="done"><small>02 · skipped</small>Sources</li>
+      <li class="done"><small>03 · skipped</small>Capabilities</li>
+      <li class="now" aria-current="step"><small>04</small>Channel account</li>
+      <li><small>05</small>Conversation</li>
+      <li><small>06</small>Approvals</li>
+      <li><small>07</small>Review</li>
+    </ol>
+    <div class="dlg-body">
+      <div>
+        <h2>Channel account</h2>
+        <p class="lede">This identity will belong to Mara Support. Choose a provider and enter its connection details.</p>
+      </div>
+      <div class="card">
+        <h3>Add a channel account for Mara Support</h3>
+        <div class="field">Provider
+          <div class="select"><span>Slack</span><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></div>
+        </div>
+        <div class="steps-stack">
+          <div class="phase open">
+            <div class="sum">
+              <span class="num" data-done="false">1</span>
+              <span><strong>Create the app</strong><span>One click — Slack opens ready to go</span></span>
+              <small>20 sec</small>
+            </div>
+            <div class="pbody">
+              <p>Choose your workspace and press Create. In Slack, install it to the workspace, approve it, then generate an app-level token and copy the bot token. Your Slack bot will be named <b>Mara Support</b>.</p>
+              <a class="primary" href="#" onclick="return false">Create Gantry Slack App <svg viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg></a>
+              <button class="link" type="button"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>See what it sets up</button>
+            </div>
+          </div>
+          <div class="phase">
+            <div class="sum">
+              <span class="num">2</span>
+              <span><strong>Connect it</strong><span>Paste two tokens and you are done</span></span>
+              <small>30 sec</small>
+            </div>
+          </div>
+        </div>
+        <button class="btn secondary" type="button" disabled>Save account</button>
+      </div>
+      <p class="note">Credential values are write-only. Invite the bot to the destination conversation before discovery.</p>
+    </div>
+    <footer class="dlg-foot">
+      <span>Step 4 of 7<br>Close to save and resume later</span>
+      <div>
+        <button class="btn secondary" type="button">Back</button>
+        <button class="btn ghost" type="button">Set up channels later</button>
+        <button class="btn default" type="button" disabled>Continue <svg viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></button>
+      </div>
+    </footer>
+  </div>
+</section>
+
+<!-- ============ B · Token error ============ -->
+<div class="label">
+  <h2>B · Pasting the wrong token</h2>
+  <p>After the link is clicked, step 1 shows a check and step 2 opens. A bot token was pasted in the App token box, so that box shows a plain message under it. Save account stays off until both tokens look right.</p>
+</div>
+<section class="scene" aria-label="Frame B: wrong token pasted">
+  <div class="bg" aria-hidden="true">
+    <div class="bg-side"><b>Gantry</b><span>Home</span><span class="on">Roster</span><span>Tools</span><span>Channel accounts</span></div>
+    <div class="bg-main"><h3>Roster</h3><div class="bg-row">Donna · Support</div><div class="bg-row">Priya · Onboarding</div><div class="bg-row">Sam · Finance</div></div>
+  </div>
+  <div class="veil"></div>
+
+  <div class="dialog" role="dialog" aria-label="Onboard an AI employee">
+    <header class="dlg-head">
+      <div><h2>Onboard an AI employee</h2><p>Mara Support · employee saved</p></div>
+      <button class="icon-btn" type="button" aria-label="Close onboarding"><svg viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+    </header>
+    <ol class="steps" aria-label="Onboarding steps">
+      <li class="done"><small>01</small>Employee</li>
+      <li class="done"><small>02 · skipped</small>Sources</li>
+      <li class="done"><small>03 · skipped</small>Capabilities</li>
+      <li class="now" aria-current="step"><small>04</small>Channel account</li>
+      <li><small>05</small>Conversation</li>
+      <li><small>06</small>Approvals</li>
+      <li><small>07</small>Review</li>
+    </ol>
+    <div class="dlg-body">
+      <div>
+        <h2>Channel account</h2>
+        <p class="lede">This identity will belong to Mara Support. Choose a provider and enter its connection details.</p>
+      </div>
+      <div class="card">
+        <h3>Add a channel account for Mara Support</h3>
+        <div class="field">Provider
+          <div class="select"><span>Slack</span><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></div>
+        </div>
+        <div class="steps-stack">
+          <div class="phase">
+            <div class="sum">
+              <span class="num" data-done="true"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></span>
+              <span><strong>Create the app</strong><span>One click — Slack opens ready to go</span></span>
+              <small>20 sec</small>
+            </div>
+          </div>
+          <div class="phase open">
+            <div class="sum">
+              <span class="num">2</span>
+              <span><strong>Connect it</strong><span>Paste two tokens and you are done</span></span>
+              <small>30 sec</small>
+            </div>
+            <div class="pbody">
+              <div class="token">
+                <label for="b-app">App-level token</label>
+                <small>Basic Information → App-Level Tokens</small>
+                <input class="input bad" id="b-app" type="password" value="xoxb-2-9876543210-abcdef" aria-invalid="true" aria-describedby="b-app-err" readonly>
+                <small class="err" id="b-app-err" role="alert">App-level token must start with xapp-.</small>
+              </div>
+              <div class="token">
+                <label for="b-bot">Bot user OAuth token</label>
+                <small>OAuth &amp; Permissions → OAuth Tokens for Your Workspace</small>
+                <input class="input ph" id="b-bot" type="password" placeholder="xoxb-…" readonly>
+              </div>
+              <button class="link" type="button"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>Where to find the tokens</button>
+            </div>
+          </div>
+        </div>
+        <button class="btn secondary" type="button" disabled>Save account</button>
+      </div>
+      <p class="note">Credential values are write-only. Invite the bot to the destination conversation before discovery.</p>
+    </div>
+    <footer class="dlg-foot">
+      <span>Step 4 of 7<br>Close to save and resume later</span>
+      <div>
+        <button class="btn secondary" type="button">Back</button>
+        <button class="btn ghost" type="button">Set up channels later</button>
+        <button class="btn default" type="button" disabled>Continue <svg viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></button>
+      </div>
+    </footer>
+  </div>
+</section>
+
+<!-- ============ C · Token guide drawer ============ -->
+<div class="label">
+  <h2>C · "Where to find the tokens" drawer open</h2>
+  <p>The right-hand drawer opens over the dialog, the same drawer onboarding uses. Closing it, with Escape or the close button, leaves the dialog on this step with what was typed. "See what it sets up" opens the existing permissions drawer the same way.</p>
+</div>
+<section class="scene" aria-label="Frame C: token guide drawer open">
+  <div class="bg" aria-hidden="true">
+    <div class="bg-side"><b>Gantry</b><span>Home</span><span class="on">Roster</span><span>Tools</span><span>Channel accounts</span></div>
+    <div class="bg-main"><h3>Roster</h3><div class="bg-row">Donna · Support</div><div class="bg-row">Priya · Onboarding</div><div class="bg-row">Sam · Finance</div></div>
+  </div>
+  <div class="veil"></div>
+
+  <div class="dialog" role="dialog" aria-label="Onboard an AI employee">
+    <header class="dlg-head">
+      <div><h2>Onboard an AI employee</h2><p>Mara Support · employee saved</p></div>
+      <button class="icon-btn" type="button" aria-label="Close onboarding"><svg viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+    </header>
+    <ol class="steps" aria-label="Onboarding steps">
+      <li class="done"><small>01</small>Employee</li>
+      <li class="done"><small>02 · skipped</small>Sources</li>
+      <li class="done"><small>03 · skipped</small>Capabilities</li>
+      <li class="now" aria-current="step"><small>04</small>Channel account</li>
+      <li><small>05</small>Conversation</li>
+      <li><small>06</small>Approvals</li>
+      <li><small>07</small>Review</li>
+    </ol>
+    <div class="dlg-body">
+      <div>
+        <h2>Channel account</h2>
+        <p class="lede">This identity will belong to Mara Support. Choose a provider and enter its connection details.</p>
+      </div>
+      <div class="card">
+        <h3>Add a channel account for Mara Support</h3>
+        <div class="field">Provider
+          <div class="select"><span>Slack</span><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></div>
+        </div>
+        <div class="steps-stack">
+          <div class="phase">
+            <div class="sum">
+              <span class="num" data-done="true"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></span>
+              <span><strong>Create the app</strong><span>One click — Slack opens ready to go</span></span>
+              <small>20 sec</small>
+            </div>
+          </div>
+          <div class="phase open">
+            <div class="sum">
+              <span class="num">2</span>
+              <span><strong>Connect it</strong><span>Paste two tokens and you are done</span></span>
+              <small>30 sec</small>
+            </div>
+            <div class="pbody">
+              <div class="token">
+                <label for="c-app">App-level token</label>
+                <small>Basic Information → App-Level Tokens</small>
+                <input class="input" id="c-app" type="password" value="xapp-1-A0123456789-abcdef" readonly>
+              </div>
+              <div class="token">
+                <label for="c-bot">Bot user OAuth token</label>
+                <small>OAuth &amp; Permissions → OAuth Tokens for Your Workspace</small>
+                <input class="input ph" id="c-bot" type="password" placeholder="xoxb-…" readonly>
+              </div>
+              <button class="link" type="button"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>Where to find the tokens</button>
+            </div>
+          </div>
+        </div>
+        <button class="btn secondary" type="button" disabled>Save account</button>
+      </div>
+      <p class="note">Credential values are write-only. Invite the bot to the destination conversation before discovery.</p>
+    </div>
+    <footer class="dlg-foot">
+      <span>Step 4 of 7<br>Close to save and resume later</span>
+      <div>
+        <button class="btn secondary" type="button">Back</button>
+        <button class="btn ghost" type="button">Set up channels later</button>
+        <button class="btn default" type="button" disabled>Continue <svg viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></button>
+      </div>
+    </footer>
+  </div>
+
+  <div class="veil second"></div>
+  <aside class="drawer" role="dialog" aria-label="Where to find the tokens">
+    <header class="drw-head">
+      <div>
+        <span class="eyebrow">Slack setup</span>
+        <h2>Where to find the tokens</h2>
+        <p>Finish the Slack app setup, then copy these two values into Gantry.</p>
+      </div>
+      <button class="icon-btn" type="button" aria-label="Close token guide"><svg viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+    </header>
+    <div class="drw-body">
+      <section class="guide">
+        <div><span class="path">1. Basic Information → App-Level Tokens</span><h2>App-level token</h2></div>
+        <div class="shot">
+          <div class="bar"><i></i><i></i><span>api.slack.com/apps</span></div>
+          <div class="pane">
+            <nav><span class="on">Basic Information</span><span>Collaborators</span><span>Socket Mode</span><span>OAuth &amp; Permissions</span><span>Event Subscriptions</span></nav>
+            <div class="main"><b>Basic Information</b><div class="bone" style="width:70%"></div>
+              <div class="hl"><span>Generate Token and Scopes · connections:write</span><div class="val"><i>xapp-1-A0••••••••</i><em>Copy</em></div></div>
+              <div class="bone" style="width:45%"></div></div>
+          </div>
+        </div>
+        <p class="gnote">Copy it when Slack creates it — the value is shown only once.</p>
+      </section>
+      <section class="guide">
+        <div><span class="path">2. OAuth &amp; Permissions → OAuth Tokens for Your Workspace</span><h2>Bot user OAuth token</h2></div>
+        <div class="shot">
+          <div class="bar"><i></i><i></i><span>api.slack.com/apps</span></div>
+          <div class="pane">
+            <nav><span>Basic Information</span><span>Collaborators</span><span>Socket Mode</span><span class="on">OAuth &amp; Permissions</span><span>Event Subscriptions</span></nav>
+            <div class="main"><b>OAuth &amp; Permissions</b><div class="bone" style="width:70%"></div>
+              <div class="hl"><span>Bot User OAuth Token</span><div class="val"><i>xoxb-2••••••••••</i><em>Copy</em></div></div>
+              <div class="bone" style="width:45%"></div></div>
+          </div>
+        </div>
+        <p class="gnote">This appears after Install to Workspace is approved.</p>
+      </section>
+    </div>
+  </aside>
+</section>
+
+</body>
+</html>
