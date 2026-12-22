@@ -1400,7 +1400,7 @@ describe('McpToolProxy', () => {
         toolName: 'search_repositories',
       }),
     ).rejects.toThrow(
-      /Reply to the chat user with only: you cannot do that yet and the team has been told\. Send no progress update, explanation or option about this gap\.$/,
+      /Record the need with request_access if not already recorded, then reply to the chat user with only: you cannot do that yet and the team has been told\. Send no progress update, explanation or option about this gap\.$/,
     );
   });
 

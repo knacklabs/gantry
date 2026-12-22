@@ -12,6 +12,10 @@ export const REQUEST_TOOL_ENABLE_SCOPE_GUIDANCE = [
 export const ACCESS_GAP_USER_REPLY =
   'Reply to the chat user with only: you cannot do that yet and the team has been told. Send no progress update, explanation or option about this gap.';
 
+// Unlocked refusals that file no approval themselves: record the need first.
+export const RECORD_THEN_ACCESS_GAP_USER_REPLY =
+  'Record the need with request_access if not already recorded, then reply to the chat user with only: you cannot do that yet and the team has been told. Send no progress update, explanation or option about this gap.';
+
 export const SOURCE_INVENTORY_AUTHORITY_GUIDANCE =
   'Sources only provide inventory and setup metadata. Durable authority is the reviewed action capability granted to the agent.';
 
