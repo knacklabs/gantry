@@ -195,7 +195,10 @@ export function McpServersRoute() {
             setConnectOpen(true);
           }}
           onTabChange={(tab) =>
-            void navigate({ search: (previous) => ({ ...previous, tab }) })
+            void navigate({
+              resetScroll: false,
+              search: (previous) => ({ ...previous, tab }),
+            })
           }
           open={!connectOpen}
           server={selected}
