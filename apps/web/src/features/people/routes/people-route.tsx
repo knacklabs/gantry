@@ -16,18 +16,16 @@ import {
   useSearchDraft,
 } from '../../../ui/compositions/console-search';
 import { Button } from '../../../ui/primitives/button';
+import { approverEmployeeNames, listFormat } from '../people-format';
 import {
   type BrowserPersonDirectoryItem,
   peopleDirectoryQuery,
 } from '../people-queries';
 import { peopleSearchSchema } from '../people-search';
 import { EmployeeChips } from '../components/employee-chips';
+import { PersonChannels } from '../components/person-channels';
+import { PersonLastActive } from '../components/person-last-active';
 import { PersonRoleBadge } from '../components/person-role-badge';
-
-const listFormat = new Intl.ListFormat('en', {
-  style: 'long',
-  type: 'conjunction',
-});
 
 const CONSOLE_SIGN_IN_PROVIDER = 'oidc';
 
@@ -49,16 +47,6 @@ function accountLine(person: BrowserPersonDirectoryItem) {
   );
   if (signIn) parts.push(signIn.providerLabel);
   return parts.join(' · ') || null;
-}
-
-function approverEmployeeNames(person: BrowserPersonDirectoryItem) {
-  return [
-    ...new Set(
-      person.work
-        .filter((work) => work.role === 'approver')
-        .map((work) => work.agentName),
-    ),
-  ].sort((left, right) => left.localeCompare(right));
 }
 
 const columns: ColumnDef<BrowserPersonDirectoryItem>[] = [
@@ -89,7 +77,7 @@ const columns: ColumnDef<BrowserPersonDirectoryItem>[] = [
     cell: ({ row: { original: person } }) => (
       <PersonRoleBadge
         role={person.role}
-        employeeNames={approverEmployeeNames(person)}
+        employeeNames={approverEmployeeNames(person.work)}
       />
     ),
   },
@@ -99,6 +87,25 @@ const columns: ColumnDef<BrowserPersonDirectoryItem>[] = [
     enableSorting: false,
     cell: ({ row: { original: person } }) => (
       <EmployeeChips work={person.work} />
+    ),
+  },
+  {
+    id: 'channels',
+    header: 'Channels',
+    enableSorting: false,
+    cell: ({ row: { original: person } }) => (
+      <PersonChannels work={person.work} />
+    ),
+  },
+  {
+    id: 'lastActiveAt',
+    header: 'Last active',
+    // People who have not written yet sort last in both directions.
+    accessorFn: (person) =>
+      person.lastActiveAt ? Date.parse(person.lastActiveAt) : undefined,
+    sortUndefined: 'last',
+    cell: ({ row: { original: person } }) => (
+      <PersonLastActive value={person.lastActiveAt} />
     ),
   },
 ];
@@ -118,14 +125,14 @@ export function PeopleRoute() {
   const people = directory.data?.people ?? noPeople;
   const complete = directory.data?.complete && !directory.isError;
   const providers = new Map<string, string>([
-    ['all', 'All chat apps'],
-    [search.provider, search.provider],
+    ['all', 'All providers'],
     ...people.flatMap((person) =>
-      person.aliases
-        .filter((alias) => alias.provider !== CONSOLE_SIGN_IN_PROVIDER)
-        .map((alias) => [alias.provider, alias.providerLabel] as const),
+      person.work.map((work) => [work.provider, work.providerLabel] as const),
     ),
   ]);
+  // Keep an address value that no loaded person uses selectable.
+  if (!providers.has(search.provider))
+    providers.set(search.provider, search.provider);
   const query = search.q.trim().toLowerCase();
   const { provider, role } = search;
   const visible = useMemo(
@@ -133,12 +140,14 @@ export function PeopleRoute() {
       people.filter(
         (person) =>
           (provider === 'all' ||
-            person.aliases.some((alias) => alias.provider === provider)) &&
+            person.work.some((work) => work.provider === provider)) &&
           (role === 'all' || person.role === role) &&
           (!query ||
             person.displayName.toLowerCase().includes(query) ||
-            person.work.some((work) =>
-              work.agentName.toLowerCase().includes(query),
+            person.work.some(
+              (work) =>
+                work.agentName.toLowerCase().includes(query) ||
+                work.channelName.toLowerCase().includes(query),
             )),
       ),
     [people, provider, query, role],
@@ -155,13 +164,21 @@ export function PeopleRoute() {
       <ConsoleSearch
         id="people-search"
         label="Search people"
-        placeholder="Name or AI employee"
+        placeholder="Name, AI employee or channel"
         {...draft}
         onSubmit={(q) => void navigate({ search: { ...search, q, page: 1 } })}
       />
-      <div className="grid items-end gap-3 max-md:[&_[role=combobox]]:min-h-11 md:grid-cols-[160px_180px]">
+      <div className="grid items-end gap-3 max-md:[&_[role=combobox]]:min-h-11 md:grid-cols-[180px_180px]">
         <SelectField
-          label="Chat app"
+          label="Role"
+          value={search.role}
+          onValueChange={(role) =>
+            void navigate({ search: { ...search, role, page: 1 } })
+          }
+          options={roleOptions}
+        />
+        <SelectField
+          label="Channel provider"
           value={search.provider}
           onValueChange={(provider) =>
             void navigate({ search: { ...search, provider, page: 1 } })
@@ -170,14 +187,6 @@ export function PeopleRoute() {
             value,
             label,
           }))}
-        />
-        <SelectField
-          label="Role"
-          value={search.role}
-          onValueChange={(role) =>
-            void navigate({ search: { ...search, role, page: 1 } })
-          }
-          options={roleOptions}
         />
       </div>
       <Panel

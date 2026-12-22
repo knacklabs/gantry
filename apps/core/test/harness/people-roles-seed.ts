@@ -204,8 +204,9 @@ export async function seedPeopleRoles(
 
   const minutesAgo = (minutes: number) =>
     new Date(Date.parse(now) - minutes * 60_000).toISOString();
-  const approverChannelAt = minutesAgo(90);
-  const approverDirectAt = minutesAgo(12);
+  // Whole hours keep the People page's relative times stable during a run.
+  const approverChannelAt = minutesAgo(180);
+  const approverDirectAt = minutesAgo(120);
   const memberChannelAt = minutesAgo(30);
   const graph = new PostgresCanonicalGraphRepository(db);
   for (const [conversationId, externalUserId, timestamp] of [

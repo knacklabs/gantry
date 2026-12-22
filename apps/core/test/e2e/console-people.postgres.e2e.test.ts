@@ -165,8 +165,9 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       await page.goto(
         await createLocalAuthorizationUrl({ canonicalOrigin: origin }),
       );
+      // Sign-in lands on /ui/, which may move on to onboarding.
       await page.waitForURL(
-        (url) => url.origin === origin && url.pathname === '/ui',
+        (url) => url.origin === origin && !url.pathname.startsWith('/ui/auth/'),
       );
       return { context, page };
     }
@@ -245,7 +246,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           .getByRole('heading', { name: seeded.lastPersonName, exact: true })
           .waitFor();
         await page
-          .getByRole('heading', { name: 'Provider identities', exact: true })
+          .getByRole('heading', { name: 'Accounts', exact: true })
           .waitFor();
         const providerIdentity = page
           .locator('article')
@@ -253,7 +254,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         await providerIdentity
           .getByText(seeded.lastPersonName, { exact: true })
           .waitFor();
-        await providerIdentity.getByText('slack', { exact: true }).waitFor();
+        await providerIdentity.getByText('Slack', { exact: true }).waitFor();
         await page
           .getByText(`Gantry person ID: ${seeded.lastPersonId}`, {
             exact: true,
@@ -436,6 +437,113 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           .waitFor();
         await row.getByRole('link', { name: harvey.name }).waitFor();
         await row.getByRole('link', { name: donna.name }).click();
+        await page.waitForURL(
+          (url) =>
+            url.pathname === `/ui/agents/${encodeURIComponent(donna.id)}`,
+        );
+      } finally {
+        await context.close();
+      }
+    }, 90_000);
+
+    it('item 3 shows each channel with its provider and when the person was last active', async () => {
+      const { context, page } = await openAuthenticatedPage();
+      try {
+        await page.goto(`${origin}/ui/people`);
+        await searchPeople(page, roles.approver.name);
+        const row = personRow(page, roles.approver.name);
+        for (const channelName of [roles.channelName, 'Direct message']) {
+          const channel = row
+            .getByRole('listitem')
+            .filter({ hasText: channelName });
+          await channel.getByText('Slack', { exact: true }).waitFor();
+          await channel
+            .getByText(roles.workspaceName, { exact: true })
+            .waitFor();
+          await channel.getByText(channelName, { exact: true }).waitFor();
+        }
+        // The seed puts the newest message two whole hours before the run.
+        await row.getByText('2 hours ago', { exact: true }).waitFor();
+        const seededDate = new Intl.DateTimeFormat('en-GB', {
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+        }).format(new Date(roles.approverDirectAt));
+        await row.getByText(seededDate, { exact: true }).waitFor();
+
+        const unused = new URL(page.url());
+        unused.searchParams.set('provider', 'telegram');
+        await page.goto(unused.toString());
+        await page
+          .getByText('No people match these filters.', { exact: true })
+          .waitFor();
+        expect(await personLink(page, roles.approver.name).count()).toBe(0);
+
+        await page.getByRole('combobox', { name: 'Channel provider' }).click();
+        await page.getByRole('option', { name: 'Slack', exact: true }).click();
+        await personLink(page, roles.approver.name).waitFor();
+        expect(new URL(page.url()).searchParams.get('provider')).toBe('slack');
+      } finally {
+        await context.close();
+      }
+    }, 90_000);
+
+    it('item 4 shows each approver role per employee and channel on the person page', async () => {
+      const { context, page } = await openAuthenticatedPage();
+      try {
+        await page.goto(`${origin}/ui/people`);
+        await searchPeople(page, roles.approver.name);
+        await personLink(page, roles.approver.name).click();
+        await page.waitForURL(
+          `${origin}/ui/people/${encodeURIComponent(roles.approver.id)}`,
+        );
+        const [donna, harvey] = roles.employees;
+        await page
+          .getByRole('heading', { name: roles.approver.name, exact: true })
+          .waitFor();
+        await page
+          .getByText(
+            `Approver for ${donna.name} and ${harvey.name} · Last active 2 hours ago`,
+            { exact: true },
+          )
+          .waitFor();
+        await page
+          .getByRole('heading', {
+            name: 'AI employees and channels',
+            exact: true,
+          })
+          .waitFor();
+        const table = page.getByRole('table', {
+          name: 'AI employees and channels',
+        });
+        for (const [employee, channelName, role] of [
+          [donna, roles.channelName, 'Approver'],
+          [harvey, roles.channelName, 'Approver'],
+          [donna, 'Direct message', 'Member'],
+        ] as const) {
+          const row = table
+            .getByRole('row')
+            .filter({ hasText: employee.name })
+            .filter({ hasText: channelName });
+          await row.getByText(role, { exact: true }).waitFor();
+          await row.getByText('Slack', { exact: true }).waitFor();
+        }
+        expect(await table.getByRole('row').count()).toBe(4);
+
+        await page
+          .getByRole('heading', { name: 'Accounts', exact: true })
+          .waitFor();
+        await page
+          .locator('article')
+          .filter({ hasText: roles.approver.name })
+          .getByText('Slack', { exact: true })
+          .waitFor();
+
+        await table
+          .getByRole('row')
+          .filter({ hasText: roles.channelName })
+          .getByRole('link', { name: donna.name })
+          .click();
         await page.waitForURL(
           (url) =>
             url.pathname === `/ui/agents/${encodeURIComponent(donna.id)}`,
