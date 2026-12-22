@@ -7,6 +7,10 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { checkScreen } from '../../../../.forge/design/render-check.mjs';
 import {
+  startMcpTestServer,
+  type McpTestServer,
+} from '../agent-e2e/fixtures/mcp-test-server.js';
+import {
   reserveControlPort,
   startTestControlServer,
 } from '../harness/control-http-server.js';
@@ -24,9 +28,11 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
     let web: ViteDevServer;
     let browser: Browser;
     let page: Page;
+    let fixture: McpTestServer;
     let origin: string;
 
     beforeAll(async () => {
+      vi.stubEnv('GANTRY_DATABASE_URL', process.env.GANTRY_TEST_DATABASE_URL!);
       vi.stubEnv('SECRET_ENCRYPTION_KEY', randomBytes(32).toString('base64'));
       vi.stubEnv('SECRET_ENCRYPTION_KEYRING_JSON', '');
       runtime = await createPostgresIntegrationRuntime({
@@ -59,6 +65,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         server: { host: '127.0.0.1', port, strictPort: true },
       });
       await web.listen();
+      fixture = await startMcpTestServer();
 
       browser = await chromium.launch({ headless: true });
       page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
@@ -68,11 +75,12 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       await page.goto(
         await createLocalAuthorizationUrl({ canonicalOrigin: origin }),
       );
-      await page.waitForURL(`${origin}/ui`);
+      await page.waitForURL((url) => !url.pathname.includes('/auth/'));
     }, 60_000);
 
     afterAll(async () => {
       await browser?.close();
+      await fixture?.stop();
       await web?.close();
       await api?.close();
       await runtime?.cleanup();
@@ -88,21 +96,28 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       const apiPath = `${origin}/ui/api/mcp-servers`;
       const headers = { origin, 'x-csrf-token': csrf };
 
-      async function connect(name: string, transport: 'http' | 'sse') {
+      async function connect(
+        name: string,
+        transport: 'http' | 'sse',
+        url = 'https://1.1.1.1/mcp',
+      ) {
         const response = await page.request.post(apiPath, {
           headers,
-          data: {
-            name,
-            transport,
-            config: { transport, url: 'https://1.1.1.1/mcp' },
-          },
+          data: { name, transport, config: { transport, url } },
         });
         expect(response.status(), await response.text()).toBe(201);
         return ((await response.json()) as { server: { id: string } }).server
           .id;
       }
 
-      const cedar = await connect('cedar', 'http');
+      // Validate refuses a loopback address, so cedar keeps a public one. Its
+      // private parameter keeps Replace from listing it; the owner types the
+      // local fixture's address there instead, so no step leaves the machine.
+      const cedar = await connect(
+        'cedar',
+        'http',
+        'https://1.1.1.1/mcp?region=eu',
+      );
       const birch = await connect('birch', 'sse');
       const disabled = await page.request.post(
         `${apiPath}/${encodeURIComponent(birch)}/disable`,
@@ -194,6 +209,10 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       await replacement
         .getByRole('textbox', { name: 'Source name' })
         .fill('maple');
+      await replacement
+        .getByRole('textbox', { name: 'Server URL' })
+        .fill(fixture.url);
+      await replacement.getByRole('checkbox', { name: 'get-sum' }).waitFor();
       await replacement.getByRole('button', { name: 'Connect server' }).click();
       await page.getByText(/Replacement connected/).waitFor();
       await page.getByRole('link', { name: 'Manage maple' }).waitFor();

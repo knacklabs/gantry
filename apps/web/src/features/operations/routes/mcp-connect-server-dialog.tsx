@@ -21,6 +21,10 @@ import { Textarea } from '../../../ui/primitives/textarea';
 import { navigationSummaryQuery } from '../../navigation/navigation-summary-query';
 import { mcpServerQuery, type McpServer } from '../operations-queries';
 import { McpAgentAttachmentsDialog } from './mcp-agent-attachments-dialog';
+import {
+  McpConnectToolsSection,
+  useConnectToolChoice,
+} from './mcp-connect-tools-section';
 
 const splitLines = (value: string) =>
   value
@@ -57,9 +61,20 @@ export function ConnectMcpServerDialog({
   const [credentialRefs, setCredentialRefs] = useState<CredentialRef[]>(
     replacement?.credentialRefs ?? [],
   );
+  const [url, setUrl] = useState(
+    replacement?.endpointHasParameters ? '' : (replacement?.endpoint ?? ''),
+  );
+  const tools = useConnectToolChoice({
+    credentialRefs,
+    initialTyped: replacement?.allowedToolPatterns.join('\n') ?? '',
+    kind,
+    open,
+    transport,
+    url,
+  });
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (saving) return;
+    if (saving || tools.listing) return;
     setError(undefined);
     if (credentialRefs.some((ref) => !ref.name || !ref.key)) {
       setError('Complete or remove each credential mapping.');
@@ -70,7 +85,7 @@ export function ConnectMcpServerDialog({
       const form = new FormData(event.currentTarget);
       const config =
         kind === 'remote'
-          ? { transport, url: String(form.get('url') ?? '') }
+          ? { transport, url }
           : {
               transport: 'stdio_template' as const,
               templateId: 'npx-package',
@@ -87,7 +102,7 @@ export function ConnectMcpServerDialog({
           name: String(form.get('name') ?? ''),
           transport: config.transport,
           config,
-          allowedToolPatterns: splitLines(String(form.get('tools') ?? '')),
+          allowedToolPatterns: tools.allowedToolPatterns(),
           credentialRefs,
           networkHosts: splitLines(String(form.get('networkHosts') ?? '')),
           riskClass,
@@ -229,11 +244,8 @@ export function ConnectMcpServerDialog({
                   label="Server URL"
                   name="url"
                   required
-                  defaultValue={
-                    replacement?.endpointHasParameters
-                      ? undefined
-                      : replacement?.endpoint
-                  }
+                  value={url}
+                  onChange={(event) => setUrl(event.target.value)}
                   placeholder="https://example.com/mcp"
                   hint={
                     <span className="text-text-secondary">
@@ -275,23 +287,12 @@ export function ConnectMcpServerDialog({
               </>
             )}
           </div>
+          <McpConnectToolsSection choice={tools} disabled={saving} />
           <details className="rounded-lg border border-border p-3">
             <summary className="cursor-pointer text-sm font-medium">
               Advanced
             </summary>
             <div className="mt-4 grid grid-cols-1 gap-4">
-              <label className="grid content-start gap-1.5 text-xs font-medium">
-                Allowed tool names (optional)
-                <Textarea
-                  defaultValue={replacement?.allowedToolPatterns.join('\n')}
-                  name="tools"
-                  placeholder={'read_*\nsearch'}
-                />
-                <span className="font-normal text-text-secondary">
-                  AI employees you attach can use these tools. Leave blank to
-                  keep tool access off.
-                </span>
-              </label>
               <CredentialMappings
                 kind={kind}
                 refs={credentialRefs}
@@ -331,7 +332,7 @@ export function ConnectMcpServerDialog({
             </p>
           ) : null}
           <DialogFooter showCloseButton={!saving}>
-            <Button disabled={saving} type="submit">
+            <Button disabled={saving || tools.listing} type="submit">
               {saving ? 'Connecting…' : 'Connect server'}
             </Button>
           </DialogFooter>
