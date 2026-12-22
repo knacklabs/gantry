@@ -183,7 +183,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
             .getByText('2 questions need an answer', { exact: true })
             .waitFor();
 
-          const path = `${origin}/ui/interactions?kind=question`;
+          const path = `${origin}/ui/interactions`;
           const list = (tab: typeof page) =>
             tab.getByRole('list', { name: 'Waiting on you' });
           const listRow = (tab: typeof page, title: string) =>
@@ -256,6 +256,17 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           expect(
             await stalePage.getByText(success, { exact: true }).count(),
           ).toBe(0);
+
+          // With the stuck item gone, its group shrinks to one quiet line.
+          await page.goto(path);
+          await listRow(page, 'Cedar hit an internal error')
+            .getByRole('button', { name: 'Dismiss' })
+            .click();
+          await page.getByText('1 waiting', { exact: true }).waitFor();
+          await page
+            .getByText('Nothing is stuck right now', { exact: true })
+            .waitFor();
+          await listRow(page, otherQuestion).waitFor();
 
           const [row] = await runtime.service.db
             .select()
