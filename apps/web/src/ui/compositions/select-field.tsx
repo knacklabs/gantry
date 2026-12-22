@@ -23,6 +23,7 @@ export function SelectField<T extends string>({
   options,
   placeholder,
   value,
+  size = 'default',
 }: {
   disabled?: boolean;
   invalid?: boolean;
@@ -31,14 +32,20 @@ export function SelectField<T extends string>({
   options: readonly SelectOption<T>[];
   placeholder?: string;
   value: T;
+  // Compact fits a page-header toolbar: the label becomes the accessible name only.
+  size?: 'default' | 'compact';
 }) {
+  const compact = size === 'compact';
   const id = useId();
   return (
     <Field
+      className={compact ? 'w-44 shrink-0' : undefined}
       data-disabled={disabled || undefined}
       data-invalid={invalid || undefined}
     >
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <FieldLabel className={compact ? 'sr-only' : undefined} htmlFor={id}>
+        {label}
+      </FieldLabel>
       <Select
         disabled={disabled}
         onValueChange={(next) => onValueChange(next as T)}

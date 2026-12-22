@@ -76,14 +76,30 @@ export function ConversationsRoute() {
         title="Conversations"
         description="Channels and chats Gantry can see."
         action={
-          <Button
-            variant="secondary"
-            disabled={conversations.isFetching}
-            onClick={() => void conversations.refetch()}
-          >
-            <RefreshCw size={16} aria-hidden="true" />
-            Refresh
-          </Button>
+          <div className="flex items-center gap-2">
+            <SelectField
+              size="compact"
+              label="Status"
+              value={search.status}
+              options={[
+                { label: 'All statuses', value: 'all' },
+                { label: 'Active', value: 'active' },
+                { label: 'Archived', value: 'archived' },
+                { label: 'Disabled', value: 'disabled' },
+              ]}
+              onValueChange={(status) =>
+                void navigate({ search: { ...search, status, page: 1 } })
+              }
+            />
+            <Button
+              variant="secondary"
+              disabled={conversations.isFetching}
+              onClick={() => void conversations.refetch()}
+            >
+              <RefreshCw size={16} aria-hidden="true" />
+              Refresh
+            </Button>
+          </div>
         }
       />
 
@@ -94,21 +110,6 @@ export function ConversationsRoute() {
         {...draft}
         onSubmit={(q) => void navigate({ search: { ...search, q, page: 1 } })}
       />
-      <div className="grid items-end gap-3 sm:max-w-52">
-        <SelectField
-          label="Status"
-          value={search.status}
-          options={[
-            { label: 'All statuses', value: 'all' },
-            { label: 'Active', value: 'active' },
-            { label: 'Archived', value: 'archived' },
-            { label: 'Disabled', value: 'disabled' },
-          ]}
-          onValueChange={(status) =>
-            void navigate({ search: { ...search, status, page: 1 } })
-          }
-        />
-      </div>
 
       {conversations.isPaused || conversations.isError ? (
         <PageState
