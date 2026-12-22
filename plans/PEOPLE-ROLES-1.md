@@ -57,8 +57,9 @@ Risks: none
   - The AI employee of a channel comes from `conversation_installs` (`agent_id`, `conversation_id`, `status`), with the name from `agents.name`. One conversation can have several install rows for the same employee: the local database has three for Default Agent on one conversation. Also, `conversation_installs.display_name` can hold the channel title ("gantry-full-test-1"), not the employee name.
   - Installs always use `control_policy = 'conversation_approvers'` (the only value of `ConversationInstallControlPolicy`, `domain/provider/provider.ts:59`).
   - Employees can be `active`, `disabled` (still on the Roster) or `offboarded` (`agent-offboarding-repository.postgres.ts:146`).
+  - Deleting an employee removes its `agents` row and sets its service person to `status = 'offboarded'` (`PostgresAgentDeletionRepository.delete`, `agent-deletion-repository.postgres.ts:498`). That is how the owner's leftover "slack" row came to be.
 - **Channels and last activity.**
-  - `conversations` has `title`, `kind` (`direct`, `group`, `channel`, `service` or `web`) and `provider_account_id`. `provider_accounts.provider_id` names the chat app. `getProvider(id)?.label` (`apps/core/src/channels/provider-registry.ts:116`) gives "Slack", "Telegram", "Teams", "Discord" or "App".
+  - `conversations` has `title`, `kind` (`direct`, `group`, `channel`, `service` or `web`) and `provider_account_id`. `provider_accounts.provider_id` names the chat app. `getProvider(id)?.label` (`apps/core/src/channels/provider-registry.ts:116`) gives "Slack", "Telegram", "Teams", "Discord" or "App". The control server fills that registry at start: `control/server/index.ts:1` imports `channels/control-provider-catalog.ts`, which imports `./register-builtins.js` (line 24). The item 3 integration check for "Slack" fails if this ever stops being true.
   - `messages.sender_user_id` holds the chat app's user id (for example `U09QQLPDC7K`), not the person id. There is no index on it.
   - On every inbound message, `ensureParticipant` sets `conversation_participants.updated_at` to the message time (called from `canonical-message-repository.postgres.ts:209`). In the local database, the participant's `updated_at` and the newest inbound message are both `2026-12-22 08:36:22.544`.
 - **The web pages.**
@@ -105,7 +106,7 @@ Risks: none
    - **Tests.**
      - T1: Postgres integration, a new case in `console-profile-directory.postgres.integration.test.ts`, "lists only real people with their roles, employees, channels and last activity". It also covers items 2, 3 and 5.
        - Seed through the real repositories, as `seedEmployeeMap` in `console-employee-map.postgres.e2e.test.ts` does:
-         - two employees with `ensureConfiguredAgent` and `SettingsDesiredStateService.reconcile`, which also creates their service people;
+         - three employees with `ensureConfiguredAgent` and `SettingsDesiredStateService.reconcile`, which also creates their service people;
          - a Slack provider account with `saveProviderAccount`;
          - two conversations with `saveConversation`: a "support-escalations" channel and a `direct` conversation;
          - installs with `saveConversationInstall`: both employees in the channel, one employee in the direct conversation, and that employee installed twice on one conversation;
@@ -113,14 +114,16 @@ Risks: none
          - approvers with `conversations.replaceConversationApprovers`;
          - participations with `new PostgresCanonicalGraphRepository(db).ensureParticipant({ …, timestamp })` (the canonical app is `'default'`, which is the test's `APP_ID`);
          - the local console row with `PostgresAuthenticationRepository.ensureLocalAdministrator`;
-         - an offboarded service row: set one employee's service person to `status = 'offboarded'` with SQL, as the e2e seed already does for `updated_at`.
+         - the leftover row: delete the third employee through the real deletion path (`deleteAgent` with `PostgresAgentDeletionRepository`, as `agent-deletion.postgres.integration.test.ts` does). This leaves its service person with `status = 'offboarded'` and no employee, like the owner's "slack" row.
        - Through the real `GET /ui/api/people` it expects:
          - none of the service people and not `local-console:<app>`;
          - the hosted-style person listed as `member`, with `work: []` and `lastActiveAt: null`;
          - one `work` entry per conversation and employee, with no repeat for the double install;
          - no `externalUserId` key anywhere in the body.
      - T1: the existing paging case stays unchanged and passes: 200 on the first page, two pages, and every seeded id returned.
-     - T1: end-to-end, a new case in `console-people.postgres.e2e.test.ts`, "item 1 lists only real people and hides AI employees, the console account and deleted employees". The new seed creates two employees through reconcile and offboards one employee's service person. The browser signs in, which creates the local console row. The People table shows the seeded people and does not show the employee names, "Local console" or the offboarded row's name. No `GET /ui/api/people` response holds those ids.
+     - T1: end-to-end, a new case in `console-people.postgres.e2e.test.ts`, "item 1 lists only real people and hides AI employees, the console account and deleted employees". The new seed creates three employees through reconcile and deletes the third one. The browser signs in, which creates the local console row.
+       - Check the Person column links, not all table text, because the AI employees column shows employee names as chips. Search for each name in turn. A seeded person's search shows their person link (`/people/<id>`). Searching an employee's name, "Local console" or the deleted employee's name shows no person link with that name.
+       - No `GET /ui/api/people` response holds the ids of the service people or `local-console:default`.
 
 2. Role and AI employees in each row (T1).
    - In T1 the columns become Person, Role and AI employees. T2 adds Channels and Last active.
@@ -132,7 +135,7 @@ Risks: none
    - The page title stays "People". The description becomes "The people your AI employees work with, and what each one can do."
    - **Tests.**
      - T1: the integration case above expects the approver to have `role: 'approver'`, with both employees' "support-escalations" entries marked `approver` and the direct-conversation entry marked `member`.
-     - T1: end-to-end, a new case "item 2 shows Approver for the employees the role applies to". The approver's table row shows "Approver", "for <Employee A> and <Employee B>" and both employee chips. Clicking a chip opens `/agents/<agentId>`.
+     - T1: end-to-end, a new case "item 2 shows Approver for the employees the role applies to". Search for the approver's name first. The approver's table row shows "Approver", "for <Employee A> and <Employee B>" and both employee chips. Clicking a chip opens `/agents/<agentId>`.
 
 3. Channels and last active in each row (T2).
    - **Channels:** one line per distinct `providerLabel` and `channelName`. The chat app name is in mono, then the channel name with a `Hash` icon, or `MessageCircle` for "Direct message", as `channel-pill.tsx` does. Show "No channels yet" when there are none. Make it one reusable `PersonChannels` component in `apps/web/src/features/people/components/`.
@@ -141,7 +144,7 @@ Risks: none
    - **Tests.**
      - T1: the integration case above expects the "support-escalations" entry with `providerLabel: 'Slack'`, the direct entry with `channelName: 'Direct message'`, and `lastActiveAt` equal to the newest seeded participant time.
      - T2: end-to-end, a new case "item 3 shows each channel with its provider and when the person was last active".
-       - The row shows "Slack", "support-escalations" and "Direct message".
+       - Search for the approver's name first. The row shows "Slack", "support-escalations" and "Direct message".
        - The Last active cell shows the relative text and the date for the seeded time. Seed the time relative to the test start, for example 2 hours before, so the text is stable.
        - Choosing "Slack" in Channel provider keeps the person. Choosing a provider they do not use hides them.
 
@@ -158,19 +161,20 @@ Risks: none
    - **Panel "Accounts":** it replaces "Provider identities", with the same alias cards and verification badge, and the alias `providerLabel` as the provider name. Keep "Gantry person ID: …".
    - Remove the "Human" or "Service identity" text.
    - **Tests.**
-     - T2: end-to-end, a new case "item 4 shows each approver role per employee and channel on the person page". Open the approver from the table. The page shows the header text, the "AI employees and channels" heading and one row per seeded employee and channel: "Approver" for both employees in "support-escalations", and "Member" in "Direct message". It shows the "Accounts" heading and the Slack alias. The employee link opens `/agents/<agentId>`.
+     - T2: end-to-end, a new case "item 4 shows each approver role per employee and channel on the person page". Search for the approver's name and open them from the table. The page shows the header text, the "AI employees and channels" heading and one row per seeded employee and channel: "Approver" for both employees in "support-escalations", and "Member" in "Direct message". It shows the "Accounts" heading and the Slack alias. The employee link opens `/agents/<agentId>`.
      - T2: in the existing case "item 6 shows a person beyond the first directory page and its linked provider identity", wait for the "Accounts" heading instead of "Provider identities", and for "Slack" instead of "slack" in the alias article. Keep the test name, the paging checks and the `checkScreen` calls.
 
 5. A person who approves nowhere is a Member (T1).
    - The shape above covers this: `role` is `'member'` when no `work` entry is an approver, including when `work` is empty. A person is never hidden because they have no conversations.
    - **Tests.**
      - T1: the integration case above. The hosted-style person and the channel member with no approver row are both `member`.
-     - T1: end-to-end, a new case "item 5 shows a person who approves in no channel as Member". A seeded channel member with no approver row shows "Member" and their employee chip. The seeded person with no conversations shows "Member" and "None yet".
+     - T1: end-to-end, a new case "item 5 shows a person who approves in no channel as Member". Search for each person's name first. A seeded channel member with no approver row shows "Member" and their employee chip. The seeded person with no conversations shows "Member" and "None yet".
 
 **End-to-end file changes (shared).**
 
-- `console-people.postgres.e2e.test.ts` gets a second seed function, for example `seedRoles(runtime)`, run in `beforeAll` after `seedPeople`. It follows `seedEmployeeMap` and the integration seed above: two employees, a Slack account, the two conversations, installs, three people, approvers, participations and one offboarded service person.
+- `console-people.postgres.e2e.test.ts` gets a second seed function, for example `seedRoles(runtime)`, run in `beforeAll` after `seedPeople`. It follows `seedEmployeeMap` and the integration seed above: three employees (the third deleted), a Slack account, the two conversations, installs, three people, approvers and participations.
 - `seedPeople` already sets every `users` row of the app to `2020-01-01`, and the last person to `2019-01-01`. Rows made after it are newer, so the role people land on page 1. The first page still has 200 rows, and the last person stays on page 2, so the existing paging checks hold. The service people are not listed.
+- `DataTable` pages in the browser too (`useTablePage`), and the default sort is by name, so a seeded person can sit on a later table page among the 200 "Recorded person …" rows. Every new case finds its people with the search box first, as the item 6 case does.
 - Update the comment about the local console row: it is no longer listed.
 - T1 adds the seed and the item 1, 2 and 5 cases. It also changes the "recorded identities shown" waits in both item 6 cases to the new count line. T2 adds the item 3 and 4 cases and the person-page waits.
 
