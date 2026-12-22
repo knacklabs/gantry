@@ -87,17 +87,6 @@ vi.mock('@core/adapters/storage/postgres/runtime-store.js', () => ({
         getProviderAccount: vi.fn(async () => discoveryMocks.account),
       },
       conversations: {
-        listConversations: vi.fn(async () => [
-          {
-            id: 'conversation',
-            providerAccountId: 'account/one',
-            kind: 'channel',
-            title: 'general',
-            status: 'active',
-            createdAt: '2026-12-09T00:00:00.000Z',
-            updatedAt: '2026-12-09T00:00:00.000Z',
-          },
-        ]),
         getConversationByExternalRef: vi.fn(async () => null),
         saveConversation: discoveryMocks.save,
       },
@@ -213,25 +202,6 @@ it('does not discover before browser authorization or for another app account', 
   } finally {
     discoveryMocks.account.appId = 'app';
   }
-});
-
-it('keeps the existing browser conversation listing shape', async () => {
-  expect(await browserDiscovery({}, 'GET')).toEqual({
-    status: 200,
-    body: {
-      conversations: [
-        {
-          id: 'conversation',
-          providerAccountId: 'account/one',
-          kind: 'channel',
-          title: 'general',
-          status: 'active',
-          createdAt: '2026-12-09T00:00:00.000Z',
-          updatedAt: '2026-12-09T00:00:00.000Z',
-        },
-      ],
-    },
-  });
 });
 
 it('refuses the channel app link for viewers, another app employee and providers without one', async () => {

@@ -25,7 +25,7 @@ export type ChannelAccount = {
   updatedAt: string;
 };
 
-export type ChannelConversation = {
+export type ConversationSummary = {
   id: string;
   providerAccountId: string;
   kind: string;
@@ -33,6 +33,13 @@ export type ChannelConversation = {
   status: string;
   createdAt: string;
   updatedAt: string;
+};
+
+/** A listed conversation with its chat app, workspace and AI employees. */
+export type ChannelConversation = ConversationSummary & {
+  chatApp: { id: string; label: string } | null;
+  workspace: string | null;
+  employees: { id: string; name: string }[];
 };
 
 export function channelProvidersQuery() {
@@ -226,7 +233,7 @@ export async function createChannelAccount(input: {
 }
 
 export type ChannelConversationPage = {
-  conversations: Array<ChannelConversation & { joined: boolean }>;
+  conversations: Array<ConversationSummary & { joined: boolean }>;
   nextCursor: string | null;
 };
 
@@ -260,7 +267,7 @@ export async function discoverChannelConversations(
 export async function joinChannelConversation(
   accountId: string,
   conversationId: string,
-): Promise<{ conversation: ChannelConversation & { joined: true } }> {
+): Promise<{ conversation: ConversationSummary & { joined: true } }> {
   const response = await browserFetch(
     `/ui/api/channel-accounts/${encodeURIComponent(accountId)}/conversations/${encodeURIComponent(conversationId)}/join`,
     {

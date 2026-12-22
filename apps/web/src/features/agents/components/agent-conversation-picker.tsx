@@ -4,8 +4,8 @@ import {
   channelConversationsQuery,
   discoverChannelConversations,
   joinChannelConversation,
-  type ChannelConversation,
   type ChannelConversationPage,
+  type ConversationSummary,
 } from '../../channel-accounts/channel-account-queries';
 import { Button } from '../../../ui/primitives/button';
 
@@ -16,7 +16,7 @@ export function AgentConversationPicker({
   onSelect,
 }: {
   providerAccountId: string;
-  conversations: ChannelConversation[];
+  conversations: ConversationSummary[];
   selectedId: string;
   onSelect(id: string): void;
 }) {
@@ -42,7 +42,7 @@ export function AgentConversationPicker({
       });
     },
   });
-  const items = new Map<string, ChannelConversation & { joined?: boolean }>();
+  const items = new Map<string, ConversationSummary & { joined?: boolean }>();
   for (const item of conversations) items.set(item.id, item);
   for (const page of pages)
     for (const item of page.conversations) items.set(item.id, item);
