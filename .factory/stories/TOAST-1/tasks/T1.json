@@ -1,6 +1,17 @@
 {
   "accounting_since": "2026-12-22T17:04:01.637090+00:00",
   "branch": "task/TOAST-1-T1",
+  "chat": {
+    "approval": null,
+    "claude": {
+      "id": "d3b4f729-2037-4918-8cb9-dba8dacdcf66",
+      "rounds": 0,
+      "start": "5b88611160f4b163020c11f16de8906415d2a6b0"
+    },
+    "conversation": null,
+    "head": null,
+    "start": null
+  },
   "human_touches": 0,
   "round": 1,
   "status": "working",
