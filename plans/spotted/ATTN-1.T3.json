@@ -1,0 +1,26 @@
+{
+  "items": [
+    {
+      "key": "improve\tapps/core/src/domain/attention/owner-attention.ts\tThe model login summary shows the raw provider id (\"openai\") instead of the provider label (\"OpenAI\").",
+      "kind": "improve",
+      "path": "apps/core/src/domain/attention/owner-attention.ts",
+      "line": 207,
+      "text": "The model login summary shows the raw provider id (\"openai\") instead of the provider label (\"OpenAI\").",
+      "from": "worker",
+      "item": "ATTN-1/T3",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "simplify\tapps/core/src/domain/attention/owner-attention.ts\tStored fix targets for internal errors and undelivered cards point at the employee page, while the Console sends them to Diagnostics and the Approvals tab; the domain could carry those screens directly.",
+      "kind": "simplify",
+      "path": "apps/core/src/domain/attention/owner-attention.ts",
+      "line": 220,
+      "text": "Stored fix targets for internal errors and undelivered cards point at the employee page, while the Console sends them to Diagnostics and the Approvals tab; the domain could carry those screens directly.",
+      "from": "worker",
+      "item": "ATTN-1/T3",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}
