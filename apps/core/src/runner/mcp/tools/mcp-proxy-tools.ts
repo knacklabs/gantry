@@ -215,7 +215,8 @@ export function registerMcpProxyTools(server: McpServer): void {
           content: [
             {
               type: 'text' as const,
-              text: refusalForPreset(response?.error) || 'MCP tool detail failed.',
+              text:
+                refusalForPreset(response?.error) || 'MCP tool detail failed.',
             },
           ],
           isError: true,
@@ -285,7 +286,8 @@ export function registerMcpProxyTools(server: McpServer): void {
           content: [
             {
               type: 'text' as const,
-              text: refusalForPreset(response?.error) || 'MCP tool call failed.',
+              text:
+                refusalForPreset(response?.error) || 'MCP tool call failed.',
             },
           ],
           isError: true,
