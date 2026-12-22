@@ -9,6 +9,7 @@ import {
   McpServerService,
   type MaterializedMcpCapability,
 } from '../application/mcp/mcp-server-service.js';
+import type { OwnerAttentionService } from '../application/attention/owner-attention-service.js';
 import { assertHostAccessSnapshot } from '../application/agent-execution/agent-access-snapshot.js';
 import { resolveMcpCredentialEnvForAgent } from '../application/capability-secrets/mcp-secret-projection.js';
 import { logger } from '../infrastructure/logging/logger.js';
@@ -135,6 +136,16 @@ export interface InlineRunAgentOptions extends RunAgentOptions {
 }
 
 let defaultInlineAgentLoopLane: InlineAgentLoopLane | undefined;
+let inlineMcpOwnerAttention:
+  | Pick<OwnerAttentionService, 'record' | 'resolve'>
+  | undefined;
+
+/** Where inline runs record a missing tool server login for the owner. */
+export function configureInlineMcpOwnerAttention(
+  ownerAttention: Pick<OwnerAttentionService, 'record' | 'resolve'> | undefined,
+): void {
+  inlineMcpOwnerAttention = ownerAttention;
+}
 
 export function configureDefaultInlineAgentLoopLane(
   lane: InlineAgentLoopLane | undefined,
@@ -586,6 +597,7 @@ async function materializeInlineMcpServers(
     {
       lookupHostname: options.mcpHostnameLookup,
       dnsValidationCache: options.mcpDnsValidationCache,
+      ownerAttention: inlineMcpOwnerAttention,
     },
   ).materializeForAgent({
     appId: options.mcpContext.appId as never,

@@ -1,3 +1,4 @@
+import { OwnerAttentionService } from '../../application/attention/owner-attention-service.js';
 import {
   ASSISTANT_NAME,
   STORAGE_POSTGRES_SCHEMA,
@@ -70,6 +71,7 @@ import { createMutableChannelRuntime } from './runtime-app-channel-runtime.js';
 import { resolveGroupRouteExecutionProviderId } from '../../runtime/group-initial-execution-provider.js';
 import { resolveRuntimeDefaultAdapters } from './runtime-default-adapters.js';
 import { spawnAgent, type AvailableGroup } from '../../runtime/agent-spawn.js';
+import { configureInlineMcpOwnerAttention } from '../../runtime/agent-inline.js';
 import { createJobSetupRequiredNotificationPort } from '../../jobs/execution-readiness.js';
 import { createRuntimeGroupProcessor } from './group-processor-deps.js';
 export type RuntimeAppRepository = RuntimeMessageRepository &
@@ -157,6 +159,9 @@ export function createRuntimeApp(
         options.processRole,
       ),
     );
+  configureInlineMcpOwnerAttention(
+    new OwnerAttentionService(() => getRuntimeStorage().repositories),
+  );
   const {
     executionAdapters,
     executionAdapter,
@@ -222,6 +227,9 @@ export function createRuntimeApp(
       gatewayBindHost: brokerConfig.gatewayBindHost,
       publishRuntimeEvent: options.publishRuntimeEvent,
       limits: () => getRuntimeSettingsForConfig().limits,
+      ownerAttention: new OwnerAttentionService(
+        () => getRuntimeStorage().repositories,
+      ),
     }).catch((error) => {
       credentialBrokerPromise = undefined;
       throw error;

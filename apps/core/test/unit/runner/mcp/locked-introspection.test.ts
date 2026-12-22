@@ -616,7 +616,10 @@ describe('deployment-mode aware install guidance', () => {
       'Done.',
     );
 
-    expect(text).toContain('add the required login in Credential Center');
+    expect(text).toContain(
+      'some actions need a login. The team has been told. Do not ask the person for it.',
+    );
+    expect(text).not.toContain('Credential Center');
     expect(text).not.toContain('PRIVATE_TOKEN_NAME');
   });
 

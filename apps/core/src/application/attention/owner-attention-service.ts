@@ -66,13 +66,7 @@ export class OwnerAttentionService {
         conversationId: report.conversationId ?? null,
         summary: redactSensitiveText(described.summary).slice(0, SUMMARY_MAX),
         detail,
-        // A missing server's name comes from the agent, so the key is redacted too.
-        dedupeKey: redactSensitiveText(
-          ownerAttentionDedupeKey({
-            agentId: report.agentId,
-            event: report.event,
-          }),
-        ),
+        dedupeKey: dedupeKeyFor(report),
         now: report.now,
       });
     } catch (err) {
@@ -99,6 +93,40 @@ export class OwnerAttentionService {
       logger.warn(
         { err, appId: input.appId },
         'Failed to resolve owner attention items',
+      );
+    }
+  }
+
+  /**
+   * A stored login clears every open item that waits for it: the secret's own
+   * item and each tool server item that lists the name. Never throws.
+   */
+  async resolveCredential(input: {
+    appId: AppId;
+    name: string;
+    now?: string;
+  }): Promise<void> {
+    try {
+      const open = await this.repositories().ownerAttention.listOpen({
+        appId: input.appId,
+        limit: 500,
+      });
+      const keys = open
+        .filter(
+          (item) =>
+            item.kind === 'credential_missing' &&
+            (item.detail.name === input.name ||
+              (Array.isArray(item.detail.names) &&
+                item.detail.names.includes(input.name))),
+        )
+        .map((item) => item.dedupeKey);
+      for (const keyPrefix of new Set(keys)) {
+        await this.resolve({ appId: input.appId, keyPrefix, now: input.now });
+      }
+    } catch (err) {
+      logger.warn(
+        { err, appId: input.appId },
+        'Failed to resolve owner attention login items',
       );
     }
   }
@@ -177,6 +205,18 @@ export function recordUndeliveredApprovalCards<T extends ApprovalRequester>(
   return Object.assign(wrapped, {
     cancel: requester.cancel.bind(requester),
   }) as unknown as T;
+}
+
+function dedupeKeyFor(report: OwnerAttentionReport): string {
+  const key = ownerAttentionDedupeKey({
+    agentId: report.agentId,
+    event: report.event,
+  });
+  // A refused server's name comes from the agent, so that key is redacted.
+  // Login keys hold only validated names, and `secret:` must stay as written.
+  return report.event.kind === 'access_refused'
+    ? redactSensitiveText(key)
+    : key;
 }
 
 function redactDeep(value: unknown): unknown {

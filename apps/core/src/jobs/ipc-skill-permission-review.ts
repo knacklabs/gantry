@@ -1,5 +1,7 @@
 import { materializedSkillDirectoryNameFor } from '../domain/skills/skills.js';
 import {
+  recordMissingSkillLoginsForOwner,
+  type SkillLoginRepositories,
   skillNameForReceipt,
   withSkillMaterializationLock,
 } from './skill-install-assets.js';
@@ -50,6 +52,8 @@ export function startSkillPermissionReview(input: {
   totalSizeBytes: number;
   reason: string;
   requestToolName: 'request_skill_install' | 'request_skill_proposal';
+  /** Where unset logins of the installed skill are recorded for the owner. */
+  loginRepositories?: SkillLoginRepositories;
   onReviewStarted?: () => Promise<void>;
   onApproved?: () => Promise<void>;
   onRejected?: () => Promise<void>;
@@ -225,24 +229,20 @@ async function completeSkillPermissionReview(
   );
   await notifyLifecycle(input.onApproved);
   const action = 'Installed';
-  await sendSkillReviewOutcome(
-    input,
-    input.targetJid,
-    skillApprovalMessage(
-      action,
-      installedSkill.name,
-      installedSkill.requiredEnvVars,
-    ),
+  const missingSecretNames = await recordMissingSkillLoginsForOwner({
+    repositories: input.loginRepositories,
+    appId: input.appId,
+    agentId: input.agentId,
+    skillName: installedSkill.name,
+    names: installedSkill.requiredEnvVars ?? [],
+  });
+  const message = skillApprovalMessage(
+    action,
+    installedSkill.name,
+    missingSecretNames,
   );
-  input.responder.acceptData(
-    skillApprovalMessage(
-      action,
-      installedSkill.name,
-      installedSkill.requiredEnvVars,
-    ),
-    sameSessionContext,
-    'skill_installed',
-  );
+  await sendSkillReviewOutcome(input, input.targetJid, message);
+  input.responder.acceptData(message, sameSessionContext, 'skill_installed');
 }
 
 class InstallMaterializationCollisionError extends Error {}
@@ -407,12 +407,12 @@ function buildInstalledSkillSameSessionContext(
 function skillApprovalMessage(
   action: string,
   skillName: string,
-  requiredEnvVars?: readonly string[],
+  missingSecretNames: readonly string[],
 ): string {
   return formatAvailableNowMessage({
     action,
     noun: 'skill',
     name: skillName,
-    requiredEnvVars,
+    missingSecretNames,
   });
 }

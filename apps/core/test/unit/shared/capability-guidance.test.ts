@@ -73,6 +73,9 @@ describe('capability guidance', () => {
     expect(PROACTIVE_RECOMMENDATION_GUIDANCE).toContain(
       'Never ask for or accept a secret value',
     );
+    expect(PROACTIVE_RECOMMENDATION_GUIDANCE).not.toContain(
+      'Credential Center',
+    );
     for (const stale of STALE_TOOL_NAMES) {
       expect(PROACTIVE_RECOMMENDATION_GUIDANCE).not.toContain(stale);
     }

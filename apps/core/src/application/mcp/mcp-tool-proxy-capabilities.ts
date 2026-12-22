@@ -12,6 +12,7 @@ import { resolveAgentToolRuntimePolicy } from '../agents/agent-tool-runtime-rule
 import { authorizedMcpServerIdsForAgent } from './mcp-authorized-servers.js';
 import type { RemoteMcpDnsValidationCache } from './mcp-server-policy.js';
 import { McpServerService } from './mcp-server-service.js';
+import type { OwnerAttentionService } from '../attention/owner-attention-service.js';
 import type { ReviewedMaterializedMcpCapability } from './mcp-tool-authorization.js';
 
 interface MaterializeMcpProxyCapabilitiesInput {
@@ -27,6 +28,7 @@ interface MaterializeMcpProxyCapabilitiesInput {
   agentId: AgentId;
   conversationId?: string;
   threadId?: string;
+  ownerAttention?: Pick<OwnerAttentionService, 'record' | 'resolve'>;
 }
 
 export async function materializeSourceMcpCapabilities(
@@ -45,6 +47,7 @@ export async function materializeSourceMcpCapabilities(
     lookupHostname: input.lookupHostname,
     dnsValidationCache: input.dnsValidationCache,
     auditMaterialization: false,
+    ownerAttention: input.ownerAttention,
   }).materializeForAgent({
     appId: input.appId,
     agentId: input.agentId,

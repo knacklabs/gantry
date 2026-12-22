@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
+import { OwnerAttentionService } from '@core/application/attention/owner-attention-service.js';
 import { CapabilitySecretService } from '@core/application/capability-secrets/capability-secret-service.js';
 import { resolveMcpCredentialEnvForAgent } from '@core/application/capability-secrets/mcp-secret-projection.js';
 import { resolveSelectedSkillEnvForAgent } from '@core/application/capability-secrets/skill-secret-projection.js';
@@ -62,6 +63,52 @@ class InMemoryCapabilitySecretRepository implements CapabilitySecretRepository {
 }
 
 describe('CapabilitySecretService', () => {
+  it('clears the owner items that wait for a login once the login is stored', async () => {
+    const open = [
+      {
+        kind: 'credential_missing',
+        dedupeKey: 'credential_missing:secret:WEATHER_API_KEY',
+        detail: { name: 'WEATHER_API_KEY' },
+      },
+      {
+        kind: 'credential_missing',
+        dedupeKey: 'credential_missing:mcp:agent:one:mcp:weather',
+        detail: { names: ['OTHER_KEY', 'WEATHER_API_KEY'] },
+      },
+      {
+        kind: 'credential_missing',
+        dedupeKey: 'credential_missing:secret:OTHER_KEY',
+        detail: { name: 'OTHER_KEY' },
+      },
+    ];
+    const ownerAttention = {
+      listOpen: vi.fn(async () => open),
+      resolveByKeyPrefix: vi.fn(async () => 1),
+    };
+    const service = new CapabilitySecretService(
+      new InMemoryCapabilitySecretRepository(),
+      undefined,
+      new OwnerAttentionService(() => ({
+        ownerAttention: ownerAttention as never,
+      })),
+    );
+
+    await service.set({
+      appId: 'app:one' as AppId,
+      name: 'weather_api_key',
+      value: 'secret-value',
+    });
+
+    expect(
+      ownerAttention.resolveByKeyPrefix.mock.calls.map(
+        ([call]) => (call as { prefix: string }).prefix,
+      ),
+    ).toEqual([
+      'credential_missing:secret:WEATHER_API_KEY',
+      'credential_missing:mcp:agent:one:mcp:weather',
+    ]);
+  });
+
   it('normalizes names and resolves unrestricted secrets into env', async () => {
     const repository = new InMemoryCapabilitySecretRepository();
     const service = new CapabilitySecretService(repository);

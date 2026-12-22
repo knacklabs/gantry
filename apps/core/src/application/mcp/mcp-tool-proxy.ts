@@ -1,4 +1,5 @@
 import type { AgentId } from '../../domain/agent/agent.js';
+import type { OwnerAttentionService } from '../attention/owner-attention-service.js';
 import { RECORD_THEN_ACCESS_GAP_USER_REPLY } from '../../shared/capability-guidance.js';
 import type { AppId } from '../../domain/app/app.js';
 import type { RuntimeEventPublishInput } from '../../domain/events/events.js';
@@ -111,6 +112,7 @@ export class McpToolProxy {
       ) => Promise<unknown> | unknown;
       runId?: string;
       runHandle?: string;
+      ownerAttention?: Pick<OwnerAttentionService, 'record' | 'resolve'>;
     },
   ) {}
 
@@ -632,6 +634,7 @@ export class McpToolProxy {
       sourceServerIds: this.options.sourceServerIds,
       lookupHostname: this.options.lookupHostname,
       dnsValidationCache: this.options.dnsValidationCache,
+      ownerAttention: this.options.ownerAttention,
       appId: input.appId,
       agentId: input.agentId,
       conversationId: input.conversationId,

@@ -230,6 +230,7 @@ vi.mock('@core/adapters/storage/postgres/runtime-store.js', async () => {
           listConversationApproversForConversations: vi.fn(async () => []),
         },
         capabilitySecrets: capabilitySecretsRepo,
+        ownerAttention: { record: vi.fn(async () => undefined) },
         pendingAccessRequests: {
           insertPending: vi.fn(async () => undefined),
           markResolved: vi.fn(async () => undefined),
@@ -990,7 +991,9 @@ describe('skill registry integration flow', () => {
     });
     expect(
       sendMessage.mock.calls.some((call) =>
-        String(call[1]).includes('Credential Center'),
+        String(call[1]).includes(
+          'Some of its actions need a login the team has not added yet. I have let the team know.',
+        ),
       ),
     ).toBe(true);
     expect(JSON.stringify(sendMessage.mock.calls)).not.toContain(

@@ -1,3 +1,4 @@
+import { OwnerAttentionService } from '../application/attention/owner-attention-service.js';
 import * as p from '@clack/prompts';
 
 import { CapabilitySecretService } from '../application/capability-secrets/capability-secret-service.js';
@@ -105,6 +106,7 @@ async function withCredentialServices<T>(
       capability: new CapabilitySecretService(
         storage.repositories.capabilitySecrets,
         (event) => storage.runtimeEvents.publish(event),
+        new OwnerAttentionService(() => storage.repositories),
       ),
     });
   } finally {
