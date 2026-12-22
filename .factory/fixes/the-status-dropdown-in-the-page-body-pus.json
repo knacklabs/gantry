@@ -1,0 +1,24 @@
+{
+  "accounting_since": "2026-12-22T15:58:46.161888+00:00",
+  "base": "b4fbcc820c99c2ada471407744ecd25aad052fb2",
+  "branch": "fix/the-status-dropdown-in-the-page-body-pus",
+  "done_when": "The Status dropdown sits at the top right to the left of the Refresh button, the Conversation directory table fills the remaining viewport height with a minimum height and scrolls inside itself, and the page itself does not scroll.",
+  "fix_kind": "ui",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "scope": [
+    "apps/core/test/e2e/console-tables.postgres.e2e.test.ts",
+    "apps/web/src/features/operations/routes/conversations-route.tsx",
+    "apps/web/src/ui/compositions/select-field.tsx"
+  ],
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-22T15:58:46.137078+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true,
+  "why": "The Status dropdown in the page body pushes the table down so the page scrolls, and the owner wants a stable table with the controls grouped at the top right."
+}
