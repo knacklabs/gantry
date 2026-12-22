@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "key": "improve\tapps/core/src/runner/mcp/tools/service.ts\tOther gap refusals still lack the \"send no progress update\" part.",
+      "kind": "improve",
+      "path": "apps/core/src/runner/mcp/tools/service.ts",
+      "line": 518,
+      "text": "Other gap refusals still lack the \"send no progress update\" part.",
+      "from": "worker",
+      "item": "the-one-prompt-rule-saying-to-give-only",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}
