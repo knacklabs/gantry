@@ -22,6 +22,7 @@ export function SideDrawer({
   actions,
   closeLabel,
   children,
+  footer,
 }: {
   trigger?: ReactElement;
   open?: boolean;
@@ -32,6 +33,8 @@ export function SideDrawer({
   actions?: ReactNode;
   closeLabel: string;
   children: ReactNode;
+  /** Actions for the whole drawer, in a bar along its bottom edge. */
+  footer?: ReactNode;
 }) {
   // Without a trigger, Radix has nothing to refocus, so return focus to the opener.
   const opener = useRef<HTMLElement | null>(null);
@@ -77,6 +80,11 @@ export function SideDrawer({
         <div className="grid min-h-0 flex-1 grid-cols-1 gap-6 overflow-y-auto p-5">
           {children}
         </div>
+        {footer ? (
+          <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-5 py-3">
+            {footer}
+          </footer>
+        ) : null}
       </DialogContent>
     </Dialog>
   );

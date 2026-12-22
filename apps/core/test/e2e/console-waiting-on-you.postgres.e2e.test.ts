@@ -102,6 +102,29 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           path: `${origin}/ui/interactions`,
         });
 
+        // With the page open, the header, the list and the sidebar change together.
+        const refocus = () =>
+          page.evaluate(() =>
+            window.dispatchEvent(new Event('visibilitychange')),
+          );
+        await attention.record({
+          appId,
+          agentId,
+          event: { kind: 'internal_error', toolName: 'send_message' },
+        });
+        await refocus();
+        await page.getByText('3 waiting', { exact: true }).waitFor();
+        await sidebarCount('3 stuck items need you').waitFor();
+        await expect.poll(() => list.getByRole('listitem').count()).toBe(3);
+        const [added] = (await attention.listOpen({ appId })).filter((item) =>
+          item.dedupeKey.endsWith(':send_message'),
+        );
+        await attention.dismiss({ appId, id: added.id });
+        await refocus();
+        await page.getByText('2 waiting', { exact: true }).waitFor();
+        await sidebarCount('2 stuck items need you').waitFor();
+        await expect.poll(() => list.getByRole('listitem').count()).toBe(2);
+
         // The Show filter narrows the one list.
         const show = page.getByRole('combobox', { name: 'Show' });
         await show.click();
@@ -206,6 +229,65 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
             .count(),
         ).toBe(0);
         expect(await attention.countOpen({ appId })).toBe(0);
+
+        // A long list fills the screen, scrolls inside itself, pages and searches.
+        await runtime.repositories.agents.saveAgent({
+          id: 'agent:birch' as never,
+          appId,
+          name: 'Birch',
+          status: 'active',
+          createdAt: seededAt as never,
+          updatedAt: seededAt as never,
+        });
+        for (let index = 0; index < 12; index += 1) {
+          await attention.record({
+            appId,
+            agentId,
+            event: { kind: 'internal_error', toolName: `tool_${index}` },
+          });
+        }
+        await attention.record({
+          appId,
+          agentId: 'agent:birch',
+          event: { kind: 'internal_error', toolName: 'request_access' },
+        });
+        await page.setViewportSize({ width: 1440, height: 1100 });
+        await page.reload();
+        await page.getByText('13 waiting', { exact: true }).waitFor();
+        await expect.poll(() => list.getByRole('listitem').count()).toBe(10);
+        const region = page.getByRole('region', { name: 'Waiting on you' });
+        const pager = page.getByRole('navigation', {
+          name: 'Waiting on you pagination',
+        });
+        const frame = await region.evaluate((element) => ({
+          scrollHeight: element.scrollHeight,
+          clientHeight: element.clientHeight,
+        }));
+        expect(frame.scrollHeight).toBeGreaterThan(frame.clientHeight);
+        const pagerBox = await pager.boundingBox();
+        if (!pagerBox) throw new Error('The pager is not visible.');
+        // The pager sits at the bottom of the screen, under the list.
+        expect(pagerBox.y + pagerBox.height).toBeLessThanOrEqual(1100);
+        expect(pagerBox.y + pagerBox.height).toBeGreaterThan(1100 - 48);
+        await pager.getByRole('button', { name: 'Page 2' }).click();
+        await expect.poll(() => list.getByRole('listitem').count()).toBe(3);
+        await pager.getByText('Page 2 of 2 · 13 records').waitFor();
+
+        const searchBox = page.getByRole('textbox', {
+          name: 'Search waiting items',
+        });
+        await searchBox.fill('birch');
+        await pager.getByText('Page 1 of 1 · 1 records').waitFor();
+        expect(await list.getByRole('listitem').allInnerTexts()).toEqual([
+          expect.stringContaining('Birch hit an internal error'),
+        ]);
+        await searchBox.fill('no such problem');
+        await page
+          .getByText('No items match this search', { exact: true })
+          .waitFor();
+        expect(await list.count()).toBe(0);
+        await searchBox.fill('');
+        await page.setViewportSize({ width: 1440, height: 900 });
 
         // An item in another app cannot be dismissed from this session.
         const otherApp = 'app:other' as AppId;

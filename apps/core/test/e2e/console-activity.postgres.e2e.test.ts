@@ -232,6 +232,19 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           await page.getByText(success, { exact: true }).waitFor();
           // A saved answer closes the drawer.
           await page.getByRole('dialog').waitFor({ state: 'hidden' });
+          // The saved message belongs to that answer, not the next drawer.
+          await listRow(page, otherQuestion)
+            .getByRole('button', { name: 'Open details' })
+            .click();
+          await page
+            .getByRole('dialog', { name: otherQuestion })
+            .getByText('Today', { exact: true })
+            .waitFor();
+          expect(await page.getByText(success, { exact: true }).count()).toBe(
+            0,
+          );
+          await page.keyboard.press('Escape');
+          await page.getByRole('dialog').waitFor({ state: 'hidden' });
           await page.reload();
           await page.getByText('2 waiting', { exact: true }).waitFor();
           await listRow(page, otherQuestion).waitFor();

@@ -144,7 +144,7 @@ export function AttentionItem({
   );
 }
 
-/** The fix link and Dismiss, shown on the row and again in the drawer. */
+/** The fix link and Dismiss on a stuck row. */
 function StuckActions({
   dismissing,
   item,
@@ -154,8 +154,7 @@ function StuckActions({
   dismissing: boolean;
   item: OwnerAttentionItem;
   onDismiss: (id: string) => void;
-  /** The row's summary, when the actions sit outside the drawer. */
-  summaryId?: string;
+  summaryId: string;
 }) {
   return (
     <>
@@ -190,15 +189,7 @@ function StuckActions({
 }
 
 /** Everything known about a stuck item, for the drawer. Its title holds the summary. */
-export function StuckDetails({
-  dismissing,
-  item,
-  onDismiss,
-}: {
-  dismissing: boolean;
-  item: OwnerAttentionItem;
-  onDismiss: (id: string) => void;
-}) {
+export function StuckDetails({ item }: { item: OwnerAttentionItem }) {
   const facts = [
     ['Employee', item.employee?.name ?? 'No employee recorded'],
     ['Times seen', String(item.count)],
@@ -209,27 +200,61 @@ export function StuckDetails({
   return (
     <div className="grid content-start gap-5">
       {item.nextStep ? (
-        <section className="grid gap-2" aria-label="Next step">
+        <section
+          className="grid gap-2 rounded-md border border-border bg-surface-muted p-4"
+          aria-label="Next step"
+        >
           <h3 className="m-0 text-meta text-text-secondary">Next step</h3>
           <NextStep item={item} />
         </section>
       ) : null}
-      <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-2 text-ui tabular-nums">
+      <dl className="m-0 divide-y divide-border border-y border-border text-ui tabular-nums">
         {facts.map(([label, value]) => (
-          <div className="contents" key={label}>
+          <div
+            className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 py-2.5"
+            key={label}
+          >
             <dt className="text-text-secondary">{label}</dt>
-            <dd className="m-0 text-text">{value}</dd>
+            <dd className="m-0 text-right text-text">{value}</dd>
           </div>
         ))}
       </dl>
-      <div className="flex flex-wrap items-center gap-2">
-        <StuckActions
-          dismissing={dismissing}
-          item={item}
-          onDismiss={onDismiss}
-        />
-      </div>
     </div>
+  );
+}
+
+/** The drawer's bottom bar: Dismiss on the left, the fix on the right. */
+export function StuckDrawerActions({
+  dismissing,
+  item,
+  onDismiss,
+}: {
+  dismissing: boolean;
+  item: OwnerAttentionItem;
+  onDismiss: (id: string) => void;
+}) {
+  return (
+    <>
+      <Button
+        className="pointer-coarse:min-h-11"
+        disabled={dismissing}
+        onClick={() => onDismiss(item.id)}
+        type="button"
+        variant="ghost"
+      >
+        {dismissing ? 'Dismissing…' : 'Dismiss'}
+      </Button>
+      {item.fix ? (
+        <Link
+          className={buttonVariants({ className: 'pointer-coarse:min-h-11' })}
+          search={item.fix.search as never}
+          to={item.fix.to as never}
+        >
+          {item.fix.label}
+          <ArrowRight aria-hidden="true" />
+        </Link>
+      ) : null}
+    </>
   );
 }
 
