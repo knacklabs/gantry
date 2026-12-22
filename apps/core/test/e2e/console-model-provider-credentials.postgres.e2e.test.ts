@@ -92,11 +92,9 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         await page.goto(
           await createLocalAuthorizationUrl({ canonicalOrigin: origin }),
         );
-        await page.waitForURL(
-          (url) => url.origin === origin && url.pathname === '/ui',
-        );
-        await page.getByRole('link', { name: /^Model providers\b/ }).click();
-        await page.waitForURL((url) => url.pathname === '/ui/providers');
+        await page.waitForURL((url) => !url.pathname.includes('/auth/'));
+        // Sign-in can land on onboarding, which has no sidebar, so open the screen directly.
+        await page.goto(`${origin}/ui/providers`);
         await page
           .getByRole('heading', { name: 'Model providers', exact: true })
           .waitFor();
