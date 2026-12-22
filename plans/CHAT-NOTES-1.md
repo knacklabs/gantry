@@ -13,6 +13,8 @@
 - If a turn fails part way, the half-written text is not posted. You get the existing "something went wrong" message instead, as you do today when nothing was written.
 - If you send a new message while the employee is working, the answer still comes as one message, as it does today.
 
+Design: none (no screens change; only what the chat apps receive and when)
+
 ## Why
 
 Text the model writes before a tool call is streamed to Slack as it arrives and finalized at the tool's interaction boundary, so notes like 'I don't have reviewed access to call them yet. Let me request that now.' reach the chat user before Gantry knows a refusal will follow.
