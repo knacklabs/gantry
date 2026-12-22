@@ -1,21 +1,21 @@
 ---
 reader: claude (opus), a subagent of this Claude Code session because forge.toml's tools is claude
-read_at: 2026-12-22T16:32:04.095895+00:00
+read_at: 2026-12-22T16:34:19.874214+00:00
 seconds:
-read_hash: 4cdb083a251d03af3452388bdb5f7502f1403e84
-round: 1
-passed: no
-doc_seen: 4cdb083a251d03af3452388bdb5f7502f1403e84
+read_hash: f739670c820c988865371d93610575f59f89e7ba
+round: 2
+passed: yes
+doc_seen: f739670c820c988865371d93610575f59f89e7ba
 spec_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
-notes_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+notes_seen: bc739849ac2f2d4c18fbf0bdcb098a2fdeefa8a7
 answers_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
 conversation:
 session:
 loop_choice:
 loop_reason:
 read_bar: narrow
-run_started_at: 2026-12-22T16:28:45.080366+00:00
-run_ended_at: 2026-12-22T16:32:03.942687+00:00
+run_started_at: 2026-12-22T16:33:03.027864+00:00
+run_ended_at: 2026-12-22T16:34:19.681840+00:00
 ---
 # Cold read notes
 
@@ -50,3 +50,7 @@ Only a genuine trade-off goes to the human, as a question with options.
    Case: normal use - the builder gets the empty state and cannot assert the fill, or writes a check that passes without a table.
    Gain 4, Work 1, Harm 1
    Disposition: keep - answered in the plan, Done-when details item 1, Proof, Seed: two attention items are recorded so Waiting on you has a table to measure.
+
+## Round 2
+
+No findings.
