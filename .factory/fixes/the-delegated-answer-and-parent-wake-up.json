@@ -13,6 +13,12 @@
     "start": null
   },
   "done_when": "delegated-answer-and-parent-wakeup.postgres.integration.test.ts passes on main because the parent wake-up record is created again, with the root cause fixed in code rather than the test loosened",
+  "drop": {
+    "at": "2026-12-22T06:39:15.050638+00:00",
+    "because": "Owner agreed to drop: stopped for weeks, pull request closed or superseded, main has moved on.",
+    "by": "Ashirwad Shetye <ashirwad.shetye@caw.tech> 1797921555 +0530",
+    "status": "fixing"
+  },
   "kind": "fix",
   "review": {
     "blocking_level": "P1",
@@ -24,7 +30,7 @@
     "tree": "89f51a27fd5a86b08f2cb8883e6167928cca38188adcaf5ab79a369fa63cd4fa"
   },
   "round": 1,
-  "status": "fixing",
+  "status": "dropped",
   "steps": [
     {
       "at": "2026-10-08T09:43:14+00:00",
@@ -38,6 +44,10 @@
       "at": "2026-12-18T11:26:06.763649+00:00",
       "round": 1,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-22T06:39:15.050757+00:00",
+      "step": "drop"
     }
   ],
   "stuck": {
