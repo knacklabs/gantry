@@ -1,8 +1,15 @@
 {
   "accounting_since": "2026-12-22T13:40:48.618757+00:00",
+  "amendments": [
+    {
+      "at": "2026-12-22T15:20:36.105302+00:00",
+      "because": "Owner asked on 22 Dec 2026 for a filter dropdown, clear pills and a details drawer with the action button",
+      "done_when": "One Waiting on you list shows questions first and stuck items second with the same row style and a type label, the header badge and sidebar show the same total, and each empty group shrinks to one quiet line."
+    }
+  ],
   "base": "ce26560794abe60575ecd52c46486dc3da5d131c",
   "branch": "fix/the-waiting-on-you-page-and-the-sidebar",
-  "done_when": "One Waiting on you list shows questions first and stuck items second with the same row style and a type label, the header badge and sidebar show the same total, and each empty group shrinks to one quiet line.",
+  "done_when": "One Waiting on you list shows questions first and stuck items second with the same row style and a type label, the header badge and sidebar show the same total, and each empty group shrinks to one quiet line. A Show filter (All, Questions, Stuck) narrows the list, each row has a clear Question or Stuck pill, and the arrow opens a drawer with the item's details and its action (answer form for a question; next step, fix button and Dismiss for a stuck item).",
   "fix_kind": "ui",
   "fix_kind_explicit": true,
   "human_touches": 0,
