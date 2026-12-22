@@ -189,12 +189,10 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       });
 
       await account.getByRole('link', { name: 'Archives' }).click();
-      const settings = header.getByRole('navigation', { name: 'breadcrumb' });
-      await settings.getByRole('heading', { name: 'Archives' }).waitFor();
+      await header.getByRole('heading', { name: 'Archives' }).waitFor();
       expect(
-        await settings.getByText('Settings', { exact: true }).isVisible(),
-      ).toBe(true);
-      expect(await settings.locator('a').count()).toBe(0);
+        await header.getByRole('navigation', { name: 'breadcrumb' }).count(),
+      ).toBe(0);
 
       const theme = await page.locator('html').getAttribute('data-theme');
       const nextTheme = theme === 'dark' ? 'light' : 'dark';
@@ -265,9 +263,11 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         .poll(() => current.textContent())
         .toBe('Channel account unavailable');
       await page.goto(origin + '/ui/runtime/models');
-      await trail.getByText('Runtime', { exact: true }).waitFor();
-      expect(await trail.locator('a').count()).toBe(0);
-      expect(await current.textContent()).toBe('Models');
+      await page
+        .getByRole('banner')
+        .getByRole('heading', { name: 'Models', exact: true })
+        .waitFor();
+      expect(await trail.count()).toBe(0);
     }, 30_000);
 
     it('provider search clears on exit', async () => {

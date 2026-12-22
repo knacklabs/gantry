@@ -244,3 +244,61 @@ it.skipIf(!hasPostgresIntegrationDatabase)(
     }),
   60000,
 );
+
+// reason: the signed-in console requires an isolated Postgres database.
+it.skipIf(!hasPostgresIntegrationDatabase)(
+  'Models table fills the viewport and scrolls inside itself',
+  () =>
+    withSignedInConsole(async ({ page, origin }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto(origin + '/ui/runtime/models');
+      const region = page.getByRole('region', { name: 'Models' });
+      const header = region.getByRole('columnheader', { name: 'Model' });
+      await header.waitFor();
+      await expect
+        .poll(async () =>
+          Math.abs(
+            900 -
+              (await region.evaluate(
+                (node) => node.getBoundingClientRect().bottom,
+              )) -
+              (await page
+                .getByRole('navigation', { name: 'Models pagination' })
+                .evaluate((node) => node.offsetHeight)),
+          ),
+        )
+        .toBeLessThan(36);
+      await page.getByRole('combobox', { name: 'Rows per page' }).click();
+      await page.getByRole('option', { name: '50' }).click();
+      await expect
+        .poll(() => region.getByRole('row').count())
+        .toBeGreaterThan(30);
+      const top = () =>
+        header.evaluate((node) => node.getBoundingClientRect().top);
+      const before = await top();
+      await region.focus();
+      await page.keyboard.press('End');
+      await expect
+        .poll(() => region.evaluate((node) => node.scrollTop))
+        .toBeGreaterThan(0);
+      expect(await top()).toBe(before);
+      await page.setViewportSize({ width: 1440, height: 400 });
+      await expect
+        .poll(() => region.evaluate((node) => node.clientHeight))
+        .toBeGreaterThanOrEqual(
+          await region.evaluate((node) => {
+            const styles = getComputedStyle(node);
+            const rem = parseFloat(
+              getComputedStyle(document.documentElement).fontSize,
+            );
+            return Math.floor(
+              rem *
+                (10 *
+                  parseFloat(styles.getPropertyValue('--table-row-height')) +
+                  parseFloat(styles.getPropertyValue('--table-header-height'))),
+            );
+          }),
+        );
+    }),
+  120_000,
+);

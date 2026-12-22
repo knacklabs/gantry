@@ -106,7 +106,6 @@ export function InteractionsRoute() {
   return (
     <PageContainer className="wrap-anywhere">
       <PageHeader
-        eyebrow="Today"
         title="Waiting on you"
         description="Questions your employees need you to answer."
         action={

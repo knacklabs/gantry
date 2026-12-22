@@ -104,7 +104,6 @@ export function SkillsRoute() {
             </Button>
           ) : null
         }
-        eyebrow="Employees"
         title="Skills"
         description="Skill packs your employees can use."
       />

@@ -24,7 +24,6 @@ function PersonProfile({ person }: { person: BrowserPersonDirectoryItem }) {
   return (
     <>
       <PageHeader
-        eyebrow="Recorded identity"
         title={<span className="wrap-anywhere">{person.displayName}</span>}
         description={`${person.kind === 'service' ? 'Service identity' : 'Human'} · Updated ${new Date(person.updatedAt).toLocaleDateString()}`}
         action={<StatusBadge status={person.status} />}

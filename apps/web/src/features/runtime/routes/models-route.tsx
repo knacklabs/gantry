@@ -1,25 +1,24 @@
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
+import type { ColumnDef } from '@tanstack/react-table';
 import { Boxes, Lock } from 'lucide-react';
+import { useState } from 'react';
+
+import { DataTable } from '../../../ui/compositions/data-table';
 
 import { PageContainer } from '../../../ui/compositions/page-container';
 import { PageHeader } from '../../../ui/compositions/page-header';
 import { PageState } from '../../../ui/compositions/page-state';
 import { Panel } from '../../../ui/compositions/panel';
 import { SelectField } from '../../../ui/compositions/select-field';
-import { StatusList } from '../../../ui/compositions/status-list';
 import { Badge } from '../../../ui/primitives/badge';
 import { AgentDetailReadState } from '../../agents/detail/agent-detail-read-state';
-import { modelsQuery } from '../runtime-queries';
+import { modelsQuery, type CatalogModel } from '../runtime-queries';
 
 export function ModelsRoute() {
   return (
     <PageContainer>
-      <PageHeader
-        eyebrow="Runtime"
-        title="Models"
-        description="Models your employees can use."
-      />
+      <PageHeader title="Models" description="Models your employees can use." />
       <ModelCatalog />
     </PageContainer>
   );
@@ -57,43 +56,95 @@ function ModelCatalog() {
     ...new Set(models.map((model) => model.routeLabel)),
   ].sort();
   const provider = providers.includes(search.family) ? search.family : 'all';
+
+  return (
+    <ModelTable
+      models={models}
+      providers={providers}
+      provider={provider}
+      onProviderChange={(family) => void navigate({ search: { family } })}
+    />
+  );
+}
+
+const columns: ColumnDef<CatalogModel>[] = [
+  {
+    accessorKey: 'displayName',
+    header: 'Model',
+    enableSorting: false,
+    cell: ({ row: { original } }) => (
+      <span className="font-medium wrap-anywhere text-text">
+        {original.displayName}
+      </span>
+    ),
+  },
+  {
+    accessorKey: 'routeLabel',
+    header: 'Provider',
+    enableSorting: false,
+    cell: ({ row: { original } }) => (
+      <span className="wrap-anywhere">{original.routeLabel}</span>
+    ),
+  },
+  {
+    accessorKey: 'available',
+    header: 'Status',
+    enableSorting: false,
+    cell: ({ row: { original } }) => (
+      <Badge
+        className="text-text"
+        variant={original.available ? 'success' : 'neutral'}
+      >
+        {original.available ? 'Configured' : 'Not configured'}
+      </Badge>
+    ),
+  },
+];
+
+function ModelTable({
+  models,
+  providers,
+  provider,
+  onProviderChange,
+}: {
+  models: CatalogModel[];
+  providers: string[];
+  provider: string;
+  onProviderChange: (provider: string) => void;
+}) {
+  const [page, setPage] = useState(1);
   const visible = models.filter(
     (model) => provider === 'all' || model.routeLabel === provider,
   );
 
   return (
-    <Panel
-      title="Model catalog"
-      action={
-        <div className="w-full sm:w-56">
-          <SelectField
-            label="Provider"
-            value={provider}
-            options={[
-              { label: 'All providers', value: 'all' },
-              ...providers.map((label) => ({ label, value: label })),
-            ]}
-            onValueChange={(family) => void navigate({ search: { family } })}
-          />
-        </div>
-      }
-    >
-      <StatusList
-        items={visible.map((model) => ({
-          id: model.id,
-          label: <span className="wrap-anywhere">{model.displayName}</span>,
-          detail: <span className="wrap-anywhere">{model.routeLabel}</span>,
-          tone: model.available ? 'success' : 'neutral',
-          action: (
-            <Badge
-              className="text-text"
-              variant={model.available ? 'success' : 'neutral'}
-            >
-              {model.available ? 'Configured' : 'Not configured'}
-            </Badge>
-          ),
-        }))}
-      />
-    </Panel>
+    <>
+      <div className="w-full sm:w-56">
+        <SelectField
+          label="Provider"
+          value={provider}
+          options={[
+            { label: 'All providers', value: 'all' },
+            ...providers.map((label) => ({ label, value: label })),
+          ]}
+          onValueChange={(family) => {
+            setPage(1);
+            onProviderChange(family);
+          }}
+        />
+      </div>
+      <Panel className="min-w-0">
+        <DataTable
+          label="Models"
+          columns={columns}
+          data={visible}
+          emptyMessage="No models match this provider."
+          filters={[provider]}
+          page={page}
+          onPageChange={setPage}
+          onSortChange={() => undefined}
+        />
+      </Panel>
+    </>
   );
 }

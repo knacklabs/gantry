@@ -59,7 +59,6 @@ export function ProvidersRoute() {
             />
           </div>
         }
-        eyebrow="Workspace"
         title="Model providers"
         description="Model keys and which ones are ready."
       />

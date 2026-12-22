@@ -9,7 +9,12 @@
     "session": "01a16479-15f5-7812-8804-6897a808b512"
   },
   "doc": "plans/TEAMS-1.md",
-  "status": "approved",
+  "finished": "2026-11-19T14:36:24+00:00",
+  "merged": {
+    "T5": "2026-11-19T14:36:24+00:00"
+  },
+  "outcome": "Gantry AI employees now work live in Microsoft Teams through Microsoft's supported SDK: Teams messages are saved before they are acknowledged, replies and approval cards arrive in the same thread, and employees can message Teams conversations on their own (merged 22 October 2026).",
+  "status": "done",
   "steps": [
     {
       "at": "2026-10-22T17:10:23+00:00",
@@ -42,6 +47,10 @@
     {
       "at": "2026-10-22T18:21:42+00:00",
       "step": "approved"
+    },
+    {
+      "at": "2026-12-22T08:31:49.852150+00:00",
+      "step": "done"
     }
   ],
   "title": "Microsoft Teams live transport",

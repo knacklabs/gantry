@@ -73,7 +73,7 @@ export function jobSchedule(job: Job) {
   }
 }
 
-type CatalogModel = {
+export type CatalogModel = {
   id: string;
   displayName: string;
   routeLabel: string;

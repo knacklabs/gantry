@@ -56,7 +56,6 @@ export function ChannelAccountsRoute() {
   return (
     <PageContainer>
       <PageHeader
-        eyebrow="Workspace"
         title="Channel accounts"
         description="Bot accounts that link employees to chat apps."
       />
