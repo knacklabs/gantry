@@ -2691,6 +2691,11 @@
       "order": 179
     },
     {
+      "key": "PEOPLE-ROLES-1",
+      "title": "People page lists only real people and shows what each one does",
+      "order": 180
+    },
+    {
       "key": "SLACK-CREATE-GUIDE-1",
       "title": "Connect Slack from Create AI employee with the same guided steps as onboarding",
       "order": 180

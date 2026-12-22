@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/core/test/e2e/console-people.postgres.e2e.test.ts\tsign-in waits for /ui but the home route redirects an administrator to /ui/onboarding, so every case in this file times out on main too.",
+      "kind": "bug",
+      "path": "apps/core/test/e2e/console-people.postgres.e2e.test.ts",
+      "line": 168,
+      "text": "sign-in waits for /ui but the home route redirects an administrator to /ui/onboarding, so every case in this file times out on main too.",
+      "from": "worker",
+      "item": "PEOPLE-ROLES-1/T1",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}
