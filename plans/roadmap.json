@@ -2689,6 +2689,11 @@
       "key": "SLACK-LIVE-1",
       "title": "Slack: show right away that the employee got the message and is working on it",
       "order": 179
+    },
+    {
+      "key": "PEOPLE-ROLES-1",
+      "title": "People page lists only real people and shows what each one does",
+      "order": 180
     }
   ],
   "epics": [
