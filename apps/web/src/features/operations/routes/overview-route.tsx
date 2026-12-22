@@ -26,7 +26,6 @@ export function OverviewRoute() {
   return (
     <PageContainer>
       <PageHeader
-        eyebrow="Today"
         title="Overview"
         description="What needs your attention right now."
       />

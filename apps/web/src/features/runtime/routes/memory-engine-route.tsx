@@ -20,7 +20,6 @@ export function MemoryEngineRoute() {
   return (
     <PageContainer>
       <PageHeader
-        eyebrow="Runtime"
         title="Memory engine"
         description="When memory cleanup last ran."
       />

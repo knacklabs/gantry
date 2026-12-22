@@ -60,7 +60,6 @@ export function McpServersRoute() {
             </Button>
           ) : null
         }
-        eyebrow="Workspace"
         title="MCP servers"
         description="Outside tools your employees can connect to."
       />

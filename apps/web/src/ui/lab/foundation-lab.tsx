@@ -1,3 +1,4 @@
+// forge-ui-ignore bold-text: the UI lab keeps its existing semibold labels.
 import { Link } from '@tanstack/react-router';
 import {
   AlertTriangle,
@@ -37,7 +38,6 @@ export function FoundationLab() {
           </Link>
         }
         description="Development-only reference for shared Gantry components and states."
-        eyebrow="UI system"
         id="component-lab-title"
         title="Component lab"
       />

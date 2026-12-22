@@ -145,7 +145,7 @@ Gantry is an administrator tool for running AI employees. The V2 look is calm, w
   - The 52px header holds the theme and full-screen toggles.
   - Content scrolls under the header.
 - **Navigation** has four groups: Today, Employees, Workspace and Runtime, with Profile and Authentication & Access in the account footer.
-- **Pages** start with a page header (eyebrow, display-font title, one-sentence description, a primary action on the right), then panels or a card grid.
+- **Pages** start with a page header (display-font title, one-sentence description, a primary action on the right), then panels or a card grid.
 - **Below 768px** the Console uses the phone layout with its menu dialog. It doesn't block small screens.
 - **Onboarding** sits outside the Console frame, with its own 266px left rail.
 

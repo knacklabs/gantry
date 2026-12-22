@@ -99,7 +99,6 @@ export function ArchivesRoute() {
     <PageContainer>
       <PageHeader
         id="archives-title"
-        eyebrow="Settings"
         title="Archives"
         description="Data kept from deleted employees."
       />

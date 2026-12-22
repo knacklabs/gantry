@@ -45,7 +45,6 @@ export function ChatRoute() {
   return (
     <PageContainer>
       <PageHeader
-        eyebrow="Conversations"
         title="Chat"
         description="Your recent chat sessions."
         action={

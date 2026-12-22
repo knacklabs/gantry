@@ -106,13 +106,17 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           const entry = listModelCatalogEntries().find(
             (model) => model.modelRoute.id === 'anthropic',
           )!;
-          const path = origin + '/ui/runtime/models';
+          // The table holds 10 rows a page, so filter to one provider to see all its models.
+          const path =
+            origin +
+            '/ui/runtime/models?family=' +
+            encodeURIComponent(entry.modelRoute.label);
           await page.goto(path);
           const model = page
-            .getByRole('listitem')
-            .filter({ has: page.getByText(entry.displayName, { exact: true }) })
+            .getByRole('region', { name: 'Models' })
+            .getByRole('row')
             .filter({
-              has: page.getByText(entry.modelRoute.label, { exact: true }),
+              has: page.getByText(entry.displayName, { exact: true }),
             });
           await model.getByText('Not configured', { exact: true }).waitFor();
 
@@ -142,8 +146,10 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
             available: true,
           });
           await model.getByText('Configured', { exact: true }).waitFor();
+          await page.goto(origin + '/ui/runtime/models?family=OpenAI');
           await page
-            .getByRole('listitem')
+            .getByRole('region', { name: 'Models' })
+            .getByRole('row')
             .filter({ has: page.getByText('OpenAI', { exact: true }) })
             .first()
             .getByText('Not configured', { exact: true })

@@ -15,7 +15,6 @@ export function GuardrailsRoute() {
   return (
     <PageContainer className="tabular-nums">
       <PageHeader
-        eyebrow="Runtime"
         title="Guardrails"
         description="Permission and sandbox limits."
       />

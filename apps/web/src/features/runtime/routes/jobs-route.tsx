@@ -80,7 +80,6 @@ function JobsContent() {
   return (
     <>
       <PageHeader
-        eyebrow="Runtime"
         title="Jobs"
         description="Scheduled work and its recent runs."
       />

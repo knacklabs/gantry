@@ -197,7 +197,6 @@ export function AuthenticationAccessRoute() {
   return (
     <PageContainer role="region" aria-labelledby="authentication-access-title">
       <PageHeader
-        eyebrow="Settings"
         id="authentication-access-title"
         title="Authentication & Access"
       />

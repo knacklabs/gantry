@@ -13,7 +13,6 @@ export function CapacityRoute() {
   return (
     <PageContainer className="tabular-nums">
       <PageHeader
-        eyebrow="Runtime"
         title="Capacity"
         description="Running work and message wait times."
       />
