@@ -1,0 +1,19 @@
+{
+  "accounting_since": "2026-12-22T06:56:42.593443+00:00",
+  "base": "5a001fe0b150769a4d7f8df03a55f0b449afa0e4",
+  "branch": "fix/the-finished-fulltest-1-and-teams-1-stor",
+  "done_when": "check: forge next no longer asks to record the FULLTEST-1 and TEAMS-1 outcomes",
+  "fix_kind": "mechanical",
+  "fix_kind_explicit": false,
+  "human_touches": 0,
+  "kind": "fix",
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-22T06:56:42.571486+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true,
+  "why": "The finished FULLTEST-1 and TEAMS-1 stories have no recorded outcome"
+}
