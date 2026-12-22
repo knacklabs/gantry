@@ -414,6 +414,47 @@ describe('Claude inline lane', () => {
     expect(input.emitOutput).toHaveBeenLastCalledWith(result);
   });
 
+  it('marks the first text after a tool call as a new text segment', async () => {
+    const textDeltaRecord = (text: string) => ({
+      type: 'stream_event',
+      event: {
+        type: 'content_block_delta',
+        delta: { type: 'text_delta', text },
+      },
+    });
+    sdk.query.mockImplementation(() => ({
+      async *[Symbol.asyncIterator]() {
+        yield textDeltaRecord('Let me look that up.');
+        yield {
+          type: 'assistant',
+          parent_tool_use_id: null,
+          message: {
+            content: [
+              { type: 'text', text: 'Let me look that up.' },
+              { type: 'tool_use', id: 'tool-1', name: 'WebSearch', input: {} },
+            ],
+          },
+        };
+        yield textDeltaRecord('Here is the answer.');
+        yield resultMessage('result-1', 'Here is the answer.');
+      },
+    }));
+    const input = laneInput();
+
+    await runClaudeInlineAgentLoopLane(input);
+
+    const textFrames = vi
+      .mocked(input.emitOutput)
+      .mock.calls.map(([frame]) => frame)
+      .filter((frame) => typeof frame.result === 'string');
+    expect(textFrames[0]).toMatchObject({ result: 'Let me look that up.' });
+    expect(textFrames[0]).not.toHaveProperty('newTextSegment');
+    expect(textFrames[1]).toMatchObject({
+      result: 'Here is the answer.',
+      newTextSegment: true,
+    });
+  });
+
   it('mounts core tools in an SDK MCP server and keeps remote MCP native', async () => {
     const prompts: unknown[] = [];
     let releaseFirstResult: (() => void) | undefined;
