@@ -279,7 +279,8 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           ]);
           expect(installs).toBe(1);
           expect(saves).toBe(refused ? 2 : 1);
-          await page.getByText(skillName, { exact: true }).first().waitFor();
+          // The card shows the name in title case, and a role name matches without case.
+          await page.getByRole('heading', { name: skillName }).waitFor();
           if (!refused && !lost) {
             await installButton(page).click();
             await input.setInputFiles({
