@@ -6,6 +6,7 @@ import {
   BulkAttachAgentsToMcpServerRequestSchema,
   ConnectMcpServerRequestSchema,
   DisableMcpServerRequestSchema,
+  DiscoverMcpServerToolsRequestSchema,
   ReconnectMcpServerRequestSchema,
   TestMcpServerRequestSchema,
   UpdateAgentMcpServerBindingRequestSchema,
@@ -19,7 +20,10 @@ import {
 import { OwnerAttentionService } from '../../../application/attention/owner-attention-service.js';
 import { resolveMcpCredentialEnvForAgent } from '../../../application/capability-secrets/mcp-secret-projection.js';
 import { McpServerService } from '../../../application/mcp/mcp-server-service.js';
-import { discoverSavedMcpServerTools } from '../../../application/mcp/mcp-server-tool-discovery.js';
+import {
+  discoverSavedMcpServerTools,
+  listMcpToolsForConfig,
+} from '../../../application/mcp/mcp-server-tool-discovery.js';
 import { defaultHostnameLookup } from '../../../infrastructure/network/hostname-lookup.js';
 import type { AgentId } from '../../../domain/agent/agent.js';
 import type { AppId } from '../../../domain/app/app.js';
@@ -280,6 +284,33 @@ export async function handleBrowserMcpServerRoutes(
     );
   const appId = appIdFor(session);
   try {
+    // Matched before any /ui/api/mcp-servers/:id route.
+    if (
+      pathname === '/ui/api/mcp-servers/discover-tools' &&
+      req.method === 'POST'
+    ) {
+      const parsed = DiscoverMcpServerToolsRequestSchema.safeParse(
+        await readJson(req),
+      );
+      if (!parsed.success)
+        return sendBrowserError(
+          res,
+          400,
+          'INVALID_REQUEST',
+          MCP_ROUTE_MESSAGES.invalidConnect,
+        );
+      const result = await listMcpToolsForConfig({
+        appId,
+        config: parsed.data.config,
+        credentialRefs: parsed.data.credentialRefs,
+        egressDenylist: ctx.getEgressSettings?.().denylist,
+        lookupHostname: defaultHostnameLookup,
+      });
+      // The address can hold private parameters, so nothing may cache it.
+      res.setHeader('cache-control', 'no-store');
+      sendJson(res, 200, result);
+      return true;
+    }
     if (pathname === '/ui/api/mcp-servers' && req.method === 'POST') {
       const parsed = ConnectMcpServerRequestSchema.safeParse(
         await readJson(req),

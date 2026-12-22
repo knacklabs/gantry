@@ -357,3 +357,109 @@ it.skipIf(!hasPostgresIntegrationDatabase)(
     }),
   120_000,
 );
+
+// reason: the signed-in console requires an isolated Postgres database.
+it.skipIf(!hasPostgresIntegrationDatabase)(
+  'Conversations puts Status beside Refresh and the table fills the viewport without page scroll',
+  () =>
+    withSignedInConsole(async ({ page, runtime, origin }) => {
+      const now = '2026-07-01T09:00:00.000Z';
+      await seedHistoryAccount(runtime, now);
+      for (let i = 1; i <= 30; i++) {
+        await runtime.repositories.conversations.saveConversation({
+          id: ('conversation:layout:' + i) as ConversationId,
+          appId: 'default' as AppId,
+          providerAccountId: 'history' as ProviderAccountId,
+          kind: 'channel',
+          title: 'Dock ' + String(i).padStart(2, '0'),
+          status: i === 30 ? 'archived' : 'active',
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto(origin + '/ui/conversations?sort=title&desc=false');
+      const region = page.getByRole('region', { name: 'Conversations' });
+      const links = region.getByRole('link');
+      await expect.poll(() => links.first().innerText()).toContain('Dock 01');
+      const status = page.getByRole('combobox', { name: 'Status' });
+      const refresh = page.getByRole('button', { name: 'Refresh' });
+      const box = (locator: typeof region) =>
+        locator.evaluate((node) => node.getBoundingClientRect().toJSON());
+      const [statusBox, refreshBox, regionBox] = await Promise.all([
+        box(status),
+        box(refresh),
+        box(region),
+      ]);
+      // Status sits in the header row, directly to the left of Refresh, at its height.
+      expect(statusBox.right).toBeLessThanOrEqual(refreshBox.left);
+      expect(refreshBox.left - statusBox.right).toBeLessThan(24);
+      expect(statusBox.height).toBe(refreshBox.height);
+      expect(Math.abs(statusBox.top - refreshBox.top)).toBeLessThan(2);
+      expect(statusBox.bottom).toBeLessThan(regionBox.top);
+      // The visible Status label is hidden; the trigger keeps it as its name.
+      const label = page.locator('label').filter({ hasText: /^Status$/ });
+      expect((await box(label)).height).toBeLessThanOrEqual(1);
+      const pager = page.getByRole('navigation', {
+        name: 'Conversations pagination',
+      });
+      // The table fills the rest of the viewport and the page does not scroll.
+      await expect
+        .poll(async () =>
+          Math.abs(
+            900 -
+              (await region.evaluate(
+                (node) => node.getBoundingClientRect().bottom,
+              )) -
+              (await pager.evaluate((node) => node.offsetHeight)),
+          ),
+        )
+        .toBeLessThan(36);
+      const pageOverflow = () =>
+        page.evaluate(
+          () =>
+            document.documentElement.scrollHeight -
+            document.documentElement.clientHeight,
+        );
+      expect(await pageOverflow()).toBe(0);
+      // Long pages scroll inside the table, not the page.
+      await pager.getByRole('combobox', { name: 'Rows per page' }).click();
+      await page.getByRole('option', { name: '25' }).click();
+      await expect.poll(() => links.count()).toBe(25);
+      await region.focus();
+      await page.keyboard.press('End');
+      await expect
+        .poll(() => region.evaluate((node) => node.scrollTop))
+        .toBeGreaterThan(0);
+      expect(await pageOverflow()).toBe(0);
+      // Choosing a status from the keyboard still filters the table and names it in the URL.
+      await status.focus();
+      await page.keyboard.press('Enter');
+      await page.getByRole('option', { name: 'Archived' }).focus();
+      await page.keyboard.press('Enter');
+      await page.waitForURL(
+        (url) => url.searchParams.get('status') === 'archived',
+      );
+      await expect.poll(() => links.allInnerTexts()).toEqual(['Dock 30']);
+      expect(await pageOverflow()).toBe(0);
+      // At a short viewport the table keeps its ten-row minimum height.
+      await page.setViewportSize({ width: 1440, height: 400 });
+      await expect
+        .poll(() => region.evaluate((node) => node.clientHeight))
+        .toBeGreaterThanOrEqual(
+          await region.evaluate((node) => {
+            const styles = getComputedStyle(node);
+            const rem = parseFloat(
+              getComputedStyle(document.documentElement).fontSize,
+            );
+            return Math.floor(
+              rem *
+                (10 *
+                  parseFloat(styles.getPropertyValue('--table-row-height')) +
+                  parseFloat(styles.getPropertyValue('--table-header-height'))),
+            );
+          }),
+        );
+    }),
+  60000,
+);

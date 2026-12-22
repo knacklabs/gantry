@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "key": "improve\tapps/web/src/features/operations/routes/conversations-route.tsx\tThe header Status trigger and Refresh button stay 32px tall on phones instead of the 44px touch size other phone controls use.",
+      "kind": "improve",
+      "path": "apps/web/src/features/operations/routes/conversations-route.tsx",
+      "line": 79,
+      "text": "The header Status trigger and Refresh button stay 32px tall on phones instead of the 44px touch size other phone controls use.",
+      "from": "worker",
+      "item": "the-status-dropdown-in-the-page-body-pus",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

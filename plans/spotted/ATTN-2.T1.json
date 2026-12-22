@@ -1,0 +1,48 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/core/src/application/mcp/mcp-server-policy.ts\tValidate and Reconnect refuse a loopback http server through normalizeMcpNetworkHosts, although connect and the runtime allow it.",
+      "kind": "bug",
+      "path": "apps/core/src/application/mcp/mcp-server-policy.ts",
+      "line": 172,
+      "text": "Validate and Reconnect refuse a loopback http server through normalizeMcpNetworkHosts, although connect and the runtime allow it.",
+      "from": "worker",
+      "item": "ATTN-2/T1",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/core/src/application/mcp/mcp-server-policy.ts\tValidate configuration on a server at a loopback http address says the address is on a private network, although connect and the runtime allow that address.",
+      "kind": "bug",
+      "path": "apps/core/src/application/mcp/mcp-server-policy.ts",
+      "line": 161,
+      "text": "Validate configuration on a server at a loopback http address says the address is on a private network, although connect and the runtime allow that address.",
+      "from": "worker",
+      "item": "ATTN-2/T1",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "edge\tapps/core/src/application/mcp/mcp-tool-proxy-connection.ts\tWhen client.connect fails, the new client is neither cached nor closed, so its transport is left for the garbage collector.",
+      "kind": "edge",
+      "path": "apps/core/src/application/mcp/mcp-tool-proxy-connection.ts",
+      "line": 101,
+      "text": "When client.connect fails, the new client is neither cached nor closed, so its transport is left for the garbage collector.",
+      "from": "worker",
+      "item": "ATTN-2/T1",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "improve\tapps/core/src/control/server/routes/browser-mcp-servers.ts\tThe preview does not stop its server-side connect when the browser cancels the request; the 10-second limit bounds it.",
+      "kind": "improve",
+      "path": "apps/core/src/control/server/routes/browser-mcp-servers.ts",
+      "line": 302,
+      "text": "The preview does not stop its server-side connect when the browser cancels the request; the 10-second limit bounds it.",
+      "from": "worker",
+      "item": "ATTN-2/T1",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}
