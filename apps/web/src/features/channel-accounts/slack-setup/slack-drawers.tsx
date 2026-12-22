@@ -1,10 +1,10 @@
 import { TOKEN_GUIDES } from './slack-tokens';
 import { CircleHelp } from 'lucide-react';
 
-import { SideDrawer } from '../../../../ui/compositions/side-drawer';
-import { Button } from '../../../../ui/primitives/button';
-import { CopyButton } from '../../../../ui/primitives/copy-button';
-import type { OnboardingStatusResponse } from '../../api-types';
+import { SideDrawer } from '../../../ui/compositions/side-drawer';
+import { Button } from '../../../ui/primitives/button';
+import { CopyButton } from '../../../ui/primitives/copy-button';
+import type { SlackPermissionGroup } from '../channel-account-queries';
 
 function helpButton(label: string) {
   return (
@@ -20,18 +20,16 @@ function helpButton(label: string) {
 }
 
 export function SlackManifestDrawer({
-  status,
+  createUrl,
+  permissionGroups,
+  employeeName,
 }: {
-  status: OnboardingStatusResponse;
+  createUrl: string | null;
+  permissionGroups: SlackPermissionGroup[];
+  employeeName: string | undefined;
 }) {
-  const {
-    slackCreateManifestUrl,
-    slackPermissionGroups: permissionGroups,
-    agent,
-  } = status;
   const encoded =
-    slackCreateManifestUrl &&
-    new URL(slackCreateManifestUrl).searchParams.get('manifest_json');
+    createUrl && new URL(createUrl).searchParams.get('manifest_json');
   if (!encoded) return null;
   const manifestJson = JSON.stringify(JSON.parse(encoded), null, 2);
   return (
@@ -46,7 +44,7 @@ export function SlackManifestDrawer({
       <section className="grid min-w-0 grid-cols-1 gap-3">
         <div className="grid gap-1">
           <h2 className="m-0 text-[15px] font-medium text-text">
-            What {agent?.name || 'your employee'} will be allowed to do
+            What {employeeName || 'your employee'} will be allowed to do
           </h2>
           <p className="m-0 text-[13px] leading-5 text-text-secondary">
             These are the exact Slack permissions requested by the app.

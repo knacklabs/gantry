@@ -2689,6 +2689,11 @@
       "key": "SLACK-LIVE-1",
       "title": "Slack: show right away that the employee got the message and is working on it",
       "order": 179
+    },
+    {
+      "key": "SLACK-CREATE-GUIDE-1",
+      "title": "Connect Slack from Create AI employee with the same guided steps as onboarding",
+      "order": 180
     }
   ],
   "epics": [
