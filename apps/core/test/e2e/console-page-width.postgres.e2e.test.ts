@@ -13,7 +13,7 @@ import {
 
 // reason: the signed-in console and its detail pages require isolated Postgres.
 it.skipIf(!hasPostgresIntegrationDatabase)(
-  'item 1 aligns console pages and details at 1240px and fits them on a phone',
+  'console pages and details fill the full content area on wide screens and fit a phone',
   () =>
     withSignedInConsole(async ({ page, runtime, origin }) => {
       const now = new Date().toISOString();
@@ -85,6 +85,14 @@ it.skipIf(!hasPostgresIntegrationDatabase)(
         'runtime/capacity': 'Capacity',
         'runtime/memory': 'Memory engine',
       };
+      // Only detail pages have a parent link, so only they show a breadcrumb.
+      const detailPrefixes = [
+        'agents/',
+        'people/',
+        'channel-accounts/',
+        'conversations/',
+        'jobs/',
+      ];
       const container = page.locator('[data-slot="page-container"]');
       for (const viewport of [
         { width: 1920, height: 1000 },
@@ -103,7 +111,7 @@ it.skipIf(!hasPostgresIntegrationDatabase)(
             exact: true,
           });
           await title.waitFor({ timeout: 10_000 });
-          if (route.includes('/')) {
+          if (detailPrefixes.some((prefix) => route.startsWith(prefix))) {
             expect(
               await title.locator('[aria-current="page"]').textContent(),
               route,
@@ -132,9 +140,30 @@ it.skipIf(!hasPostgresIntegrationDatabase)(
           first ??= { ...box, gap };
           expect(gap, route).toBe(first.gap);
           expect(box.x, route).toBe(first.x);
-          expect(box.width, route).toBe(
-            viewport.width === 1920 ? 1240 : first.width,
-          );
+          if (viewport.width === 1920) {
+            const available = await container.evaluate((el) => {
+              const parent = el.parentElement;
+              if (!parent) throw new Error('Page container has no parent');
+              const style = getComputedStyle(parent);
+              return (
+                parent.clientWidth -
+                parseFloat(style.paddingLeft) -
+                parseFloat(style.paddingRight)
+              );
+            });
+            expect(box.width, route).toBeGreaterThan(1240);
+            expect(box.width, route).toBeCloseTo(available, 0);
+            const proseWidths = await container
+              .locator(':scope > header p')
+              .evaluateAll((nodes) =>
+                nodes.map((node) => node.getBoundingClientRect().width),
+              );
+            for (const width of proseWidths) {
+              expect(width, route).toBeLessThanOrEqual(768);
+            }
+          } else {
+            expect(box.width, route).toBe(first.width);
+          }
           expect(box.x + box.width, route).toBeLessThanOrEqual(viewport.width);
           expect(
             await page.evaluate(() => document.documentElement.scrollWidth),
