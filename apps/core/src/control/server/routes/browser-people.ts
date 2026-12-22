@@ -23,7 +23,11 @@ const PeopleQuerySchema = z
   })
   .strict();
 
+/** Hosted Console sign-in aliases; not a chat app. */
+const CONSOLE_SIGN_IN_PROVIDER = 'oidc';
+
 function providerLabel(provider: string): string {
+  if (provider === CONSOLE_SIGN_IN_PROVIDER) return 'Console sign-in';
   return getProvider(provider)?.label ?? provider;
 }
 

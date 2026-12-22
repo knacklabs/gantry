@@ -11,7 +11,7 @@ export type PersonWork = {
   provider: string;
   providerLabel: string;
   workspaceName: string;
-  channelName: string | null;
+  channelName: string;
   channelKind: string;
   role: PersonRole;
   lastActiveAt: string | null;

@@ -37,7 +37,7 @@ export interface PersonWorkRecord {
   agentName: string;
   provider: string;
   workspaceName: string;
-  channelName: string | null;
+  channelName: string;
   channelKind: string;
   role: 'approver' | 'member';
   lastActiveAt: string | null;

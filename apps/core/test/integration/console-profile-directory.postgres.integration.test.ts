@@ -332,7 +332,7 @@ maybeDescribe('Console profile editors and directory (Postgres)', () => {
       role: 'member',
       work: [],
       lastActiveAt: null,
-      aliases: [{ provider: 'oidc' }],
+      aliases: [{ provider: 'oidc', providerLabel: 'Console sign-in' }],
     });
     const channel = {
       provider: 'slack',
@@ -343,7 +343,7 @@ maybeDescribe('Console profile editors and directory (Postgres)', () => {
     };
     const direct = {
       ...channel,
-      channelName: null,
+      channelName: 'Direct message',
       channelKind: 'direct',
     };
     const approver = listed.get(seeded.approver.id)!;
@@ -352,14 +352,8 @@ maybeDescribe('Console profile editors and directory (Postgres)', () => {
       lastActiveAt: seeded.approverDirectAt,
       aliases: [{ provider: 'slack', providerLabel: 'Slack' }],
     });
+    // Approver entries first, then the newest activity, then employee name.
     expect(approver.work).toEqual([
-      {
-        ...direct,
-        agentId: donna.id,
-        agentName: donna.name,
-        role: 'member',
-        lastActiveAt: seeded.approverDirectAt,
-      },
       {
         ...channel,
         agentId: donna.id,
@@ -373,6 +367,13 @@ maybeDescribe('Console profile editors and directory (Postgres)', () => {
         agentName: harvey.name,
         role: 'approver',
         lastActiveAt: seeded.approverChannelAt,
+      },
+      {
+        ...direct,
+        agentId: donna.id,
+        agentName: donna.name,
+        role: 'member',
+        lastActiveAt: seeded.approverDirectAt,
       },
     ]);
     const member = listed.get(seeded.member.id)!;

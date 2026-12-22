@@ -11,6 +11,11 @@ export interface PersonWork {
   lastActiveAt: string | null;
 }
 
+function channelName(kind: string, title: string | null): string {
+  if (kind === 'direct') return 'Direct message';
+  return title ?? 'Unnamed channel';
+}
+
 /**
  * Reads, for at most one page of people, which AI employees each person works
  * with: one entry per conversation and employee where the person wrote or is
@@ -36,7 +41,13 @@ export async function listPersonWork(
       lastActiveAt: max(p.updatedAt),
     })
     .from(p)
-    .where(and(eq(p.appId, appId), inArray(p.userId, personIds)))
+    .where(
+      and(
+        eq(p.appId, appId),
+        eq(p.status, 'active'),
+        inArray(p.userId, personIds),
+      ),
+    )
     .groupBy(p.userId, p.conversationId);
   const approvals = await db
     .selectDistinct({ personId: a.personId, conversationId: a.conversationId })
@@ -119,16 +130,18 @@ export async function listPersonWork(
         agentName: install.agentName,
         provider: install.provider,
         workspaceName: install.workspaceName,
-        channelName: install.channelName,
+        channelName: channelName(install.channelKind, install.channelName),
         channelKind: install.channelKind,
         role: link.role,
         lastActiveAt: link.lastActiveAt,
       });
     }
+    // Approver entries first, then the newest activity, then employee name.
     person.work.sort(
       (left, right) =>
-        left.agentName.localeCompare(right.agentName) ||
-        (left.channelName ?? '').localeCompare(right.channelName ?? ''),
+        Number(right.role === 'approver') - Number(left.role === 'approver') ||
+        (right.lastActiveAt ?? '').localeCompare(left.lastActiveAt ?? '') ||
+        left.agentName.localeCompare(right.agentName),
     );
   }
   return result;

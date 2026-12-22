@@ -29,10 +29,26 @@ const listFormat = new Intl.ListFormat('en', {
   type: 'conjunction',
 });
 
+const CONSOLE_SIGN_IN_PROVIDER = 'oidc';
+
 function accountLine(person: BrowserPersonDirectoryItem) {
-  const labels = [...new Set(person.aliases.map((a) => a.providerLabel))];
-  if (labels.length === 0) return null;
-  return `${listFormat.format(labels)} ${labels.length === 1 ? 'account' : 'accounts'}`;
+  const chatApps = [
+    ...new Set(
+      person.aliases
+        .filter((alias) => alias.provider !== CONSOLE_SIGN_IN_PROVIDER)
+        .map((alias) => alias.providerLabel),
+    ),
+  ];
+  const parts = chatApps.length
+    ? [
+        `${listFormat.format(chatApps)} ${chatApps.length === 1 ? 'account' : 'accounts'}`,
+      ]
+    : [];
+  const signIn = person.aliases.find(
+    (alias) => alias.provider === CONSOLE_SIGN_IN_PROVIDER,
+  );
+  if (signIn) parts.push(signIn.providerLabel);
+  return parts.join(' · ') || null;
 }
 
 function approverEmployeeNames(person: BrowserPersonDirectoryItem) {
@@ -105,9 +121,9 @@ export function PeopleRoute() {
     ['all', 'All chat apps'],
     [search.provider, search.provider],
     ...people.flatMap((person) =>
-      person.aliases.map(
-        (alias) => [alias.provider, alias.providerLabel] as const,
-      ),
+      person.aliases
+        .filter((alias) => alias.provider !== CONSOLE_SIGN_IN_PROVIDER)
+        .map((alias) => [alias.provider, alias.providerLabel] as const),
     ),
   ]);
   const query = search.q.trim().toLowerCase();
