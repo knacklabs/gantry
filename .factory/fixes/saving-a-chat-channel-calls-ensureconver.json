@@ -1,0 +1,23 @@
+{
+  "accounting_since": "2026-12-22T08:28:58.348300+00:00",
+  "base": "5a001fe0b150769a4d7f8df03a55f0b449afa0e4",
+  "branch": "fix/saving-a-chat-channel-calls-ensureconver",
+  "done_when": "Saving channel metadata for a provider account that has no agent folder creates no new agent, an integration test sees no agent named after the provider, and the provider account existing agent stays unchanged.",
+  "fix_kind": "backend",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "scope": [
+    "apps/core/src/adapters/storage/postgres/repositories/canonical-graph-repository.postgres.ts",
+    "apps/core/test/integration/canonical-conversation-save-agents.postgres.integration.test.ts"
+  ],
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-22T08:28:58.324551+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true,
+  "why": "Saving a chat channel calls ensureConversation without an agent folder, which then runs ensureAgent with the provider id and creates a stray AI employee such as agent:slack that shows in the Console employee lists."
+}
