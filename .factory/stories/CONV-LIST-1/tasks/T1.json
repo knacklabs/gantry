@@ -2,12 +2,25 @@
   "accounting_since": "2026-12-22T16:29:11.700346+00:00",
   "branch": "task/CONV-LIST-1-T1",
   "human_touches": 0,
-  "status": "started",
+  "round": 1,
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-22T16:29:11.675679+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-22T16:29:29.138374+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
-  "touch_tracking": true
+  "stuck": {
+    "close": null,
+    "head": "4e815431807e117c0273893639444342b51f07c9",
+    "keys": {},
+    "round": null
+  },
+  "touch_tracking": true,
+  "worker": "claude"
 }
