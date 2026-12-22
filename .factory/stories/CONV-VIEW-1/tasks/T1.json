@@ -1,0 +1,111 @@
+{
+  "accounting_since": "2026-12-22T18:17:32.329880+00:00",
+  "branch": "task/CONV-VIEW-1-T1",
+  "human_touches": 0,
+  "known": [],
+  "review": {
+    "branch_diff": "eb949c71bd8bf1150330bbfc816fe5373381163ea6885ac2d5e07df1521ec3ad",
+    "changed": "826c61b9d6736110a081dc625175364e3ed19b52dda1eed018edcc0da8a1dc39",
+    "commit": "28ca7ad9d940c85da87a02f831b84f690d12c5f4",
+    "dismissals": [],
+    "finding_numbers": {},
+    "findings": [],
+    "id": "1aaa08a5-6d8e-4fe0-899b-0572613af15f",
+    "last_finding_number": 0,
+    "mechanical": true,
+    "review_inputs": {
+      "cited": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "product": "9165deb0c127f0d2e2a9972864885a5d13f2259650567f4e79280bce06f74c7e",
+      "proof": "298fe7c7d257d1bfc566ff88fc479f61aceb5ef2f1d17e2886c145a86325d5be",
+      "requirements": "c0171d422f1478669e8e75a600659cf8793d4db719300da19c8779c35476e538",
+      "review_level": "P1",
+      "tests_workflows": "4709cbc78271155b0ed56bb7235efe5563c0f877b1c0b319de34536bb1bdc1fc"
+    },
+    "skipped": {
+      "by": "Ashirwad Shetye",
+      "reason": "Independent reader review found no findings; Claude CLI signed out"
+    },
+    "status": "clean"
+  },
+  "round": 1,
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-22T12:51:37.804816+00:00",
+      "dependency": "ATTN-1/T4",
+      "ended_at": "2026-12-22T13:24:24Z",
+      "phase": "pre_start",
+      "step": "dependency wait",
+      "wait_id": "89197b89-0bf7-4a82-a5d6-eed0a0fb7f8f"
+    },
+    {
+      "at": "2026-12-22T12:51:42.175193+00:00",
+      "dependency": "ATTN-1/T3",
+      "ended_at": "2026-12-22T13:12:58+00:00",
+      "phase": "pre_start",
+      "step": "dependency wait",
+      "wait_id": "7d8aad27-31f8-47f3-bdf9-2139f34c0cdd"
+    },
+    {
+      "at": "2026-12-22T12:51:42.175227+00:00",
+      "dependency": "ATTN-1/T4",
+      "ended_at": "2026-12-22T13:24:24Z",
+      "phase": "pre_start",
+      "step": "dependency wait",
+      "wait_id": "8172906c-8bbe-48a6-aa8d-56f8073970e8"
+    },
+    {
+      "at": "2026-12-22T13:25:36.137650+00:00",
+      "dependency": "ATTN-1/T5",
+      "ended_at": "2026-12-22T15:34:36Z",
+      "phase": "pre_start",
+      "step": "dependency wait",
+      "wait_id": "85ed3dbe-29e0-4ae1-ad9c-1faee3a81a0a"
+    },
+    {
+      "at": "2026-12-22T15:50:33.394015+00:00",
+      "dependency": "ATTN-2/T1",
+      "ended_at": "2026-12-22T16:46:24+00:00",
+      "phase": "pre_start",
+      "step": "dependency wait",
+      "wait_id": "f5d17363-e4b3-46bd-9a9a-75736c785456"
+    },
+    {
+      "at": "2026-12-22T15:55:58.912701+00:00",
+      "dependency": "CHAT-NOTES-1/T1",
+      "ended_at": "2026-12-22T17:12:18Z",
+      "phase": "pre_start",
+      "step": "dependency wait",
+      "wait_id": "e5de1efa-9ca8-448e-8a74-6b857d7bbae9"
+    },
+    {
+      "at": "2026-12-22T16:35:05.720828+00:00",
+      "dependency": "CONV-LIST-1/T1",
+      "ended_at": "2026-12-22T18:16:17Z",
+      "phase": "pre_start",
+      "step": "dependency wait",
+      "wait_id": "74be8880-1d0f-4442-8b51-f4be459e5ccd"
+    },
+    {
+      "at": "2026-12-22T18:17:32.306974+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-22T18:17:58.578295+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-22T18:33:39.986697+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": null,
+    "head": "d3a4c38a8a084a6e825ff628fe1f0be53fb53234",
+    "keys": {},
+    "round": null
+  },
+  "touch_tracking": true,
+  "worker": "claude"
+}

@@ -255,29 +255,53 @@ export const conversationsQuery = queryOptions({
   },
 });
 
-type ConversationMessage = {
+export type ConversationMessage = {
   id: string;
   sender: string;
+  senderKind: 'agent' | 'person';
+  isApprover: boolean;
+  agentName: string | null;
   createdAt: string;
   text: string;
 };
 
-export function conversationMessagesQuery(conversationId: string) {
+export type ConversationMessagesPage = {
+  messages: ConversationMessage[];
+  hasMore: boolean;
+};
+
+export type ConversationMessageRange = { from?: string; to?: string };
+
+export function conversationMessagesQuery(
+  conversationId: string,
+  range: ConversationMessageRange = {},
+) {
   return queryOptions({
     queryKey: [
       ...operationsQueryKeys.conversations(),
       conversationId,
       'messages',
+      range,
     ],
     staleTime: 0,
-    queryFn: async ({ signal }): Promise<ConversationMessage[]> => {
+    // A new range keeps this conversation's old messages on screen until its
+    // own arrive; another conversation's messages are never shown.
+    placeholderData: (
+      previous: ConversationMessagesPage | undefined,
+      previousQuery,
+    ) =>
+      previousQuery?.queryKey.includes(conversationId) ? previous : undefined,
+    queryFn: async ({ signal }): Promise<ConversationMessagesPage> => {
+      const params = new URLSearchParams();
+      if (range.from) params.set('from', range.from);
+      if (range.to) params.set('to', range.to);
+      const query = params.size ? `?${params}` : '';
       const response = await browserFetch(
-        `/ui/api/conversations/${encodeURIComponent(conversationId)}/messages`,
+        `/ui/api/conversations/${encodeURIComponent(conversationId)}/messages${query}`,
         { signal },
       );
       if (!response.ok) throw new Error('Messages could not be loaded.');
-      return ((await response.json()) as { messages: ConversationMessage[] })
-        .messages;
+      return (await response.json()) as ConversationMessagesPage;
     },
   });
 }

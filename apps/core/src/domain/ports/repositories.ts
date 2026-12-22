@@ -313,6 +313,10 @@ export interface MessageRepository {
     conversationId: ConversationId;
     threadId?: ConversationThreadId;
     after?: string;
+    /** Only messages created at or after this time. */
+    from?: string;
+    /** Only messages created before this time. */
+    to?: string;
     limit?: number;
   }): Promise<Message[]>;
   /**

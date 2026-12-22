@@ -11,6 +11,7 @@ import {
 import { PageState } from '../../../ui/compositions/page-state';
 import { Panel } from '../../../ui/compositions/panel';
 import { StatusBadge } from '../../../ui/compositions/status-badge';
+import { MessageSender } from '../components/message-sender';
 import {
   conversationMessagesQuery,
   conversationsQuery,
@@ -66,14 +67,20 @@ export function ConversationDetailRoute() {
             title="Recent messages"
             description="Up to 50 messages, oldest first."
           >
-            {messages.data.length ? (
+            {messages.data.messages.length ? (
               <div className="divide-y divide-border">
-                {messages.data.map((message) => (
+                {messages.data.messages.map((message) => (
                   <article className="grid gap-2 px-5 py-4" key={message.id}>
                     <div className="flex flex-wrap items-center justify-between gap-3">
-                      <span className="text-ui font-medium text-text">
-                        {message.sender}
-                      </span>
+                      <MessageSender
+                        kind={message.senderKind}
+                        name={
+                          message.senderKind === 'agent'
+                            ? (message.agentName ?? 'AI employee')
+                            : message.sender
+                        }
+                        approver={message.isApprover}
+                      />
                       <time
                         className="text-meta text-text-secondary tabular-nums"
                         dateTime={message.createdAt}
