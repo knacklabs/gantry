@@ -82,7 +82,10 @@ export function AgentsRoute() {
         label="Search AI employees"
         placeholder="Name, role, channel or model"
         value={search}
-        onChange={setSearch}
+        onChange={(value) => {
+          setSearch(value);
+          pager.onPageChange(1);
+        }}
       />
       {hasError ? (
         <PageState

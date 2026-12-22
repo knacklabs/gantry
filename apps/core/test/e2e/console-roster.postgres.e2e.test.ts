@@ -2,7 +2,12 @@ import { expect, it } from 'vitest';
 import { withSignedInConsole } from '../harness/signed-in-console.js';
 import { checkScreen } from '../../../../.forge/design/render-check.mjs';
 import { PostgresPersonIdentityRepository } from '@core/adapters/storage/postgres/repositories/person-identity-repository.postgres.js';
-import type { AgentId } from '@core/domain/agent/agent.js';
+import { DEFAULT_LLM_PROFILE_ID } from '@core/adapters/storage/postgres/seeds.js';
+import type {
+  AgentConfigVersionId,
+  AgentId,
+  LlmProfileId,
+} from '@core/domain/agent/agent.js';
 import type { AppId } from '@core/domain/app/app.js';
 import type {
   ProviderAccountId,
@@ -259,10 +264,40 @@ it.skipIf(!hasPostgresIntegrationDatabase)(
 
 // reason: the Console reads its employee directory from Postgres.
 it.skipIf(!hasPostgresIntegrationDatabase)(
-  'Roster search narrows employees by name or channel',
+  'Roster search narrows employees by name, role, channel or model',
   () =>
     withSignedInConsole(async ({ page, runtime, origin }) => {
       const { lastAgent } = await seedRoster(runtime);
+      const configVersionId =
+        'agent:roster-specialist:config' as AgentConfigVersionId;
+      await runtime.repositories.agents.saveAgent({
+        id: 'agent:roster-specialist' as AgentId,
+        appId: 'default' as AppId,
+        name: 'Quartz specialist',
+        status: 'active',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      });
+      await runtime.repositories.agentConfigs.saveConfigVersion({
+        id: configVersionId,
+        appId: 'default' as AppId,
+        agentId: 'agent:roster-specialist' as AgentId,
+        version: 1,
+        promptProfileRef: 'default',
+        llmProfileId: DEFAULT_LLM_PROFILE_ID as LlmProfileId,
+        modelAliasSnapshot: 'basalt-model',
+        roleSnapshot: { displayName: 'Compliance reviewer', prompt: 'Review.' },
+        toolIds: [],
+        skillIds: [],
+        permissionPolicyIds: [],
+        createdAt: new Date().toISOString(),
+      });
+      await runtime.repositories.agents.saveAgent({
+        ...(await runtime.repositories.agents.getAgent(
+          'agent:roster-specialist' as AgentId,
+        ))!,
+        currentConfigVersionId: configVersionId,
+      });
       await page.goto(`${origin}/ui/agents`);
       const table = page.getByRole('table', { name: 'Roster' });
       await table.getByText('Roster employee 001').waitFor();
@@ -272,6 +307,18 @@ it.skipIf(!hasPostgresIntegrationDatabase)(
           .getByRole('link')
           .allInnerTexts()
           .then((texts) => texts.map((text) => text.split('\n')[0]));
+
+      // A search from a later page starts again on the first page of matches.
+      await page.getByRole('button', { name: 'Next page' }).click();
+      await page.getByText('Page 2 of 11').waitFor();
+      await search.fill('roster employee');
+      await page.getByText('Page 1 of 11').waitFor();
+      expect((await names())[0]).toBe('Roster employee 001');
+
+      for (const term of ['compliance', 'basalt']) {
+        await search.fill(term);
+        await expect.poll(names).toEqual(['Quartz specialist']);
+      }
 
       await search.fill('zulu');
       await expect.poll(names).toEqual([lastAgent.name]);
