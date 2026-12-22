@@ -2,14 +2,33 @@ import { queryOptions } from '@tanstack/react-query';
 
 import { browserFetch } from '../../lib/auth/browser-auth';
 
+export type PersonRole = 'approver' | 'member';
+
+/** One AI employee in one conversation the person writes in or approves in. */
+export type PersonWork = {
+  agentId: string;
+  agentName: string;
+  provider: string;
+  providerLabel: string;
+  workspaceName: string;
+  channelName: string | null;
+  channelKind: string;
+  role: PersonRole;
+  lastActiveAt: string | null;
+};
+
 export type BrowserPersonDirectoryItem = {
   id: string;
   kind: 'human' | 'service';
   displayName: string;
   status: 'active' | 'disabled' | 'archived';
+  role: PersonRole;
+  lastActiveAt: string | null;
+  work: PersonWork[];
   aliases: Array<{
     id: string;
     provider: string;
+    providerLabel: string;
     displayName: string | null;
     verificationStatus: 'verified' | 'unverified' | 'retired';
   }>;

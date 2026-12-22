@@ -1,4 +1,4 @@
-import { and, count, desc, eq, inArray, lt, or } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, lt, notExists, or } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import type {
@@ -13,6 +13,7 @@ import {
   toAlias,
   toPerson,
 } from './person-identity-mappers.postgres.js';
+import { listPersonWork } from './person-identity-work.postgres.js';
 
 type Db = NodePgDatabase<typeof pgSchema>;
 
@@ -30,10 +31,38 @@ export async function listPeoplePage(
         ),
       )
     : undefined;
+  // The People page lists real people: no AI employee rows (live or left by a
+  // deleted employee) and not the shared local console sign-in account.
+  const realPeoplePredicate = input.forPeoplePage
+    ? and(
+        eq(pgSchema.usersPostgres.kind, 'human'),
+        notExists(
+          db
+            .select({ id: pgSchema.userAliasesPostgres.id })
+            .from(pgSchema.userAliasesPostgres)
+            .where(
+              and(
+                eq(pgSchema.userAliasesPostgres.appId, appId),
+                eq(
+                  pgSchema.userAliasesPostgres.userId,
+                  pgSchema.usersPostgres.id,
+                ),
+                eq(pgSchema.userAliasesPostgres.provider, 'local_console'),
+              ),
+            ),
+        ),
+      )
+    : undefined;
   const rows = await db
     .select()
     .from(pgSchema.usersPostgres)
-    .where(and(eq(pgSchema.usersPostgres.appId, appId), cursorPredicate))
+    .where(
+      and(
+        eq(pgSchema.usersPostgres.appId, appId),
+        cursorPredicate,
+        realPeoplePredicate,
+      ),
+    )
     .orderBy(
       desc(pgSchema.usersPostgres.updatedAt),
       desc(pgSchema.usersPostgres.id),
@@ -97,11 +126,20 @@ export async function listPeoplePage(
     countsByPerson.set(row.personId, counts);
   }
 
+  const workByPerson = input.forPeoplePage
+    ? await listPersonWork(db, appId, personIds)
+    : undefined;
+
   const last = users.at(-1)!;
   return {
-    people: users.map((user) =>
-      toPerson(user, aliasesByPerson.get(user.id), countsByPerson.get(user.id)),
-    ),
+    people: users.map((user) => ({
+      ...toPerson(
+        user,
+        aliasesByPerson.get(user.id),
+        countsByPerson.get(user.id),
+      ),
+      ...workByPerson?.get(user.id),
+    })),
     nextCursor: hasNextPage
       ? { updatedAt: last.updatedAt, personId: last.id }
       : null,

@@ -22,6 +22,10 @@ import {
   hasPostgresIntegrationDatabase,
   type PostgresIntegrationRuntime,
 } from '../harness/postgres-integration-runtime.js';
+import {
+  seedPeopleRoles,
+  type PeopleRolesFixture,
+} from '../harness/people-roles-seed.js';
 
 const APP_ID = 'default' as AppId;
 const PEOPLE_API_PATH = '/ui/api/people';
@@ -62,9 +66,10 @@ async function seedPeople(
   });
   if (!last.personId) throw new Error('The seeded last person has no id.');
 
-  // Put all seeded people on a stable first-page boundary. The local-console
-  // administrator is created by the real browser sign-in after this and may
-  // add one extra record without changing which seeded person is last.
+  // Put all seeded people on a stable first-page boundary. Rows made later
+  // (the role people, the AI employees' service rows and the local console
+  // row from the browser sign-in) are newer. The People page hides the
+  // service and local console rows, so the last person stays on page 2.
   await runtime.service.pool.query(
     `UPDATE users
         SET updated_at = CASE
@@ -83,6 +88,13 @@ async function seedPeople(
   return { lastPersonId: last.personId, lastPersonName: LAST_PERSON_NAME };
 }
 
+/** The roles story seed, made after seedPeople so its people are newer. */
+async function seedRoles(
+  runtime: PostgresIntegrationRuntime,
+): Promise<PeopleRolesFixture> {
+  return seedPeopleRoles(runtime, { appId: APP_ID });
+}
+
 async function readDirectoryPage(response: Response): Promise<DirectoryPage> {
   return (await response.json()) as DirectoryPage;
 }
@@ -96,12 +108,14 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
     let browser: Browser;
     let origin: string;
     let seeded: SeededPeople;
+    let roles: PeopleRolesFixture;
 
     beforeAll(async () => {
       runtime = await createPostgresIntegrationRuntime({
         schemaPrefix: 'console_people',
       });
       seeded = await seedPeople(runtime);
+      roles = await seedRoles(runtime);
 
       const { _setRuntimeStorageForTest } =
         await import('@core/adapters/storage/postgres/runtime-store.js');
@@ -201,9 +215,12 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         ).toBe(true);
         const total = firstPage.people.length + secondPage.people.length;
         await page
-          .getByText(`${total} of ${total} recorded identities shown`, {
-            exact: true,
-          })
+          .getByText(
+            `${total} of ${total} people shown. Approvers answer an AI employee's approval requests in their channel.`,
+            {
+              exact: true,
+            },
+          )
           .waitFor();
 
         const search = page.getByRole('textbox', { name: 'Search people' });
@@ -214,7 +231,10 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         });
         await lastPersonLink.waitFor();
         await page
-          .getByText(`1 of ${total} recorded identities shown`, { exact: true })
+          .getByText(
+            `1 of ${total} people shown. Approvers answer an AI employee's approval requests in their channel.`,
+            { exact: true },
+          )
           .waitFor();
 
         await lastPersonLink.click();
@@ -296,11 +316,13 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           .getByRole('alert')
           .getByRole('button', { name: 'Retry', exact: true })
           .waitFor();
-        await page.getByRole('link', { name: /Local console/ }).waitFor();
+        // The local console row is no longer listed; wait for a seeded person.
+        await page
+          .getByRole('link', { name: /Recorded person/ })
+          .first()
+          .waitFor();
         expect(
-          await page
-            .getByText(/^\d+ of \d+ recorded identities shown$/)
-            .count(),
+          await page.getByText(/^\d+ of \d+ people shown\. /).count(),
         ).toBe(0);
         expect(directoryRequests).toHaveLength(2);
         expect(repeatedCursor).not.toBeNull();
@@ -313,9 +335,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           .getByRole('alert')
           .getByRole('button', { name: 'Retry', exact: true })
           .click();
-        await page
-          .getByText(/^\d+ of \d+ recorded identities shown$/)
-          .waitFor();
+        await page.getByText(/^\d+ of \d+ people shown\. /).waitFor();
         await alert.waitFor({ state: 'hidden' });
         expect(directoryRequests).toHaveLength(4);
         expect(
@@ -332,6 +352,115 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           .waitFor();
       } finally {
         await page.unroute(routePattern);
+        await context.close();
+      }
+    }, 90_000);
+
+    async function searchPeople(page: Page, text: string) {
+      const search = page.getByRole('textbox', { name: 'Search people' });
+      const button = page.getByRole('button', { name: 'Search', exact: true });
+      // The draft resyncs to the address after each search, so retry the
+      // fill and submit until this query is in the address.
+      await expect
+        .poll(
+          async () => {
+            await search.fill(text);
+            await button.click();
+            return new URL(page.url()).searchParams.get('q');
+          },
+          { timeout: 10_000 },
+        )
+        .toBe(text);
+      await page
+        .getByText(new RegExp(`^\\d+ of \\d+ people shown\\. `))
+        .waitFor();
+    }
+
+    function personLink(page: Page, name: string) {
+      // Person links only: AI employee chips in the row link to /agents/.
+      return page.locator('a[href*="/people/"]', { hasText: name });
+    }
+
+    function personRow(page: Page, name: string) {
+      return page.getByRole('row').filter({
+        has: page.locator('a[href*="/people/"]', { hasText: name }),
+      });
+    }
+
+    it('item 1 lists only real people and hides AI employees, the console account and deleted employees', async () => {
+      const { context, page } = await openAuthenticatedPage();
+      try {
+        const responses: Response[] = [];
+        page.on('response', (response) => {
+          if (new URL(response.url()).pathname === PEOPLE_API_PATH)
+            responses.push(response);
+        });
+        await page.goto(`${origin}/ui/people`);
+        await page.getByText(/^\d+ of \d+ people shown\. /).waitFor();
+
+        for (const person of [roles.approver, roles.member, roles.hosted]) {
+          await searchPeople(page, person.name);
+          await expect
+            .poll(() =>
+              personLink(page, person.name).first().getAttribute('href'),
+            )
+            .toContain(`/people/${encodeURIComponent(person.id)}`);
+        }
+        for (const name of [
+          ...roles.employees.map((employee) => employee.name),
+          roles.deletedEmployee.name,
+          'Local console',
+        ]) {
+          await searchPeople(page, name);
+          expect(await personLink(page, name).count(), name).toBe(0);
+        }
+
+        const texts = await Promise.all(responses.map((r) => r.text()));
+        for (const id of [...roles.servicePersonIds, 'local-console:default'])
+          for (const text of texts) expect(text).not.toContain(`"${id}"`);
+      } finally {
+        await context.close();
+      }
+    }, 90_000);
+
+    it('item 2 shows Approver for the employees the role applies to', async () => {
+      const { context, page } = await openAuthenticatedPage();
+      try {
+        await page.goto(`${origin}/ui/people`);
+        await searchPeople(page, roles.approver.name);
+        const row = personRow(page, roles.approver.name);
+        const [donna, harvey] = roles.employees;
+        await row.getByText('Approver', { exact: true }).waitFor();
+        await row
+          .getByText(`for ${donna.name} and ${harvey.name}`, { exact: true })
+          .waitFor();
+        await row.getByRole('link', { name: harvey.name }).waitFor();
+        await row.getByRole('link', { name: donna.name }).click();
+        await page.waitForURL(
+          (url) =>
+            url.pathname === `/ui/agents/${encodeURIComponent(donna.id)}`,
+        );
+      } finally {
+        await context.close();
+      }
+    }, 90_000);
+
+    it('item 5 shows a person who approves in no channel as Member', async () => {
+      const { context, page } = await openAuthenticatedPage();
+      try {
+        await page.goto(`${origin}/ui/people`);
+        await searchPeople(page, roles.member.name);
+        const member = personRow(page, roles.member.name);
+        await member.getByText('Member', { exact: true }).waitFor();
+        await member
+          .getByRole('link', { name: roles.employees[0].name })
+          .waitFor();
+
+        await searchPeople(page, roles.hosted.name);
+        const hosted = personRow(page, roles.hosted.name);
+        await hosted.getByText('Member', { exact: true }).waitFor();
+        await hosted.getByText('None yet', { exact: true }).waitFor();
+      } finally {
         await context.close();
       }
     }, 90_000);

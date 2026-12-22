@@ -15,79 +15,84 @@ import {
   ConsoleSearch,
   useSearchDraft,
 } from '../../../ui/compositions/console-search';
-import { Badge } from '../../../ui/primitives/badge';
 import { Button } from '../../../ui/primitives/button';
 import {
   type BrowserPersonDirectoryItem,
   peopleDirectoryQuery,
 } from '../people-queries';
 import { peopleSearchSchema } from '../people-search';
+import { EmployeeChips } from '../components/employee-chips';
+import { PersonRoleBadge } from '../components/person-role-badge';
+
+const listFormat = new Intl.ListFormat('en', {
+  style: 'long',
+  type: 'conjunction',
+});
+
+function accountLine(person: BrowserPersonDirectoryItem) {
+  const labels = [...new Set(person.aliases.map((a) => a.providerLabel))];
+  if (labels.length === 0) return null;
+  return `${listFormat.format(labels)} ${labels.length === 1 ? 'account' : 'accounts'}`;
+}
+
+function approverEmployeeNames(person: BrowserPersonDirectoryItem) {
+  return [
+    ...new Set(
+      person.work
+        .filter((work) => work.role === 'approver')
+        .map((work) => work.agentName),
+    ),
+  ].sort((left, right) => left.localeCompare(right));
+}
 
 const columns: ColumnDef<BrowserPersonDirectoryItem>[] = [
   {
     accessorKey: 'displayName',
     header: 'Person',
     cell: ({ row: { original: person } }) => (
-      <Link
-        className="grid min-h-9 content-center rounded-sm wrap-anywhere text-text no-underline hover:underline max-md:min-h-11"
-        to="/people/$personId"
-        params={{ personId: person.id }}
-      >
-        <span className="font-medium">{person.displayName}</span>
-        <span className="text-xs text-text-secondary">
-          {person.kind === 'service' ? 'Service identity' : 'Human'}
-        </span>
-      </Link>
+      <div className="grid gap-1">
+        <Link
+          className="grid min-h-9 content-center rounded-sm wrap-anywhere text-text no-underline hover:underline max-md:min-h-11"
+          to="/people/$personId"
+          params={{ personId: person.id }}
+        >
+          <span className="font-medium">{person.displayName}</span>
+          <span className="text-xs text-text-secondary">
+            {accountLine(person)}
+          </span>
+        </Link>
+        {person.status === 'active' ? null : (
+          <StatusBadge status={person.status} />
+        )}
+      </div>
     ),
   },
   {
-    id: 'aliases',
-    header: 'Provider identities',
-    enableSorting: false,
-    cell: ({ row: { original: person } }) =>
-      person.aliases.length ? (
-        <div className="flex flex-wrap gap-1">
-          {person.aliases.map((alias) => (
-            <Badge key={alias.id}>{alias.provider}</Badge>
-          ))}
-        </div>
-      ) : (
-        'None'
-      ),
+    accessorKey: 'role',
+    header: 'Role',
+    cell: ({ row: { original: person } }) => (
+      <PersonRoleBadge
+        role={person.role}
+        employeeNames={approverEmployeeNames(person)}
+      />
+    ),
   },
   {
-    id: 'verification',
-    header: 'Verification',
+    id: 'employees',
+    header: 'AI employees',
     enableSorting: false,
     cell: ({ row: { original: person } }) => (
-      <span className="text-xs">
-        {person.aliasCounts.verified ?? 0} verified ·{' '}
-        {person.aliasCounts.unverified ?? 0} unverified
-      </span>
+      <EmployeeChips work={person.work} />
     ),
-  },
-  {
-    accessorKey: 'status',
-    header: 'Status',
-    cell: ({ row: { original: person } }) => (
-      <StatusBadge status={person.status} />
-    ),
-  },
-  {
-    accessorKey: 'updatedAt',
-    header: 'Updated',
-    cell: ({ row: { original: person } }) =>
-      new Date(person.updatedAt).toLocaleDateString(),
   },
 ];
 
 const noPeople: BrowserPersonDirectoryItem[] = [];
 
-const statusOptions = [
-  { value: 'all', label: 'All statuses' },
-  { value: 'active', label: 'Active' },
-  { value: 'disabled', label: 'Disabled' },
-  { value: 'archived', label: 'Archived' },
+const roleOptions = [
+  { value: 'all', label: 'All roles' },
+  { value: 'approver', label: 'Approver' },
+  { value: 'member', label: 'Member' },
 ] as const;
 
 export function PeopleRoute() {
@@ -96,64 +101,67 @@ export function PeopleRoute() {
   const directory = useQuery(peopleDirectoryQuery);
   const people = directory.data?.people ?? noPeople;
   const complete = directory.data?.complete && !directory.isError;
-  const providers = new Set([
-    'all',
-    search.provider,
+  const providers = new Map<string, string>([
+    ['all', 'All chat apps'],
+    [search.provider, search.provider],
     ...people.flatMap((person) =>
-      person.aliases.map((alias) => alias.provider),
+      person.aliases.map(
+        (alias) => [alias.provider, alias.providerLabel] as const,
+      ),
     ),
   ]);
   const query = search.q.trim().toLowerCase();
-  const { provider, status } = search;
+  const { provider, role } = search;
   const visible = useMemo(
     () =>
       people.filter(
         (person) =>
           (provider === 'all' ||
             person.aliases.some((alias) => alias.provider === provider)) &&
-          (status === 'all' || person.status === status) &&
+          (role === 'all' || person.role === role) &&
           (!query ||
             person.displayName.toLowerCase().includes(query) ||
-            person.aliases.some((alias) =>
-              `${alias.provider} ${alias.displayName ?? ''}`
-                .toLowerCase()
-                .includes(query),
+            person.work.some((work) =>
+              work.agentName.toLowerCase().includes(query),
             )),
       ),
-    [people, provider, query, status],
+    [people, provider, query, role],
   );
 
   const draft = useSearchDraft(search.q);
 
   return (
     <PageContainer className="[&_[data-variant=success]]:text-status-attention dark:[&_[data-variant=success]]:text-status-success">
-      <PageHeader title="People" description="People your employees talk to." />
+      <PageHeader
+        title="People"
+        description="The people your AI employees work with, and what each one can do."
+      />
       <ConsoleSearch
         id="people-search"
         label="Search people"
-        placeholder="Name or provider identity"
+        placeholder="Name or AI employee"
         {...draft}
         onSubmit={(q) => void navigate({ search: { ...search, q, page: 1 } })}
       />
       <div className="grid items-end gap-3 max-md:[&_[role=combobox]]:min-h-11 md:grid-cols-[160px_180px]">
         <SelectField
-          label="Provider"
+          label="Chat app"
           value={search.provider}
           onValueChange={(provider) =>
             void navigate({ search: { ...search, provider, page: 1 } })
           }
-          options={Array.from(providers, (provider) => ({
-            value: provider,
-            label: provider === 'all' ? 'All providers' : provider,
+          options={Array.from(providers, ([value, label]) => ({
+            value,
+            label,
           }))}
         />
         <SelectField
-          label="Status"
-          value={search.status}
-          onValueChange={(status) =>
-            void navigate({ search: { ...search, status, page: 1 } })
+          label="Role"
+          value={search.role}
+          onValueChange={(role) =>
+            void navigate({ search: { ...search, role, page: 1 } })
           }
-          options={statusOptions}
+          options={roleOptions}
         />
       </div>
       <Panel
@@ -161,7 +169,7 @@ export function PeopleRoute() {
         title="People directory"
         description={
           complete
-            ? `${visible.length} of ${people.length} recorded identities shown`
+            ? `${visible.length} of ${people.length} people shown. Approvers answer an AI employee's approval requests in their channel.`
             : undefined
         }
         action={<Users size={17} aria-hidden="true" />}
@@ -216,7 +224,7 @@ export function PeopleRoute() {
             }
             isBusy={directory.isFetching}
             page={search.page}
-            filters={[search.q, provider, status]}
+            filters={[search.q, provider, role]}
             sort={search.sort}
             descending={search.desc}
             onPageChange={(page) =>
