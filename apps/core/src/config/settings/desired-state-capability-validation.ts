@@ -131,7 +131,8 @@ export async function validateDesiredStateCapabilityReferences(input: {
       ),
     ]) {
       const server = servers.get(serverId);
-      if (!server || server.appId !== appId || server.status !== 'active') {
+      // A disabled server stays attached as inactive; only a missing server is an error.
+      if (!server || server.appId !== appId) {
         errors.push(
           `agents.${folder}.sources.mcp_servers contains unavailable MCP server: ${serverId}`,
         );
