@@ -201,7 +201,7 @@ type PersistCall = [
   string,
   readonly unknown[],
   string,
-  { workingNotes?: string; workingSteps?: unknown[] },
+  { working_notes?: string; working_steps?: unknown[] },
 ];
 
 function makeSegmentBuffer(options: { streaming: boolean }) {
@@ -269,8 +269,8 @@ describe('new text segment after a tool call', () => {
     for (const call of calls) {
       expect(call[0]).toBe('The answer is 42.');
       expect(call[4]).toEqual({
-        workingNotes: 'Let me check.',
-        workingSteps: [{ label: 'Web search', status: 'done' }],
+        working_notes: 'Let me check.',
+        working_steps: [{ label: 'Web search', status: 'done' }],
       });
     }
   });
@@ -297,7 +297,10 @@ describe('new text segment after a tool call', () => {
     await buffer.appendRawOutput('Later reply.');
     await buffer.flushBufferedOutput('success-marker');
     expect(persistCalls().at(-1)?.[0]).toBe('Later reply.');
-    expect(persistCalls().at(-1)?.[4]).toEqual({});
+    expect(persistCalls().at(-1)?.[4]).toEqual({
+      working_notes: undefined,
+      working_steps: undefined,
+    });
   });
 
   it('sends only the final segment as one message, with the note as working notes, when the channel cannot stream', async () => {
@@ -336,6 +339,9 @@ describe('new text segment after a tool call', () => {
     expect(persistCalls().at(-1)?.[0]).toBe(
       'First part. Second part. Third part.',
     );
-    expect(persistCalls().at(-1)?.[4]).toEqual({});
+    expect(persistCalls().at(-1)?.[4]).toEqual({
+      working_notes: undefined,
+      working_steps: undefined,
+    });
   });
 });

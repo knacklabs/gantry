@@ -24,6 +24,8 @@ const STATUS_BY_PHASE: Readonly<Record<string, WorkingStepStatus>> = {
 // Words joined by a single underscore stay lower case ("Request access").
 function stepLabel(tool: string): string {
   const name = tool.split('(')[0] ?? '';
+  // Every Gantry browser tool shows as one "Browser" step label.
+  if (/^mcp__gantry__browser_/.test(name)) return 'Browser';
   const [head = '', ...words] = name.split(/(?<!_)_(?!_)/);
   return [humanizeTechnicalIdentifier(head), ...words]
     .join(' ')

@@ -4,7 +4,7 @@ import type { AppId } from '../../domain/app/app.js';
 import type { RuntimeEventPublishInput } from '../../domain/events/events.js';
 import { RUNTIME_EVENT_TYPES } from '../../domain/events/runtime-event-types.js';
 import type { WorkingStep } from '../../domain/messages/messages.js';
-import type { NewMessage } from '../../domain/types.js';
+import type { MessageSendOptions, NewMessage } from '../../domain/types.js';
 import { formatOutboundForChannel } from '../../messaging/router.js';
 import { nowIso } from '../../shared/time/datetime.js';
 import {
@@ -120,4 +120,17 @@ export function createConversationOutboundProjection(input: {
       }
     },
   };
+}
+
+/** Working notes and steps are saved for Gantry only; adapters never see them. */
+export function withoutWorkingRecord(
+  options: MessageSendOptions | undefined,
+): MessageSendOptions | undefined {
+  if (!options) return undefined;
+  const {
+    workingNotes: _workingNotes,
+    workingSteps: _workingSteps,
+    ...rest
+  } = options;
+  return rest;
 }

@@ -4,6 +4,7 @@ import type { WorkingStep } from '../domain/messages/messages.js';
 import type { StreamingChunkResult } from '../domain/messages/streaming-chunk-result.js';
 import type {
   MessageSendOptions,
+  NewMessage,
   StreamingChunkOptions,
 } from '../domain/types.js';
 import {
@@ -62,7 +63,7 @@ export function createGroupOutputBuffer(input: {
     deliveryStatus: 'sent' | 'partially_sent' | 'failed',
     receipts: readonly unknown[],
     generationId: string,
-    record: WorkingRecord,
+    record: Pick<NewMessage, 'working_notes' | 'working_steps'>,
   ) => Promise<void>;
   log: RuntimeLogger;
 }) {
@@ -137,7 +138,7 @@ export function createGroupOutputBuffer(input: {
           deliveryStatus,
           generationReceipts,
           generationId,
-          generationRecord,
+          savedRecord(),
         );
       }
       return settlement;
@@ -173,6 +174,11 @@ export function createGroupOutputBuffer(input: {
     resetHeldText();
   };
 
+  const savedRecord = () => ({
+    working_notes: generationRecord.workingNotes,
+    working_steps: generationRecord.workingSteps,
+  });
+
   const takeWorkingRecord = (): WorkingRecord => {
     const notes = workingNotes.snapshot()?.trim();
     const steps = workingSteps.take();
@@ -195,7 +201,8 @@ export function createGroupOutputBuffer(input: {
     if (!pendingOutputHasParts) return false;
     const terminal = options.terminal ?? true;
     const visibleOutput = pendingOutputVisible.snapshot();
-    const finalStreamDelta = heldStreamParts.join('') + streamSanitizer.finish();
+    const finalStreamDelta =
+      heldStreamParts.join('') + streamSanitizer.finish();
     const rawChars = pendingOutputRawChars;
     resetHeldText();
     const text = visibleOutput ? formatOutboundForChannel(visibleOutput) : '';
@@ -252,7 +259,7 @@ export function createGroupOutputBuffer(input: {
             deliveryStatus === 'none' ? 'failed' : deliveryStatus,
             generationReceipts,
             generationId,
-            generationRecord,
+            savedRecord(),
           );
           if (deliveryStatus === 'none') {
             // Also offer it to finalization's fallback: the run-wide sent flag
@@ -314,6 +321,28 @@ export function createGroupOutputBuffer(input: {
       return safeDelta.length > 0;
     },
     setHeldTextAside,
+    /** A failed turn's half-written text is a working note. A whole candidate
+     * the engine reports as its partial result (a reply that failed its
+     * response schema) is still delivered. */
+    settleErrorOutput: async (partialResult: unknown) => {
+      if (typeof partialResult === 'string')
+        await flushBufferedOutput('error-marker');
+      else setHeldTextAside();
+    },
+    /** A failed run's text is never posted. An error frame already set aside
+     * its own text, so text held after it (a retry in the same run) is still
+     * the reply. */
+    finishRun: async ({ failed }: { failed: boolean }) => {
+      if (failed) setHeldTextAside();
+      else await flushBufferedOutput('turn-complete');
+    },
+    /** Message options that also carry the notes and steps for this row. */
+    withWorkingRecord:
+      (build: typeof input.buildMessageOptions) =>
+      async (): Promise<MessageSendOptions> => ({
+        ...(await build()),
+        ...takeWorkingRecord(),
+      }),
     recordToolActivity: (events?: readonly AgentOutputRuntimeEvent[]) =>
       workingSteps.record(events),
     takeWorkingRecord,

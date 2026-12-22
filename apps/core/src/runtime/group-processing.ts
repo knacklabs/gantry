@@ -409,11 +409,9 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
         let hadError = false;
         let lastAgentError: string | undefined;
         const undeliveredGenerations: string[] = [];
-        // A turn must leave exactly one durable assistant record. Per-generation
-        // persistence is the primary path; this flag drives the finalization
-        // safety net below so a turn whose output never reached a `done` flush
-        // (transport-specific streaming paths do exist) is not left with the
-        // reply visible to the user but absent from GET /messages.
+        // A turn must leave exactly one durable assistant record. This flag
+        // drives the safety net below for output that never reached a `done`
+        // flush, so a visible reply is never absent from GET /messages.
         let persistedAnyGeneration = false;
         let streamedTranscriptDeliveryStatus:
           | 'none'
@@ -546,8 +544,7 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
               delivery_status: deliveryStatus,
               // Only claim a delivery time when something was actually delivered.
               delivered_at: deliveryStatus === 'failed' ? undefined : timestamp,
-              working_notes: record.workingNotes,
-              working_steps: record.workingSteps,
+              ...record,
             };
             await persistBotMessage(ops(), message, receipts).catch(
               (err: unknown) =>
@@ -559,7 +556,6 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
           },
           log: logger,
         });
-        const finalizeStreamingOutput = outputBuffer.flushBufferedOutput;
         let output: GroupAgentRunResult = 'error';
         const handleAgentOutput = async (result: AgentOutput) => {
           const isTurnCompleteMarker =
@@ -592,20 +588,14 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
                 : JSON.stringify(result.result);
             sawRawOutput = true;
             pendingIdleBoundary = true;
-            const heldVisibleText = outputBuffer.appendRawOutput(raw, {
+            const held = outputBuffer.appendRawOutput(raw, {
               newTextSegment: !preserveStream && result.newTextSegment === true,
             });
-            // Held text is activity: it keeps typing on and the stall notice away.
-            if (heldVisibleText && result.status !== 'error') {
-              if (liveness.currentPhase() === 'stalled') liveness.resume();
-              else liveness.resetStallEpoch();
-            }
+            liveness.noteHeldOutput(held && result.status !== 'error');
             resetIdleTimer();
           }
           if (result.interactionBoundary) {
             pendingIdleBoundary = true;
-            // Text before an interaction is a working note; the card or the
-            // waiting status already shows something, so nothing is sent.
             outputBuffer.setHeldTextAside();
             sawRawOutput = false;
             await pauseTurnProgress();
@@ -618,7 +608,7 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
             const markerActiveGenerationHasOutput = activeGenerationHasOutput;
             const markerSentAnyTurnDoneProgress = sentAnyTurnDoneProgress;
             const markerDoneGeneration = sentTurnDoneProgressGeneration;
-            await finalizeStreamingOutput('success-marker');
+            await outputBuffer.flushBufferedOutput('success-marker');
             outputBuffer.setReplyTarget(result.followupReplyTarget);
             if (
               !result.continuedByFollowup &&
@@ -661,12 +651,7 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
           if (result.status === 'error') {
             hadError = true;
             lastAgentError = result.error;
-            // A failed turn's half-written text is a working note. A whole
-            // candidate the engine reports as its partial result (a reply that
-            // failed its response schema) is still delivered.
-            if (typeof result.failure?.partialResult === 'string')
-              await finalizeStreamingOutput('error-marker');
-            else outputBuffer.setHeldTextAside();
+            await outputBuffer.settleErrorOutput(result.failure?.partialResult);
             if (!outputSentToUser && isModelAccessAuthFailure(result.error)) {
               applyDeliverySettlement(
                 await sendModelAccessAuthFailureNotice({
@@ -728,11 +713,7 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
             groupName: group.name,
             logger,
           });
-          // A failed run's text is never posted; it becomes a working note.
-          // An error frame already set aside its own text, so text held after
-          // it (a retry inside the same run) is still the reply.
-          if (output === 'error') outputBuffer.setHeldTextAside();
-          else await finalizeStreamingOutput('turn-complete');
+          await outputBuffer.finishRun({ failed: output === 'error' });
           if (output === 'success' && pendingIdleBoundary) {
             notifyTurnIdle();
           }
@@ -760,10 +741,8 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
               failoverExhausted,
               groupName: group.name,
               chatJid,
-              buildMessageOptions: async () => ({
-                ...(await buildMessageOptions()),
-                ...outputBuffer.takeWorkingRecord(),
-              }),
+              buildMessageOptions:
+                outputBuffer.withWorkingRecord(buildMessageOptions),
               sendMessage: sendMessageToChannel,
               log: logger,
             });
