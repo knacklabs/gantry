@@ -2,12 +2,37 @@
   "accounting_since": "2026-12-22T13:25:20.730728+00:00",
   "branch": "task/ATTN-1-T5",
   "human_touches": 0,
+  "known": [],
   "land": {
     "rounds": 0,
     "stop": null
   },
+  "review": {
+    "branch_diff": "1504e256815c90dbe9314aaebfb0007c77b40a138cee35201f5535bec68df093",
+    "changed": "62886e63a8bf5313cfc5c971768955c8627029edd252112e5769f859991ee1d0",
+    "commit": "9ad056a669f74370b649952a1641d97416a787ff",
+    "dismissals": [],
+    "finding_numbers": {},
+    "findings": [],
+    "id": "59100d90-a3c5-4000-89e2-86d0d176c165",
+    "last_finding_number": 0,
+    "mechanical": true,
+    "review_inputs": {
+      "cited": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "product": "8ddf473702eac9735c0c320f8c64d36f65234ba342c598e66bce889dd19ffec4",
+      "proof": "1e3215fae441d17c1e11d057bf65510b6eec4212dd1f3fbcee4b59c55e8c818f",
+      "requirements": "50878418a6eb611dacdc301128c2d41827064b8e75d66f8535797a8f079681cb",
+      "review_level": "P1",
+      "tests_workflows": "3091184d5b177a232aedca13a9ceb2667d68cfea9059acabe053f28586ccc617"
+    },
+    "skipped": {
+      "by": "Ashirwad Shetye",
+      "reason": "Independent reader review: round 1 P1 lock order and P2 address message fixed in round 2, re-check found nothing; Claude CLI signed out"
+    },
+    "status": "clean"
+  },
   "round": 2,
-  "status": "working",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-22T10:21:59.756965+00:00",
@@ -46,6 +71,10 @@
       "at": "2026-12-22T13:47:40.670368+00:00",
       "round": 2,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-22T15:21:14.771611+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
