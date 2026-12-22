@@ -1,21 +1,21 @@
 ---
 reader: claude (opus), a subagent of this Claude Code session because forge.toml's tools is claude
-read_at: 2026-12-22T09:44:54.569471+00:00
+read_at: 2026-12-22T10:05:52.739795+00:00
 seconds:
-read_hash: 6618d1bbcbe0f153e2a8433a2365ec6eb9d034c5
-round: 1
-passed: no
-doc_seen: 6618d1bbcbe0f153e2a8433a2365ec6eb9d034c5
+read_hash: 428177289b6ebfda6dbf0ec2d1c8b43da520c21a
+round: 2
+passed: yes
+doc_seen: 428177289b6ebfda6dbf0ec2d1c8b43da520c21a
 spec_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
-notes_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+notes_seen: 4143c63cd3aa20301bdda0b61aa83259f8851f43
 answers_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
 conversation:
 session:
-loop_choice:
-loop_reason:
+loop_choice: accept
+loop_reason: round limit: builders must prove the open notes
 read_bar: narrow
-run_started_at: 2026-12-22T09:37:20.035940+00:00
-run_ended_at: 2026-12-22T09:44:54.500851+00:00
+run_started_at: 2026-12-22T09:58:06.443469+00:00
+run_ended_at: 2026-12-22T10:05:52.612175+00:00
 ---
 # Cold read notes
 
@@ -49,3 +49,15 @@ Raise: Test / Plan gap. createAgentCredentialBroker (agent-credential-broker-fac
 Case: normal use - an employee runs with no active model credential, and no item ever appears on Waiting on you.
 Gain 4, Work 1, Harm 2
    Disposition: cut
+
+## Round 2
+
+3. Blocking: When a server's allowed tools are emptied, or a server is deleted, every later settings sync fails, because the employee bindings to the now-disabled catalog items stay active.
+Raise: Correctness / Plan gap. readableActiveCapabilities (apps/core/src/config/settings/desired-state-export-helpers.ts:71-90) exports every active binding regardless of catalog status; syncSettingsFromProjection -> exportCurrent -> importWorkstationSettings -> reconcile (restart-sync.ts:122-135, 156-215); validateDesiredStateCapabilityReferences uses listTools statuses active only (desired-state-capability-validation.ts:45-50); resolveAgentToolReference returns Unknown semantic capability (agent-tool-catalog-references.ts:252-259); partitionStoredRuleCapabilityErrors treats it as hard (stored-rule-capability-errors.ts:11-16) so the sync throws and rolls back, and startup in file-authority mode throws too (startup.ts:167-181). ensureAgentToolCatalogItem calls validateDurableAccessRule before :100 (agent-tool-catalog-references.ts:46-49). The plan needs a rule for how export, validator and reconcile treat a binding to a non-active item without losing the owner choice, plus tests that empty a server and delete a server with an approved request capability, each followed by syncSettingsFromProjection.
+Case: normal use - the owner clears a tool server's allowed tools (or deletes a server that had an approved request), and the save and every later Console change that syncs settings fail with an invalid-references error.
+Gain 5, Work 2, Harm 5
+   Disposition: keep - must prove all: add a test that proves it
+
+4. Advisory: The save-path rule names the wrong first gate. A Capabilities save that includes a disabled item fails in resolveSelectedToolReferences with semanticCapabilityDefinitionsForAccess (active only) before ensureAgentToolCatalogItem or requireSelectableTools (agent-capability-skill-actions.ts:79-82; agent-capability-administration-service.ts:232-242; agent-access-document-replacement.ts:122-133; durable-access-policy.ts:241-250), so non-active bindings must be filtered out of input.capabilities first.
+Case: normal use - the owner saves an employee's Capabilities while one attached server is empty and gets Unknown semantic capability.
+Gain 3, Work 1, Harm 2
