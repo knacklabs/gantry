@@ -1,5 +1,6 @@
 {
   "accounting_since": "2026-12-22T13:40:48.618757+00:00",
+  "allow_large": "Owner asked on 22 Dec 2026 for one Waiting on you list with a filter, pills and a details drawer; the change lives in features/operations/routes page files, not an API interface",
   "amendments": [
     {
       "at": "2026-12-22T15:20:36.105302+00:00",
