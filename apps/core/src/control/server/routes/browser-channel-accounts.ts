@@ -26,11 +26,8 @@ import {
   discoverBrowserConversations,
   joinBrowserConversation,
 } from './browser-channel-conversation-discovery.js';
-import {
-  browserConversationToResponse,
-  browserMessageToResponse,
-  parseIncludeInactive,
-} from './provider-conversation-mappers.js';
+import { sendBrowserConversationDirectory } from './browser-conversation-directory.js';
+import { browserMessageToResponse } from './provider-conversation-mappers.js';
 import { browserRoleAllowsScope } from '../browser-scope-policy.js';
 import type { ControlRouteContext } from '../handler-context.js';
 import {
@@ -244,18 +241,7 @@ export async function handleBrowserChannelAccountRoutes(
   }
   const history = new ConversationControlService(storage.repositories);
   if (pathname === CONVERSATIONS_PATH) {
-    const includeInactive = parseIncludeInactive(req.url);
-    if (!includeInactive.success) {
-      sendError(res, 400, 'INVALID_REQUEST', 'Use true or false.');
-      return true;
-    }
-    const conversations = await history.list({
-      appId,
-      includeInactive: includeInactive.data === 'true',
-    });
-    sendJson(res, 200, {
-      conversations: conversations.map(browserConversationToResponse),
-    });
+    await sendBrowserConversationDirectory(req, res, appId);
     return true;
   }
   if (messagesMatch) {

@@ -2719,6 +2719,11 @@
       "key": "TOAST-1",
       "title": "Action results show as toasts at bottom right, and sign-in trouble shows as a note in the sidebar",
       "order": 182
+    },
+    {
+      "key": "CONV-LIST-1",
+      "title": "The Conversations list shows the chat app, workspace and AI employees for each conversation",
+      "order": 182
     }
   ],
   "epics": [
