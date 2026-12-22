@@ -1,0 +1,21 @@
+{
+  "accounting_since": "2026-12-22T18:31:15.882506+00:00",
+  "branch": "task/CONV-LIST-1-T2",
+  "human_touches": 0,
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-22T16:28:27.529371+00:00",
+      "dependency": "CONV-LIST-1/T1",
+      "ended_at": "2026-12-22T17:16:10.150688+00:00",
+      "phase": "pre_start",
+      "step": "dependency wait",
+      "wait_id": "ed21f0a1-4238-4bba-b554-238f905894c9"
+    },
+    {
+      "at": "2026-12-22T18:31:15.850098+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true
+}
