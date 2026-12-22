@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 
 import type {
   CanonicalDb,
@@ -188,4 +188,73 @@ export async function resyncMcpServerAllowedTools(
       updatedAt: now,
     });
   }
+}
+
+/**
+ * Removes a server inside the caller's transaction: detach every employee,
+ * revoke and disable every catalog item keyed to the server id, then delete
+ * the row. Returns the employees that were attached, or null when the
+ * server was already gone.
+ */
+export async function deleteMcpServerWithAccess(
+  db: CanonicalExecutor,
+  server: McpServerCatalogScope,
+): Promise<AgentId[] | null> {
+  const bindings = pgSchema.agentMcpServerBindingsPostgres;
+  const forServer = and(
+    eq(bindings.appId, server.appId),
+    eq(bindings.serverId, server.id),
+  );
+  const rows = await db
+    .select({ agentId: bindings.agentId, status: bindings.status })
+    .from(bindings)
+    .where(forServer);
+  for (const agentId of [...new Set(rows.map((row) => row.agentId))].sort()) {
+    await lockAgentMcpBindingSet(db, { appId: server.appId, agentId });
+  }
+  const now = nowIso();
+  await db
+    .update(bindings)
+    .set({ status: 'disabled', updatedAt: now })
+    .where(forServer);
+  const tools = new PostgresToolCatalogRepository(db);
+  const items = await listMcpServerCatalogItems(tools, server);
+  if (items.length > 0) {
+    await db
+      .update(pgSchema.agentToolBindingsPostgres)
+      .set({ status: 'disabled', updatedAt: now })
+      .where(
+        and(
+          eq(pgSchema.agentToolBindingsPostgres.appId, server.appId),
+          inArray(
+            pgSchema.agentToolBindingsPostgres.toolId,
+            items.map((item) => item.id),
+          ),
+        ),
+      );
+  }
+  for (const item of items) {
+    if (item.status !== 'disabled') {
+      await tools.saveTool({
+        ...item,
+        status: 'disabled',
+        updatedAt: now as never,
+      });
+    }
+  }
+  const deleted = await db
+    .delete(pgSchema.mcpServersPostgres)
+    .where(
+      and(
+        eq(pgSchema.mcpServersPostgres.appId, server.appId),
+        eq(pgSchema.mcpServersPostgres.id, server.id),
+      ),
+    )
+    .returning({ id: pgSchema.mcpServersPostgres.id });
+  if (deleted.length === 0) return null;
+  return [
+    ...new Set(
+      rows.filter((row) => row.status === 'active').map((row) => row.agentId),
+    ),
+  ].sort() as AgentId[];
 }

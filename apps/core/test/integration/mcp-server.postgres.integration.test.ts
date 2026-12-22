@@ -1,7 +1,30 @@
+import fs from 'node:fs';
+import { randomBytes } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import * as pgSchema from '@core/adapters/storage/postgres/schema/index.js';
+import {
+  _setRuntimeStorageForTest,
+  tryAcquireRuntimeAdvisoryLease,
+} from '@core/adapters/storage/postgres/runtime-store.js';
+import { grantConsoleMcpAttachments } from '@core/adapters/storage/postgres/repositories/mcp-attachment-capability.postgres.js';
+import { resolveAgentToolRuntimePolicy } from '@core/application/agents/agent-tool-runtime-rules.js';
+import { capabilityIdForServer } from '@core/application/mcp/mcp-attachment-capability.js';
+import { buildReviewedMcpCapabilityCandidate } from '@core/application/mcp/mcp-capability-candidate.js';
 import { McpServerService } from '@core/application/mcp/mcp-server-service.js';
+import { materializeReviewedMcpCapabilities } from '@core/application/mcp/mcp-tool-proxy-capabilities.js';
+import { isReviewedMcpToolAllowed } from '@core/application/mcp/mcp-tool-authorization.js';
+import { SettingsDesiredStateService } from '@core/config/settings/desired-state-service.js';
+import { syncRuntimeSettingsFromProjection } from '@core/config/settings/restart-sync.js';
+import {
+  createDefaultRuntimeSettings,
+  loadRuntimeSettings,
+  saveRuntimeSettings,
+} from '@core/config/settings/runtime-settings.js';
+import type { AgentId } from '@core/domain/agent/agent.js';
+import type { AppId } from '@core/domain/app/app.js';
+import { ensureAgentToolCatalogItem } from '@core/domain/tools/agent-tool-catalog-references.js';
+import type { McpServerId } from '@core/domain/mcp/mcp-servers.js';
 import type { PostgresIntegrationRuntime } from '../harness/postgres-integration-runtime.js';
 import {
   createPostgresIntegrationRuntime,
@@ -301,6 +324,238 @@ describe.runIf(hasPostgresIntegrationDatabase)(
     }, 30_000);
   },
 );
+
+describe.runIf(hasPostgresIntegrationDatabase)('Deleting a tool server', () => {
+  const appId = 'default' as AppId;
+  const first = 'agent:main_agent' as AgentId;
+  const second = 'agent:second_agent' as AgentId;
+  let runtime: PostgresIntegrationRuntime | undefined;
+
+  afterEach(async () => {
+    await runtime?.cleanup();
+    runtime = undefined;
+  });
+
+  async function setup() {
+    runtime = await createPostgresIntegrationRuntime({
+      schemaPrefix: 'mcp_delete',
+    });
+    const { repositories } = runtime;
+    const now = new Date().toISOString();
+    await repositories.apps.saveApp({
+      id: appId,
+      slug: 'default',
+      name: 'Default',
+      status: 'active',
+      createdAt: now,
+      updatedAt: now,
+    });
+    for (const [id, name] of [
+      [first, 'Main'],
+      [second, 'Second'],
+    ] as const) {
+      await repositories.agents.saveAgent({
+        id,
+        appId,
+        name,
+        folder: id.replace('agent:', ''),
+        status: 'active',
+        createdAt: now,
+        updatedAt: now,
+      } as never);
+    }
+    const service = new McpServerService(
+      repositories.mcpServers,
+      repositories.agents,
+    );
+    const connect = (allowedToolPatterns: string[]) =>
+      service.connectServer({
+        appId,
+        name: 'records',
+        sandboxProfileId: 'sandbox:records',
+        transportConfig: {
+          transport: 'stdio_template',
+          templateId: 'npx-package',
+          args: ['records-server'],
+        },
+        allowedToolPatterns,
+      });
+    const attach = async (agentId: AgentId, serverId: McpServerId) => {
+      await service.bindToAgent({ appId, agentId, serverId });
+      await grantConsoleMcpAttachments(runtime!.service.db, {
+        appId,
+        agentId,
+        serverIds: [serverId],
+      });
+    };
+    const seedApprovedRequest = async (agentId: AgentId) => {
+      const candidate = await buildReviewedMcpCapabilityCandidate({
+        mcpServers: repositories.mcpServers,
+        appId,
+        agentId,
+        serverName: 'records',
+        tools: ['get_record'],
+        displayName: 'Read records',
+      });
+      const item = await ensureAgentToolCatalogItem({
+        repository: repositories.tools,
+        appId,
+        reference: `capability:${candidate.definition.capabilityId}`,
+        now,
+        semanticCapabilityDefinitions: {
+          [candidate.definition.capabilityId]: candidate.definition,
+        },
+      });
+      await repositories.tools.saveAgentToolBinding({
+        id: `agent-tool-binding:${agentId}:${item.id}` as never,
+        appId,
+        agentId,
+        toolId: item.id,
+        status: 'active',
+        createdAt: now,
+        updatedAt: now,
+      });
+      return item;
+    };
+    const activeToolIds = async (agentId: AgentId) =>
+      (await repositories.tools.listAgentToolBindings({ appId, agentId }))
+        .filter((binding) => binding.status === 'active')
+        .map((binding) => String(binding.toolId));
+    return {
+      repositories,
+      service,
+      connect,
+      attach,
+      seedApprovedRequest,
+      activeToolIds,
+    };
+  }
+
+  it('deleting a server takes its tools away from every attached employee and frees the name', async () => {
+    const t = await setup();
+    const old = await t.connect(['get_record']);
+    await t.attach(first, old.id);
+    await t.attach(second, old.id);
+    const approved = await t.seedApprovedRequest(first);
+    const capabilityToolId = `tool:capability:${capabilityIdForServer(old)}`;
+    expect(await t.activeToolIds(first)).toEqual(
+      expect.arrayContaining([capabilityToolId, String(approved.id)]),
+    );
+
+    const result = await t.service.deleteServer({
+      appId,
+      serverId: old.id,
+      deletedBy: 'admin-user',
+    });
+
+    expect(result.agentIds).toEqual([first, second]);
+    expect(await t.repositories.mcpServers.getServer(old.id)).toBeNull();
+    for (const agentId of [first, second]) {
+      const active = await t.activeToolIds(agentId);
+      expect(active).not.toContain(capabilityToolId);
+      expect(active).not.toContain(String(approved.id));
+    }
+    expect(
+      (await t.repositories.tools.getTool(capabilityToolId as never))?.status,
+    ).toBe('disabled');
+    expect((await t.repositories.tools.getTool(approved.id))?.status).toBe(
+      'disabled',
+    );
+    const audit = await t.repositories.mcpServers.listAuditEvents({ appId });
+    expect(audit.map((event) => event.eventType)).toEqual(
+      expect.arrayContaining(['connect', 'bind', 'delete']),
+    );
+    expect(
+      audit.find((event) => event.eventType === 'delete')?.metadata,
+    ).toMatchObject({ serverId: old.id, name: 'records' });
+
+    // The name is free again, and the new server inherits nothing.
+    const fresh = await t.connect(['list_records']);
+    expect(fresh.id).not.toBe(old.id);
+    await t.attach(first, fresh.id);
+    const policy = await resolveAgentToolRuntimePolicy({
+      repository: t.repositories.tools,
+      appId,
+      agentId: first,
+      errorSubject: 'Allowed tools',
+    });
+    expect(policy.rules).toContain('mcp__records__list_records');
+    expect(policy.rules).not.toContain('mcp__records__get_record');
+    expect(JSON.stringify(policy.runtimeAccess)).not.toContain(
+      String(approved.id),
+    );
+    const reviewed = (
+      await materializeReviewedMcpCapabilities({
+        appId,
+        agentId: first,
+        mcpServers: t.repositories.mcpServers,
+        tools: t.repositories.tools,
+      })
+    ).find((item) => item.name === 'records');
+    expect(
+      reviewed ? isReviewedMcpToolAllowed(reviewed, 'get_record') : false,
+    ).toBe(false);
+  }, 30_000);
+
+  it('deleting a server with an approved request capability keeps settings sync working', async () => {
+    const t = await setup();
+    const home = process.env.GANTRY_HOME!;
+    fs.writeFileSync(
+      `${home}/.env`,
+      `GANTRY_DATABASE_URL=${process.env.GANTRY_TEST_DATABASE_URL}\nSECRET_ENCRYPTION_KEY=${randomBytes(32).toString('base64')}\n`,
+    );
+    saveRuntimeSettings(home, createDefaultRuntimeSettings());
+    const rt = runtime!;
+    _setRuntimeStorageForTest(rt.storageRuntime);
+    const sync = () =>
+      syncRuntimeSettingsFromProjection({
+        runtimeHome: home,
+        ops: rt.ops,
+        repositories: rt.repositories,
+        appId,
+        settingsRevisions: rt.repositories.settingsRevisions,
+        pool: rt.service.pool,
+        leases: { tryAcquire: tryAcquireRuntimeAdvisoryLease },
+      });
+    const server = await t.connect(['get_record']);
+    await t.attach(first, server.id);
+    const approved = await t.seedApprovedRequest(first);
+    await sync();
+    const requestCapabilityId = approved.name.replace(/^capability:/, '');
+    const serverCapabilityId = capabilityIdForServer(server);
+    expect(
+      loadRuntimeSettings(home).agents.main_agent?.capabilities.map(
+        (capability) => capability.id,
+      ),
+    ).toEqual(
+      expect.arrayContaining([serverCapabilityId, requestCapabilityId]),
+    );
+
+    await t.service.deleteServer({ appId, serverId: server.id });
+    await sync();
+
+    const exported = loadRuntimeSettings(home);
+    const ids = exported.agents.main_agent?.capabilities.map(
+      (capability) => capability.id,
+    );
+    expect(ids).not.toContain(serverCapabilityId);
+    expect(ids).not.toContain(requestCapabilityId);
+    expect(JSON.stringify(exported)).not.toContain(server.id);
+
+    // A hand-edited file that still names the old request is only a warning.
+    exported.agents.main_agent!.capabilities.push({
+      id: requestCapabilityId,
+      version: '1',
+    });
+    const desired = new SettingsDesiredStateService({
+      ops: rt.ops as never,
+      repositories: rt.repositories as never,
+      appId,
+    });
+    const reconciled = await desired.reconcile(exported);
+    expect(reconciled.invalidReferences).toEqual([]);
+  }, 60_000);
+});
 
 describe.skipIf(hasPostgresIntegrationDatabase)(
   'MCP server Postgres integration',
