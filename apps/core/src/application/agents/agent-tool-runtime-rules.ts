@@ -133,11 +133,13 @@ function projectAgentToolRuntimePolicy(input: {
   const runtimeAccess: CapabilityRuntimeAccess[] = [];
   const semanticCapabilities: SemanticCapabilityDefinition[] = [];
   const rules = input.selectedToolDefinitionsByBinding.flatMap((tool) => {
-    if (tool?.appId && tool.appId !== input.appId) return [];
-    const name = tool?.name?.trim();
+    // A disabled catalog item (an emptied tool server) gives no access.
+    if (!tool || tool.status !== 'active') return [];
+    if (tool.appId && tool.appId !== input.appId) return [];
+    const name = tool.name?.trim();
     const capability = semanticCapabilityFromToolCatalogItem({
       name,
-      inputSchema: tool?.inputSchema,
+      inputSchema: tool.inputSchema,
     });
     if (name && parseSemanticCapabilityRule(name) && !capability) {
       throw input.makeError
@@ -170,7 +172,7 @@ function projectAgentToolRuntimePolicy(input: {
     return name
       ? projectToolCatalogItemToRuntimeRules({
           name,
-          inputSchema: tool?.inputSchema,
+          inputSchema: tool.inputSchema,
         })
       : [];
   });

@@ -28,6 +28,8 @@ import {
   normalizeCredentialRefs,
   normalizeMcpNetworkHosts,
   validateCredentialRefs,
+  normalizeAllowedToolsUpdate,
+  validateToolPatternPolicy,
   validateTransportConfig,
 } from './mcp-server-policy.js';
 import type { HostnameLookup } from '../../domain/network/public-address-policy.js';
@@ -293,6 +295,44 @@ export class McpServerService {
       metadata: { disabledBindingCount: disabledBindings.length },
     });
     return transitioned;
+  }
+
+  async updateAllowedTools(input: {
+    appId: AppId;
+    serverId: McpServerId;
+    allowedToolPatterns: string[];
+    updatedBy?: string;
+  }): Promise<McpServerDefinition> {
+    const server = await this.requireServer(input.appId, input.serverId);
+    if (!isMcpServerActive(server)) {
+      throw new ApplicationError(
+        'INVALID_REQUEST',
+        'Turn this tool server back on before you change its tools.',
+      );
+    }
+    const { allowedToolPatterns, autoApproveToolPatterns } =
+      normalizeAllowedToolsUpdate(server, input.allowedToolPatterns);
+    const updated = await this.mcpServers.updateAllowedTools({
+      appId: input.appId,
+      serverId: server.id,
+      allowedToolPatterns,
+      autoApproveToolPatterns,
+      updatedAt: nowIso(),
+    });
+    if (!updated) {
+      throw new ApplicationError(
+        'CONFLICT',
+        'This tool server changed while you were saving. Reload the page and try again.',
+      );
+    }
+    await this.audit({
+      appId: input.appId,
+      serverId: server.id,
+      eventType: 'update_allowed_tools',
+      actorId: auditActor(input.updatedBy),
+      metadata: { previous: server.allowedToolPatterns, allowedToolPatterns },
+    });
+    return updated;
   }
 
   async testServer(input: {
@@ -657,44 +697,4 @@ export class McpServerService {
       ...input,
     });
   }
-}
-
-const MCP_TOOL_PATTERN = /^[A-Za-z0-9_.-]+(?:\*)?$/;
-
-function validateToolPatternPolicy(input: {
-  allowedToolPatterns: string[];
-  autoApproveToolPatterns: string[];
-}): void {
-  const allowed = new Set(input.allowedToolPatterns);
-  for (const pattern of [
-    ...input.allowedToolPatterns,
-    ...input.autoApproveToolPatterns,
-  ]) {
-    if (!MCP_TOOL_PATTERN.test(pattern)) {
-      throw new ApplicationError(
-        'INVALID_REQUEST',
-        `Invalid MCP tool pattern: ${pattern}`,
-      );
-    }
-  }
-  if (allowed.size === 0) return;
-  for (const pattern of input.autoApproveToolPatterns) {
-    if (
-      ![...allowed].some((allowedPattern) =>
-        toolPatternCovers(allowedPattern, pattern),
-      )
-    ) {
-      throw new ApplicationError(
-        'INVALID_REQUEST',
-        `Auto-approved MCP tool must also be listed in allowedToolPatterns: ${pattern}`,
-      );
-    }
-  }
-}
-
-function toolPatternCovers(allowedPattern: string, candidate: string): boolean {
-  if (allowedPattern === candidate) return true;
-  return allowedPattern.endsWith('*')
-    ? candidate.startsWith(allowedPattern.slice(0, -1))
-    : false;
 }

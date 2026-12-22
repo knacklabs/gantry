@@ -7,7 +7,21 @@ import { createDefaultRuntimeSettings } from '@core/config/settings/runtime-sett
 import { handleBrowserAgentRoutes } from '@core/control/server/routes/browser-agents.js';
 import { handleBrowserMcpServerRoutes } from '@core/control/server/routes/browser-mcp-servers.js';
 import type { ControlRouteContext } from '@core/control/server/handler-context.js';
+import fs from 'node:fs';
+import { randomBytes } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { capabilityIdForServer } from '@core/application/mcp/mcp-attachment-capability.js';
+import { buildReviewedMcpCapabilityCandidate } from '@core/application/mcp/mcp-capability-candidate.js';
+import { grantConsoleMcpAttachments } from '@core/adapters/storage/postgres/repositories/mcp-attachment-capability.postgres.js';
+import { tryAcquireRuntimeAdvisoryLease } from '@core/adapters/storage/postgres/runtime-store.js';
+import {
+  loadRuntimeSettings,
+  saveRuntimeSettings,
+} from '@core/config/settings/runtime-settings.js';
+import { syncRuntimeSettingsFromProjection } from '@core/config/settings/restart-sync.js';
+import { SettingsDesiredStateService } from '@core/config/settings/desired-state-service.js';
+import { ensureAgentToolCatalogItem } from '@core/domain/tools/agent-tool-catalog-references.js';
+import type { AppId } from '@core/domain/app/app.js';
 import { PostgresToolCatalogRepository } from '@core/adapters/storage/postgres/repositories/tool-repository.postgres.js';
 
 import { AgentCapabilityAdministrationService } from '@core/application/agents/agent-capability-administration-service.js';
@@ -463,5 +477,326 @@ describe.runIf(hasPostgresIntegrationDatabase)(
         ).toEqual([]);
       }
     }, 30_000);
+  },
+);
+
+// Done when 3: the owner changes a tool server's allowed tools after adding it,
+// and attached employees use them without reattaching. The server's catalog
+// items carry the on/off switch; employee bindings keep the owner's choice.
+describe.runIf(hasPostgresIntegrationDatabase)(
+  'changing a tool server allowed tools',
+  () => {
+    let runtime: PostgresIntegrationRuntime | undefined;
+    const appId = 'default' as AppId;
+    const first = 'agent:main_agent' as AgentId;
+    const second = 'agent:second_agent' as AgentId;
+
+    afterEach(async () => {
+      await runtime?.cleanup();
+      runtime = undefined;
+    });
+
+    async function setup() {
+      runtime = await createPostgresIntegrationRuntime({
+        schemaPrefix: 'mcp_allowed',
+      });
+      const { repositories } = runtime;
+      const now = new Date().toISOString();
+      await repositories.apps.saveApp({
+        id: appId,
+        slug: 'default',
+        name: 'Default',
+        status: 'active',
+        createdAt: now,
+        updatedAt: now,
+      });
+      for (const [id, name] of [
+        [first, 'Main'],
+        [second, 'Second'],
+      ] as const) {
+        await repositories.agents.saveAgent({
+          id,
+          appId,
+          name,
+          folder: id.replace('agent:', ''),
+          status: 'active',
+          createdAt: now,
+          updatedAt: now,
+        } as never);
+      }
+      const service = new McpServerService(
+        repositories.mcpServers,
+        repositories.agents,
+      );
+      const server = await service.connectServer({
+        appId,
+        name: 'records',
+        sandboxProfileId: 'sandbox:records',
+        transportConfig: {
+          transport: 'stdio_template',
+          templateId: 'npx-package',
+          args: ['records-server'],
+        },
+      });
+      const db = runtime.service.db;
+      const attach = async (agentId: AgentId) => {
+        await service.bindToAgent({ appId, agentId, serverId: server.id });
+        await grantConsoleMcpAttachments(db, {
+          appId,
+          agentId,
+          serverIds: [server.id],
+        });
+      };
+      const setTools = (allowedToolPatterns: string[]) =>
+        service.updateAllowedTools({
+          appId,
+          serverId: server.id,
+          allowedToolPatterns,
+        });
+      const capabilityToolId = `tool:capability:${capabilityIdForServer(server)}`;
+      const serverBindings = async (agentId: AgentId) =>
+        (await repositories.tools.listAgentToolBindings({ appId, agentId }))
+          .filter((binding) => binding.toolId === capabilityToolId)
+          .map((binding) => binding.status);
+      const policy = (agentId: AgentId) =>
+        resolveAgentToolRuntimePolicy({
+          repository: repositories.tools,
+          appId,
+          agentId,
+          errorSubject: 'Allowed tools',
+        });
+      const reviewedRecords = async (agentId: AgentId) =>
+        (
+          await materializeReviewedMcpCapabilities({
+            appId,
+            agentId,
+            mcpServers: repositories.mcpServers,
+            tools: repositories.tools,
+          })
+        ).find((item) => item.name === 'records');
+      const seedApprovedRequest = async (agentId: AgentId) => {
+        const candidate = await buildReviewedMcpCapabilityCandidate({
+          mcpServers: repositories.mcpServers,
+          appId,
+          agentId,
+          serverName: 'records',
+          tools: ['get_record'],
+          displayName: 'Read records',
+        });
+        const item = await ensureAgentToolCatalogItem({
+          repository: repositories.tools,
+          appId,
+          reference: `capability:${candidate.definition.capabilityId}`,
+          now,
+          semanticCapabilityDefinitions: {
+            [candidate.definition.capabilityId]: candidate.definition,
+          },
+        });
+        await repositories.tools.saveAgentToolBinding({
+          id: `agent-tool-binding:${agentId}:${item.id}` as never,
+          appId,
+          agentId,
+          toolId: item.id,
+          status: 'active',
+          createdAt: now,
+          updatedAt: now,
+        });
+        return item;
+      };
+      return {
+        repositories,
+        service,
+        server,
+        attach,
+        setTools,
+        capabilityToolId,
+        serverBindings,
+        policy,
+        reviewedRecords,
+        seedApprovedRequest,
+      };
+    }
+
+    it('re-syncs attached employees when the allowed tools change', async () => {
+      const t = await setup();
+      const administration = new AgentCapabilityAdministrationService(
+        t.repositories,
+      );
+      // Attached while the server has no tools: no grant yet.
+      await t.attach(first);
+      await t.attach(second);
+      expect(await t.serverBindings(first)).toEqual([]);
+
+      // Empty to set: an employee attached earlier gets a binding.
+      await t.setTools(['get_record']);
+      expect(await t.serverBindings(first)).toEqual(['active']);
+      expect((await t.policy(first)).rules).toContain(
+        'mcp__records__get_record',
+      );
+
+      // Set to wider: the definition changes, no second binding is made.
+      await t.setTools(['get_record', 'list_*']);
+      expect(await t.serverBindings(first)).toEqual(['active']);
+      const widened = await t.repositories.tools.getTool(
+        t.capabilityToolId as never,
+      );
+      expect(JSON.stringify(widened?.inputSchema)).toContain('list_*');
+      expect((await t.policy(first)).rules).toContain('mcp__records__list_*');
+
+      // The owner switches the server off for the second employee only.
+      await administration.replaceCapabilities({
+        appId,
+        agentId: second,
+        capabilities: [],
+      });
+      expect(await t.serverBindings(second)).toEqual(['disabled']);
+
+      const approved = await t.seedApprovedRequest(first);
+      const before = await t.reviewedRecords(first);
+      expect(before && isReviewedMcpToolAllowed(before, 'get_record')).toBe(
+        true,
+      );
+
+      // Set to empty: every catalog item of the server is off, bindings stay.
+      await t.setTools([]);
+      expect(
+        (await t.repositories.tools.getTool(t.capabilityToolId as never))
+          ?.status,
+      ).toBe('disabled');
+      expect((await t.repositories.tools.getTool(approved.id))?.status).toBe(
+        'disabled',
+      );
+      expect(await t.serverBindings(first)).toEqual(['active']);
+      const emptied = await t.policy(first);
+      expect(emptied.rules).toEqual([]);
+      expect(emptied.runtimeAccess).toEqual([]);
+      const afterEmpty = await t.reviewedRecords(first);
+      expect(
+        afterEmpty ? isReviewedMcpToolAllowed(afterEmpty, 'get_record') : false,
+      ).toBe(false);
+
+      // Set again: tools are back without reattaching; the switched-off
+      // employee stays off.
+      await t.setTools(['get_record']);
+      expect((await t.policy(first)).rules).toContain(
+        'mcp__records__get_record',
+      );
+      expect(await t.serverBindings(second)).toEqual(['disabled']);
+
+      // Detach then reattach still grants.
+      await t.service.unbindFromAgent({
+        appId,
+        agentId: first,
+        serverId: t.server.id,
+      });
+      expect(await t.serverBindings(first)).toEqual(['disabled']);
+      await t.attach(first);
+      expect(await t.serverBindings(first)).toEqual(['active']);
+    }, 30_000);
+
+    it('saving Capabilities while a server is empty keeps the binding', async () => {
+      const t = await setup();
+      const administration = new AgentCapabilityAdministrationService(
+        t.repositories,
+      );
+      await t.setTools(['get_record']);
+      await t.attach(first);
+      const capabilityId = capabilityIdForServer(t.server);
+      await t.setTools([]);
+      for (const capabilities of [[], [{ id: capabilityId, version: '1' }]]) {
+        await administration.replaceCapabilities({
+          appId,
+          agentId: first,
+          capabilities,
+        });
+        expect(await t.serverBindings(first)).toEqual(['active']);
+        await administration.replaceAccessDocument({
+          appId,
+          agentId: first,
+          sources: {
+            skills: [],
+            tools: [],
+            mcpServers: [{ id: t.server.id }],
+          },
+          capabilities,
+        });
+        expect(await t.serverBindings(first)).toEqual(['active']);
+      }
+      await t.setTools(['get_record']);
+      expect((await t.policy(first)).rules).toContain(
+        'mcp__records__get_record',
+      );
+    }, 30_000);
+
+    it("emptying a server keeps settings sync working and keeps the employee's choice", async () => {
+      const t = await setup();
+      const home = process.env.GANTRY_HOME!;
+      fs.writeFileSync(
+        `${home}/.env`,
+        `GANTRY_DATABASE_URL=${process.env.GANTRY_TEST_DATABASE_URL}\nSECRET_ENCRYPTION_KEY=${randomBytes(32).toString('base64')}\n`,
+      );
+      saveRuntimeSettings(home, createDefaultRuntimeSettings());
+      const rt = runtime!;
+      _setRuntimeStorageForTest(rt.storageRuntime);
+      const sync = () =>
+        syncRuntimeSettingsFromProjection({
+          runtimeHome: home,
+          ops: rt.ops,
+          repositories: rt.repositories,
+          appId,
+          settingsRevisions: rt.repositories.settingsRevisions,
+          pool: rt.service.pool,
+          leases: { tryAcquire: tryAcquireRuntimeAdvisoryLease },
+        });
+      await t.setTools(['get_record']);
+      await t.attach(first);
+      const approved = await t.seedApprovedRequest(first);
+      await sync();
+
+      await t.setTools([]);
+      await sync();
+      const exported = loadRuntimeSettings(home);
+      const capabilityIds = exported.agents.main_agent?.capabilities.map(
+        (capability) => capability.id,
+      );
+      expect(capabilityIds).toEqual(
+        expect.arrayContaining([
+          capabilityIdForServer(t.server),
+          approved.name.replace(/^capability:/, ''),
+        ]),
+      );
+      const desired = new SettingsDesiredStateService({
+        ops: rt.ops as never,
+        repositories: rt.repositories as never,
+        appId,
+      });
+      const reconciled = await desired.reconcile(exported);
+      expect(reconciled.invalidReferences).toEqual([]);
+      const active = (
+        await t.repositories.tools.listAgentToolBindings({
+          appId,
+          agentId: first,
+        })
+      )
+        .filter((binding) => binding.status === 'active')
+        .map((binding) => binding.toolId);
+      expect(active).toEqual(
+        expect.arrayContaining([t.capabilityToolId, approved.id]),
+      );
+
+      await t.setTools(['get_record']);
+      expect((await t.policy(first)).rules).toContain(
+        'mcp__records__get_record',
+      );
+
+      exported.agents.main_agent!.capabilities.push({
+        id: 'mcp.unknown.000000000000',
+        version: '1',
+      });
+      const missing = await desired.reconcile(exported);
+      expect(missing.invalidReferences).toEqual([
+        expect.stringContaining('mcp.unknown.000000000000'),
+      ]);
+    }, 60_000);
   },
 );

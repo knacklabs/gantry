@@ -40,6 +40,14 @@ export interface McpServerRepository {
     expectedStatus: McpServerDefinition['status'];
     next: McpServerDefinition;
   }): Promise<McpServerDefinition | null>;
+  /** Saves allowed tools and re-syncs attached employees in one transaction. */
+  updateAllowedTools(input: {
+    appId: AppId;
+    serverId: McpServerId;
+    allowedToolPatterns: string[];
+    autoApproveToolPatterns: string[];
+    updatedAt: string;
+  }): Promise<McpServerDefinition | null>;
   getAgentBinding(input: {
     appId: AppId;
     agentId: AgentId;

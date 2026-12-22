@@ -18,7 +18,10 @@ import {
 } from '../../../../domain/identity/principal-ref.js';
 import * as pgSchema from '../schema/schema.js';
 import { lockAgentMcpBindingSet } from './mcp-binding-authority-fence.postgres.js';
-import { syncMcpAttachmentCapabilities } from './mcp-attachment-capability.postgres.js';
+import {
+  resyncMcpServerAllowedTools,
+  syncMcpAttachmentCapabilities,
+} from './mcp-attachment-capability.postgres.js';
 import { saveMcpAgentBindingsBatch } from './mcp-server-agent-bindings.postgres.js';
 
 function encodeJson(value: unknown): string {
@@ -312,6 +315,38 @@ export class PostgresMcpServerRepository implements McpServerRepository {
       )
       .returning();
     return row ? this.mapServer(row) : null;
+  }
+
+  async updateAllowedTools(input: {
+    appId: McpServerDefinition['appId'];
+    serverId: McpServerId;
+    allowedToolPatterns: string[];
+    autoApproveToolPatterns: string[];
+    updatedAt: string;
+  }): Promise<McpServerDefinition | null> {
+    return this.db.transaction(async (tx) => {
+      const [row] = await tx
+        .update(pgSchema.mcpServersPostgres)
+        .set({
+          allowedToolPatternsJson: encodeJson(input.allowedToolPatterns),
+          autoApproveToolPatternsJson: encodeJson(
+            input.autoApproveToolPatterns,
+          ),
+          updatedAt: input.updatedAt,
+        })
+        .where(
+          and(
+            eq(pgSchema.mcpServersPostgres.id, input.serverId),
+            eq(pgSchema.mcpServersPostgres.appId, input.appId),
+            eq(pgSchema.mcpServersPostgres.status, 'active'),
+          ),
+        )
+        .returning();
+      if (!row) return null;
+      const server = this.mapServer(row);
+      await resyncMcpServerAllowedTools(tx, server);
+      return server;
+    });
   }
 
   async saveAgentBinding(binding: AgentMcpServerBinding): Promise<void> {
