@@ -7,6 +7,7 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
+  "round": 1,
   "scope": [
     "apps/core/test/e2e/console-mcp-browse.postgres.e2e.test.ts",
     "apps/core/test/e2e/console-mcp-connect-tools.postgres.e2e.test.ts",
@@ -16,13 +17,25 @@
     "apps/web/src/features/operations/routes/mcp-server-overview.tsx",
     "apps/web/src/features/operations/routes/mcp-servers-route.tsx"
   ],
-  "status": "started",
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-22T18:27:35.525740+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-22T18:27:48.734096+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
+  "stuck": {
+    "close": null,
+    "head": "37041fdc3dc94108f5b0998297874bf20a1ddf78",
+    "keys": {},
+    "round": null
+  },
   "touch_tracking": true,
-  "why": "The server page shows Replace configuration whatever the server's status but hides the in-place allowed-tools Edit button when the server is disabled, so the owner's only way to add tools was Replace, which creates a new server named with a replacement suffix."
+  "why": "The server page shows Replace configuration whatever the server's status but hides the in-place allowed-tools Edit button when the server is disabled, so the owner's only way to add tools was Replace, which creates a new server named with a replacement suffix.",
+  "worker": "claude"
 }
