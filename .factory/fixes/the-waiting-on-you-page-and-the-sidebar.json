@@ -1,0 +1,91 @@
+{
+  "accounting_since": "2026-12-22T13:40:48.618757+00:00",
+  "allow_large": "Owner asked on 22 Dec 2026 for one Waiting on you list with a filter, pills and a details drawer; the change lives in features/operations/routes page files, not an API interface",
+  "amendments": [
+    {
+      "at": "2026-12-22T15:20:36.105302+00:00",
+      "because": "Owner asked on 22 Dec 2026 for a filter dropdown, clear pills and a details drawer with the action button",
+      "done_when": "One Waiting on you list shows questions first and stuck items second with the same row style and a type label, the header badge and sidebar show the same total, and each empty group shrinks to one quiet line."
+    },
+    {
+      "at": "2026-12-22T15:40:17.122498+00:00",
+      "because": "Owner asked on 22 Dec 2026: full viewport size, pagination, search, min height, vertical scroll inside",
+      "done_when": "One Waiting on you list shows questions first and stuck items second with the same row style and a type label, the header badge and sidebar show the same total, and each empty group shrinks to one quiet line. A Show filter (All, Questions, Stuck) narrows the list, each row has a clear Question or Stuck pill, and the arrow opens a drawer with the item's details and its action (answer form for a question; next step, fix button and Dismiss for a stuck item)."
+    }
+  ],
+  "base": "ce26560794abe60575ecd52c46486dc3da5d131c",
+  "branch": "fix/the-waiting-on-you-page-and-the-sidebar",
+  "done_when": "One Waiting on you list shows questions first and stuck items second with the same row style and a type label, the header badge and sidebar show the same total, and each empty group shrinks to one quiet line. A Show filter (All, Questions, Stuck) narrows the list, each row has a clear Question or Stuck pill, and the arrow opens a drawer with the item's details and its action (answer form for a question; next step, fix button and Dismiss for a stuck item). The list fills the rest of the screen height with a minimum height, scrolls inside itself while the page header stays in place, has a top-bar search over item text and employee, and pages through long lists.",
+  "fix_kind": "ui",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "known": [],
+  "land": {
+    "rounds": 0,
+    "stop": null
+  },
+  "review": {
+    "branch_diff": "d6f60a36c73563ff86fa1768684305bbfec5ed9b8dde3b38c4fe63a3aa27b719",
+    "changed": "eb9592e56e8836da9014c5572632438029194c354b62785c4aaae3a03b97f684",
+    "commit": "a071bad006a5e006b0e7d172b3ec73eed55d784c",
+    "dismissals": [],
+    "finding_numbers": {},
+    "findings": [],
+    "id": "cc4db6e1-4093-4f0c-9881-5418c95695ab",
+    "last_finding_number": 0,
+    "mechanical": true,
+    "review_inputs": {
+      "cited": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "product": "a3532741aea800106d1e7966ea5e7f7d52af06ebdaf03e4c051865b579086ddb",
+      "proof": "73ec7929dc8a88ed22e42555990368248aed309c0722410168645e8a31994d12",
+      "requirements": "6b762c16a306ab599e44ce88e3801f6cfb3b381a9a904d9f8f1a4afb83e6a692",
+      "review_level": "P1",
+      "tests_workflows": "c66deab24a97e658e8cd0e52ec9ff50876bc0584d6d2a52690eae736edd6deda"
+    },
+    "skipped": {
+      "by": "Ashirwad Shetye",
+      "reason": "Independent reader review: round 1 P1 count drift and P2 stale message fixed in round 2 with owner additions, re-check found nothing; Claude CLI signed out"
+    },
+    "status": "clean"
+  },
+  "round": 2,
+  "scope": [
+    "apps/core/test/e2e/console-activity.postgres.e2e.test.ts",
+    "apps/core/test/e2e/console-page-headers.postgres.e2e.test.ts",
+    "apps/core/test/e2e/console-waiting-on-you.postgres.e2e.test.ts",
+    "apps/web/src/app/app-navigation.tsx",
+    "apps/web/src/features/operations/routes/attention-item.tsx",
+    "apps/web/src/features/operations/routes/interactions-route.tsx"
+  ],
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-22T13:40:48.594775+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-22T13:41:02.374852+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-22T15:50:51.920256+00:00",
+      "round": 2,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-22T15:53:12.833385+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": null,
+    "head": "f00baf3a620b074d595eb7622fd0470269b4b9fb",
+    "keys": {},
+    "round": null
+  },
+  "touch_tracking": true,
+  "why": "The Waiting on you page and the sidebar show different counts, and two separate panels leave a half-empty box when there are no questions.",
+  "worker": "claude"
+}

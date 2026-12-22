@@ -30,6 +30,9 @@ export const attentionQueryKey = [
 export const attentionQuery = queryOptions({
   queryKey: attentionQueryKey,
   staleTime: 0,
+  // Reload on the same rules as the sidebar count, so the list keeps up with it.
+  refetchInterval: 60_000,
+  refetchOnWindowFocus: true,
   queryFn: async ({ signal }): Promise<OwnerAttentionItem[] | null> => {
     const response = await browserFetch('/ui/api/attention', {
       credentials: 'same-origin',

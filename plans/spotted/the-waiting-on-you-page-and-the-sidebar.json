@@ -1,0 +1,37 @@
+{
+  "items": [
+    {
+      "key": "improve\tapps/core/src/domain/attention/owner-attention.ts\tStuck summaries name the provider by its id (\"openai\"); the server could use the provider's display name (\"OpenAI\").",
+      "kind": "improve",
+      "path": "apps/core/src/domain/attention/owner-attention.ts",
+      "line": 78,
+      "text": "Stuck summaries name the provider by its id (\"openai\"); the server could use the provider's display name (\"OpenAI\").",
+      "from": "worker",
+      "item": "the-waiting-on-you-page-and-the-sidebar",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "improve\tapps/web/src/app/app-navigation.tsx\tThe sidebar polls the full questions list each minute; a question count in the navigation summary would need one request.",
+      "kind": "improve",
+      "path": "apps/web/src/app/app-navigation.tsx",
+      "line": 98,
+      "text": "The sidebar polls the full questions list each minute; a question count in the navigation summary would need one request.",
+      "from": "worker",
+      "item": "the-waiting-on-you-page-and-the-sidebar",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "improve\tapps/web/src/ui/primitives/dialog.tsx\tRadix only refocuses a DialogTrigger, so every controlled dialog with no trigger loses focus on close; the opener-focus fix in SideDrawer belongs in the dialog primitive.",
+      "kind": "improve",
+      "path": "apps/web/src/ui/primitives/dialog.tsx",
+      "line": 58,
+      "text": "Radix only refocuses a DialogTrigger, so every controlled dialog with no trigger loses focus on close; the opener-focus fix in SideDrawer belongs in the dialog primitive.",
+      "from": "worker",
+      "item": "the-waiting-on-you-page-and-the-sidebar",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}
