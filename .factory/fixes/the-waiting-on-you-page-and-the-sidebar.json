@@ -7,6 +7,11 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
+  "land": {
+    "rounds": 0,
+    "stop": null
+  },
+  "round": 1,
   "scope": [
     "apps/core/test/e2e/console-activity.postgres.e2e.test.ts",
     "apps/core/test/e2e/console-page-headers.postgres.e2e.test.ts",
@@ -15,13 +20,25 @@
     "apps/web/src/features/operations/routes/attention-item.tsx",
     "apps/web/src/features/operations/routes/interactions-route.tsx"
   ],
-  "status": "started",
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-22T13:40:48.594775+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-22T13:41:02.374852+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
+  "stuck": {
+    "close": null,
+    "head": "f00baf3a620b074d595eb7622fd0470269b4b9fb",
+    "keys": {},
+    "round": null
+  },
   "touch_tracking": true,
-  "why": "The Waiting on you page and the sidebar show different counts, and two separate panels leave a half-empty box when there are no questions."
+  "why": "The Waiting on you page and the sidebar show different counts, and two separate panels leave a half-empty box when there are no questions.",
+  "worker": "claude"
 }
