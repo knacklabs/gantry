@@ -1,16 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type FormEvent, useId, useState } from 'react';
+import { type FormEvent, useState } from 'react';
 
-import { SearchField } from '../../../ui/compositions/search-field';
 import { Button } from '../../../ui/primitives/button';
-import { Checkbox } from '../../../ui/primitives/checkbox';
-import {
-  Field,
-  FieldDescription,
-  FieldLabel,
-} from '../../../ui/primitives/field';
-import { Textarea } from '../../../ui/primitives/textarea';
 import { invalidateAgentAccessViews } from '../../agents/agents-queries';
+import { allowedToolPatternsFor } from '../mcp-tool-selection';
 import {
   type McpServer,
   type McpToolDiscovery,
@@ -18,6 +11,7 @@ import {
   mcpServerToolsQuery,
   saveMcpServerAllowedTools,
 } from '../operations-queries';
+import { McpToolChecklist, McpTypedToolNames } from './mcp-tool-checklist';
 
 const NO_LIST_REASON: Record<
   Exclude<McpToolDiscovery['status'], 'listed'>,
@@ -30,78 +24,6 @@ const NO_LIST_REASON: Record<
   unreachable:
     'Gantry could not reach this server to list its tools. Check that it is running, or type the tool names.',
 };
-
-/** A searchable checkbox list of a tool server's tools. */
-export function McpToolChecklist({
-  disabled,
-  onChange,
-  selected,
-  tools,
-}: {
-  disabled?: boolean;
-  onChange: (selected: string[]) => void;
-  selected: readonly string[];
-  tools: McpToolDiscovery['tools'];
-}) {
-  const searchId = useId();
-  const [search, setSearch] = useState('');
-  const query = search.trim().toLowerCase();
-  const visible = tools.filter(
-    (tool) =>
-      !query ||
-      `${tool.name} ${tool.description ?? ''}`.toLowerCase().includes(query),
-  );
-  return (
-    <div className="grid gap-2">
-      <SearchField
-        id={searchId}
-        label="Search tools"
-        onChange={setSearch}
-        placeholder="Search tools"
-        value={search}
-      />
-      {visible.length ? (
-        <ul className="m-0 grid max-h-72 list-none overflow-y-auto rounded-lg border border-border p-0">
-          {visible.map((tool) => (
-            <li
-              className="border-b border-border last:border-b-0"
-              key={tool.name}
-            >
-              <label className="grid cursor-pointer grid-cols-[16px_minmax(0,1fr)] items-start gap-3 px-3 py-2.5 hover:bg-surface-muted">
-                <Checkbox
-                  checked={selected.includes(tool.name)}
-                  className="mt-0.5"
-                  disabled={disabled}
-                  onCheckedChange={(checked) =>
-                    onChange(
-                      checked
-                        ? [...selected, tool.name]
-                        : selected.filter((name) => name !== tool.name),
-                    )
-                  }
-                />
-                <span className="grid min-w-0 gap-0.5">
-                  <span className="font-mono text-meta wrap-anywhere text-text">
-                    {tool.name}
-                  </span>
-                  {tool.description ? (
-                    <span className="line-clamp-2 text-meta text-text-secondary">
-                      {tool.description}
-                    </span>
-                  ) : null}
-                </span>
-              </label>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="m-0 rounded-lg bg-surface-muted p-3 text-meta text-text-secondary">
-          No tools match this search.
-        </p>
-      )}
-    </div>
-  );
-}
 
 /** The "Allowed tools" section on a tool server's Overview tab. */
 export function McpAllowedToolsSection({
@@ -180,7 +102,6 @@ function McpAllowedToolsEditor({
   server: McpServer;
 }) {
   const client = useQueryClient();
-  const typedId = useId();
   const discovery = useQuery(mcpServerToolsQuery(server.id));
   const listed =
     discovery.data?.status === 'listed' ? discovery.data.tools : [];
@@ -199,15 +120,10 @@ function McpAllowedToolsEditor({
       .join('\n');
   const save = useMutation({
     mutationFn: () =>
-      saveMcpServerAllowedTools(server.id, [
-        ...new Set([
-          ...selected,
-          ...typedValue
-            .split(/[\s,]+/)
-            .map((name) => name.trim())
-            .filter(Boolean),
-        ]),
-      ]),
+      saveMcpServerAllowedTools(
+        server.id,
+        allowedToolPatternsFor({ checked: selected, typed: typedValue }),
+      ),
     onSuccess: async () => {
       await Promise.all([
         client.invalidateQueries({ queryKey: mcpServerQuery.queryKey }),
@@ -243,41 +159,21 @@ function McpAllowedToolsEditor({
           onChange={setChecked}
           selected={selected}
           tools={listed}
+          truncated={discovery.data?.truncated ?? false}
         />
       ) : discovery.data?.status === 'listed' ? (
         <p className="m-0 text-meta text-text-secondary">
           The server lists no tools.
         </p>
       ) : null}
-      {discovery.data?.truncated ? (
-        <p className="m-0 text-meta text-text-secondary">
-          The server has more tools than Gantry can show. Type any others below.
-        </p>
+      {reason ? (
+        <p className="m-0 text-meta text-text-secondary">{reason}</p>
       ) : null}
-      <Field className="gap-1.5">
-        <FieldLabel
-          className="text-meta font-medium text-text"
-          htmlFor={typedId}
-        >
-          Type tool names
-        </FieldLabel>
-        <Textarea
-          aria-describedby={`${typedId}-hint`}
-          className="min-h-16 font-mono text-meta"
-          disabled={save.isPending}
-          id={typedId}
-          onChange={(event) => setTyped(event.target.value)}
-          placeholder="For example: get_record, list_*"
-          value={typedValue}
-        />
-        <FieldDescription
-          className="text-meta text-text-muted"
-          id={`${typedId}-hint`}
-        >
-          {reason ?? 'Optional.'} Separate names with commas or new lines. End a
-          name with * to allow every tool that starts with it.
-        </FieldDescription>
-      </Field>
+      <McpTypedToolNames
+        disabled={save.isPending}
+        onChange={setTyped}
+        value={typedValue}
+      />
       {save.isError ? (
         <p className="m-0 text-meta text-danger" role="alert">
           {save.error.message}

@@ -74,6 +74,13 @@ const RULES: readonly Rule[] = [
     message: () => `This tool server changed while you were working. ${STALE}`,
   },
   {
+    test: /matches the egress denylist/,
+    status: 403,
+    code: 'FORBIDDEN',
+    message: () =>
+      'This server address is blocked by your network rules. Choose another address.',
+  },
+  {
     test: /private, loopback|local or metadata hosts|resolve only to public/,
     status: 400,
     code: 'INVALID_REQUEST',
