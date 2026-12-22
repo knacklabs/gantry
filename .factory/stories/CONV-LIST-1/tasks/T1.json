@@ -13,8 +13,33 @@
     "start": null
   },
   "human_touches": 0,
+  "known": [],
+  "review": {
+    "branch_diff": "8153fc25f8d68d5736975f6e5ede94ef19e7c8f068ff5d46bbfc804b6a7750e5",
+    "changed": "159680d50276535caa33507eaa07c82892e1ddec1a422ea17cf624fdad613903",
+    "commit": "c23c23f5cb06aa126c691a97966c12cc903dc9dd",
+    "dismissals": [],
+    "finding_numbers": {},
+    "findings": [],
+    "id": "83badedd-f072-4ff5-beb8-54f6c9089608",
+    "last_finding_number": 0,
+    "mechanical": true,
+    "review_inputs": {
+      "cited": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "product": "c3fd49b5938360a9de197d542e349e66bec9acdff5f097514d9c638e844b5cbb",
+      "proof": "41d6cd8a1a2c02c34dbda7b1d6c987ee5a952e5057f86d12e6c349dff1e5ea6c",
+      "requirements": "82485e49152e56ff9c8c93bc1f8f38fc13324c276052a2cf0a4a576a2e7d56dc",
+      "review_level": "P1",
+      "tests_workflows": "81831c66374ab033bc0706681a8f0be2c5b4505cf21b1af0352a8146c9b01380"
+    },
+    "skipped": {
+      "by": "Ashirwad Shetye",
+      "reason": "Independent reader review found no findings; Claude CLI signed out"
+    },
+    "status": "clean"
+  },
   "round": 4,
-  "status": "working",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-22T16:29:11.675679+00:00",
@@ -39,6 +64,10 @@
       "at": "2026-12-22T16:48:38.206778+00:00",
       "round": 4,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-22T17:15:50.122339+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
