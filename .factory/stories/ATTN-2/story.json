@@ -1,8 +1,20 @@
 {
   "accounting_since": "2026-12-22T11:19:51.556018+00:00",
+  "approval": {
+    "at": "2026-12-22T11:45:21.550565+00:00",
+    "by": "human-via-Claude",
+    "event": "toolu_01Mvk4NMVeBbLr2cwX6yvGSS",
+    "hash": "477720ab3e671dc43a4790beb9397179c908d04c62b5556cace59991285ce660",
+    "login": "kl-ashirwad",
+    "plan_hash": "67ce363f5e2dcffd1b7c41607b608e014e2d6b1b",
+    "read_at": "2026-12-22T11:40:40.569785+00:00",
+    "round": 1,
+    "runtime": "claude",
+    "session": "514f626f-fdd6-41b9-9194-09ada9d3bc5e"
+  },
   "doc": "plans/ATTN-2.md",
-  "human_touches": 0,
-  "status": "read",
+  "human_touches": 1,
+  "status": "approved",
   "steps": [
     {
       "at": "2026-12-22T11:19:51.531044+00:00",
@@ -11,9 +23,16 @@
     {
       "at": "2026-12-22T11:40:40.599819+00:00",
       "step": "read"
+    },
+    {
+      "at": "2026-12-22T11:45:22.375482+00:00",
+      "step": "approved"
     }
   ],
   "title": "Owners see and fix what their AI employees get stuck on, and can manage tool servers fully",
+  "touch_ids": [
+    "168a56557dd8e8a3c48b05c0"
+  ],
   "touch_tracking": true,
-  "touches": 0
+  "touches": 1
 }
