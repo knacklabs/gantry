@@ -200,7 +200,7 @@ export function AuthenticationAccessRoute() {
         id="authentication-access-title"
         title="Authentication & Access"
       />
-      <div className="min-w-0 max-w-[960px]">
+      <div className="min-w-0">
         {content}
         {error ? (
           <p className="mt-4 text-sm text-danger" role="alert">
