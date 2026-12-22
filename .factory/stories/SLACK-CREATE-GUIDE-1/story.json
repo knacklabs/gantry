@@ -1,8 +1,20 @@
 {
   "accounting_since": "2026-12-22T09:20:14.212333+00:00",
+  "approval": {
+    "at": "2026-12-22T09:44:14.561456+00:00",
+    "by": "human-via-Claude",
+    "event": "toolu_01AEyXKfg7AuMYWsj3uHgLk3",
+    "hash": "1fd426bbd689abd0f04d6a9b793cb404c4f073748dac8053d7cfcab4921df842",
+    "login": "kl-ashirwad",
+    "plan_hash": "8e7771cc4ce894abf868eda4c3cdca8658f81d5c",
+    "read_at": "2026-12-22T09:38:10.529574+00:00",
+    "round": 1,
+    "runtime": "claude",
+    "session": "514f626f-fdd6-41b9-9194-09ada9d3bc5e"
+  },
   "doc": "plans/SLACK-CREATE-GUIDE-1.md",
-  "human_touches": 0,
-  "status": "read",
+  "human_touches": 1,
+  "status": "approved",
   "steps": [
     {
       "at": "2026-12-22T09:20:14.181042+00:00",
@@ -11,9 +23,16 @@
     {
       "at": "2026-12-22T09:38:10.725476+00:00",
       "step": "read"
+    },
+    {
+      "at": "2026-12-22T09:44:15.365714+00:00",
+      "step": "approved"
     }
   ],
   "title": "Connect Slack from Create AI employee with the same guided steps as onboarding",
+  "touch_ids": [
+    "b37a23ca010feccc7a906199"
+  ],
   "touch_tracking": true,
-  "touches": 0
+  "touches": 1
 }
