@@ -4,6 +4,7 @@ import type { ColumnDef } from '@tanstack/react-table';
 import { Boxes, Lock } from 'lucide-react';
 import { useState } from 'react';
 
+import { ConsoleSearch } from '../../../ui/compositions/console-search';
 import { DataTable } from '../../../ui/compositions/data-table';
 
 import { PageContainer } from '../../../ui/compositions/page-container';
@@ -112,13 +113,23 @@ function ModelTable({
   provider: string;
   onProviderChange: (provider: string) => void;
 }) {
-  const [page, setPage] = useState(1);
+  const [q, setQ] = useState('');
+  const term = q.trim().toLowerCase();
   const visible = models.filter(
-    (model) => provider === 'all' || model.routeLabel === provider,
+    (model) =>
+      (provider === 'all' || model.routeLabel === provider) &&
+      `${model.displayName} ${model.routeLabel}`.toLowerCase().includes(term),
   );
 
   return (
     <>
+      <ConsoleSearch
+        id="model-search"
+        label="Search models"
+        placeholder="Model or provider"
+        value={q}
+        onChange={setQ}
+      />
       <div className="w-full sm:w-56">
         <SelectField
           label="Provider"
@@ -127,10 +138,7 @@ function ModelTable({
             { label: 'All providers', value: 'all' },
             ...providers.map((label) => ({ label, value: label })),
           ]}
-          onValueChange={(family) => {
-            setPage(1);
-            onProviderChange(family);
-          }}
+          onValueChange={onProviderChange}
         />
       </div>
       <Panel className="min-w-0">
@@ -138,10 +146,8 @@ function ModelTable({
           label="Models"
           columns={columns}
           data={visible}
-          emptyMessage="No models match this provider."
-          filters={[provider]}
-          page={page}
-          onPageChange={setPage}
+          emptyMessage="No models match this search or provider. Try a different name or provider."
+          filters={[provider, term]}
           onSortChange={() => undefined}
         />
       </Panel>

@@ -23,15 +23,17 @@ type DataTableProps<TData> = {
   label: string;
   emptyMessage: ReactNode;
   loadingLabel?: string;
-  page: number;
   isBusy?: boolean;
   filters?: readonly string[];
   sort?: string;
   descending?: boolean;
-  onPageChange: (page: number) => void;
   onSortChange: (column: string, descending: boolean) => void;
   onRowClick?: (row: TData) => void;
-};
+} & (
+  | { page: number; onPageChange: (page: number) => void }
+  // Without a page control the table shows every row and no pager.
+  | { page?: never; onPageChange?: never }
+);
 
 export function DataTable<TData>({
   columns,
@@ -49,10 +51,9 @@ export function DataTable<TData>({
   onRowClick,
 }: DataTableProps<TData>) {
   const sorting: SortingState = sort ? [{ id: sort, desc: descending }] : [];
-  const { total, ...paging } = useTablePage(data.length, {
-    page,
-    onPageChange,
-  });
+  const control =
+    page === undefined || !onPageChange ? undefined : { page, onPageChange };
+  const { total, ...paging } = useTablePage(data.length, control);
   const pageIndex = paging.page - 1;
   const table = useReactTable({
     columns,
@@ -62,7 +63,7 @@ export function DataTable<TData>({
     // The URL always names a sort column, so toggle between the two directions.
     enableSortingRemoval: false,
     getCoreRowModel: getCoreRowModel(),
-    getPaginationRowModel: getPaginationRowModel(),
+    ...(control && { getPaginationRowModel: getPaginationRowModel() }),
     getSortedRowModel: getSortedRowModel(),
     onSortingChange: (updater) => {
       const next = typeof updater === 'function' ? updater(sorting) : updater;
@@ -86,11 +87,13 @@ export function DataTable<TData>({
       ])}
       busy={isBusy && !loadingLabel}
       pager={
-        <TablePager
-          label={label}
-          {...paging}
-          {...(loadingLabel ? { hasNext: false, disabled: true } : { total })}
-        />
+        control && (
+          <TablePager
+            label={label}
+            {...paging}
+            {...(loadingLabel ? { hasNext: false, disabled: true } : { total })}
+          />
+        )
       }
     >
       {loadingLabel ? (
