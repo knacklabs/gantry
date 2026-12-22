@@ -65,6 +65,7 @@ export function ProvidersRoute() {
 
       <ConsoleSearchSlot>
         <SearchField
+          size="top-bar"
           id="provider-search"
           label="Search providers"
           name="q"
