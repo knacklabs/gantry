@@ -1,4 +1,5 @@
 import { ApplicationError } from '../common/application-error.js';
+import { RECORD_THEN_ACCESS_GAP_USER_REPLY } from '../../shared/capability-guidance.js';
 import {
   isReviewedMcpToolAllowed,
   type ReviewedMaterializedMcpCapability,
@@ -25,7 +26,7 @@ export async function resolveReviewedMcpTool(input: {
     (candidate) => candidate.name === input.serverName,
   );
   if (!capability) {
-    const reason = `MCP server is not approved for this agent: ${input.serverName}`;
+    const reason = `MCP server is not approved for this agent: ${input.serverName}. ${RECORD_THEN_ACCESS_GAP_USER_REPLY}`;
     await input.finalizeDenied('denied', { reason });
     throw new ApplicationError('NOT_FOUND', reason);
   }
@@ -39,7 +40,7 @@ export async function resolveReviewedMcpTool(input: {
       : {}),
   };
   if (!isReviewedMcpToolAllowed(capability, input.toolName)) {
-    const reason = `MCP tool is not approved for this agent: ${selectedToolRule}. ${reviewedCapabilityDenialGuidance(capability)}`;
+    const reason = `MCP tool is not approved for this agent: ${selectedToolRule}. ${reviewedCapabilityDenialGuidance(capability)} ${RECORD_THEN_ACCESS_GAP_USER_REPLY}`;
     await input.finalizeDenied('denied', {
       reason,
       selectedToolRule,

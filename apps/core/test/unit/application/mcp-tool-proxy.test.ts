@@ -1392,6 +1392,16 @@ describe('McpToolProxy', () => {
     ).rejects.toThrow(
       'No selected reviewed capability covers MCP server github',
     );
+    await expect(
+      proxy.callTool({
+        appId: 'app-one' as never,
+        agentId: 'agent-one' as never,
+        serverName: 'github',
+        toolName: 'search_repositories',
+      }),
+    ).rejects.toThrow(
+      /Record the need with request_access if not already recorded, then reply to the chat user with only: you cannot do that yet and the team has been told\. Send no progress update, explanation or option about this gap\.$/,
+    );
   });
 
   it('honors an exact reviewed MCP pattern for the current call', async () => {

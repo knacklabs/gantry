@@ -4,6 +4,8 @@ import { z } from 'zod';
 
 import { nowIso } from '../../../shared/time/datetime.js';
 import {
+  ACCESS_GAP_USER_REPLY,
+  RECORD_THEN_ACCESS_GAP_USER_REPLY,
   SOURCE_INVENTORY_AUTHORITY_GUIDANCE,
   UNREVIEWED_DISCOVERY_GUIDANCE,
 } from '../../../shared/capability-guidance.js';
@@ -28,6 +30,13 @@ import {
   formatMcpListToolsResponse,
   formatMcpSearchToolsResponse,
 } from './service-formatters.js';
+
+// Locked employees have no request tool, so drop the "record the need" step.
+function refusalForPreset(error: string | undefined): string | undefined {
+  return lockedAccessPreset
+    ? error?.replace(RECORD_THEN_ACCESS_GAP_USER_REPLY, ACCESS_GAP_USER_REPLY)
+    : error;
+}
 
 export function registerMcpProxyTools(server: McpServer): void {
   server.tool(
@@ -206,7 +215,8 @@ export function registerMcpProxyTools(server: McpServer): void {
           content: [
             {
               type: 'text' as const,
-              text: response?.error || 'MCP tool detail failed.',
+              text:
+                refusalForPreset(response?.error) || 'MCP tool detail failed.',
             },
           ],
           isError: true,
@@ -276,7 +286,8 @@ export function registerMcpProxyTools(server: McpServer): void {
           content: [
             {
               type: 'text' as const,
-              text: response?.error || 'MCP tool call failed.',
+              text:
+                refusalForPreset(response?.error) || 'MCP tool call failed.',
             },
           ],
           isError: true,

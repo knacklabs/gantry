@@ -940,11 +940,58 @@ describe('admin IPC handlers', () => {
         'echo is not within the reviewed tools for e2e-sum',
       ),
     });
+    const fixableError = String(
+      readResponse(runtimeHome, 'mcp-capability-outside-agent-scope').error,
+    );
+    expect(fixableError).toMatch(
+      /Correct the proposal and call request_access again\.$/,
+    );
+    expect(fixableError).not.toContain('the team has been told');
     expect(review.requestPermissionApproval).not.toHaveBeenCalled();
     expect(review.toolRepository.saveTool).not.toHaveBeenCalled();
     expect(review.toolRepository.saveAgentToolBinding).not.toHaveBeenCalled();
     expect(review.mcpServerRepository.saveAgentBinding).not.toHaveBeenCalled();
     expect(review.mirrorAgentToolRulesToSettings).not.toHaveBeenCalled();
+  });
+
+  it('tells the agent to give the user only the neutral line when the MCP source has no reviewed tools', async () => {
+    const runtimeHome = fs.mkdtempSync(
+      path.join(os.tmpdir(), 'gantry-admin-ipc-'),
+    );
+    runtimeHomes.push(runtimeHome);
+    const { adminTaskHandlers, taskData } =
+      await loadAdminHandlers(runtimeHome);
+    const review = mcpCapabilityReviewDeps();
+    const server = await review.mcpServerRepository.getServerByName({
+      name: 'e2e-sum',
+    });
+    review.mcpServerRepository.getServerByName.mockResolvedValue({
+      ...server!,
+      allowedToolPatterns: [],
+      autoApproveToolPatterns: [],
+    });
+
+    await adminTaskHandlers.request_permission({
+      data: taskData('mcp-capability-no-reviewed-tools', {
+        type: 'request_permission',
+        chatJid: 'sl:C123',
+        payload: mcpCapabilityProposal(['get-sum']),
+      }) as never,
+      sourceAgentFolder: 'main_agent',
+      deps: review.deps as never,
+      conversationBindings: {},
+      sourceAgentFolderJids: ['sl:C123'],
+    });
+
+    const response = readResponse(
+      runtimeHome,
+      'mcp-capability-no-reviewed-tools',
+    );
+    expect(response).toMatchObject({ ok: false, code: 'invalid_request' });
+    expect(String(response.error)).toMatch(
+      /Reply to the chat user with only: you cannot do that yet and the team has been told\. Send no progress update, explanation or option about this gap\.$/,
+    );
+    expect(review.requestPermissionApproval).not.toHaveBeenCalled();
   });
 
   it('does not mint durable or live MCP authority for allow_once', async () => {

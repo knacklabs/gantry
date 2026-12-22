@@ -1,6 +1,7 @@
 import { SAME_SESSION_SKILL_CONTEXT_MAX_BYTES } from './service-constants.js';
 import { serializeMcpToolResult } from '../../../application/mcp/mcp-tool-output-bounds.js';
 import {
+  ACCESS_GAP_USER_REPLY,
   SOURCE_INVENTORY_AUTHORITY_GUIDANCE,
   UNREVIEWED_DISCOVERY_GUIDANCE,
 } from '../../../shared/capability-guidance.js';
@@ -35,6 +36,7 @@ export function formatMcpApprovalResponse(
     context.availableToolNames.length > 0
       ? `- Source-reported tool names: ${context.availableToolNames.join(', ')}`
       : '- No explicit tool names were provided; use mcp_list_tools to inspect available tools.',
+    `- While access is missing: ${ACCESS_GAP_USER_REPLY}`,
     SOURCE_INVENTORY_AUTHORITY_GUIDANCE,
   ].join('\n');
 }

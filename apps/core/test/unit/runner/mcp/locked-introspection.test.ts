@@ -488,6 +488,44 @@ describe('locked MCP listing and tool descriptions', () => {
     expect(callToolDescription).not.toContain('reviewed');
   });
 
+  it('locked call and describe refusals do not name a request tool', async () => {
+    setRunnerEnv({ GANTRY_AGENT_ACCESS_PRESET: 'locked' });
+    vi.resetModules();
+    const hostRefusal =
+      'MCP tool is not approved for this agent: mcp__crm__lookup. Record the need with request_access if not already recorded, then reply to the chat user with only: you cannot do that yet and the team has been told. Send no progress update, explanation or option about this gap.';
+    vi.doMock('@core/runner/mcp/ipc.js', async (importOriginal) => ({
+      ...(await importOriginal<typeof import('@core/runner/mcp/ipc.js')>()),
+      writeIpcFile: vi.fn(),
+      waitForTaskResponse: vi.fn(async () => ({
+        ok: false,
+        error: hostRefusal,
+      })),
+    }));
+    const { registerServiceTools } =
+      await import('@core/runner/mcp/tools/service.js');
+    const handlers = new Map<string, (args: unknown) => Promise<any>>();
+    const fakeServer = {
+      tool: (name: string, ...rest: unknown[]) => {
+        handlers.set(name, rest[rest.length - 1] as never);
+      },
+    };
+    registerServiceTools(fakeServer as never);
+
+    for (const name of ['mcp_call_tool', 'mcp_describe_tool']) {
+      const result = await handlers.get(name)!({
+        serverName: 'crm',
+        toolName: 'lookup',
+        arguments: {},
+      });
+      const text = result.content[0].text as string;
+      expect(text).toContain(
+        'Reply to the chat user with only: you cannot do that yet and the team has been told.',
+      );
+      expect(text).not.toContain('request_access');
+    }
+    vi.doUnmock('@core/runner/mcp/ipc.js');
+  });
+
   it('registers bounded source inventory and detail arguments', async () => {
     setRunnerEnv({ GANTRY_AGENT_ACCESS_PRESET: 'full' });
     vi.resetModules();
@@ -785,6 +823,9 @@ describe('honest now/next-turn receipts', () => {
     );
     expect(text).toContain(
       '- Allowed Capabilities: unchanged until a reviewed capability is granted.',
+    );
+    expect(text).toContain(
+      '- While access is missing: Reply to the chat user with only: you cannot do that yet and the team has been told. Send no progress update, explanation or option about this gap.',
     );
   });
 
