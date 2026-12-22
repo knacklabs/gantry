@@ -1,0 +1,15 @@
+{
+  "accounting_since": "2026-12-22T16:30:16.882818+00:00",
+  "doc": "plans/TOAST-1.md",
+  "human_touches": 0,
+  "status": "planning",
+  "steps": [
+    {
+      "at": "2026-12-22T16:30:16.858218+00:00",
+      "step": "start"
+    }
+  ],
+  "title": "Action results show as toasts at bottom right, and sign-in trouble shows as a note in the sidebar",
+  "touch_tracking": true,
+  "touches": 0
+}

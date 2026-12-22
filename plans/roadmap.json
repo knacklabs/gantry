@@ -2714,6 +2714,11 @@
       "key": "ATTN-2",
       "title": "Owners see and fix what their AI employees get stuck on, and can manage tool servers fully",
       "order": 181
+    },
+    {
+      "key": "TOAST-1",
+      "title": "Action results show as toasts at bottom right, and sign-in trouble shows as a note in the sidebar",
+      "order": 182
     }
   ],
   "epics": [
