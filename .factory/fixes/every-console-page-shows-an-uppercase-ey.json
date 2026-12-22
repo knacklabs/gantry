@@ -1,5 +1,6 @@
 {
   "accounting_since": "2026-12-22T08:47:15.770050+00:00",
+  "allow_large": "Removing the page header eyebrow touches its 27 page callers plus the shared header, top bar and Models table; each caller edit is one removed prop.",
   "base": "5a001fe0b150769a4d7f8df03a55f0b449afa0e4",
   "branch": "fix/every-console-page-shows-an-uppercase-ey",
   "done_when": "On the Models page the top bar shows only the title Models with no Runtime parent, no uppercase eyebrow appears above the subtext on any console page, and the Models table fills the viewport height, at least 10 rows tall, and scrolls inside itself.",
