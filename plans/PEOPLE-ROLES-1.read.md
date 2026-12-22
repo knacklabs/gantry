@@ -1,21 +1,21 @@
 ---
 reader: claude (opus), a subagent of this Claude Code session because forge.toml's tools is claude
-read_at: 2026-12-22T10:04:33.042604+00:00
+read_at: 2026-12-22T10:12:50.994767+00:00
 seconds:
-read_hash: 9b9fffc03f2e31a4fece0cfeb9bbe753eef26ef8
-round: 1
+read_hash: 05d89dac7563dac538479b9aa49df9e9aea0ca42
+round: 2
 passed: yes
-doc_seen: 9b9fffc03f2e31a4fece0cfeb9bbe753eef26ef8
+doc_seen: 05d89dac7563dac538479b9aa49df9e9aea0ca42
 spec_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
-notes_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+notes_seen: 1d8e9ca09bc8ed2c359e75465606fbf5dda2a1e8
 answers_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
 conversation:
 session:
 loop_choice:
 loop_reason:
 read_bar: narrow
-run_started_at: 2026-12-22T09:58:23.168449+00:00
-run_ended_at: 2026-12-22T10:04:32.934922+00:00
+run_started_at: 2026-12-22T10:11:10.067090+00:00
+run_ended_at: 2026-12-22T10:12:50.929358+00:00
 ---
 # Cold read notes
 
@@ -37,5 +37,9 @@ human's `Decided:` line.
 Only a genuine trade-off goes to the human, as a question with options.
 
 ## Round 1
+
+No findings.
+
+## Round 2
 
 No findings.
