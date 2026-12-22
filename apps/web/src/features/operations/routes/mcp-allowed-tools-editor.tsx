@@ -36,6 +36,7 @@ export function McpAllowedToolsSection({
   server: McpServer;
 }) {
   const [editing, setEditing] = useState(false);
+  const active = server.status === 'active';
   return (
     <section aria-labelledby="mcp-allowed-tools" className="grid gap-2">
       <div className="flex items-center justify-between gap-3">
@@ -45,7 +46,7 @@ export function McpAllowedToolsSection({
         >
           Allowed tools
         </h3>
-        {canEdit && !editing ? (
+        {canEdit && active && !editing ? (
           <Button
             className="pointer-coarse:min-h-11"
             onClick={() => setEditing(true)}
@@ -84,6 +85,11 @@ export function McpAllowedToolsSection({
           No tools allowed yet. Choose tools so employees can use this server.
         </p>
       )}
+      {canEdit && !active ? (
+        <p className="m-0 text-meta text-text-secondary">
+          Turn the server back on to change its tools.
+        </p>
+      ) : null}
     </section>
   );
 }

@@ -1,4 +1,4 @@
-// Test audit: Done when 1 and 2 of the tool list in the connect and Replace
+// Test audit: Done when 1 and 2 of the tool list in the connect and Duplicate
 // dialog, through the real Console and the real preview and connect routes.
 // The only edge fake is the MCP fixture server at its loopback http URL; the
 // "nothing listening" address is a loopback port that was freed. New; closest
@@ -21,6 +21,7 @@ import {
   startMcpTestServer,
   type McpTestServer,
 } from '../agent-e2e/fixtures/mcp-test-server.js';
+import { waitForToast } from '../harness/console-toasts.js';
 import {
   reserveControlPort,
   startTestControlServer,
@@ -228,45 +229,47 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           /not approved/,
         );
 
-        // Replace lists the tools again, every one checked.
+        // Duplicate lists the tools again, every one checked.
         const detail = page.getByRole('dialog', { name: 'sum-picked' });
-        await detail
-          .getByRole('button', { name: 'Replace configuration' })
-          .click();
-        const replacement = page.getByRole('dialog', {
-          name: 'Replace MCP configuration',
+        await detail.getByRole('button', { name: 'Duplicate' }).click();
+        const copyForm = page.getByRole('dialog', {
+          name: 'Duplicate MCP server',
         });
-        const replaceGetSum = replacement.getByRole('checkbox', {
+        const copyGetSum = copyForm.getByRole('checkbox', {
           name: 'get-sum',
         });
-        const replaceEcho = replacement.getByRole('checkbox', { name: 'echo' });
-        await expect.poll(() => replaceGetSum.isChecked()).toBe(true);
-        await expect.poll(() => replaceEcho.isChecked()).toBe(true);
+        const copyEcho = copyForm.getByRole('checkbox', { name: 'echo' });
+        await expect.poll(() => copyGetSum.isChecked()).toBe(true);
+        await expect.poll(() => copyEcho.isChecked()).toBe(true);
 
-        const url = replacement.getByLabel('Server URL');
+        const url = copyForm.getByLabel('Server URL');
         await url.fill(deadUrl);
-        await expect.poll(() => replaceGetSum.count()).toBe(0);
-        await replacement
+        await expect.poll(() => copyGetSum.count()).toBe(0);
+        await copyForm
           .getByText(
             'Gantry could not reach this server to list its tools. Check the address, or type the tool names.',
           )
           .waitFor();
-        await replacement.getByRole('button', { name: 'Try again' }).waitFor();
+        await copyForm.getByRole('button', { name: 'Try again' }).waitFor();
         await page.screenshot({
           path: path.join(screens, 'mcp-connect-tools-unreachable.png'),
         });
 
         await url.fill(fixture.url);
-        await expect.poll(() => replaceGetSum.isChecked()).toBe(true);
-        await expect.poll(() => replaceEcho.isChecked()).toBe(true);
-        await replacement
-          .getByRole('button', { name: 'Connect server' })
-          .click();
-        await page.getByText(/Replacement connected/).waitFor();
+        await expect.poll(() => copyGetSum.isChecked()).toBe(true);
+        await expect.poll(() => copyEcho.isChecked()).toBe(true);
+        await copyForm.getByRole('button', { name: 'Connect server' }).click();
+        const copyPicker = page.getByRole('dialog', {
+          name: 'Attach AI employees',
+        });
+        await copyPicker.waitFor();
+        await page.keyboard.press('Escape');
+        await copyPicker.waitFor({ state: 'hidden' });
+        await waitForToast(page, 'sum-picked-copy connected', 'success');
 
-        const replaced = await storedTools('sum-picked-replacement');
-        expect(replaced.allowedToolPatterns).toEqual(['echo', 'get-sum']);
-        expect(await allowedOnServerPage(page, replaced.id)).toEqual([
+        const copied = await storedTools('sum-picked-copy');
+        expect(copied.allowedToolPatterns).toEqual(['echo', 'get-sum']);
+        expect(await allowedOnServerPage(page, copied.id)).toEqual([
           'echo',
           'get-sum',
         ]);

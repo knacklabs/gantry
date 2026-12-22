@@ -47,7 +47,7 @@ export function McpServerDetail({
   onCloseAutoFocus,
   onDeleted,
   onOpenChange,
-  onReplace,
+  onDuplicate,
   onTabChange,
   open,
   server,
@@ -57,7 +57,7 @@ export function McpServerDetail({
   onCloseAutoFocus: (event: Event) => void;
   onDeleted: (name: string) => void;
   onOpenChange: (open: boolean) => void;
-  onReplace: () => void;
+  onDuplicate: () => void;
   onTabChange: (tab: McpTab) => void;
   open: boolean;
   server: McpServer;
@@ -209,7 +209,7 @@ export function McpServerDetail({
               }
               onDeleted(name);
             }}
-            onReplace={onReplace}
+            onDuplicate={onDuplicate}
             onRequest={request}
             server={server}
           />

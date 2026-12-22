@@ -41,35 +41,35 @@ export function ConnectMcpServerDialog({
   onConnected,
   onOpenChange,
   open,
-  replacement,
+  duplicateOf,
 }: {
   onConnected: (server: McpServer) => void;
   onOpenChange: (open: boolean) => void;
   open: boolean;
-  replacement?: McpServer;
+  duplicateOf?: McpServer;
 }) {
   const client = useQueryClient();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string>();
   const [connectedServer, setConnectedServer] = useState<McpServer>();
   const [kind, setKind] = useState<'remote' | 'local'>(
-    replacement?.transport === 'stdio_template' ? 'local' : 'remote',
+    duplicateOf?.transport === 'stdio_template' ? 'local' : 'remote',
   );
   const [transport, setTransport] = useState<'http' | 'sse'>(
-    replacement?.transport === 'sse' ? 'sse' : 'http',
+    duplicateOf?.transport === 'sse' ? 'sse' : 'http',
   );
   const [riskClass, setRiskClass] = useState<'low' | 'medium' | 'high'>(
-    replacement?.riskClass ?? 'medium',
+    duplicateOf?.riskClass ?? 'medium',
   );
   const [credentialRefs, setCredentialRefs] = useState<McpCredentialRef[]>(
-    replacement?.credentialRefs ?? [],
+    duplicateOf?.credentialRefs ?? [],
   );
   const [url, setUrl] = useState(
-    replacement?.endpointHasParameters ? '' : (replacement?.endpoint ?? ''),
+    duplicateOf?.endpointHasParameters ? '' : (duplicateOf?.endpoint ?? ''),
   );
   const tools = useConnectToolChoice({
     credentialRefs,
-    initialTyped: replacement?.allowedToolPatterns.join('\n') ?? '',
+    initialTyped: duplicateOf?.allowedToolPatterns.join('\n') ?? '',
     kind,
     open,
     transport,
@@ -128,11 +128,7 @@ export function ConnectMcpServerDialog({
         client.invalidateQueries({ queryKey: mcpServerQuery.queryKey }),
         client.invalidateQueries({ queryKey: navigationSummaryQuery.queryKey }),
       ]);
-      if (replacement) {
-        onConnected(data.server);
-      } else {
-        setConnectedServer(data.server);
-      }
+      setConnectedServer(data.server);
     } catch (error) {
       if (!(error instanceof Error)) throw error;
       setError(
@@ -182,17 +178,17 @@ export function ConnectMcpServerDialog({
       <DialogContent
         size="form"
         onCloseAutoFocus={(event) => {
-          if (!replacement) event.preventDefault();
+          if (!duplicateOf) event.preventDefault();
         }}
         showCloseButton={!saving}
       >
         <DialogHeader>
           <DialogTitle>
-            {replacement ? 'Replace MCP configuration' : 'Connect MCP server'}
+            {duplicateOf ? 'Duplicate MCP server' : 'Connect MCP server'}
           </DialogTitle>
           <DialogDescription>
-            {replacement
-              ? 'Connect a new reviewed source. The old source remains unchanged and no bindings are copied.'
+            {duplicateOf
+              ? 'Connect a copy with changed settings. The original stays as it is, and no AI employees are copied.'
               : 'Connect a reviewed source, then choose which AI employees can use it.'}
           </DialogDescription>
         </DialogHeader>
@@ -225,9 +221,7 @@ export function ConnectMcpServerDialog({
             label="Source name"
             name="name"
             required
-            defaultValue={
-              replacement ? `${replacement.name}-replacement` : undefined
-            }
+            defaultValue={duplicateOf ? `${duplicateOf.name}-copy` : undefined}
             placeholder="github"
           />
           <div className="contents" key={kind}>
@@ -252,8 +246,8 @@ export function ConnectMcpServerDialog({
                   placeholder="https://example.com/mcp"
                   hint={
                     <span className="text-text-secondary">
-                      {replacement?.endpointHasParameters
-                        ? 'This endpoint has private URL parameters. Re-enter them to replace it.'
+                      {duplicateOf?.endpointHasParameters
+                        ? 'This endpoint has private URL parameters. Re-enter them to copy it.'
                         : 'Public endpoints require HTTPS. HTTP is allowed only for a local loopback endpoint.'}
                     </span>
                   }
@@ -266,7 +260,7 @@ export function ConnectMcpServerDialog({
                   label="npm package (npx)"
                   name="package"
                   required
-                  defaultValue={replacement?.args?.[0]}
+                  defaultValue={duplicateOf?.args?.[0]}
                   placeholder="@modelcontextprotocol/server-github"
                   hint={
                     <span className="text-text-secondary">
@@ -279,7 +273,7 @@ export function ConnectMcpServerDialog({
                   label="Sandbox profile"
                   name="sandboxProfileId"
                   required
-                  defaultValue={replacement?.sandboxProfileId}
+                  defaultValue={duplicateOf?.sandboxProfileId}
                   placeholder="mcp-stdio"
                   hint={
                     <span className="text-text-secondary">
@@ -315,8 +309,8 @@ export function ConnectMcpServerDialog({
                 Expected network destinations (optional)
                 <Textarea
                   defaultValue={
-                    replacement?.transport === 'stdio_template'
-                      ? replacement.networkHosts.join('\n')
+                    duplicateOf?.transport === 'stdio_template'
+                      ? duplicateOf.networkHosts.join('\n')
                       : undefined
                   }
                   name="networkHosts"

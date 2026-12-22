@@ -23,7 +23,7 @@ export function McpServerOverview({
   feedback,
   onClearError,
   onDeleted,
-  onReplace,
+  onDuplicate,
   onRequest,
   server,
 }: {
@@ -32,7 +32,7 @@ export function McpServerOverview({
   feedback: ReactNode;
   onClearError: () => void;
   onDeleted: () => void;
-  onReplace: () => void;
+  onDuplicate: () => void;
   onRequest: (
     path: string,
     method: 'POST' | 'DELETE',
@@ -103,7 +103,7 @@ export function McpServerOverview({
             value={server.networkHosts.join(', ') || 'None declared'}
           />
         </dl>
-        <McpAllowedToolsSection canEdit={canManage && active} server={server} />
+        <McpAllowedToolsSection canEdit={canManage} server={server} />
         {server.credentialRefs.length ? (
           <Definition
             label="Credential mappings"
@@ -131,11 +131,11 @@ export function McpServerOverview({
             <Button
               className="pointer-coarse:min-h-11"
               disabled={pending}
-              onClick={onReplace}
+              onClick={onDuplicate}
               size="sm"
               variant="secondary"
             >
-              Replace configuration
+              Duplicate
             </Button>
             <Button
               className="pointer-coarse:min-h-11"

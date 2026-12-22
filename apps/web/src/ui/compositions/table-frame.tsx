@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 
+import { useFillHeight } from './use-fill-height';
+
 export function TableFrame({
   label,
   children,
@@ -18,43 +20,7 @@ export function TableFrame({
   const region = useRef<HTMLDivElement>(null);
   const footer = useRef<HTMLDivElement>(null);
 
-  useLayoutEffect(() => {
-    const body = region.current!;
-    const controls = footer.current!;
-    const main = body.closest('main');
-    function measure() {
-      // Use the document position so scrolling the page cannot grow the table.
-      const top = body.getBoundingClientRect().top + window.scrollY;
-      const bottom = main
-        ? parseFloat(getComputedStyle(main).paddingBottom)
-        : 0;
-      body.style.height =
-        'calc(100dvh - ' + (top + controls.offsetHeight + bottom + 1) + 'px)';
-    }
-    measure();
-    // Write after resize delivery, since the new height also resizes the panel.
-    let frame = 0;
-    const resize = new ResizeObserver(() => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(measure);
-    });
-    resize.observe(controls);
-    // Wrapping filters and inline notices can move the table without a window resize.
-    for (
-      let parent = body.parentElement;
-      parent;
-      parent = parent.parentElement
-    ) {
-      resize.observe(parent);
-      if (parent === main || parent.getAttribute('role') === 'dialog') break;
-    }
-    window.addEventListener('resize', measure);
-    return () => {
-      resize.disconnect();
-      cancelAnimationFrame(frame);
-      window.removeEventListener('resize', measure);
-    };
-  }, []);
+  useFillHeight(region, footer);
   useLayoutEffect(() => {
     region.current!.scrollTop = 0;
   }, [page, scrollResetKey]);

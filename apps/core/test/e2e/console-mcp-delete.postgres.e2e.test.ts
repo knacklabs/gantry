@@ -216,7 +216,9 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           .click();
         await confirm.getByRole('button', { name: 'Delete server' }).click();
         await waitForToast(page, 'ledger-tools deleted', 'success');
-        expect(await page.locator('main').getByText('ledger-tools deleted').count()).toBe(0);
+        expect(
+          await page.locator('main').getByText('ledger-tools deleted').count(),
+        ).toBe(0);
         await vi.waitFor(async () =>
           expect(
             await page

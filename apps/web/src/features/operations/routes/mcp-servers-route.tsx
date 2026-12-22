@@ -30,7 +30,7 @@ export function McpServersRoute() {
   const query = useQuery(mcpServerQuery);
   const connectTrigger = useRef<HTMLButtonElement>(null);
   const [connectOpen, setConnectOpen] = useState(false);
-  const [replacement, setReplacement] = useState<McpServer>();
+  const [duplicateOf, setDuplicateOf] = useState<McpServer>();
 
   const servers = query.data?.servers ?? [];
   const canManage = query.data?.role === 'administrator';
@@ -178,8 +178,8 @@ export function McpServersRoute() {
               }),
             });
           }}
-          onReplace={() => {
-            setReplacement(selected);
+          onDuplicate={() => {
+            setDuplicateOf(selected);
             setConnectOpen(true);
           }}
           onTabChange={(tab) =>
@@ -191,25 +191,21 @@ export function McpServersRoute() {
         />
       ) : null}
       <ConnectMcpServerDialog
-        key={`connect-${connectOpen ? (replacement?.id ?? 'new') : 'closed'}`}
+        key={`connect-${connectOpen ? (duplicateOf?.id ?? 'new') : 'closed'}`}
         open={connectOpen}
-        replacement={replacement}
+        duplicateOf={duplicateOf}
         onConnected={(server) => {
           setConnectOpen(false);
-          setReplacement(undefined);
-          notify.success(
-            replacement
-              ? 'Replacement connected'
-              : `${server.displayName ?? server.name} connected`,
-          );
+          setDuplicateOf(undefined);
+          notify.success(`${server.displayName ?? server.name} connected`);
           focusConnect();
           void navigate({ search: {} });
         }}
         onOpenChange={(open) => {
           setConnectOpen(open);
           if (!open) {
-            setReplacement(undefined);
-            if (!replacement) focusConnect();
+            setDuplicateOf(undefined);
+            if (!duplicateOf) focusConnect();
           }
         }}
       />
