@@ -5,18 +5,18 @@
   "human_touches": 0,
   "known": [],
   "review": {
-    "branch_diff": "3aa55a894413a850503ba73d1c97a86fc0e815eadd03f10aa94a78c76128e7d0",
-    "changed": "3d22de64966909da185f03e8238d154851b948350c2127d74a5fba83200929d3",
-    "commit": "4c900051331011ed3bc660fa8561de9638c26dfc",
+    "branch_diff": "d110ba1c27559c285695830aafa4b9c30a46a9d687174be219cccb35a010061a",
+    "changed": "37142f4ee5acb474f3e49c58527a7accb1db69595796d9b61b735ca62494a7f6",
+    "commit": "a05987862ae981fcb5fb3066317d7d9654018963",
     "dismissals": [],
     "finding_numbers": {},
     "findings": [],
-    "id": "991de061-d31e-4301-87a7-a623a94687bc",
+    "id": "3ca987d1-297e-4555-9243-665454ec66a3",
     "last_finding_number": 0,
     "mechanical": true,
     "review_inputs": {
       "cited": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      "product": "cf1b0c96c79c0c29c3b71b833d5617a4e58969a177bf220666e3b7fee50c79af",
+      "product": "ae81613d8527423a806b2fe97ab72ad484115a62670254161b826fd72e3802dc",
       "proof": "14c089c0581fe36ba4dfaed5302e1a07c6410ab24d1f3f52a3361db50865b74c",
       "requirements": "1a52b7dcef1929c7ede8decfcd62992555891338fc98d63573e4d84bcdd75e22",
       "review_level": "P1",
@@ -30,7 +30,7 @@
   },
   "round": 4,
   "stacked_on": "TOAST-1/T1",
-  "status": "working",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-22T17:03:18.069207+00:00",
@@ -83,6 +83,10 @@
       "at": "2026-12-22T20:06:25.391853+00:00",
       "round": 4,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-22T20:22:34.003015+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
