@@ -447,7 +447,7 @@ function buildPaths(): Record<string, Record<string, Record<string, unknown>>> {
         summary:
           'Read the latest 50 messages in the selected conversation, optionally within a date range, oldest first.',
         description:
-          'Each message says whether the AI employee or a person sent it, and whether that person can approve in this conversation. Chat-app user ids are never returned. hasMore is true when the range holds more than the 50 messages returned.',
+          'Each message says whether the AI employee or a person sent it, and whether that person can approve in this conversation. An AI employee reply also returns its working notes (null when none) and the steps it took (empty when none). Chat-app user ids are never returned. hasMore is true when the range holds more than the 50 messages returned.',
         security: [{ browserSession: [] }, { hostedBrowserSession: [] }],
         'x-gantry-required-scopes': ['messages:read'],
         parameters: [
@@ -485,6 +485,8 @@ function buildPaths(): Record<string, Record<string, Record<string, unknown>>> {
                     'isApprover',
                     'agentName',
                     'createdAt',
+                    'workingNotes',
+                    'workingSteps',
                     'text',
                   ],
                   properties: {
@@ -494,6 +496,27 @@ function buildPaths(): Record<string, Record<string, Record<string, unknown>>> {
                     isApprover: { type: 'boolean' },
                     agentName: { type: ['string', 'null'] },
                     createdAt: { type: 'string', format: 'date-time' },
+                    workingNotes: { type: ['string', 'null'] },
+                    workingSteps: {
+                      type: 'array',
+                      items: {
+                        type: 'object',
+                        required: ['label', 'status'],
+                        properties: {
+                          label: { type: 'string' },
+                          status: {
+                            type: 'string',
+                            enum: [
+                              'done',
+                              'failed',
+                              'refused',
+                              'waiting',
+                              'unfinished',
+                            ],
+                          },
+                        },
+                      },
+                    },
                     text: { type: 'string' },
                   },
                 },

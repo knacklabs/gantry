@@ -2765,7 +2765,7 @@ export interface paths {
         };
         /**
          * Read the latest 50 messages in the selected conversation, optionally within a date range, oldest first.
-         * @description Each message says whether the AI employee or a person sent it, and whether that person can approve in this conversation. Chat-app user ids are never returned. hasMore is true when the range holds more than the 50 messages returned.
+         * @description Each message says whether the AI employee or a person sent it, and whether that person can approve in this conversation. An AI employee reply also returns its working notes (null when none) and the steps it took (empty when none). Chat-app user ids are never returned. hasMore is true when the range holds more than the 50 messages returned.
          */
         get: operations["listBrowserConversationMessages"];
         put?: never;
@@ -11649,6 +11649,12 @@ export interface operations {
                             agentName: string | null;
                             /** Format: date-time */
                             createdAt: string;
+                            workingNotes: string | null;
+                            workingSteps: {
+                                label: string;
+                                /** @enum {string} */
+                                status: "done" | "failed" | "refused" | "waiting" | "unfinished";
+                            }[];
                             text: string;
                         }[];
                         hasMore: boolean;

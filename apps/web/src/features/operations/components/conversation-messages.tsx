@@ -7,6 +7,8 @@ import { PageState } from '../../../ui/compositions/page-state';
 import { Panel } from '../../../ui/compositions/panel';
 import { SelectField } from '../../../ui/compositions/select-field';
 import { useFillHeight } from '../../../ui/compositions/use-fill-height';
+import { WorkingNotes } from '../../../ui/compositions/working-notes';
+import { WorkSteps } from '../../../ui/compositions/work-steps';
 import {
   messageRange,
   messageRangeOptions,
@@ -31,6 +33,14 @@ function countLabel(count: number) {
   return count === 1 ? '1 message' : `${count} messages`;
 }
 
+function scrollToNewest(
+  body: HTMLElement,
+  newest: { pinned: boolean; top: number },
+) {
+  body.scrollTop = body.scrollHeight;
+  newest.top = body.scrollTop;
+}
+
 /** The conversation's messages: a date range, a search and a panel that scrolls inside itself. */
 export function ConversationMessages({
   conversationId,
@@ -46,6 +56,8 @@ export function ConversationMessages({
     conversationMessagesQuery(conversationId, range.bounds),
   );
   const region = useRef<HTMLDivElement>(null);
+  // Whether the reader is at the newest message, and where the last scroll to it landed.
+  const newest = useRef({ pinned: true, top: 0 });
   useFillHeight(region);
 
   const term = search.trim().toLowerCase();
@@ -92,8 +104,20 @@ export function ConversationMessages({
 
   // Messages run oldest first, so open at the newest one.
   useLayoutEffect(() => {
-    region.current!.scrollTop = region.current!.scrollHeight;
+    newest.current.pinned = true;
+    scrollToNewest(region.current!, newest.current);
   }, [messages.data, term, range.option]);
+
+  // The panel's height changes a frame after a render (the description above it wraps or
+  // unwraps) and keeps its scroll position, so scroll again if the reader was at the newest.
+  useLayoutEffect(() => {
+    const body = region.current!;
+    const resize = new ResizeObserver(() => {
+      if (newest.current.pinned) scrollToNewest(body, newest.current);
+    });
+    resize.observe(body);
+    return () => resize.disconnect();
+  }, []);
 
   return (
     <>
@@ -136,6 +160,12 @@ export function ConversationMessages({
             messages.isPending || messages.isPlaceholderData || undefined
           }
           tabIndex={0}
+          onScroll={({ currentTarget: body }) => {
+            // Our own scroll reaches here a frame later, when the panel may already be shorter.
+            if (body.scrollTop === newest.current.top) return;
+            newest.current.pinned =
+              body.scrollHeight - body.scrollTop - body.clientHeight < 4;
+          }}
           className="min-h-[320px] overflow-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring"
         >
           {state ? (
@@ -160,6 +190,16 @@ export function ConversationMessages({
                   <p className="m-0 max-w-prose text-sm leading-6 whitespace-pre-wrap text-text-secondary">
                     {message.text || 'No displayable text'}
                   </p>
+                  {message.workingNotes || message.workingSteps.length ? (
+                    <div className="grid justify-items-start gap-0.5">
+                      {message.workingNotes ? (
+                        <WorkingNotes notes={message.workingNotes} />
+                      ) : null}
+                      {message.workingSteps.length ? (
+                        <WorkSteps steps={message.workingSteps} />
+                      ) : null}
+                    </div>
+                  ) : null}
                 </article>
               ))}
             </div>
