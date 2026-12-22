@@ -14,6 +14,7 @@ import {
   type CapabilityCatalog,
 } from '../agents-queries';
 import { AgentSetupCatalog } from './agent-setup-catalog';
+import { AgentToolServersGroup } from './agent-tool-servers-group';
 
 type SetupKind = 'sources' | 'capabilities';
 
@@ -56,6 +57,13 @@ export function AgentSetupManager({
     enabled: Boolean(data),
   });
   const sourceCurrent = sources.data?.sources.sources;
+  const toolServers = capabilities.data?.toolServers ?? [];
+  // Tool server capabilities are shown in their own group, one row per server.
+  const serverCapabilityIds = new Set(
+    toolServers.flatMap((server) =>
+      server.capability ? [server.capability.id] : [],
+    ),
+  );
   const capabilityCurrent = capabilities.data?.capabilities.capabilities;
 
   useEffect(() => {
@@ -153,12 +161,14 @@ export function AgentSetupManager({
           (catalog.data?.catalog.data ?? []) as NonNullable<
             CapabilityCatalog['capabilities']
           >
-        ).map((item) => ({
-          id: `${item.id}:${item.version}`,
-          label: item.label,
-          description: item.description,
-          group: 'Capabilities',
-        }));
+        )
+          .filter((item) => !serverCapabilityIds.has(item.id))
+          .map((item) => ({
+            id: `${item.id}:${item.version}`,
+            label: item.label,
+            description: item.description,
+            group: 'Capabilities',
+          }));
   const items = allItems ?? [];
 
   if (
@@ -176,8 +186,21 @@ export function AgentSetupManager({
     event.preventDefault();
     save.mutate();
   }
+  const toggle = (id: string) =>
+    setSelected((value) =>
+      value.includes(id)
+        ? value.filter((selectedId) => selectedId !== id)
+        : [...value, id],
+    );
   const content = (
     <>
+      {kind === 'capabilities' && toolServers.length ? (
+        <AgentToolServersGroup
+          selected={selected}
+          servers={toolServers}
+          onToggle={toggle}
+        />
+      ) : null}
       <AgentSetupCatalog
         failed={catalog.isError}
         hasNext={catalog.data?.catalog.hasNext}
@@ -197,13 +220,7 @@ export function AgentSetupManager({
           setSourceTab(tab);
           setCatalogPage(1);
         }}
-        onToggle={(id) =>
-          setSelected((value) =>
-            value.includes(id)
-              ? value.filter((selectedId) => selectedId !== id)
-              : [...value, id],
-          )
-        }
+        onToggle={toggle}
       />
       {save.isError ? (
         <p className="text-sm text-destructive">{save.error.message}</p>

@@ -13,6 +13,7 @@ import { Badge } from '../../../ui/primitives/badge';
 import { Button } from '../../../ui/primitives/button';
 import { TabsContent } from '../../../ui/primitives/tabs';
 import { type McpServer } from '../operations-queries';
+import { McpAllowedToolsSection } from './mcp-allowed-tools-editor';
 
 export function McpServerOverview({
   canManage,
@@ -80,13 +81,7 @@ export function McpServerOverview({
             value={server.networkHosts.join(', ') || 'None declared'}
           />
         </dl>
-        <Definition
-          label="Allowed tool names"
-          value={
-            server.allowedToolPatterns.join(', ') ||
-            'All discovered tools are visible. Execution requires its own permission.'
-          }
-        />
+        <McpAllowedToolsSection canEdit={canManage && active} server={server} />
         {server.credentialRefs.length ? (
           <Definition
             label="Credential mappings"

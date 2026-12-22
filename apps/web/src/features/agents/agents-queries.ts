@@ -212,6 +212,14 @@ export type AgentCapabilities = {
   capabilities: Array<{ id: string; version: string }>;
 };
 
+/** A tool server attached to the employee; capability is null with no tools. */
+export type AgentToolServer = {
+  serverId: string;
+  name: string;
+  capability: { id: string; version: string } | null;
+  tools: string[];
+};
+
 export function agentSourcesQuery(agentId: string) {
   return queryOptions({
     queryKey: [...agentQueryKeys.all, 'sources', agentId] as const,
@@ -234,6 +242,7 @@ export function agentCapabilitiesQuery(agentId: string) {
     queryFn: async (): Promise<{
       capabilities: AgentCapabilities;
       catalog: CapabilityCatalog;
+      toolServers: AgentToolServer[];
     }> => {
       const response = await browserFetch(
         `/ui/api/agents/${encodeURIComponent(agentId)}/capabilities`,
@@ -244,6 +253,7 @@ export function agentCapabilitiesQuery(agentId: string) {
       return response.json() as Promise<{
         capabilities: AgentCapabilities;
         catalog: CapabilityCatalog;
+        toolServers: AgentToolServer[];
       }>;
     },
   });
