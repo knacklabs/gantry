@@ -24,6 +24,7 @@ import {
   navigationSummaryQuery,
   type NavigationSummary,
 } from '../features/navigation/navigation-summary-query';
+import { attentionCountLabel } from '../features/operations/attention-queries';
 import {
   Tooltip,
   TooltipContent,
@@ -283,9 +284,7 @@ function navigationCountDetails(item: string, summary?: NavigationSummary) {
     const open = summary.attention.open;
     return {
       count: open,
-      lines: [
-        `${open} stuck item${open === 1 ? '' : 's'} need${open === 1 ? 's' : ''} you`,
-      ],
+      lines: [attentionCountLabel(open)],
     };
   }
   if (item === '/skills') {

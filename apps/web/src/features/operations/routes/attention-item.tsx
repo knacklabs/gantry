@@ -48,7 +48,7 @@ export function AttentionItem({
           {item.summary}
         </p>
         {item.nextStep ? <NextStep item={item} /> : null}
-        <p className="m-0 text-meta text-text-muted">
+        <p className="m-0 text-meta text-text-secondary">
           {facts.length ? `${facts.join(' · ')} · ` : ''}
           {lastSeen ? (
             <time dateTime={item.lastSeenAt} title={lastSeen.date}>
@@ -94,11 +94,11 @@ export function AttentionItem({
 function NextStep({ item }: { item: OwnerAttentionItem }) {
   const { command, nextStep } = item;
   if (!command || !nextStep?.endsWith(command)) {
-    return <p className="m-0 text-meta text-text-secondary">{nextStep}</p>;
+    return <p className="m-0 text-ui text-text-secondary">{nextStep}</p>;
   }
   return (
     <div className="grid gap-2">
-      <p className="m-0 text-meta text-text-secondary">
+      <p className="m-0 text-ui text-text-secondary">
         {nextStep.slice(0, -command.length).trim()}
       </p>
       <div className="flex min-w-0 flex-wrap items-center gap-2">

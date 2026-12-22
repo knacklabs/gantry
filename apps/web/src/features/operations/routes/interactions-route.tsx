@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useState, type FormEvent } from 'react';
-import { CircleCheck, CircleHelp, RefreshCw } from 'lucide-react';
+import { CircleCheck, CircleHelp } from 'lucide-react';
 
 import { PageContainer } from '../../../ui/compositions/page-container';
 import { PageHeader } from '../../../ui/compositions/page-header';
@@ -23,7 +23,12 @@ import {
   type PendingQuestion,
 } from '../operations-queries';
 import { navigationSummaryQuery } from '../../navigation/navigation-summary-query';
-import { attentionQuery, dismissAttention } from '../attention-queries';
+import {
+  attentionCountLabel,
+  attentionQuery,
+  dismissAttention,
+} from '../attention-queries';
+import { AgentDetailReadState } from '../../agents/detail/agent-detail-read-state';
 import { AttentionItem } from './attention-item';
 
 const answerErrorMessage =
@@ -319,7 +324,8 @@ export function InteractionsRoute() {
 
 function AttentionPanel() {
   const queryClient = useQueryClient();
-  const { data: items, isPending, isError, refetch } = useQuery(attentionQuery);
+  const query = useQuery(attentionQuery);
+  const { data: items, isPending, isError } = query;
   const dismiss = useMutation({
     mutationFn: dismissAttention,
     onSettled: () =>
@@ -352,31 +358,17 @@ function AttentionPanel() {
       <span role="status" className="sr-only">
         {dismiss.isSuccess ? 'Item dismissed.' : ''}
       </span>
-      {isPending ? (
+      {isError || query.fetchStatus === 'paused' ? (
+        <div className="p-4">
+          <AgentDetailReadState label="stuck items" query={query} />
+        </div>
+      ) : isPending ? (
         <div
           className="grid gap-3 p-4 md:px-6"
           aria-label="Loading stuck items"
         >
           <Skeleton className="h-5 w-3/4" />
           <Skeleton className="h-4 w-1/2" />
-        </div>
-      ) : isError ? (
-        <div className="p-4">
-          <PageState
-            action={
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => void refetch()}
-              >
-                Retry
-              </Button>
-            }
-            description="Stuck items could not be loaded. Try again."
-            icon={<RefreshCw size={18} aria-hidden="true" />}
-            kind="error"
-            title="Could not load stuck items"
-          />
         </div>
       ) : items.length === 0 ? (
         <div className="p-4">
@@ -404,10 +396,6 @@ function AttentionPanel() {
       )}
     </Panel>
   );
-}
-
-function attentionCountLabel(count: number): string {
-  return count === 1 ? '1 item needs you' : `${count} items need you`;
 }
 
 function requestTitle(question: PendingQuestion): string {

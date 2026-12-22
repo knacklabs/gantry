@@ -4,7 +4,10 @@ import { getRuntimeStorage } from '../../../adapters/storage/postgres/runtime-st
 import { OwnerAttentionService } from '../../../application/attention/owner-attention-service.js';
 import type { ConsoleRole } from '../../../application/auth/auth-foundations.js';
 import type { AppId } from '../../../domain/app/app.js';
-import type { OwnerAttentionItem } from '../../../domain/attention/owner-attention.js';
+import {
+  OWNER_ATTENTION_KINDS,
+  type OwnerAttentionItem,
+} from '../../../domain/attention/owner-attention.js';
 import { isCanonicalBrowserOrigin } from '../browser-auth-boundary.js';
 import { browserRoleAllowsScope } from '../browser-scope-policy.js';
 import { sendError, sendJson } from '../http.js';
@@ -80,15 +83,23 @@ function attentionCommand(item: OwnerAttentionItem): string | null {
   return screen === 'command' ? (text(command) ?? null) : null;
 }
 
-async function listAttention(appId: AppId) {
-  const storage = getRuntimeStorage();
-  const [items, agents] = await Promise.all([
-    new OwnerAttentionService(() => storage.repositories).listOpen({ appId }),
-    storage.repositories.agents.listAgents(appId),
-  ]);
-  const names = new Map(agents.map((agent) => [agent.id, agent.name]));
+async function listAttention(appId: AppId, service: OwnerAttentionService) {
+  const items = await service.listOpen({ appId });
+  const { agents } = getRuntimeStorage().repositories;
+  // Name only the employees on the list, not the whole roster.
+  const agentIds = [
+    ...new Set(items.flatMap((item) => (item.agentId ? [item.agentId] : []))),
+  ];
+  const found = await Promise.all(
+    agentIds.map((id) => agents.getAgent(id as never)),
+  );
+  const names = new Map(
+    found.flatMap((agent) =>
+      agent && agent.appId === appId ? [[agent.id as string, agent.name]] : [],
+    ),
+  );
   return items.map((item) => {
-    const name = item.agentId ? names.get(item.agentId as never) : undefined;
+    const name = item.agentId ? names.get(item.agentId) : undefined;
     return {
       id: item.id,
       kind: item.kind,
@@ -141,13 +152,17 @@ export async function handleBrowserAttentionRoutes(
     return true;
   }
   const appId = session.appId as AppId;
+  const service = new OwnerAttentionService(
+    () => getRuntimeStorage().repositories,
+  );
   if (!match) {
-    sendJson(res, 200, { items: await listAttention(appId) });
+    sendJson(res, 200, { items: await listAttention(appId, service) });
     return true;
   }
-  const dismissed = await new OwnerAttentionService(
-    () => getRuntimeStorage().repositories,
-  ).dismiss({ appId, id: decodeURIComponent(match[1]) });
+  const dismissed = await service.dismiss({
+    appId,
+    id: decodeURIComponent(match[1]),
+  });
   if (!dismissed) {
     sendError(
       res,
@@ -183,14 +198,7 @@ const attentionItemSchema: JsonSchema = {
   ],
   properties: {
     id: { type: 'string' },
-    kind: {
-      enum: [
-        'access_refused',
-        'approval_not_delivered',
-        'credential_missing',
-        'internal_error',
-      ],
-    },
+    kind: { enum: [...OWNER_ATTENTION_KINDS] },
     summary: { type: 'string' },
     nextStep: { type: ['string', 'null'] },
     command: { type: ['string', 'null'] },
@@ -242,10 +250,8 @@ export const attentionOpenApiPaths = {
           required: ['items'],
           properties: { items: { type: 'array', items: attentionItemSchema } },
         }),
-        '401': response('Sign in is required.', { type: 'object' }),
-        '403': response('Administrator access is required.', {
-          type: 'object',
-        }),
+        '401': errors['401'],
+        '403': errors['403'],
       },
     },
   },
@@ -277,10 +283,7 @@ export const attentionOpenApiPaths = {
           required: ['dismissed'],
           properties: { dismissed: { const: true } },
         }),
-        '403': response(
-          'Administrator access, the canonical Origin and a valid CSRF token are required.',
-          { type: 'object' },
-        ),
+        '403': errors['403'],
         '404': errors['404'],
       },
     },

@@ -41,6 +41,12 @@ export const attentionQuery = queryOptions({
   },
 });
 
+export function attentionCountLabel(count: number): string {
+  return count === 1
+    ? '1 stuck item needs you'
+    : `${count} stuck items need you`;
+}
+
 export async function dismissAttention(id: string) {
   const response = await browserFetch(
     `/ui/api/attention/${encodeURIComponent(id)}/dismiss`,
