@@ -103,5 +103,74 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         }),
       120_000,
     );
+
+    it(
+      'item 3 every row shows whether it is a channel, a group or a direct message',
+      () =>
+        withSignedInConsole(async ({ page, origin, runtime }) => {
+          const { region, directory } = await openDirectory(
+            page,
+            origin,
+            runtime,
+          );
+          const kindIn = (title: string, name: string) =>
+            row(region, title).getByRole('img', { name, exact: true });
+          await kindIn(directory.supportEscalations.title, 'Channel').waitFor();
+          await kindIn(directory.dealRoom.title, 'Group').waitFor();
+          await kindIn('Direct message', 'Direct message').waitFor();
+          await kindIn(directory.lenaOps.title, 'Direct message').waitFor();
+          // The label sits beside the link, so the link name stays the title.
+          for (const name of [
+            directory.supportEscalations.title,
+            directory.lenaOps.title,
+          ])
+            await region
+              .getByRole('link', { name, exact: true })
+              .waitFor({ state: 'visible' });
+        }),
+      120_000,
+    );
+
+    it(
+      'item 4 searching for an AI employee, a chat app or a workspace narrows the list',
+      () =>
+        withSignedInConsole(async ({ page, origin, runtime }) => {
+          const { region, directory } = await openDirectory(
+            page,
+            origin,
+            runtime,
+          );
+          const search = async (value: string) => {
+            await page
+              .getByRole('textbox', { name: 'Search conversations' })
+              .fill(value);
+            await page.getByRole('button', { name: 'Search' }).click();
+          };
+          const shown = async (expected: string[]) => {
+            await expect
+              .poll(async () =>
+                (await region.getByRole('link').allInnerTexts()).sort(),
+              )
+              .toEqual([...expected].sort());
+          };
+          const support = directory.supportEscalations.title;
+          const deal = directory.dealRoom.title;
+
+          await search('harvey');
+          await shown([deal, support]);
+          await search('donna');
+          await shown(['Direct message', support]);
+          await search('Telegram');
+          await shown([directory.lenaOps.title]);
+          await search('knacklabs');
+          await shown([deal, 'Direct message', support]);
+          await search('zzzz-no-match');
+          await region
+            .getByText('No conversations match these filters')
+            .waitFor();
+          expect(await region.getByRole('link').count()).toBe(0);
+        }),
+      120_000,
+    );
   },
 );

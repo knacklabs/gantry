@@ -13,8 +13,19 @@ import {
   useSearchDraft,
 } from '../../../ui/compositions/console-search';
 import { Button } from '../../../ui/primitives/button';
+import type { ChannelConversation } from '../../channel-accounts/channel-account-queries';
 import { conversationsQuery } from '../operations-queries';
-import { conversationColumns } from './conversation-columns';
+import { conversationColumns, conversationName } from './conversation-columns';
+
+/** A search matches the shown title, chat app, workspace or any employee name. */
+function matchesQuery(conversation: ChannelConversation, query: string) {
+  return [
+    conversationName(conversation),
+    conversation.chatApp?.label,
+    conversation.workspace,
+    ...conversation.employees.map(({ name }) => name),
+  ].some((value) => value?.toLowerCase().includes(query));
+}
 
 export function ConversationsRoute() {
   const search = useSearch({ from: '/conversations' });
@@ -25,7 +36,7 @@ export function ConversationsRoute() {
   const visible = data.filter(
     (conversation) =>
       (search.status === 'all' || conversation.status === search.status) &&
-      (!query || conversation.title?.toLowerCase().includes(query)),
+      (!query || matchesQuery(conversation, query)),
   );
 
   const draft = useSearchDraft(search.q);
@@ -66,7 +77,7 @@ export function ConversationsRoute() {
       <ConsoleSearch
         id="conversation-search"
         label="Search conversations"
-        placeholder="Conversation title"
+        placeholder="Title, employee, chat app or workspace"
         {...draft}
         onSubmit={(q) => void navigate({ search: { ...search, q, page: 1 } })}
       />
@@ -103,7 +114,7 @@ export function ConversationsRoute() {
             data={visible}
             emptyMessage={
               data.length
-                ? 'No conversations match these filters. Try a different title or status.'
+                ? 'No conversations match these filters. Try a different search or status.'
                 : 'No conversations yet. Connect a channel to see conversations here.'
             }
             page={search.page}
