@@ -75,6 +75,27 @@ export interface ConversationAdminSummary {
   controlAllowlist: { userIds: string[] };
 }
 
+/**
+ * The chat-app user ids that may answer this conversation's approval
+ * requests: every participant of a one-to-one chat, otherwise the people
+ * chosen as approvers.
+ */
+export async function listControlApproverUserIds(
+  conversations: Pick<
+    ConversationRepository,
+    'listParticipantExternalUserIds' | 'listConversationApprovers'
+  >,
+  conversation: Conversation,
+): Promise<string[]> {
+  if (conversation.kind === 'direct') {
+    return conversations.listParticipantExternalUserIds(conversation.id);
+  }
+  const approvers = await conversations.listConversationApprovers(
+    conversation.id,
+  );
+  return approvers.map((approver) => approver.externalUserId);
+}
+
 export class ConversationAdministrationService {
   constructor(
     private readonly repositories: {
@@ -333,8 +354,10 @@ export class ConversationAdministrationService {
         ...(threadId ? { threadId } : {}),
       });
     if (!install || install.status !== 'active') return false;
-    const approverUserIds =
-      await this.resolveControlApproverUserIds(conversation);
+    const approverUserIds = await listControlApproverUserIds(
+      this.repositories.conversations,
+      conversation,
+    );
     if (!approverUserIds.includes(userId)) {
       return false;
     }
@@ -378,21 +401,6 @@ export class ConversationAdministrationService {
       personId: identity.personId,
       ...(identity.aliasId ? { aliasId: identity.aliasId } : {}),
     };
-  }
-
-  private async resolveControlApproverUserIds(
-    conversation: Conversation,
-  ): Promise<string[]> {
-    if (conversation.kind === 'direct') {
-      return this.repositories.conversations.listParticipantExternalUserIds(
-        conversation.id,
-      );
-    }
-    const approvers =
-      await this.repositories.conversations.listConversationApprovers(
-        conversation.id,
-      );
-    return approvers.map((approver) => approver.externalUserId);
   }
 
   private async requireConversation(input: {
