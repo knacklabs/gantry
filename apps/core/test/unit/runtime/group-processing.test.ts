@@ -3469,6 +3469,70 @@ describe('createGroupProcessor', () => {
         );
       });
 
+      it("drops a failed attempt's working notes when the turn is retried without resume", async () => {
+        const group = makeGroup({ requiresTrigger: false });
+        const { deps, channel } = setupHappyPath({ group });
+        (deps.opsRepository as any).getAgentTurnContext = vi
+          .fn()
+          .mockResolvedValue({
+            appId: 'app:test',
+            agentId: 'agent:test',
+            agentSessionId: 'agent-session:1',
+            providerSessionId: 'provider-session:1',
+            externalSessionId: 'claude-session-stale',
+            providerSessionAccessFingerprint: EMPTY_ACCESS_FINGERPRINT,
+          });
+        (deps.opsRepository as any).createSessionAgentRun = vi
+          .fn()
+          .mockResolvedValue('agent-run:message-1');
+
+        mockSpawnAgent.mockImplementationOnce(
+          async (
+            _group: ConversationRoute,
+            _input: unknown,
+            _onProc: unknown,
+            onOutput?: (output: AgentOutput) => Promise<void>,
+          ) => {
+            const output: AgentOutput = {
+              status: 'error',
+              result: null,
+              error: 'No conversation found with session ID: stale',
+            };
+            await onOutput?.({
+              status: 'success',
+              result: 'Old attempt note.',
+            });
+            await onOutput?.(output);
+            return output;
+          },
+        );
+        mockSpawnAgent.mockImplementationOnce(
+          async (
+            _group: ConversationRoute,
+            _input: unknown,
+            _onProc: unknown,
+            onOutput?: (output: AgentOutput) => Promise<void>,
+          ) => {
+            const output: AgentOutput = {
+              status: 'success',
+              result: 'fresh reply',
+              newSessionId: 'claude-session-fresh',
+            };
+            await onOutput?.(output);
+            return output;
+          },
+        );
+
+        const { processGroupMessages } = createGroupProcessor(deps);
+        await expect(processGroupMessages('group1@g.us')).resolves.toBe(true);
+
+        expect(channel.sendMessage).toHaveBeenCalledTimes(1);
+        expect(channel.sendMessage).toHaveBeenCalledWith(
+          'group1@g.us',
+          'fresh reply',
+        );
+      });
+
       it('expires a missing provider session and retries the turn without resume', async () => {
         const group = makeGroup({ requiresTrigger: false });
         const { deps, channel } = setupHappyPath({ group });
@@ -6764,6 +6828,40 @@ describe('createGroupProcessor', () => {
       expect(summary).toMatch(/^\[output truncated; showing tail\]\n/);
       expect(summary).not.toContain('HEAD-START');
       expect(summary.endsWith('TAIL-END')).toBe(true);
+    });
+
+    it('keeps the working notes on the fallback reply when the final chunk is not delivered', async () => {
+      const streamingChannel = makeChannel({
+        sendStreamingChunk: vi.fn().mockResolvedValue(false),
+        sendMessage: vi.fn().mockResolvedValue(undefined),
+      });
+      const { deps } = setupHappyPath();
+      deps.channelRuntime = streamingChannel;
+      mockSpawnAgent.mockImplementation(
+        async (
+          _group: ConversationRoute,
+          _input: unknown,
+          _onProc: unknown,
+          onOutput?: (output: AgentOutput) => Promise<void>,
+        ) => {
+          await onOutput?.({ status: 'success', result: 'Let me check.' });
+          await onOutput?.({
+            status: 'success',
+            result: 'The answer is 42.',
+            newTextSegment: true,
+          });
+          return { status: 'success', result: null } as AgentOutput;
+        },
+      );
+
+      const { processGroupMessages } = createGroupProcessor(deps);
+      await processGroupMessages('group1@g.us');
+
+      expect(streamingChannel.sendMessage).toHaveBeenCalledWith(
+        'group1@g.us',
+        'The answer is 42.',
+        expect.objectContaining({ workingNotes: 'Let me check.' }),
+      );
     });
 
     it('falls back to normal final delivery and marks progress incomplete when final streaming delivery fails', async () => {

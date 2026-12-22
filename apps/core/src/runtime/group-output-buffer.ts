@@ -88,8 +88,11 @@ export function createGroupOutputBuffer(input: {
   const workingSteps = createWorkingStepRecorder();
   // The record that the current generation's reply is saved with.
   let generationRecord: WorkingRecord = {};
+  let afterErrorFrame = false;
   let replyTo: MessageSendOptions['replyTo'];
   let undeliveredTarget: MessageSendOptions['replyTo'];
+  // The notes and steps of the reply the fallback will resend.
+  let undeliveredRecord: WorkingRecord = {};
   const messageOptionsFor = async (target: MessageSendOptions['replyTo']) => {
     const options = await input.buildMessageOptions();
     return target ? { ...options, replyTo: target } : options;
@@ -266,6 +269,7 @@ export function createGroupOutputBuffer(input: {
             // may already be true from an earlier generation, which would
             // otherwise suppress a re-send to the user.
             undeliveredTarget = replyTo;
+            undeliveredRecord = generationRecord;
             input.onGenerationUndelivered?.(completed);
           }
         }
@@ -301,7 +305,12 @@ export function createGroupOutputBuffer(input: {
   };
 
   return {
-    buildFallbackOptions: () => messageOptionsFor(undeliveredTarget),
+    buildFallbackOptions: async () => {
+      const options = await messageOptionsFor(undeliveredTarget);
+      return Object.keys(undeliveredRecord).length > 0
+        ? { ...options, ...undeliveredRecord }
+        : options;
+    },
     setReplyTarget(target: MessageSendOptions['replyTo'] | null) {
       replyTo = target ?? undefined;
     },
@@ -343,8 +352,16 @@ export function createGroupOutputBuffer(input: {
         ...(await build()),
         ...takeWorkingRecord(),
       }),
-    recordToolActivity: (events?: readonly AgentOutputRuntimeEvent[]) =>
-      workingSteps.record(events),
+    /** Records a frame's tool steps. A frame after an error frame starts a
+     * retry, so the failed attempt's notes and steps are dropped. */
+    observeFrame: (frame: {
+      status: string;
+      runtimeEvents?: readonly AgentOutputRuntimeEvent[];
+    }) => {
+      if (afterErrorFrame && frame.status !== 'error') takeWorkingRecord();
+      afterErrorFrame = frame.status === 'error';
+      workingSteps.record(frame.runtimeEvents);
+    },
     takeWorkingRecord,
     flushBufferedOutput,
     transcriptSnapshot: () => userVisibleTranscript.snapshot(),

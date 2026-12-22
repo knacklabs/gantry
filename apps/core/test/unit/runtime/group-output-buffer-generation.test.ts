@@ -253,7 +253,7 @@ describe('new text segment after a tool call', () => {
     const { buffer, sendStreamingChunk, persistCalls } = makeSegmentBuffer({
       streaming: true,
     });
-    buffer.recordToolActivity(toolSuccess);
+    buffer.observeFrame({ status: 'success', runtimeEvents: toolSuccess });
     await buffer.appendRawOutput('Let me check. ');
     await buffer.appendRawOutput('The answer is 42.', { newTextSegment: true });
     expect(sendStreamingChunk).not.toHaveBeenCalled();
@@ -307,7 +307,7 @@ describe('new text segment after a tool call', () => {
     const { buffer, sendMessageToChannel } = makeSegmentBuffer({
       streaming: false,
     });
-    buffer.recordToolActivity(toolSuccess);
+    buffer.observeFrame({ status: 'success', runtimeEvents: toolSuccess });
     await buffer.appendRawOutput('Let me check. ');
     await buffer.appendRawOutput('The answer is 42.', { newTextSegment: true });
     await buffer.flushBufferedOutput('success-marker');

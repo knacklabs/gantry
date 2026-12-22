@@ -561,7 +561,7 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
           const isTurnCompleteMarker =
             agentOutputCallbacks.isAgentTurnCompleteMarker(result);
           const wasAwaitingResponseReceipt = awaitingResponseReceipt;
-          outputBuffer.recordToolActivity(result.runtimeEvents);
+          outputBuffer.observeFrame(result);
           if (result.status === 'error') endInteractionWaitForError();
           if (
             result.status !== 'error' &&
