@@ -6,7 +6,7 @@
     "rounds": 0,
     "stop": null
   },
-  "round": 1,
+  "round": 2,
   "status": "working",
   "steps": [
     {
@@ -40,6 +40,11 @@
     {
       "at": "2026-12-22T13:25:33.098744+00:00",
       "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-22T13:47:40.670368+00:00",
+      "round": 2,
       "step": "resume"
     }
   ],
