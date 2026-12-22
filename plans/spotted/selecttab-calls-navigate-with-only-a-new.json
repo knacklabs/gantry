@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/core/test/e2e/console-employee-tabs.postgres.e2e.test.ts\tThe employee overview render check reports \"Employee tabs workspace \u00b7 slack \u00b7 active\" cut inside a span, with or without this change.",
+      "kind": "bug",
+      "path": "apps/core/test/e2e/console-employee-tabs.postgres.e2e.test.ts",
+      "line": 648,
+      "text": "The employee overview render check reports \"Employee tabs workspace \u00b7 slack \u00b7 active\" cut inside a span, with or without this change.",
+      "from": "worker",
+      "item": "selecttab-calls-navigate-with-only-a-new",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}
