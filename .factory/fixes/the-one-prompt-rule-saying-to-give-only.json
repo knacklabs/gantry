@@ -12,7 +12,7 @@
     "rounds": 0,
     "stop": null
   },
-  "round": 1,
+  "round": 2,
   "scope": [
     "apps/core/src/application/agents/prompt-profile-service.ts",
     "apps/core/src/application/mcp/mcp-reviewed-tool-resolution.ts",
@@ -35,13 +35,18 @@
       "at": "2026-12-22T10:11:35.693432+00:00",
       "round": 1,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-22T10:31:19.783583+00:00",
+      "round": 2,
+      "step": "resume"
     }
   ],
   "stuck": {
-    "close": null,
-    "head": "9ddcd161c6e2a29a051d98122efdaa04f513db90",
+    "close": "99c56235-fc2b-440a-adf6-80b8bf42aad6",
+    "head": "8c7798d351aba4b4e74e7cd87146a80a9ea54cfc",
     "keys": {},
-    "round": null
+    "round": 1
   },
   "touch_ids": [
     "f6baa8c6c84eeeb30df3fbda"
