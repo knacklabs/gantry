@@ -7,17 +7,34 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
+  "land": {
+    "rounds": 0,
+    "stop": null
+  },
+  "round": 1,
   "scope": [
     "apps/core/src/adapters/storage/postgres/repositories/canonical-graph-repository.postgres.ts",
     "apps/core/test/integration/canonical-conversation-save-agents.postgres.integration.test.ts"
   ],
-  "status": "started",
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-22T08:28:58.324551+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-22T08:29:06.461432+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
+  "stuck": {
+    "close": null,
+    "head": "5698ef4a6805bfb8c341a0bab77422aaaa948c42",
+    "keys": {},
+    "round": null
+  },
   "touch_tracking": true,
-  "why": "Saving a chat channel calls ensureConversation without an agent folder, which then runs ensureAgent with the provider id and creates a stray AI employee such as agent:slack that shows in the Console employee lists."
+  "why": "Saving a chat channel calls ensureConversation without an agent folder, which then runs ensureAgent with the provider id and creates a stray AI employee such as agent:slack that shows in the Console employee lists.",
+  "worker": "claude"
 }
