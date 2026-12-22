@@ -852,7 +852,7 @@ describe('admin IPC handlers', () => {
       ok: false,
       code: 'invalid_request',
       error:
-        'MCP capability proposals require serverName, displayName, and at least one tool.',
+        'MCP capability proposals require serverName, displayName, and at least one tool. Correct the proposal and call request_access again.',
     });
     expect(ownerAttention.record).not.toHaveBeenCalled();
     expect(requestPermissionApproval).not.toHaveBeenCalled();
@@ -1028,6 +1028,54 @@ describe('admin IPC handlers', () => {
     expect(review.toolRepository.saveAgentToolBinding).not.toHaveBeenCalled();
     expect(review.mcpServerRepository.saveAgentBinding).not.toHaveBeenCalled();
     expect(review.mirrorAgentToolRulesToSettings).not.toHaveBeenCalled();
+  });
+
+  it('records an MCP source with no reviewed tools for the owner and returns the neutral reject', async () => {
+    const runtimeHome = fs.mkdtempSync(
+      path.join(os.tmpdir(), 'gantry-admin-ipc-'),
+    );
+    runtimeHomes.push(runtimeHome);
+    const { adminTaskHandlers, ownerAttention, taskData } =
+      await loadAdminHandlers(runtimeHome);
+    const review = mcpCapabilityReviewDeps();
+    const server = await review.mcpServerRepository.getServerByName({
+      name: 'e2e-sum',
+    });
+    review.mcpServerRepository.getServerByName.mockResolvedValue({
+      ...server!,
+      allowedToolPatterns: [],
+      autoApproveToolPatterns: [],
+    });
+
+    await adminTaskHandlers.request_permission({
+      data: taskData('mcp-capability-no-reviewed-tools', {
+        type: 'request_permission',
+        chatJid: 'sl:C123',
+        payload: mcpCapabilityProposal(['get-sum']),
+      }) as never,
+      sourceAgentFolder: 'main_agent',
+      deps: review.deps as never,
+      conversationBindings: {},
+      sourceAgentFolderJids: ['sl:C123'],
+    });
+
+    const response = readResponse(
+      runtimeHome,
+      'mcp-capability-no-reviewed-tools',
+    );
+    expect(response).toMatchObject({
+      ok: false,
+      code: 'invalid_request',
+      error: OWNER_ATTENTION_AGENT_REJECT,
+    });
+    expect(ownerAttention.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: 'access_refused',
+        dedupeKey:
+          'access_refused:agent:main_agent:mcp:e2e-sum:no_allowed_tools',
+      }),
+    );
+    expect(review.requestPermissionApproval).not.toHaveBeenCalled();
   });
 
   it('does not mint durable or live MCP authority for allow_once', async () => {

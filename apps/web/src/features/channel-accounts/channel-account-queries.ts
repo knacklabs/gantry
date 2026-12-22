@@ -118,6 +118,40 @@ export function agentConversationInstallsQuery(agentId: string) {
   });
 }
 
+export type SlackPermissionGroup = {
+  title: string;
+  description: string;
+  scopes: string[];
+};
+
+export function slackAppManifestQuery(agentId: string) {
+  return queryOptions({
+    queryKey: [
+      ...channelAccountQueryKeys.all,
+      'slack-app-manifest',
+      agentId,
+    ] as const,
+    enabled: Boolean(agentId),
+    queryFn: async (): Promise<{
+      createUrl: string;
+      permissionGroups: SlackPermissionGroup[];
+    }> => {
+      const response = await browserFetch(
+        `/ui/api/agents/${encodeURIComponent(agentId)}/channel-app-manifests/slack`,
+        { credentials: 'same-origin' },
+      );
+      if (!response.ok)
+        throw new Error(
+          'Gantry could not prepare the Slack app link. Try again.',
+        );
+      return response.json() as Promise<{
+        createUrl: string;
+        permissionGroups: SlackPermissionGroup[];
+      }>;
+    },
+  });
+}
+
 export function conversationApproversQuery(conversationId: string) {
   return queryOptions({
     queryKey: [

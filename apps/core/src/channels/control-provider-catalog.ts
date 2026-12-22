@@ -11,7 +11,11 @@ import {
 } from '../domain/ports/runtime-secret-provider.js';
 import { runtimeSecretKeyForEnv } from '../domain/provider/provider-runtime-secret-keys.js';
 import type { IsoTimestamp } from '../shared/time/primitives.js';
-import { SlackSetupDiscoveryClient } from './slack/setup-discovery.js';
+import {
+  SlackSetupDiscoveryClient,
+  slackCreateManifestUrl,
+  slackManifestPermissionGroups,
+} from './slack/setup-discovery.js';
 import { listTelegramRecentChats } from '../cli/telegram-chat-discovery.js';
 import {
   GraphTeamsSetupDiscoveryClient,
@@ -339,6 +343,21 @@ function canonicalConversationExternalId(
     return jid.slice(provider.jidPrefix.length);
   }
   return jid;
+}
+
+/** The app-creation link for a provider that has one, prefilled with the employee name. */
+export function channelAppManifest(
+  providerId: string,
+  employeeName: string,
+): {
+  createUrl: string;
+  permissionGroups: ReturnType<typeof slackManifestPermissionGroups>;
+} | null {
+  if (providerId !== 'slack') return null;
+  return {
+    createUrl: slackCreateManifestUrl(employeeName),
+    permissionGroups: slackManifestPermissionGroups(),
+  };
 }
 
 export {

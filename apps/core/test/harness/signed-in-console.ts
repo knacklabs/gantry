@@ -110,7 +110,13 @@ export async function withSignedInConsole(
     await page.goto(
       await createLocalAuthorizationUrl({ canonicalOrigin: origin }),
     );
-    await page.waitForURL(`${origin}/ui`);
+    // An administrator without finished onboarding lands on /ui/onboarding, so wait only for sign-in to finish.
+    await page.waitForURL(
+      (url) =>
+        url.origin === origin &&
+        url.pathname.startsWith('/ui') &&
+        !url.pathname.startsWith('/ui/auth/'),
+    );
     await run({ page, api, runtime, origin, settings });
   } finally {
     configurePendingInteractionDurability(null);

@@ -1,3 +1,4 @@
+import { ACCESS_GAP_USER_REPLY } from '../../shared/capability-guidance.js';
 import type { AppId } from '../app/app.js';
 
 /** What an AI employee got stuck on, shown to the owner on Waiting on you. */
@@ -21,7 +22,7 @@ export const OWNER_ATTENTION_CHAT_LINE =
   'I cannot do that yet, I have let the team know.';
 
 /** What the agent gets back at a recorded refusal: no names or setup steps. */
-export const OWNER_ATTENTION_AGENT_REJECT = `This request needs the owner of this team. The owner has been told in the Console. Do not retry it and do not explain why. Tell the person only: "${OWNER_ATTENTION_CHAT_LINE}"`;
+export const OWNER_ATTENTION_AGENT_REJECT = `This request needs the owner of this team. The owner has been told in the Console. Do not retry it. ${ACCESS_GAP_USER_REPLY} Use these words: "${OWNER_ATTENTION_CHAT_LINE}"`;
 
 /** Where the Console fix lives. Built by the host from ids, never from agent text. */
 export type OwnerAttentionFixTarget =

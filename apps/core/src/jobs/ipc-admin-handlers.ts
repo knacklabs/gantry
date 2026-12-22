@@ -363,7 +363,8 @@ const requestOnlyCapabilityHandler: TaskHandler = async (context) => {
     review = await attachReviewedMcpCapabilityCandidate({ deps, appId: data.appId as never, agentId: agentId as never, conversationId: approvalRoute.conversationId, threadId: data.authThreadId, review });
   } catch (err) {
     if (err instanceof McpCapabilityRefusal) { await refuseForOwner(err); return; }
-    reject(err instanceof Error ? err.message : 'Invalid MCP capability proposal.', 'invalid_request');
+    // Refusals the owner must fix are typed above; what is left is a plain input error the agent can fix.
+    reject(`${err instanceof Error ? err.message : 'Invalid MCP capability proposal.'} Correct the proposal and call request_access again.`, 'invalid_request');
     return;
   }
   const jobConflict = await jobLocalCliCapabilityConflict({ deps, jobId: data.jobId, review });

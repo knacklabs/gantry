@@ -36,7 +36,7 @@ describe('prompt-profile-service', () => {
 
     expect(prompt).toContain('Never tell users to ask an admin or approver');
     expect(prompt).toContain(
-      'say only you cannot do that yet and the team is told',
+      'tell the user only that you cannot do that yet and the team has been told, and send no progress update about it',
     );
   });
 });
