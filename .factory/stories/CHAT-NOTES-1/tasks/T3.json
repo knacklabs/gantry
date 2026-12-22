@@ -2,7 +2,8 @@
   "accounting_since": "2026-12-22T19:17:58.679162+00:00",
   "branch": "task/CHAT-NOTES-1-T3",
   "human_touches": 0,
-  "status": "started",
+  "round": 1,
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-22T15:52:39.167754+00:00",
@@ -47,7 +48,19 @@
     {
       "at": "2026-12-22T19:17:58.656391+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-22T19:18:22.716067+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
-  "touch_tracking": true
+  "stuck": {
+    "close": null,
+    "head": "8d9edc6e9d82fde9af71087057902a478e03cef9",
+    "keys": {},
+    "round": null
+  },
+  "touch_tracking": true,
+  "worker": "claude"
 }
