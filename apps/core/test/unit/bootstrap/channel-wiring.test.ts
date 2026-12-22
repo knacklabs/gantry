@@ -17,6 +17,10 @@ const runtimeStoreMock = vi.hoisted(() => ({
   },
   repositories: {
     agents: {},
+    ownerAttention: {
+      record: vi.fn(async (input: Record<string, unknown>) => input),
+      resolveByKeyPrefix: vi.fn(async () => 0),
+    },
     providerAccounts: {
       getProviderAccount: vi.fn(async () => null),
       saveConversationInstall: vi.fn(async () => undefined),
@@ -2396,6 +2400,68 @@ describe('createChannelWiring', () => {
     ).resolves.toEqual(permissionDecisionResult({ approved: true }));
     expect(alphaApproval).toHaveBeenCalledOnce();
     expect(betaApproval).not.toHaveBeenCalled();
+  });
+
+  it('records an approval card the chat could not get for the owner and clears it once a card is decided', async () => {
+    const { ownerAttention } = runtimeStoreMock.repositories;
+    ownerAttention.record.mockClear();
+    ownerAttention.resolveByKeyPrefix.mockClear();
+    const channelApproval = vi
+      .fn()
+      .mockResolvedValueOnce({
+        kind: 'delivery_failure',
+        code: 'provider_failed',
+        retryable: false,
+        delivered: 'no',
+        userMessage: 'Failed to send approval prompt to Slack',
+      })
+      .mockResolvedValueOnce(permissionDecisionResult({ approved: true }));
+    const settings = makeRuntimeSettings({ telegram: false, slack: true });
+    const wiring = createChannelWiring(makeApp({}), {
+      providerIds: [
+        makeProvider('slack', () =>
+          makeChannel({
+            name: 'slack',
+            ownsJid: vi.fn((jid: string) => jid === 'sl:C123'),
+            requestPermissionApproval: channelApproval,
+          }),
+        ),
+      ],
+    });
+    await wiring.connectEnabledChannels(settings);
+    const card = {
+      sourceAgentFolder: 'main_agent',
+      agentId: 'agent:main_agent',
+      providerAccountId: 'slack_default',
+      targetJid: 'sl:C123',
+      toolName: 'request_permission',
+    };
+
+    await expect(
+      wiring.requestPermissionApproval({ ...card, requestId: 'req-lost' }),
+    ).resolves.toMatchObject({ kind: 'delivery_failure' });
+    expect(ownerAttention.record).toHaveBeenCalledOnce();
+    expect(ownerAttention.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        appId: 'default',
+        kind: 'approval_not_delivered',
+        agentId: 'agent:main_agent',
+        conversationId: 'sl:C123',
+        dedupeKey: 'approval_not_delivered:agent:main_agent',
+      }),
+    );
+    expect(ownerAttention.resolveByKeyPrefix).not.toHaveBeenCalled();
+
+    await expect(
+      wiring.requestPermissionApproval({ ...card, requestId: 'req-decided' }),
+    ).resolves.toEqual(permissionDecisionResult({ approved: true }));
+    expect(ownerAttention.resolveByKeyPrefix).toHaveBeenCalledWith(
+      expect.objectContaining({
+        appId: 'default',
+        prefix: 'approval_not_delivered:agent:main_agent',
+      }),
+    );
+    expect(ownerAttention.record).toHaveBeenCalledOnce();
   });
 
   it('routes shared-inbound prompts through the callback-capable Provider Account channel', async () => {

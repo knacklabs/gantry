@@ -1,0 +1,26 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/core/test/e2e/send-notification.postgres.e2e.test.ts\t\"posts by channel name and returns Slack confirmation\" fails on the default branch too (receives \"Permission allowed (decided by: reviewed_rule)\").",
+      "kind": "bug",
+      "path": "apps/core/test/e2e/send-notification.postgres.e2e.test.ts",
+      "line": 511,
+      "text": "\"posts by channel name and returns Slack confirmation\" fails on the default branch too (receives \"Permission allowed (decided by: reviewed_rule)\").",
+      "from": "worker",
+      "item": "ATTN-1/T1",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "edge\tapps/core/src/jobs/ipc-admin-handlers.ts\tThe MCP server review still tells the agent \"Couldn't deliver the approval prompt\" with the provider message, which the agent can relay to the chat.",
+      "kind": "edge",
+      "path": "apps/core/src/jobs/ipc-admin-handlers.ts",
+      "line": 771,
+      "text": "The MCP server review still tells the agent \"Couldn't deliver the approval prompt\" with the provider message, which the agent can relay to the chat.",
+      "from": "worker",
+      "item": "ATTN-1/T1",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

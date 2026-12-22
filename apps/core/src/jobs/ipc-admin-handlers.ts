@@ -1,6 +1,14 @@
 import path from 'path';
-import { ACCESS_GAP_USER_REPLY } from '../shared/capability-guidance.js';
 import { McpServerService } from '../application/mcp/mcp-server-service.js';
+import { McpCapabilityRefusal } from '../application/mcp/mcp-capability-candidate.js';
+import {
+  OwnerAttentionService,
+  type OwnerAttentionReport,
+} from '../application/attention/owner-attention-service.js';
+import {
+  OWNER_ATTENTION_AGENT_REJECT,
+  OWNER_ATTENTION_CHAT_LINE,
+} from '../domain/attention/owner-attention.js';
 import { McpToolProxy } from '../application/mcp/mcp-tool-proxy.js';
 import {
   getRuntimeRepositories,
@@ -94,6 +102,12 @@ import { requestOnlyCapabilityPendingKey } from './request-only-capability-dedup
 import { resolveRunnerIpcRoute } from '../runtime/ipc-route-authorization.js';
 import { maybeEnqueueDependencyBakeOnApproval } from './request-only-capability-bake.js';
 const pendingRequestOnlyCapabilityReviews = new Set<string>();
+const ownerAttention = new OwnerAttentionService(
+  () => getRuntimeStorage().repositories,
+);
+function recordForOwner(report: OwnerAttentionReport): Promise<void> {
+  return ownerAttention.record(report);
+}
 const {
   asyncMcpCallToolHandler,
   mcpCallToolHandler,
@@ -206,10 +220,18 @@ const requestMcpServerHandler: TaskHandler = async (context) => {
   const requestedTargetJid = validateSameChannelApprovalTarget({ data, sourceAgentFolderJids, requestKind: 'MCP server', reject });
   if (!requestedTargetJid) return;
   if (typeof deps.requestPermissionApproval !== 'function') {
-    reject(
-      'MCP server requests require a configured approval surface.',
-      'preflight_failed',
-    );
+    await recordForOwner({
+      appId: data.appId as never,
+      agentId: memoryAgentIdForWorkspaceFolder(sourceAgentFolder),
+      conversationId: requestedTargetJid,
+      event: {
+        kind: 'approval_not_delivered',
+        cause: 'no_approval_surface',
+        requestKind: 'request_mcp_server',
+      },
+      agentReason: reason,
+    });
+    reject(OWNER_ATTENTION_AGENT_REJECT, 'preflight_failed');
     return;
   }
   if (transport !== 'stdio_template') {
@@ -295,10 +317,14 @@ const requestMcpServerHandler: TaskHandler = async (context) => {
       { err, sourceAgentFolder },
       'MCP server request failed unexpectedly',
     );
-    reject(
-      'The MCP server request could not be completed. Explain this in plain language and say you can try again after the setup issue is fixed.',
-      'invalid_request',
-    );
+    await recordForOwner({
+      appId: data.appId as never,
+      agentId: memoryAgentIdForWorkspaceFolder(sourceAgentFolder),
+      conversationId: requestedTargetJid,
+      event: { kind: 'internal_error', toolName: 'request_mcp_server' },
+      agentReason: reason,
+    });
+    reject(OWNER_ATTENTION_AGENT_REJECT, 'invalid_request');
   }
 };
 // prettier-ignore
@@ -325,24 +351,38 @@ const requestOnlyCapabilityHandler: TaskHandler = async (context) => {
     reject(`${parsed.review.requestKind} requests must use the authenticated provider account for the originating chat.`, 'forbidden');
     return;
   }
-  if (typeof deps.requestPermissionApproval !== 'function' || typeof deps.sendMessage !== 'function') { reject(`${parsed.review.requestKind} requests require a configured approval surface.`, 'preflight_failed'); return; }
+  const agentId = memoryAgentIdForWorkspaceFolder(sourceAgentFolder);
+  const owner = { appId: data.appId as never, agentId, conversationId: requestedTargetJid, agentReason: parsed.review.reason };
+  if (typeof deps.requestPermissionApproval !== 'function' || typeof deps.sendMessage !== 'function') { await recordForOwner({ ...owner, event: { kind: 'approval_not_delivered', cause: 'no_approval_surface', requestKind: parsed.review.toolName } }); reject(OWNER_ATTENTION_AGENT_REJECT, 'preflight_failed'); return; }
   let review = parsed.review;
+  const refuseForOwner = async (refusal: McpCapabilityRefusal) => {
+    await recordForOwner({ ...owner, event: { kind: 'access_refused', refusal: refusal.reason, serverId: refusal.serverId, serverName: refusal.serverName, tools: refusal.tools } });
+    reject(OWNER_ATTENTION_AGENT_REJECT, 'invalid_request');
+  };
   try {
-    review = await attachReviewedMcpCapabilityCandidate({ deps, appId: data.appId as never, agentId: memoryAgentIdForWorkspaceFolder(sourceAgentFolder) as never, conversationId: approvalRoute.conversationId, threadId: data.authThreadId, review });
+    review = await attachReviewedMcpCapabilityCandidate({ deps, appId: data.appId as never, agentId: agentId as never, conversationId: approvalRoute.conversationId, threadId: data.authThreadId, review });
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Invalid MCP capability proposal.';
-    // Only a source with no reviewed tools is beyond the agent; other refusals are fixable proposals.
-    reject(message.includes('the server definition has no reviewed tools') ? `${message} ${ACCESS_GAP_USER_REPLY}` : `${message} Correct the proposal and call request_access again.`, 'invalid_request');
+    if (err instanceof McpCapabilityRefusal) { await refuseForOwner(err); return; }
+    // Refusals the owner must fix are typed above; what is left is a plain input error the agent can fix.
+    reject(`${err instanceof Error ? err.message : 'Invalid MCP capability proposal.'} Correct the proposal and call request_access again.`, 'invalid_request');
     return;
   }
   const jobConflict = await jobLocalCliCapabilityConflict({ deps, jobId: data.jobId, review });
   if (jobConflict) { reject(jobConflict, 'wrong_capability_lane'); return; }
-  const catalogConflict = await missingReviewedCapabilityCatalogEntry({ deps, appId: data.appId as string, agentId: memoryAgentIdForWorkspaceFolder(sourceAgentFolder), conversationId: approvalRoute.conversationId, threadId: data.authThreadId, review });
-  if (catalogConflict) { reject(catalogConflict, 'invalid_request'); return; }
+  let catalogProblem: Awaited<ReturnType<typeof missingReviewedCapabilityCatalogEntry>>;
+  try {
+    catalogProblem = await missingReviewedCapabilityCatalogEntry({ deps, appId: data.appId as string, agentId, conversationId: approvalRoute.conversationId, threadId: data.authThreadId, review });
+  } catch (err) {
+    if (!(err instanceof McpCapabilityRefusal)) throw err;
+    await refuseForOwner(err);
+    return;
+  }
+  if (catalogProblem?.conflict) { await recordForOwner({ ...owner, event: { kind: 'access_refused', refusal: 'catalog_conflict', ...catalogProblem.conflict } }); reject(OWNER_ATTENTION_AGENT_REJECT, 'invalid_request'); return; }
+  if (catalogProblem) { reject(catalogProblem.message, 'invalid_request'); return; }
   const pendingKey = requestOnlyCapabilityPendingKey({ data: { ...data, providerAccountId: approvalRoute.providerAccountId }, sourceAgentFolder, targetJid: requestedTargetJid, review });
   if (pendingRequestOnlyCapabilityReviews.has(pendingKey)) { accept(`${review.displayName} request is already waiting for approval in this chat.`, 'capability_request_already_pending'); return; }
   pendingRequestOnlyCapabilityReviews.add(pendingKey);
-  startRequestOnlyCapabilityReview({ deps, appId: data.appId as never, agentId: memoryAgentIdForWorkspaceFolder(sourceAgentFolder) as never, sourceAgentFolder, targetJid: approvalRoute.targetJid, threadId: data.authThreadId, providerAccountId: approvalRoute.providerAccountId, ipcDir: context.ipcBaseDir ? path.join(context.ipcBaseDir, sourceAgentFolder) : undefined, runHandle: data.runHandle, jobId: data.jobId, review, pendingKey });
+  startRequestOnlyCapabilityReview({ deps, appId: data.appId as never, agentId: agentId as never, sourceAgentFolder, targetJid: approvalRoute.targetJid, threadId: data.authThreadId, providerAccountId: approvalRoute.providerAccountId, ipcDir: context.ipcBaseDir ? path.join(context.ipcBaseDir, sourceAgentFolder) : undefined, runHandle: data.runHandle, jobId: data.jobId, review, pendingKey });
   accept(requestOnlyCapabilityQueuedMessage(review), 'capability_request_recorded');
 };
 // prettier-ignore
@@ -500,6 +540,7 @@ function capabilityDisplayValue(payload: Record<string, unknown>, spec: (typeof 
 function startRequestOnlyCapabilityReview(input: { deps: Parameters<TaskHandler>[0]['deps']; appId: import('../domain/app/app.js').AppId; agentId: import('../domain/agent/agent.js').AgentId; sourceAgentFolder: string; targetJid: string; threadId?: string; providerAccountId?: string; ipcDir?: string; runHandle?: string; jobId?: string; review: RequestOnlyCapabilityReview; pendingKey?: string }): void {
   void (async () => {
     let message: string;
+    let cardUndelivered = false;
     const requestId = `capability-${input.review.toolName}-${globalThis.crypto.randomUUID()}`;
     try {
       try {
@@ -559,10 +600,8 @@ function startRequestOnlyCapabilityReview(input: { deps: Parameters<TaskHandler>
             }
           : {}),
       });
-      if (approvalResult.kind === 'delivery_failure') throw new Error(`Couldn't deliver the approval prompt: ${approvalResult.userMessage}`); const decision = approvalResult.decision;
-      const reason = decision.approved
-        ? 'missing approving principal'
-        : decision.reason || 'not approved';
+      // The channel requester wrapper records the undelivered card for the owner.
+      if (approvalResult.kind === 'delivery_failure') { cardUndelivered = true; throw new Error(`Couldn't deliver the approval prompt: ${approvalResult.userMessage}`); } const decision = approvalResult.decision;
       let persistedRules: string[] = [];
       if (
         input.review.toolName === 'request_permission' &&
@@ -636,27 +675,21 @@ function startRequestOnlyCapabilityReview(input: { deps: Parameters<TaskHandler>
               conversationId: input.targetJid,
             })
           : null;
-      // The card is the receipt. Only report a separate setup problem.
-      if (bakeMessage) message = bakeMessage;
-      else if (decision.approved && !decision.decidedBy) {
-        message = `Not approved: ${input.review.displayName}. Reason: ${reason}.`;
-      } else return;
+      // The card is the receipt. A setup problem goes to the owner, and the
+      // chat gets only the neutral line.
+      if (decision.approved && !decision.decidedBy) throw new Error('Approval had no approving principal.');
+      if (!bakeMessage) return;
+      logger.warn({ sourceAgentFolder: input.sourceAgentFolder, toolName: input.review.toolName }, 'Approved dependency setup could not be queued');
+      await recordForOwner({ appId: input.appId, agentId: input.agentId, conversationId: input.targetJid, event: { kind: 'internal_error', toolName: input.review.toolName }, agentReason: input.review.reason });
+      message = OWNER_ATTENTION_CHAT_LINE;
     } catch (err) {
       logger.error(
         { err, sourceAgentFolder: input.sourceAgentFolder, toolName: input.review.toolName },
         'Capability permission review failed',
       );
-      message =
-        'I could not finish that setup request. I left the current setup unchanged; try again after the setup issue is fixed.';
-      try {
-        await getRuntimeStorage().repositories.pendingAccessRequests.markResolved({
-          appId: input.appId,
-          id: requestId,
-          resolution: 'denied',
-        });
-      } catch (markErr) {
-        logger.warn({ err: markErr, requestId }, 'Failed to resolve pending access request');
-      }
+      if (!cardUndelivered) await recordForOwner({ appId: input.appId, agentId: input.agentId, conversationId: input.targetJid, event: { kind: 'internal_error', toolName: input.review.toolName }, agentReason: input.review.reason });
+      message = OWNER_ATTENTION_CHAT_LINE;
+      await markPendingAccessDenied(input.appId, requestId);
     }
     await input.deps.sendMessage(
       input.targetJid,
@@ -676,6 +709,20 @@ function startRequestOnlyCapabilityReview(input: { deps: Parameters<TaskHandler>
       if (input.pendingKey) pendingRequestOnlyCapabilityReviews.delete(input.pendingKey);
     });
 }
+async function markPendingAccessDenied(
+  appId: import('../domain/app/app.js').AppId,
+  requestId: string,
+): Promise<void> {
+  try {
+    await getRuntimeStorage().repositories.pendingAccessRequests.markResolved({
+      appId,
+      id: requestId,
+      resolution: 'denied',
+    });
+  } catch (err) {
+    logger.warn({ err, requestId }, 'Failed to resolve pending access request');
+  }
+}
 function hasAgentSuppliedCapabilityDefinition(
   payload: Record<string, unknown>,
 ): boolean {
@@ -688,15 +735,13 @@ function hasAgentSuppliedCapabilityDefinition(
 }
 // prettier-ignore
 function startMcpPermissionReview(input: { deps: Parameters<TaskHandler>[0]['deps']; responder: Pick<ReturnType<typeof createTaskResponder>, 'acceptData' | 'reject'>; service: McpServerService; appId: import('../domain/app/app.js').AppId; agentId: import('../domain/agent/agent.js').AgentId; sourceAgentFolder: string; targetJid: string; threadId?: string; providerAccountId?: string; server: { name: string }; transport: string; sandboxProfileId?: string; transportConfig: import('../domain/mcp/mcp-servers.js').McpServerTransportConfig; origin: string; requestedToolPatterns: string[]; credentialRefs: import('../domain/mcp/mcp-servers.js').McpCredentialRef[]; credentialNeeds: string[]; networkHosts: string[]; reason: string }): void {
-  void completeMcpPermissionReview(input).catch((err) => {
+  void completeMcpPermissionReview(input).catch(async (err) => {
     logger.error(
       { err, serverName: input.server.name, sourceAgentFolder: input.sourceAgentFolder },
       'MCP source review failed',
     );
-    input.responder.reject(
-      'The MCP server request could not be completed. Explain this in plain language and say you can try again after the setup issue is fixed.',
-      'permission_review_failed',
-    );
+    await recordForOwner({ appId: input.appId, agentId: input.agentId, conversationId: input.targetJid, event: { kind: 'internal_error', toolName: 'request_mcp_server' }, agentReason: input.reason });
+    input.responder.reject(OWNER_ATTENTION_AGENT_REJECT, 'permission_review_failed');
   });
 }
 async function completeMcpPermissionReview(

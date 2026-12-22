@@ -28,6 +28,8 @@ import { persistBotMessage } from '../../application/messages/bot-message-persis
 // prettier-ignore
 import { getRuntimeRepositories, getRuntimeStorage, tryAcquireRuntimeAdvisoryLease } from '../../adapters/storage/postgres/runtime-store.js';
 import { EnvRuntimeSecretProvider } from '../../adapters/credentials/env-runtime-secret-provider.js';
+// prettier-ignore
+import { OwnerAttentionService, recordUndeliveredApprovalCards } from '../../application/attention/owner-attention-service.js';
 import { ConversationHistoryCoverageDistrust } from './conversation-history-coverage-distrust.js';
 import { RuntimeApp } from './runtime-app.js';
 import { RuntimeSecretConversationMembershipValidator } from '../../channels/conversation-membership-validation.js';
@@ -193,13 +195,12 @@ export function createChannelWiring(
         ),
       logger: resolved.logger,
     });
-  const requestPermissionApproval = createPermissionApprovalRequester({
-    findBoundChannel: (jid, providerAccountId, request) =>
-      findBoundChannelForRequest(jid, providerAccountId, request),
-    asPermissionApprovalSurface: (channel) =>
-      streamReset.asPermissionApprovalSurface(channel as BoundChannel),
+  // prettier-ignore
+  const requestPermissionApproval = recordUndeliveredApprovalCards(createPermissionApprovalRequester({
+    findBoundChannel: (jid, providerAccountId, request) => findBoundChannelForRequest(jid, providerAccountId, request),
+    asPermissionApprovalSurface: (channel) => streamReset.asPermissionApprovalSurface(channel as BoundChannel),
     interactionLifecycle: { logger: resolved.logger },
-  });
+  }), new OwnerAttentionService(() => getRuntimeStorage().repositories), { appId: resolved.appId });
   const userQuestionResponder = createUserQuestionResponder({
     findBoundChannel: (jid, request) =>
       findBoundChannelForRequest(jid, undefined, request),
