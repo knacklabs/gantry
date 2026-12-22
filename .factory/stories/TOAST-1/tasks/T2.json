@@ -3,9 +3,34 @@
   "base": "94f19e33dddcfbaa9a5feae19148944dda8a947d",
   "branch": "task/TOAST-1-T2",
   "human_touches": 0,
+  "known": [],
+  "review": {
+    "branch_diff": "bd734c53f3faafb2d973474cb3e6f3d3dc7a8798f7c20e04cc6b63fa59b604e9",
+    "changed": "82ec3c0fc2222ad0b4de57e8db4b8762a531ed88b0b620f795d4e6a1e1d39560",
+    "commit": "6fe6a9b9c27db5e392a5e90d5ef744e07972768b",
+    "dismissals": [],
+    "finding_numbers": {},
+    "findings": [],
+    "id": "0ff87a7c-9ee3-4107-a65c-4a335c90ead9",
+    "last_finding_number": 0,
+    "mechanical": true,
+    "review_inputs": {
+      "cited": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "product": "42f340800b77e684361ea51217db0ee5316c12b480da085a116c099b2b77e939",
+      "proof": "eabcab7012907b814b382a4154a7f64c2441180754fbafcdf6418dd8c3eb5a6e",
+      "requirements": "1a52b7dcef1929c7ede8decfcd62992555891338fc98d63573e4d84bcdd75e22",
+      "review_level": "P1",
+      "tests_workflows": "ff04dce4d5746cea07e0f98391f81f355dea060cd8a8257e1b07ffcd4dda9614"
+    },
+    "skipped": {
+      "by": "Ashirwad Shetye",
+      "reason": "Independent reader review by a subagent; Claude CLI signed out; owner away and authorised best-call merges"
+    },
+    "status": "clean"
+  },
   "round": 1,
   "stacked_on": "TOAST-1/T1",
-  "status": "working",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-22T17:03:18.069207+00:00",
@@ -23,6 +48,10 @@
       "at": "2026-12-22T19:16:58.438306+00:00",
       "round": 1,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-22T19:29:58.847747+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
