@@ -1,0 +1,25 @@
+{
+  "accounting_since": "2026-12-22T09:17:00.799731+00:00",
+  "base": "7641af7e349b8dd8058bd5253744d294f5090046",
+  "branch": "fix/console-pages-are-capped-at-1240-pixels",
+  "done_when": "At a 1920 pixel viewport every console page content area spans the full available width, while long prose such as page descriptions and chat messages keeps its readable width.",
+  "fix_kind": "ui",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "scope": [
+    "apps/core/test/e2e/console-page-width.postgres.e2e.test.ts",
+    "apps/web/src/features/auth/authentication-access-route.tsx",
+    "apps/web/src/features/preferences/preferences-route.tsx",
+    "apps/web/src/ui/compositions/page-container.tsx"
+  ],
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-22T09:17:00.772909+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true,
+  "why": "Console pages are capped at 1240 pixels in the shared PageContainer, the Profile page adds an inner 840 pixel cap, and the Authentication and Access page adds an inner 960 pixel cap, which leaves empty side space on wide screens."
+}
