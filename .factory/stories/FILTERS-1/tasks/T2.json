@@ -1,0 +1,79 @@
+{
+  "accounting_since": "2026-12-22T19:03:30.957436+00:00",
+  "branch": "task/FILTERS-1-T2",
+  "chat": {
+    "approval": null,
+    "claude": {
+      "id": "c6e9d0d5-ede9-484c-825f-3e081d99b351",
+      "rounds": 0,
+      "start": "45af938f0fd39679d4d3f26592f3babd4350b824"
+    },
+    "conversation": null,
+    "head": null,
+    "start": null
+  },
+  "human_touches": 0,
+  "known": [],
+  "review": {
+    "branch_diff": "07ecdaac5aa894a8be5e59660cc0bbbc6faf46ec1e2a6f508946888f4dc2515c",
+    "changed": "bbaf47798587d81029fc7756943b22b1fbd1650a54e08331db0e82d5e3ebcebf",
+    "commit": "bc40c559bd00fb1978b2a9c02c5fdf211038891e",
+    "dismissals": [],
+    "finding_numbers": {},
+    "findings": [],
+    "id": "625b0cdc-0780-43e8-8271-8ab13d53afae",
+    "last_finding_number": 0,
+    "mechanical": true,
+    "review_inputs": {
+      "cited": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "product": "1713bfee3063c1833d0f8853d5245522ce5558d8e50d65e28a060ab59620e984",
+      "proof": "a26cfc2aec7978e6ec96d7e60e43ee4f7d780b00c5839a88de9dc6c99f77d55e",
+      "requirements": "c2303d479e2167f3cb99daa4fb55fbb5d941147f086321241022e8159134f647",
+      "review_level": "P1",
+      "tests_workflows": "6bda57750b6800828b330234d489916cb9b715f34331f2459e3ccfdcd43b9ff6"
+    },
+    "skipped": {
+      "by": "Ashirwad Shetye",
+      "reason": "Independent reader review by a subagent; Claude CLI signed out; owner away and authorised best-call merges"
+    },
+    "status": "clean"
+  },
+  "round": 2,
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-22T16:34:38.673799+00:00",
+      "dependency": "FILTERS-1/T1",
+      "ended_at": "2026-12-22T18:35:19.979246+00:00",
+      "phase": "pre_start",
+      "step": "dependency wait",
+      "wait_id": "60e5ce02-2634-407c-a4dd-9727e366b7d8"
+    },
+    {
+      "at": "2026-12-22T19:03:30.933623+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-22T19:04:43.497547+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-22T19:06:15.911025+00:00",
+      "round": 2,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-22T19:11:27.337915+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": null,
+    "head": "bc354acc020b6f735b97cb058fc4b8cdaabae3df",
+    "keys": {},
+    "round": null
+  },
+  "touch_tracking": true,
+  "worker": "claude"
+}

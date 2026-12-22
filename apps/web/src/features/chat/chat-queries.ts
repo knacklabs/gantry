@@ -34,14 +34,14 @@ type SharedMemory = {
   confidence: number;
 };
 
+export type MemoriesResponse = {
+  enabled: boolean;
+  memories: SharedMemory[];
+};
+
 export const memoriesQuery = queryOptions({
   queryKey: chatQueryKeys.memories(),
-  queryFn: async ({
-    signal,
-  }): Promise<{
-    enabled: boolean;
-    memories: SharedMemory[];
-  } | null> => {
+  queryFn: async ({ signal }): Promise<MemoriesResponse | null> => {
     const response = await browserFetch('/ui/api/memories', { signal });
     if (response.status === 403) return null;
     if (!response.ok) throw new Error('Could not load shared memories.');
