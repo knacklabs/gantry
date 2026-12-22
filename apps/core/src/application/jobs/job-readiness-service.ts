@@ -23,13 +23,11 @@ import {
 import {
   evaluateToolAccessRequirements,
   normalizeToolAccessRequirements,
-  toolAccessRequirementRecoveryAction,
 } from './job-tool-access-requirements.js';
 import { splitAccessRequirements } from './job-access-requirements.js';
 import {
   isCanonicalBrowserCapabilityRule,
   isProjectedBrowserMcpToolRule,
-  parseReadableScopedToolRule,
   publicGantryToolNameForSdkTool,
   RUN_COMMAND_TOOL_NAME,
 } from '../../shared/agent-tool-references.js';
@@ -63,6 +61,8 @@ import {
   assertHostAccessSnapshot,
   type AgentAccessSnapshot,
 } from '../agent-execution/agent-access-snapshot.js';
+import type { OwnerAttentionService } from '../attention/owner-attention-service.js';
+import type { AppId } from '../../domain/app/app.js';
 export { SETUP_REQUIRED_PAUSE_REASON } from '../../domain/jobs/jobs.js';
 export interface JobReadinessBrowserStatus {
   hasState?: boolean;
@@ -85,6 +85,8 @@ export interface JobReadinessDeps {
   workerImageInventory?: readonly string[];
   clock?: Clock;
   accessSnapshot?: AgentAccessSnapshot;
+  /** Records each missing tool server login for the owner. */
+  ownerAttention?: Pick<OwnerAttentionService, 'record'>;
 }
 export interface JobReadinessInput extends JobReadinessDeps {
   job: Pick<
@@ -95,7 +97,7 @@ export interface JobReadinessInput extends JobReadinessDeps {
     | 'execution_context'
     | 'notification_routes'
     | 'setup_state'
-  >;
+  > & { name?: string };
   appId?: string;
   agentId?: string;
 }
@@ -260,6 +262,8 @@ export async function evaluateJobReadiness(
         repository: input.mcpServerRepository,
         secrets: input.capabilitySecretRepository,
         accessSnapshot,
+        ownerAttention: input.ownerAttention,
+        job: input.job,
       })),
     );
   } catch (error) {
@@ -614,6 +618,8 @@ async function mcpReadinessBlockers(input: {
   repository?: McpServerRepository;
   secrets?: CapabilitySecretRepository;
   accessSnapshot?: AgentAccessSnapshot;
+  ownerAttention?: Pick<OwnerAttentionService, 'record'>;
+  job: { id: string; name?: string };
 }): Promise<JobSetupBlocker[]> {
   const required = input.requiredMcpServers;
   if (required.length === 0) return [];
@@ -664,7 +670,8 @@ async function mcpReadinessBlockers(input: {
     if (credentialRefs.length === 0) continue;
     if (!input.secrets) {
       blockers.push(
-        mcpCredentialBlocker(
+        await mcpCredentialBlocker(
+          input,
           record.definition.name,
           credentialRefs.map((ref) => ref.name),
         ),
@@ -683,24 +690,51 @@ async function mcpReadinessBlockers(input: {
     });
     if (resolved.missing.length > 0) {
       blockers.push(
-        mcpCredentialBlocker(record.definition.name, resolved.missing),
+        await mcpCredentialBlocker(
+          input,
+          record.definition.name,
+          resolved.missing,
+        ),
       );
     }
   }
   return blockers;
 }
 
-function mcpCredentialBlocker(
+/** The job says only that a login is missing; the owner is told which one. */
+async function mcpCredentialBlocker(
+  input: {
+    appId: string;
+    agentId: string;
+    ownerAttention?: Pick<OwnerAttentionService, 'record'>;
+    job: { id: string; name?: string };
+  },
   serverName: string,
   secretNames: string[],
-): JobSetupBlocker {
+): Promise<JobSetupBlocker> {
+  for (const name of new Set(secretNames)) {
+    await input.ownerAttention?.record({
+      appId: input.appId as AppId,
+      agentId: input.agentId,
+      event: {
+        kind: 'credential_missing',
+        login: 'secret',
+        name,
+        neededBy: {
+          type: 'job',
+          name: input.job.name || input.job.id,
+          id: input.job.id,
+        },
+      },
+    });
+  }
   return {
     state: 'mcp_missing_credential',
     type: 'mcp_server',
     id: serverName,
     summary: formatMissingGantrySecretsMessage(secretNames),
     action: instructionSetupAction(
-      'Add the required credentials in Credential Center, then resume or recheck the job.',
+      'The team has been told in the Console. Resume or recheck the job after the login is added.',
     ),
   };
 }

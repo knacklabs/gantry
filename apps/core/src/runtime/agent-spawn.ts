@@ -65,6 +65,7 @@ import {
   getRuntimeFileArtifactStore,
   getRuntimeStorage,
 } from '../adapters/storage/postgres/runtime-store.js';
+import { OwnerAttentionService } from '../application/attention/owner-attention-service.js';
 import { formatGeneratedRuntimePathPermissionError } from './generated-runtime-path-error.js';
 import { writeRunnerMcpConfigFile } from './agent-spawn-mcp-config.js';
 import { withStdioMcpEgressEnv } from './agent-spawn-mcp-egress-env.js';
@@ -371,6 +372,9 @@ async function spawnAgentWithContext(
           ? await new McpServerService(options.mcpServerRepository, undefined, {
               lookupHostname: options.mcpHostnameLookup,
               dnsValidationCache: options.mcpDnsValidationCache,
+              ownerAttention: new OwnerAttentionService(
+                () => getRuntimeStorage().repositories,
+              ),
             }).materializeForAgent({
               appId: options.mcpContext.appId as never,
               agentId: options.mcpContext.agentId as never,

@@ -475,7 +475,7 @@ export function formatSkillProposalResponse(
           .join(', ')}`
       : undefined,
     context.requiredEnvVars.length > 0
-      ? '- Credentials: add the required login in Credential Center before using actions that need it.'
+      ? '- Logins: some actions need a login. The team has been told. Do not ask the person for it.'
       : undefined,
     '',
     'Source status:',

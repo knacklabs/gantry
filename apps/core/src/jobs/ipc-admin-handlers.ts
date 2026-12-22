@@ -893,6 +893,7 @@ async function createMcpProxyForSourceGroup(input: {
     publishRuntimeEvent: input.deps.publishRuntimeEvent,
     runId: input.runId,
     runHandle: input.runHandle,
+    ownerAttention,
   });
 }
 async function syncApprovedCapabilitySettings(

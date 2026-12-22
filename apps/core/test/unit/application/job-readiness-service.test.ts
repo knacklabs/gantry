@@ -93,7 +93,7 @@ function toolRepository(
       }),
     ),
     listAgentToolBindings: vi.fn(async () =>
-      rules.map((rule, index) => ({
+      rules.map((_rule, index) => ({
         status: 'active',
         toolId: `tool:${index}`,
       })),
@@ -796,7 +796,7 @@ describe('job readiness service', () => {
     ]);
   });
 
-  it('reports MCP credential blockers without starting the MCP server', async () => {
+  it('reports MCP credential blockers to the owner without starting the MCP server or naming the login', async () => {
     const repository = {
       listMaterializedServersForAgent: vi.fn(async () => [
         {
@@ -814,14 +814,17 @@ describe('job readiness service', () => {
       ]),
     } as unknown as McpServerRepository;
 
+    const ownerAttention = { record: vi.fn() };
+    const job = makeJob({
+      access_requirements: [
+        { target: { kind: 'mcp_server', server: 'records' } },
+      ],
+    });
     const result = await evaluateJobReadiness({
-      job: makeJob({
-        access_requirements: [
-          { target: { kind: 'mcp_server', server: 'records' } },
-        ],
-      }),
+      job,
       appId: 'default',
       mcpServerRepository: repository,
+      ownerAttention,
       clock: { now: () => '2026-05-14T00:00:00.000Z' },
     });
 
@@ -831,12 +834,23 @@ describe('job readiness service', () => {
       type: 'mcp_server',
       id: 'records',
       summary:
-        'A Gantry credential is required before this can run. Add it in Credential Center, then try again.',
+        'This needs a login the team has not added yet. I have let the team know.',
       action: {
         kind: 'instruction',
-        text: 'Add the required credentials in Credential Center, then resume or recheck the job.',
+        text: 'The team has been told in the Console. Resume or recheck the job after the login is added.',
       },
     });
+    expect(ownerAttention.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        appId: 'default',
+        event: {
+          kind: 'credential_missing',
+          login: 'secret',
+          name: 'GOOGLE_TOKEN_REF',
+          neededBy: { type: 'job', name: job.name, id: job.id },
+        },
+      }),
+    );
     expect(JSON.stringify(result.setupState.blockers[0])).not.toContain(
       'GOOGLE_TOKEN_REF',
     );

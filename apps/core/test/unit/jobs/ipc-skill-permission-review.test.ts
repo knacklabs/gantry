@@ -176,6 +176,84 @@ describe('skill permission review install sequence', () => {
     );
   });
 
+  it('records an unset skill login for the owner and keeps its name out of the chat', async () => {
+    const sendMessage = vi.fn(async () => undefined);
+    const acceptData = vi.fn();
+    const ownerAttention = {
+      record: vi.fn(async () => undefined),
+    };
+    const installed = {
+      id: 'skill:1',
+      name: 'weather',
+      requiredEnvVars: ['WEATHER_API_KEY', 'STORED_KEY'],
+    };
+    const service = {
+      installMaterializationCollisionForAgent: vi.fn(async () => null),
+      installSkill: vi.fn(async () => installed),
+      bindSkillToAgent: vi.fn(async () => undefined),
+    };
+
+    await new Promise<void>((resolve) => {
+      startSkillPermissionReview({
+        deps: {
+          requestPermissionApproval: vi.fn(async () =>
+            permissionDecisionResult({
+              approved: true,
+              decidedBy: 'user:approver',
+            }),
+          ),
+          sendMessage,
+        },
+        responder: { acceptData, reject: vi.fn() },
+        service: service as never,
+        syncApprovedCapabilitySettings: vi.fn(async () => undefined),
+        loginRepositories: {
+          capabilitySecrets: {
+            getSecret: vi.fn(async ({ name }: { name: string }) =>
+              name === 'STORED_KEY' ? { name, value: 'set' } : null,
+            ),
+          } as never,
+          ownerAttention: ownerAttention as never,
+        },
+        appId: 'app:test',
+        agentId: 'agent:test',
+        sourceAgentFolder: 'main_agent',
+        targetJid: 'tg:1',
+        skill: { name: 'weather', requiredEnvVars: installed.requiredEnvVars },
+        assets: [],
+        fileSummaries: [],
+        skillMarkdownPreview: {
+          path: 'SKILL.md',
+          content: '',
+          truncated: false,
+        },
+        totalSizeBytes: 0,
+        reason: 'test install',
+        requestToolName: 'request_skill_install',
+        onSettled: resolve,
+      } as never);
+    });
+
+    expect(ownerAttention.record).toHaveBeenCalledTimes(1);
+    expect(ownerAttention.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        appId: 'app:test',
+        kind: 'credential_missing',
+        agentId: 'agent:test',
+        dedupeKey: 'credential_missing:secret:WEATHER_API_KEY',
+      }),
+    );
+    const chat = JSON.stringify([
+      sendMessage.mock.calls,
+      acceptData.mock.calls[0]?.[0],
+    ]);
+    expect(chat).toContain(
+      'Some of its actions need a login the team has not added yet. I have let the team know.',
+    );
+    expect(chat).not.toContain('WEATHER_API_KEY');
+    expect(chat).not.toContain('Credential Center');
+  });
+
   it('settles a denied skill review without trying a separate Slack delivery', async () => {
     const requestPermissionApproval = vi.fn(async () =>
       permissionDecisionResult({

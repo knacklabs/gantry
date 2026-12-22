@@ -11,6 +11,7 @@ import {
   assertValidCapabilitySecretName,
   normalizeCapabilitySecretName,
 } from '../../domain/capability-secrets/capability-secrets.js';
+import type { OwnerAttentionService } from '../attention/owner-attention-service.js';
 import { formatMissingGantrySecretsMessage } from '../../shared/user-visible-messages.js';
 
 export type CapabilitySecretStatus = 'ready' | 'needs_secret';
@@ -22,6 +23,11 @@ export class CapabilitySecretService {
   constructor(
     private readonly secrets: CapabilitySecretRepository,
     private readonly audit?: CapabilitySecretAuditPublisher,
+    /** Clears the owner's open items that wait for a login once it is stored. */
+    private readonly ownerAttention?: Pick<
+      OwnerAttentionService,
+      'resolveCredential'
+    >,
   ) {}
 
   async list(input: { appId: AppId }) {
@@ -66,6 +72,14 @@ export class CapabilitySecretService {
         allowedCapabilityIds: metadata.allowedCapabilityIds,
         updatedAt: metadata.updatedAt,
       },
+    });
+    await this.ownerAttention?.resolveCredential({
+      appId: input.appId,
+      name: metadata.name,
+      isStored: async (name) =>
+        (await this.status({ appId: input.appId, name }).catch(
+          () => 'needs_secret',
+        )) === 'ready',
     });
     return metadata;
   }
@@ -147,6 +161,41 @@ export class CapabilitySecretService {
     if (!this.audit) return;
     await this.audit(input);
   }
+}
+
+/**
+ * Records each declared login that is not stored yet for the owner, and
+ * returns those names. The chat only learns that some login is missing.
+ */
+export async function recordMissingSkillSecrets(input: {
+  secrets: CapabilitySecretRepository;
+  ownerAttention: Pick<OwnerAttentionService, 'record'>;
+  appId: AppId;
+  agentId: string;
+  skillName: string;
+  names: readonly string[];
+}): Promise<string[]> {
+  const service = new CapabilitySecretService(input.secrets);
+  const missing: string[] = [];
+  for (const name of uniqueNames(input.names)) {
+    // An invalid name cannot be stored, so there is nothing for the owner to add.
+    const status = await service
+      .status({ appId: input.appId, name })
+      .catch(() => 'invalid' as const);
+    if (status !== 'needs_secret') continue;
+    missing.push(name);
+    await input.ownerAttention.record({
+      appId: input.appId,
+      agentId: input.agentId,
+      event: {
+        kind: 'credential_missing',
+        login: 'secret',
+        name,
+        neededBy: { type: 'skill', name: input.skillName },
+      },
+    });
+  }
+  return missing;
 }
 
 export function missingSecretMessage(names: readonly string[]): string {

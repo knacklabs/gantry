@@ -5,6 +5,9 @@ import type {
 import { reviewedMcpToolPatterns } from '../../shared/mcp-tool-scope.js';
 import { formatMissingGantrySecretsMessage } from '../../shared/user-visible-messages.js';
 import { ApplicationError } from '../common/application-error.js';
+import type { OwnerAttentionService } from '../attention/owner-attention-service.js';
+import { mcpCredentialMissingKey } from '../../domain/attention/owner-attention.js';
+import type { AppId } from '../../domain/app/app.js';
 import { STDIO_TEMPLATE_COMMANDS } from './mcp-server-policy.js';
 
 export type SdkMcpServerConfig =
@@ -135,22 +138,66 @@ function mcpSourceRevision(record: MaterializedMcpServer): string {
   });
 }
 
+/** A tool server login is not stored yet. The owner adds it; the chat never sees the names. */
+export class MissingCapabilitySecretError extends ApplicationError {
+  constructor(readonly names: readonly string[]) {
+    super('INVALID_REQUEST', formatMissingGantrySecretsMessage(names));
+    this.name = 'MissingCapabilitySecretError';
+  }
+}
+
+/** Records a missing tool server login for the owner, and clears it once the server starts. */
+export type McpOwnerAttention = Pick<
+  OwnerAttentionService,
+  'record' | 'resolve'
+>;
+
+export async function reportMcpLogin(
+  ownerAttention: McpOwnerAttention | undefined,
+  input: { appId: AppId; agentId: string },
+  record: MaterializedMcpServer,
+  missing?: MissingCapabilitySecretError,
+): Promise<void> {
+  if (!ownerAttention) return;
+  const serverId = record.definition.id;
+  if (!missing) {
+    await ownerAttention.resolve({
+      appId: input.appId,
+      keyPrefix: mcpCredentialMissingKey(input.agentId, serverId),
+    });
+    return;
+  }
+  await ownerAttention.record({
+    appId: input.appId,
+    agentId: input.agentId,
+    event: {
+      kind: 'credential_missing',
+      login: 'mcp',
+      serverId,
+      serverName: record.definition.displayName || record.definition.name,
+      names: missing.names,
+    },
+  });
+}
+
 function resolveCredentialValues(
   refs: McpCredentialRef[],
   credentialEnv: Record<string, string>,
 ): { env: Record<string, string>; headers: Record<string, string> } {
   const env: Record<string, string> = {};
   const headers: Record<string, string> = {};
+  const missing: string[] = [];
   for (const ref of refs) {
     const value = credentialEnv[ref.name];
     if (!value) {
-      throw new ApplicationError(
-        'INVALID_REQUEST',
-        formatMissingGantrySecretsMessage([ref.name]),
-      );
+      missing.push(ref.name);
+      continue;
     }
     if (ref.target === 'env') env[ref.key] = value;
     else headers[ref.key] = value;
+  }
+  if (missing.length > 0) {
+    throw new MissingCapabilitySecretError([...new Set(missing)]);
   }
   return { env, headers };
 }

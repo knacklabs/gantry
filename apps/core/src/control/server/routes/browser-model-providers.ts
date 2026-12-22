@@ -11,6 +11,8 @@ import {
   preflightModelProvider,
   type ModelProviderPreflightSettings,
 } from '../../../adapters/llm/model-provider-preflight.js';
+import { OwnerAttentionService } from '../../../application/attention/owner-attention-service.js';
+import { modelCredentialMissingKey } from '../../../domain/attention/owner-attention.js';
 import { getRuntimeStorage } from '../../../adapters/storage/postgres/runtime-store.js';
 import type { AppId } from '../../../domain/app/app.js';
 import type { ConsoleRole } from '../../../application/auth/auth-foundations.js';
@@ -217,6 +219,12 @@ export async function handleBrowserModelProviderRoutes(
           reactivateDisabled: true,
         });
       }
+      await new OwnerAttentionService(
+        () => getRuntimeStorage().repositories,
+      ).resolve({
+        appId: session.appId as AppId,
+        keyPrefix: modelCredentialMissingKey(providerId),
+      });
     }
     const provider = (
       await service.list({ appId: session.appId as AppId })

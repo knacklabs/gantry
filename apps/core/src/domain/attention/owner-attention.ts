@@ -28,7 +28,10 @@ export const OWNER_ATTENTION_AGENT_REJECT = `This request needs the owner of thi
 export type OwnerAttentionFixTarget =
   | { screen: 'tool_server'; serverId?: string }
   | { screen: 'employee_access'; agentId: string }
-  | { screen: 'employee'; agentId: string };
+  | { screen: 'employee'; agentId: string }
+  | { screen: 'model_providers' }
+  /** No Console screen enters this login yet, so the item shows the command. */
+  | { screen: 'command'; command: string };
 
 export interface OwnerAttentionItem {
   id: string;
@@ -71,6 +74,21 @@ export type OwnerAttentionEvent =
       cause: 'delivery_failed' | 'no_approval_surface';
       requestKind?: string;
     }
+  | {
+      kind: 'credential_missing';
+      login: 'mcp';
+      serverId: string;
+      serverName: string;
+      names: readonly string[];
+    }
+  | {
+      kind: 'credential_missing';
+      login: 'secret';
+      name: string;
+      /** What needs it, for the summary: a skill or a job. */
+      neededBy: { type: 'skill' | 'job'; name: string; id?: string };
+    }
+  | { kind: 'credential_missing'; login: 'model'; providerId: string }
   | { kind: 'internal_error'; toolName: string };
 
 export function ownerAttentionDedupeKey(input: {
@@ -85,9 +103,34 @@ export function ownerAttentionDedupeKey(input: {
         : `access_refused:${agentId}:${event.serverId ?? event.serverName}:${event.refusal}`;
     case 'approval_not_delivered':
       return approvalNotDeliveredKey(agentId);
+    case 'credential_missing':
+      if (event.login === 'mcp')
+        return mcpCredentialMissingKey(agentId, event.serverId);
+      if (event.login === 'secret')
+        return secretCredentialMissingKey(event.name);
+      return modelCredentialMissingKey(event.providerId);
     case 'internal_error':
       return `internal_error:${agentId}:${event.toolName}`;
   }
+}
+
+export function mcpCredentialMissingKey(
+  agentId: string,
+  serverId: string,
+): string {
+  return `credential_missing:mcp:${agentId}:${serverId}`;
+}
+
+export function secretCredentialMissingKey(name: string): string {
+  return `credential_missing:secret:${name}`;
+}
+
+export function modelCredentialMissingKey(providerId: string): string {
+  return `credential_missing:model:${providerId}`;
+}
+
+export function credentialSetCommand(name: string): string {
+  return `gantry credentials access set ${name}`;
 }
 
 export function approvalNotDeliveredKey(agentId: string): string {
@@ -151,6 +194,26 @@ export function describeOwnerAttention(input: {
             nextStep: `Check that ${name}'s chat connection is working, then ask ${name} to try again.`,
             fixTarget: { screen: 'employee', agentId },
           };
+    case 'credential_missing': {
+      if (event.login === 'model') {
+        return {
+          summary: `${name} needs a login for the ${event.providerId} model provider.`,
+          nextStep: `Add the ${event.providerId} login on Model providers.`,
+          fixTarget: { screen: 'model_providers' },
+        };
+      }
+      const names = event.login === 'mcp' ? [...event.names] : [event.name];
+      const what =
+        event.login === 'mcp'
+          ? `the ${event.serverName || 'tool server'} tool server`
+          : `the ${event.neededBy.name} ${event.neededBy.type}`;
+      const command = names.map(credentialSetCommand).join(' && ');
+      return {
+        summary: `${name} needs the login ${listTools(names)} for ${what}.`,
+        nextStep: `Add the login with this command: ${command}`,
+        fixTarget: { screen: 'command', command },
+      };
+    }
     case 'internal_error':
       return {
         summary: `${name} hit an internal error while handling a setup request.`,

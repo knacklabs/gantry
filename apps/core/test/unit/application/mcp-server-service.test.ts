@@ -181,10 +181,12 @@ class MemoryMcpRepository implements McpServerRepository {
 
 function serviceWithRepo() {
   const repo = new MemoryMcpRepository();
+  const ownerAttention = { record: vi.fn(), resolve: vi.fn() };
   const service = new McpServerService(repo, undefined, {
     lookupHostname: async () => [{ family: 4, address: '93.184.216.34' }],
+    ownerAttention,
   });
-  return { repo, service };
+  return { repo, service, ownerAttention };
 }
 
 describe('McpServerService', () => {
@@ -495,8 +497,8 @@ describe('McpServerService', () => {
     expect(rebound.threadId).toBe('thread:review:topic');
   });
 
-  it('skips selected MCP projection when its credential ref is missing', async () => {
-    const { repo, service } = serviceWithRepo();
+  it('skips a server with a missing login, tells the owner which login, and clears it once the login exists', async () => {
+    const { repo, service, ownerAttention } = serviceWithRepo();
     const server = await service.connectServer({
       appId: 'app:one' as never,
       name: 'github',
@@ -531,11 +533,37 @@ describe('McpServerService', () => {
           eventType: 'startup_failure',
           serverId: server.id,
           agentId: 'agent:one',
-          reason: expect.stringContaining('Credential Center'),
+          reason:
+            'This needs a login the team has not added yet. I have let the team know.',
         }),
       ]),
     );
     expect(JSON.stringify(repo.auditEvents)).not.toContain('GITHUB_TOKEN');
+    expect(ownerAttention.record).toHaveBeenCalledWith({
+      appId: 'app:one',
+      agentId: 'agent:one',
+      event: {
+        kind: 'credential_missing',
+        login: 'mcp',
+        serverId: server.id,
+        serverName: 'github',
+        names: ['GITHUB_TOKEN'],
+      },
+    });
+    expect(ownerAttention.resolve).not.toHaveBeenCalled();
+
+    const ready = await service.materializeForAgent({
+      appId: 'app:one' as never,
+      agentId: 'agent:one' as never,
+      serverIds: [server.id],
+      credentialEnv: { GITHUB_TOKEN: 'token-value' },
+    });
+
+    expect(ready).toHaveLength(1);
+    expect(ownerAttention.resolve).toHaveBeenCalledWith({
+      appId: 'app:one',
+      keyPrefix: `credential_missing:mcp:agent:one:${server.id}`,
+    });
   });
 
   it('fails required remote MCP materialization when DNS validation times out', async () => {

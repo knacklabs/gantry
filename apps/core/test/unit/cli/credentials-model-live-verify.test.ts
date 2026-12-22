@@ -56,6 +56,7 @@ function mockCredentialCli(options: {
           }
         : null,
   );
+  const resolveByKeyPrefix = vi.fn(async () => 1);
   vi.doMock('@clack/prompts', () => ({
     isCancel: () => false,
     password: vi.fn(async () => options.password),
@@ -76,6 +77,7 @@ function mockCredentialCli(options: {
       runtimeEvents: { publish: vi.fn(async () => undefined) },
       repositories: {
         capabilitySecrets: {},
+        ownerAttention: { resolveByKeyPrefix },
         modelCredentials: {
           getModelCredential,
           listModelCredentials: vi.fn(async () => []),
@@ -86,10 +88,40 @@ function mockCredentialCli(options: {
     }),
   }));
   verifyModelProviderCredentialLive.mockResolvedValue({ ok: true });
-  return { getModelCredential, success, upsertModelCredential };
+  return {
+    getModelCredential,
+    success,
+    upsertModelCredential,
+    resolveByKeyPrefix,
+  };
 }
 
 describe('credentials model live verification', () => {
+  it('clears the owner item for a missing model login once the login is set', async () => {
+    const { resolveByKeyPrefix, upsertModelCredential } = mockCredentialCli({
+      password: 'new-key',
+    });
+    const { runCredentialsCommand } = await import('@core/cli/credentials.js');
+
+    await expect(
+      runCredentialsCommand('/tmp/gantry-credentials-test', [
+        'model',
+        'set',
+        'openai',
+      ]),
+    ).resolves.toBe(0);
+
+    expect(resolveByKeyPrefix).toHaveBeenCalledWith(
+      expect.objectContaining({
+        appId: 'default',
+        prefix: 'credential_missing:model:openai',
+      }),
+    );
+    expect(upsertModelCredential.mock.invocationCallOrder[0]).toBeLessThan(
+      resolveByKeyPrefix.mock.invocationCallOrder[0]!,
+    );
+  });
+
   it('verifies a set payload before storing it', async () => {
     const { upsertModelCredential } = mockCredentialCli({
       password: 'new-key',
