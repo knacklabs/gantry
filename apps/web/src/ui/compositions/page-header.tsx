@@ -78,6 +78,15 @@ export function PendingTitle({ children }: { children: string }) {
   );
 }
 
+/** The header's right side: filter dropdowns first, then the page's button. */
+export function PageHeaderActions({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
+      {children}
+    </div>
+  );
+}
+
 export function PageHeader({
   action,
   description,
