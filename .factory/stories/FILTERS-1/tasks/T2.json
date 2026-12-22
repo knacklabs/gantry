@@ -1,6 +1,17 @@
 {
   "accounting_since": "2026-12-22T19:03:30.957436+00:00",
   "branch": "task/FILTERS-1-T2",
+  "chat": {
+    "approval": null,
+    "claude": {
+      "id": "c6e9d0d5-ede9-484c-825f-3e081d99b351",
+      "rounds": 0,
+      "start": "45af938f0fd39679d4d3f26592f3babd4350b824"
+    },
+    "conversation": null,
+    "head": null,
+    "start": null
+  },
   "human_touches": 0,
   "round": 1,
   "status": "working",
