@@ -30,11 +30,8 @@ export function McpServersRoute() {
   const query = useQuery(mcpServerQuery);
   const connectTrigger = useRef<HTMLButtonElement>(null);
   const [connectOpen, setConnectOpen] = useState(false);
-  const [replacement, setReplacement] = useState<McpServer>();
-  const [receipt, setReceipt] = useState<{
-    message: string;
-    replacement?: McpServer;
-  }>();
+  const [duplicateOf, setDuplicateOf] = useState<McpServer>();
+  const [receipt, setReceipt] = useState<string>();
 
   const servers = query.data?.servers ?? [];
   const canManage = query.data?.role === 'administrator';
@@ -85,19 +82,7 @@ export function McpServersRoute() {
         description="Outside tools your employees can connect to."
       />
       {receipt ? (
-        <McpConnectionReceipt
-          key={receipt.message}
-          message={receipt.message}
-          replacement={servers.find(
-            (server) => server.id === receipt.replacement?.id,
-          )}
-          onDisabled={() =>
-            setReceipt({
-              message:
-                'Old source disabled. The replacement remains connected.',
-            })
-          }
-        />
+        <McpConnectionReceipt key={receipt} message={receipt} />
       ) : null}
 
       <ConsoleSearch
@@ -185,7 +170,7 @@ export function McpServersRoute() {
             }
           }}
           onDeleted={(name) => {
-            setReceipt({ message: `${name} deleted.` });
+            setReceipt(`${name} deleted.`);
             void navigate({
               search: (previous) => ({
                 ...previous,
@@ -194,8 +179,8 @@ export function McpServersRoute() {
               }),
             });
           }}
-          onReplace={() => {
-            setReplacement(selected);
+          onDuplicate={() => {
+            setDuplicateOf(selected);
             setConnectOpen(true);
           }}
           onTabChange={(tab) =>
@@ -207,25 +192,20 @@ export function McpServersRoute() {
         />
       ) : null}
       <ConnectMcpServerDialog
-        key={`connect-${connectOpen ? (replacement?.id ?? 'new') : 'closed'}`}
+        key={`connect-${connectOpen ? (duplicateOf?.id ?? 'new') : 'closed'}`}
         open={connectOpen}
-        replacement={replacement}
+        duplicateOf={duplicateOf}
         onConnected={(server) => {
           setConnectOpen(false);
-          setReplacement(undefined);
-          setReceipt({
-            message: replacement
-              ? `Replacement connected. ${replacement.displayName ?? replacement.name} remains ${replacement.status} and keeps its attachments.`
-              : `${server.displayName ?? server.name} connected.`,
-            replacement,
-          });
+          setDuplicateOf(undefined);
+          setReceipt(`${server.displayName ?? server.name} connected.`);
           void navigate({ search: {} });
         }}
         onOpenChange={(open) => {
           setConnectOpen(open);
           if (!open) {
-            setReplacement(undefined);
-            if (!replacement)
+            setDuplicateOf(undefined);
+            if (!duplicateOf)
               window.requestAnimationFrame(() =>
                 connectTrigger.current?.focus(),
               );
