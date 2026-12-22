@@ -1,0 +1,23 @@
+{
+  "accounting_since": "2026-12-22T12:12:16.760265+00:00",
+  "base": "7147d9138314d7eb8d417e66f1dae00e298eea77",
+  "branch": "fix/the-roster-already-loads-every-employee",
+  "done_when": "Typing in the Roster top-bar search narrows the table to AI employees whose name, role, works-in channel or model matches, and a no-match search shows a clear empty message.",
+  "fix_kind": "ui",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "scope": [
+    "apps/core/test/e2e/console-roster.postgres.e2e.test.ts",
+    "apps/web/src/features/agents/routes/agents-route.tsx"
+  ],
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-22T12:12:16.738373+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true,
+  "why": "The Roster already loads every employee into the browser, and the other pages use the same top-bar search, so this closes a gap in a screen the owner uses daily."
+}
