@@ -1,0 +1,24 @@
+{
+  "accounting_since": "2026-12-22T12:10:04.767511+00:00",
+  "base": "7147d9138314d7eb8d417e66f1dae00e298eea77",
+  "branch": "fix/the-same-height-classes-are-copied-into",
+  "done_when": "On desktop the search box is the same height as the theme and full-screen buttons (30px), its icon is centred in that height with matching left padding, phones stay at 44px, and the existing search and top-bar end-to-end tests still pass.",
+  "fix_kind": "ui",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "scope": [
+    "apps/core/test/e2e/console-search.postgres.e2e.test.ts",
+    "apps/web/src/ui/compositions/console-search.tsx",
+    "apps/web/src/ui/compositions/search-field.tsx"
+  ],
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-22T12:10:04.745534+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true,
+  "why": "The same height classes are copied into two search components, so both need the same one-line change to make the top bar consistent everywhere."
+}
