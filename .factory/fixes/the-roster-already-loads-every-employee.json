@@ -1,5 +1,6 @@
 {
   "accounting_since": "2026-12-22T12:12:16.760265+00:00",
+  "allow_large": "Owner asked for this screen change and approved letting it through as a fix",
   "base": "7147d9138314d7eb8d417e66f1dae00e298eea77",
   "branch": "fix/the-roster-already-loads-every-employee",
   "done_when": "Typing in the Roster top-bar search narrows the table to AI employees whose name, role, works-in channel or model matches, and a no-match search shows a clear empty message.",
