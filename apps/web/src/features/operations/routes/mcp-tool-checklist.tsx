@@ -55,7 +55,7 @@ export function McpToolChecklist({
         />
       ) : null}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="m-0 text-meta text-text-secondary">
+        <p className="m-0 text-meta text-text-secondary tabular-nums">
           {selected.length} of {selectable.length} tools checked
         </p>
         <div className="flex gap-1">

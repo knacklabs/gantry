@@ -16,7 +16,10 @@ import { McpToolChecklist, McpTypedToolNames } from './mcp-tool-checklist';
 
 const LIST_DELAY_MS = 500;
 
-const NO_LIST_REASON = {
+const NO_LIST_REASON: Record<
+  Exclude<McpToolDiscovery['status'], 'listed'> | 'empty',
+  string
+> = {
   local_process:
     "Gantry cannot list a local-process server's tools before it runs. Type the tool names.",
   needs_login:
@@ -24,7 +27,7 @@ const NO_LIST_REASON = {
   unreachable:
     'Gantry could not reach this server to list its tools. Check the address, or type the tool names.',
   empty: 'This server lists no tools. Type tool names if you know them.',
-} as const;
+};
 
 type ToolsView =
   | { kind: 'no-address' }
@@ -73,18 +76,21 @@ export function useConnectToolChoice({
   url: string;
 }) {
   const address = kind === 'remote' ? listableUrl(url) : undefined;
-  const [settledAddress, setSettledAddress] = useState(address);
+  const input: McpToolPreviewInput = {
+    transport,
+    url: address ?? '',
+    credentialRefs: credentialRefs.filter((ref) => ref.name && ref.key),
+  };
+  // Lists only once the address and logins stop changing.
+  const inputKey = JSON.stringify(input);
+  const [settledKey, setSettledKey] = useState(inputKey);
   useEffect(() => {
-    const timer = setTimeout(() => setSettledAddress(address), LIST_DELAY_MS);
+    const timer = setTimeout(() => setSettledKey(inputKey), LIST_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [address]);
-  const settled = address === settledAddress;
+  }, [inputKey]);
+  const settled = inputKey === settledKey;
   const query = useQuery({
-    ...mcpToolPreviewQuery({
-      transport,
-      url: address ?? '',
-      credentialRefs: credentialRefs.filter((ref) => ref.name && ref.key),
-    }),
+    ...mcpToolPreviewQuery(input),
     enabled: open && Boolean(address) && settled,
   });
   const [picked, setPicked] = useState<{

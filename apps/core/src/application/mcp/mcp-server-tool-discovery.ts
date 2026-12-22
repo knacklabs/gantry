@@ -27,6 +27,7 @@ import {
 } from './mcp-tool-list-fetch.js';
 import { closeCachedMcpClient } from './mcp-tool-proxy-client-cache.js';
 import {
+  type ConnectableMcpClient,
   connectMcpToolProxyClient,
   MCP_TOOL_PROXY_CLIENT_ADAPTERS,
   type McpToolProxyClientAdapters,
@@ -47,10 +48,7 @@ export interface McpToolDiscoveryResult {
   truncated: boolean;
 }
 
-type ListingClient = McpToolListClient & {
-  connect(transport: unknown, options: { timeout: number }): Promise<unknown>;
-  close(): Promise<unknown> | unknown;
-};
+type ListingClient = McpToolListClient & ConnectableMcpClient<unknown>;
 
 export interface McpToolListingInput {
   appId: AppId;
@@ -58,7 +56,7 @@ export interface McpToolListingInput {
   credentialRefs: McpCredentialRef[];
   /** Login values for the credential refs. Absent means no login is known. */
   resolvedCredentials?: Record<string, string>;
-  egressDenylist: readonly string[];
+  egressDenylist?: readonly string[];
   lookupHostname?: HostnameLookup;
   timeoutMs?: number;
   /** Client adapters; the runtime's MCP SDK adapters by default. */

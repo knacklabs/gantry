@@ -19,7 +19,11 @@ import {
 import { Input } from '../../../ui/primitives/input';
 import { Textarea } from '../../../ui/primitives/textarea';
 import { navigationSummaryQuery } from '../../navigation/navigation-summary-query';
-import { mcpServerQuery, type McpServer } from '../operations-queries';
+import {
+  type McpCredentialRef,
+  mcpServerQuery,
+  type McpServer,
+} from '../operations-queries';
 import { McpAgentAttachmentsDialog } from './mcp-agent-attachments-dialog';
 import {
   McpConnectToolsSection,
@@ -31,7 +35,6 @@ const splitLines = (value: string) =>
     .split(/[\n,]/)
     .map((item) => item.trim())
     .filter(Boolean);
-type CredentialRef = { name: string; target: 'env' | 'header'; key: string };
 type BrowserResponse = { error?: { message?: string }; server?: McpServer };
 
 export function ConnectMcpServerDialog({
@@ -58,7 +61,7 @@ export function ConnectMcpServerDialog({
   const [riskClass, setRiskClass] = useState<'low' | 'medium' | 'high'>(
     replacement?.riskClass ?? 'medium',
   );
-  const [credentialRefs, setCredentialRefs] = useState<CredentialRef[]>(
+  const [credentialRefs, setCredentialRefs] = useState<McpCredentialRef[]>(
     replacement?.credentialRefs ?? [],
   );
   const [url, setUrl] = useState(
@@ -348,10 +351,10 @@ function CredentialMappings({
   setRefs,
 }: {
   kind: 'remote' | 'local';
-  refs: CredentialRef[];
-  setRefs: (refs: CredentialRef[]) => void;
+  refs: McpCredentialRef[];
+  setRefs: (refs: McpCredentialRef[]) => void;
 }) {
-  const update = (index: number, patch: Partial<CredentialRef>) =>
+  const update = (index: number, patch: Partial<McpCredentialRef>) =>
     setRefs(
       refs.map((ref, current) =>
         current === index ? { ...ref, ...patch } : ref,
@@ -389,7 +392,7 @@ function CredentialMappings({
             disabled={kind === 'local'}
             onChange={(event) =>
               update(index, {
-                target: event.target.value as CredentialRef['target'],
+                target: event.target.value as McpCredentialRef['target'],
               })
             }
             value={ref.target}

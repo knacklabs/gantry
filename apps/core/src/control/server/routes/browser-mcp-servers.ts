@@ -246,7 +246,7 @@ export async function handleBrowserMcpServerRoutes(
         },
         {
           lookupHostname: defaultHostnameLookup,
-          egressDenylist: ctx.getEgressSettings?.().denylist ?? [],
+          egressDenylist: ctx.getEgressSettings?.().denylist,
         },
       );
       sendJson(res, 200, result);
@@ -303,7 +303,7 @@ export async function handleBrowserMcpServerRoutes(
         appId,
         config: parsed.data.config,
         credentialRefs: parsed.data.credentialRefs,
-        egressDenylist: ctx.getEgressSettings?.().denylist ?? [],
+        egressDenylist: ctx.getEgressSettings?.().denylist,
         lookupHostname: defaultHostnameLookup,
       });
       // The address can hold private parameters, so nothing may cache it.

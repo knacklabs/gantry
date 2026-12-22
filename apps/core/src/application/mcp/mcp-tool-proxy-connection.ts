@@ -22,7 +22,7 @@ import { invalidateMcpToolProxyInventoryCacheForCapability } from './mcp-tool-in
 
 const MCP_PROXY_TIMEOUT_MS = 60_000;
 
-type ConnectableMcpClient<TTransport> = {
+export type ConnectableMcpClient<TTransport> = {
   connect(
     transport: TTransport,
     options: { timeout: number },

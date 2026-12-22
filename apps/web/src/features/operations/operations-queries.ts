@@ -157,14 +157,16 @@ export function mcpServerToolsQuery(serverId: string) {
   });
 }
 
+export type McpCredentialRef = {
+  name: string;
+  target: 'env' | 'header';
+  key: string;
+};
+
 export type McpToolPreviewInput = {
   transport: 'http' | 'sse';
   url: string;
-  credentialRefs: Array<{
-    name: string;
-    target: 'env' | 'header';
-    key: string;
-  }>;
+  credentialRefs: McpCredentialRef[];
 };
 
 /** Lists a server's tools before it is connected. Nothing is stored. */
