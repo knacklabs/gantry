@@ -17,6 +17,7 @@ import {
   hasPostgresIntegrationDatabase,
   type PostgresIntegrationRuntime,
 } from '../harness/postgres-integration-runtime.js';
+import { pageScrollAfterRender, scrollPageTo } from './support/page-scroll.js';
 
 const appId = 'default' as AppId;
 const agentId = 'agent:release-coordinator' as AgentId;
@@ -194,6 +195,16 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       await tab('AI employees').click();
       await page.waitForURL((url) => url.searchParams.get('tab') === 'agents');
       await panel.getByText('Release Coordinator', { exact: true }).waitFor();
+
+      // Switching tabs keeps the reader where they scrolled to.
+      await page.setViewportSize({ width: 1440, height: 300 });
+      await scrollPageTo(page, 100);
+      await tab('Files').click();
+      await page.waitForURL((url) => url.searchParams.get('tab') === 'files');
+      expect(await pageScrollAfterRender(page)).toBe(100);
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await tab('AI employees').click();
+      await page.waitForURL((url) => url.searchParams.get('tab') === 'agents');
       await page.reload();
       await panel.getByText('Release Coordinator', { exact: true }).waitFor();
       expect(await tab('AI employees').getAttribute('aria-selected')).toBe(

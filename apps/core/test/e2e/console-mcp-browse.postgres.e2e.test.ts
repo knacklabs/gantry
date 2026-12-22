@@ -19,6 +19,9 @@ import {
   hasPostgresIntegrationDatabase,
   type PostgresIntegrationRuntime,
 } from '../harness/postgres-integration-runtime.js';
+import { pageScrollAfterRender, scrollPageTo } from './support/page-scroll.js';
+
+const screens = path.resolve('.forge/screens');
 
 describe.skipIf(!hasPostgresIntegrationDatabase)(
   'Console MCP browsing (Postgres)',
@@ -111,7 +114,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       }
 
       // Validate refuses a loopback address, so cedar keeps a public one. Its
-      // private parameter keeps Replace from listing it; the owner types the
+      // private parameter keeps Duplicate from listing it; the owner types the
       // local fixture's address there instead, so no step leaves the machine.
       const cedar = await connect(
         'cedar',
@@ -161,6 +164,18 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         .getByRole('tab', { name: /AI employees/, selected: true })
         .waitFor();
       expect(new URL(page.url()).searchParams.get('tab')).toBe('agents');
+
+      // Switching tabs keeps the reader where they scrolled to.
+      await page.setViewportSize({ width: 1440, height: 300 });
+      await scrollPageTo(page, 100);
+      await detail.getByRole('tab', { name: 'Overview' }).click();
+      await page.waitForURL(
+        (url) => url.searchParams.get('tab') === 'overview',
+      );
+      expect(await pageScrollAfterRender(page)).toBe(100);
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await detail.getByRole('tab', { name: /AI employees/ }).click();
+      await page.waitForURL((url) => url.searchParams.get('tab') === 'agents');
       await page.reload();
       await detail
         .getByRole('tabpanel', { name: /AI employees/ })
@@ -200,24 +215,64 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         .click();
       await detail.getByText('Active', { exact: true }).waitFor();
 
-      await detail
-        .getByRole('button', { name: 'Replace configuration' })
-        .click();
-      const replacement = page.getByRole('dialog', {
-        name: 'Replace MCP configuration',
+      // The old Replace flow is gone: Duplicate is the only way to copy.
+      expect(
+        await detail
+          .getByRole('button', { name: /Replace configuration|Disable old/ })
+          .count(),
+      ).toBe(0);
+      await detail.getByRole('button', { name: 'Duplicate' }).click();
+      const duplicate = page.getByRole('dialog', {
+        name: 'Duplicate MCP server',
       });
-      await replacement
-        .getByRole('textbox', { name: 'Source name' })
-        .fill('maple');
-      await replacement
+      const copyName = duplicate.getByRole('textbox', { name: 'Source name' });
+      expect(await copyName.inputValue()).toBe('cedar-copy');
+      await page.screenshot({
+        path: path.join(screens, 'mcp-duplicate-dialog.png'),
+      });
+      await copyName.fill('maple');
+      await duplicate
         .getByRole('textbox', { name: 'Server URL' })
         .fill(fixture.url);
-      await replacement.getByRole('checkbox', { name: 'get-sum' }).waitFor();
-      await replacement.getByRole('button', { name: 'Connect server' }).click();
-      await page.getByText(/Replacement connected/).waitFor();
+      await duplicate.getByRole('checkbox', { name: 'get-sum' }).waitFor();
+      await duplicate.getByRole('button', { name: 'Connect server' }).click();
+      // A duplicate goes on to the attach step, like a new connect.
+      const attach = page.getByRole('dialog', { name: 'Attach AI employees' });
+      await attach.waitFor();
+      await page.keyboard.press('Escape');
+      await attach.waitFor({ state: 'hidden' });
+      await page.getByText('maple connected.').waitFor();
       await page.getByRole('link', { name: 'Manage maple' }).waitFor();
-      await cedarLink.click();
-      await detail.getByText('Active', { exact: true }).waitFor();
+      expect(
+        await page.getByRole('link', { name: /Manage cedar/ }).count(),
+      ).toBe(1);
+      expect(
+        await page.getByRole('link', { name: /replacement/ }).count(),
+      ).toBe(0);
+
+      // A disabled server hides Edit and says how to change its tools.
+      await status.click();
+      await page.getByRole('option', { name: 'Disabled', exact: true }).click();
+      await birchLink.click();
+      const birchDetail = page.getByRole('dialog', {
+        name: 'birch',
+        exact: true,
+      });
+      await birchDetail.getByRole('button', { name: 'Duplicate' }).waitFor();
+      await birchDetail
+        .getByText('Turn the server back on to change its tools.')
+        .waitFor();
+      await page.screenshot({
+        path: path.join(screens, 'mcp-disabled-server-tools-note.png'),
+      });
+      expect(
+        await birchDetail
+          .getByRole('region', { name: 'Allowed tools' })
+          .getByRole('button', { name: 'Edit' })
+          .count(),
+      ).toBe(0);
+      await page.keyboard.press('Escape');
+      await birchDetail.waitFor({ state: 'hidden' });
 
       await checkScreen(page, { name: 'console-mcp-servers', path: listUrl });
       await checkScreen(page, {

@@ -1,0 +1,73 @@
+{
+  "accounting_since": "2026-12-22T18:32:02.951568+00:00",
+  "allow_large": "Owner reported on 23 Dec 2026 that switching employee tabs jumps to the top; one-line change in the employee page route component under features/agents/routes, no interface change; same allowance the owner approved for earlier page fixes",
+  "amendments": [
+    {
+      "at": "2026-12-22T18:33:04.274007+00:00",
+      "because": "Owner on 23 Dec 2026: 'Fix those too' about the same jump on Tools and Skills",
+      "done_when": "Scroll down on an employee page, switch tab, and the page stays at the same scroll position."
+    }
+  ],
+  "base": "e3ac5ac9aa6b30e2e9b3f3aa3ab86773223b7296",
+  "branch": "fix/selecttab-calls-navigate-with-only-a-new",
+  "done_when": "Scroll down on an employee page, switch tab, and the page stays at the same scroll position. Switching tabs on the Tools page (mcp-servers-route.tsx tab navigate near line 198) and the Skills page (skills-route.tsx near line 256) also keeps the scroll position.",
+  "fix_kind": "ui",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "known": [],
+  "review": {
+    "branch_diff": "8a1c6caeb611a3332180ec6c37ac6a66aed7798137bfee61759fdde7dad8b96f",
+    "changed": "4f5e37f49952dfcd8bf63dc173cdcef025e9e4290a3ad533f04dcf90b1d91b34",
+    "commit": "bd5621a0a7fda16d96d1214076c6102b16849371",
+    "dismissals": [],
+    "finding_numbers": {},
+    "findings": [],
+    "id": "53921ecd-971f-4fd9-b5a7-e7b10e59a366",
+    "last_finding_number": 0,
+    "mechanical": true,
+    "review_inputs": {
+      "cited": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "product": "f9d1fbc202731e3a518894b58bfb54b37e2d1b484892bf9a12526cb15ca73a80",
+      "proof": "4ca6342d6af71c6e8221ddc1d3e41b540a42bd5a0e36cb08db554f971ae890ae",
+      "requirements": "3995e88b59cefec0b536cea845a88b3d11e2ef7d2b22da6550f494a37e248789",
+      "review_level": "P1",
+      "tests_workflows": "b6ae5c981176d79d9359dfa4d673debf4d20ce86d120f57937a419a28e34c083"
+    },
+    "skipped": {
+      "by": "Ashirwad Shetye",
+      "reason": "Independent reader review runs alongside the checks; merge only after it reports no P0 or P1; Claude CLI signed out"
+    },
+    "status": "clean"
+  },
+  "round": 1,
+  "scope": [
+    "apps/core/test/e2e/console-employee-tabs.postgres.e2e.test.ts",
+    "apps/web/src/features/agents/routes/agent-detail-route.tsx"
+  ],
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-22T18:32:02.926481+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-22T18:32:22.030436+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-22T18:43:31.219250+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": null,
+    "head": "1a2f84f2efb32841f89b37130fbe43a21865f30f",
+    "keys": {},
+    "round": null
+  },
+  "touch_tracking": true,
+  "why": "selectTab calls navigate with only a new tab search value, and TanStack Router treats a missing resetScroll as true, so it scrolls the window to the top after render.",
+  "worker": "claude"
+}

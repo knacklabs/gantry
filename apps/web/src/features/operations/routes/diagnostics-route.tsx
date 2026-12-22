@@ -3,7 +3,10 @@ import { useNavigate, useSearch } from '@tanstack/react-router';
 import { ListFilter, Lock, RefreshCw } from 'lucide-react';
 
 import { PageContainer } from '../../../ui/compositions/page-container';
-import { PageHeader } from '../../../ui/compositions/page-header';
+import {
+  PageHeader,
+  PageHeaderActions,
+} from '../../../ui/compositions/page-header';
 import { PageState } from '../../../ui/compositions/page-state';
 import { Panel } from '../../../ui/compositions/panel';
 import { SelectField } from '../../../ui/compositions/select-field';
@@ -112,24 +115,10 @@ export function DiagnosticsRoute() {
         title="Diagnostics"
         description="Checks that Gantry is ready to work."
         action={
-          <Button
-            className="pointer-coarse:min-h-11"
-            disabled={query.isFetching}
-            onClick={() => void query.refetch()}
-          >
-            Refresh
-          </Button>
-        }
-      />
-      <Panel title="System health">
-        <RuntimeHealth query={query} />
-      </Panel>
-      {data && (
-        <Panel
-          title="Readiness checks"
-          action={
-            <div className="w-40">
+          <PageHeaderActions>
+            {data ? (
               <SelectField
+                size="compact"
                 label="Status"
                 value={status}
                 options={
@@ -143,9 +132,22 @@ export function DiagnosticsRoute() {
                   void navigate({ search: { status: value } })
                 }
               />
-            </div>
-          }
-        >
+            ) : null}
+            <Button
+              className="pointer-coarse:min-h-11"
+              disabled={query.isFetching}
+              onClick={() => void query.refetch()}
+            >
+              Refresh
+            </Button>
+          </PageHeaderActions>
+        }
+      />
+      <Panel title="System health">
+        <RuntimeHealth query={query} />
+      </Panel>
+      {data && (
+        <Panel title="Readiness checks">
           {visible?.length ? (
             <StatusList
               items={visible.map(({ name, status }) => ({

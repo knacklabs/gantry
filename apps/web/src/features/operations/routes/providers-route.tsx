@@ -7,6 +7,7 @@ import { PageContainer } from '../../../ui/compositions/page-container';
 import {
   ConsoleSearchSlot,
   PageHeader,
+  PageHeaderActions,
 } from '../../../ui/compositions/page-header';
 import { PageState } from '../../../ui/compositions/page-state';
 import { Panel } from '../../../ui/compositions/panel';
@@ -43,8 +44,9 @@ export function ProvidersRoute() {
     <PageContainer>
       <PageHeader
         action={
-          <div className="sm:w-48 sm:justify-self-end">
+          <PageHeaderActions>
             <SelectField
+              size="compact"
               label="Status"
               value={search.status}
               options={[
@@ -57,7 +59,7 @@ export function ProvidersRoute() {
                 void navigate({ search: { ...search, status, page: 1 } })
               }
             />
-          </div>
+          </PageHeaderActions>
         }
         title="Model providers"
         description="Model keys and which ones are ready."
