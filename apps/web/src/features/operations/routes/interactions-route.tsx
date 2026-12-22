@@ -5,15 +5,17 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CircleCheck, CircleHelp } from 'lucide-react';
 
+import { isReportedRequestError } from '../../../lib/auth/request-errors';
 import { ConsoleSearch } from '../../../ui/compositions/console-search';
 import { PageContainer } from '../../../ui/compositions/page-container';
 import {
   PageHeader,
   PageHeaderActions,
 } from '../../../ui/compositions/page-header';
+import { notify } from '../../../ui/compositions/notify';
 import { PageState } from '../../../ui/compositions/page-state';
 import { Panel } from '../../../ui/compositions/panel';
 import { SelectField } from '../../../ui/compositions/select-field';
@@ -85,17 +87,25 @@ export function InteractionsRoute() {
   );
   const drawerOpen = Boolean(openQuestion ?? openStuck);
 
+  // A finished save closes its own drawer only, never the one opened since.
+  const selectedRef = useRef(search.selected);
+  useEffect(() => {
+    selectedRef.current = search.selected;
+  }, [search.selected]);
+
   function openItem(selected: string | undefined) {
     // A message about one item must not show in the next item's drawer.
+    // A save still running keeps its result, so a failure after the drawer closes is not lost.
     if (selected) {
-      answerMutation.reset();
-      dismiss.reset();
+      if (!answerMutation.isPending) answerMutation.reset();
+      if (!dismiss.isPending) dismiss.reset();
     }
-    void navigate({ search: { ...search, selected } });
+    void navigate({ search: (previous) => ({ ...previous, selected }) });
   }
 
   const answerMutation = useMutation({
     mutationFn: answerQuestion,
+    onSuccess: () => notify.success('Answer saved'),
     onSettled: () =>
       queryClient.invalidateQueries({
         queryKey: operationsQueryKeys.questions(),
@@ -104,7 +114,8 @@ export function InteractionsRoute() {
   const dismiss = useMutation({
     mutationFn: dismissAttention,
     onSuccess: (_, id) => {
-      if (search.selected === `stuck:${id}`) openItem(undefined);
+      notify.success('Item dismissed');
+      if (selectedRef.current === `stuck:${id}`) openItem(undefined);
     },
     onSettled: () =>
       Promise.all([
@@ -114,6 +125,35 @@ export function InteractionsRoute() {
         }),
       ]),
   });
+
+  // A failure shows in the open drawer when the drawer is for the item that failed.
+  // Otherwise it is a toast.
+  const answerInDrawer =
+    Boolean(openQuestion) &&
+    answerMutation.variables?.requestId === openQuestion?.requestId;
+  const dismissInDrawer =
+    Boolean(openStuck) && dismiss.variables === openStuck?.id;
+  const seenErrors = useRef(new WeakSet<Error>());
+  const answerError = answerMutation.error;
+  const dismissError = dismiss.error;
+  useEffect(() => {
+    toastUnseen(
+      seenErrors.current,
+      answerError,
+      answerInDrawer,
+      "Couldn't save your answer",
+      'The question list was refreshed. Review your choices and try again.',
+    );
+  }, [answerError, answerInDrawer]);
+  useEffect(() => {
+    toastUnseen(
+      seenErrors.current,
+      dismissError,
+      dismissInDrawer,
+      "Couldn't dismiss the item",
+      'Reload the page and try again.',
+    );
+  }, [dismissError, dismissInDrawer]);
 
   // The sidebar's count is the source for stuck items, so both totals agree
   // even past the list's 100-item cap.
@@ -149,21 +189,22 @@ export function InteractionsRoute() {
     (stuckResult.isSuccess || !seesStuck) &&
     total === 0;
 
-  // Messages show in the drawer while it is open, because it hides the page.
+  // Failures show in the drawer while it is open, because it hides the page.
+  // Ones a toast already reported show nowhere else.
   const feedback = (
     <>
-      {answerMutation.isError ? (
+      {answerInDrawer &&
+      answerMutation.isError &&
+      !isReportedRequestError(answerMutation.error) ? (
         <p role="alert" className="m-0 text-sm text-danger">
           {questionsResult.isError
             ? 'Your answer could not be saved. Reload the list and try again.'
             : answerErrorMessage}
         </p>
-      ) : answerMutation.isSuccess ? (
-        <p role="status" className="m-0 text-sm text-text">
-          Your answer was saved.
-        </p>
       ) : null}
-      {dismiss.isError ? (
+      {dismissInDrawer &&
+      dismiss.isError &&
+      !isReportedRequestError(dismiss.error) ? (
         <p role="alert" className="m-0 text-sm text-danger">
           This item could not be dismissed. Reload the page and try again.
         </p>
@@ -209,11 +250,6 @@ export function InteractionsRoute() {
           </PageHeaderActions>
         }
       />
-
-      {drawerOpen ? null : feedback}
-      <span role="status" className="sr-only">
-        {dismiss.isSuccess ? 'Item dismissed.' : ''}
-      </span>
 
       <ConsoleSearch
         id="waiting-search"
@@ -336,7 +372,14 @@ export function InteractionsRoute() {
                   sourceAgentFolder: openQuestion.sourceAgentFolder,
                   selections,
                 },
-                { onSettled: done, onSuccess: () => openItem(undefined) },
+                {
+                  onSettled: done,
+                  onSuccess: () => {
+                    if (selectedRef.current === `question:${openQuestion.id}`) {
+                      openItem(undefined);
+                    }
+                  },
+                },
               )
             }
             onEdit={() => answerMutation.reset()}
@@ -348,6 +391,19 @@ export function InteractionsRoute() {
       </SideDrawer>
     </PageContainer>
   );
+}
+
+/** Toasts an error once, and only if no open drawer already showed it. */
+function toastUnseen(
+  seen: WeakSet<Error>,
+  error: Error | null,
+  drawerOpen: boolean,
+  title: string,
+  description: string,
+) {
+  if (!error || seen.has(error)) return;
+  seen.add(error);
+  if (!drawerOpen) notify.failed(error, title, description);
 }
 
 /** A group's loading, error or empty line. Its rows render in the shared list. */

@@ -1,0 +1,100 @@
+{
+  "accounting_since": "2026-12-22T19:13:53.627563+00:00",
+  "base": "94f19e33dddcfbaa9a5feae19148944dda8a947d",
+  "branch": "task/TOAST-1-T4",
+  "human_touches": 0,
+  "known": [],
+  "review": {
+    "branch_diff": "d110ba1c27559c285695830aafa4b9c30a46a9d687174be219cccb35a010061a",
+    "changed": "37142f4ee5acb474f3e49c58527a7accb1db69595796d9b61b735ca62494a7f6",
+    "commit": "a05987862ae981fcb5fb3066317d7d9654018963",
+    "dismissals": [],
+    "finding_numbers": {},
+    "findings": [],
+    "id": "3ca987d1-297e-4555-9243-665454ec66a3",
+    "last_finding_number": 0,
+    "mechanical": true,
+    "review_inputs": {
+      "cited": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "product": "ae81613d8527423a806b2fe97ab72ad484115a62670254161b826fd72e3802dc",
+      "proof": "14c089c0581fe36ba4dfaed5302e1a07c6410ab24d1f3f52a3361db50865b74c",
+      "requirements": "1a52b7dcef1929c7ede8decfcd62992555891338fc98d63573e4d84bcdd75e22",
+      "review_level": "P1",
+      "tests_workflows": "87c721b05d49fedfdc0395114d123d73ba051f6a8cf0b1d819eafdc04f24f176"
+    },
+    "skipped": {
+      "by": "Ashirwad Shetye",
+      "reason": "Independent reader review by a subagent; Claude CLI signed out; owner away and authorised best-call merges"
+    },
+    "status": "clean"
+  },
+  "round": 4,
+  "stacked_on": "TOAST-1/T1",
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-22T17:03:18.069207+00:00",
+      "dependency": "TOAST-1/T1",
+      "ended_at": "2026-12-22T19:02:19Z",
+      "phase": "pre_start",
+      "step": "dependency wait",
+      "wait_id": "d8e78a18-673f-4bbc-9749-0ce05e7454bc"
+    },
+    {
+      "at": "2026-12-22T18:46:25.190693+00:00",
+      "dependency": "FILTERS-1/T1",
+      "ended_at": "2026-12-22T19:02:19Z",
+      "phase": "pre_start",
+      "step": "dependency wait",
+      "wait_id": "da309819-67f6-4493-a752-7ca5e8ab65ae"
+    },
+    {
+      "at": "2026-12-22T19:13:53.603730+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-22T19:17:10.504086+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-22T19:50:41.487917+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-22T19:57:53.484613+00:00",
+      "round": 2,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-22T20:00:52.354218+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-22T20:04:15.973879+00:00",
+      "round": 3,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-22T20:04:36.049837+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-22T20:06:25.391853+00:00",
+      "round": 4,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-22T20:22:34.003015+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": "5c2fa87f-1ca1-4c67-8da1-1d3ff29c5ab0",
+    "head": "ebe8687bfb4dd4d93815bf99009a567a86c6f511",
+    "keys": {},
+    "round": 3
+  },
+  "touch_tracking": true,
+  "worker": "claude"
+}

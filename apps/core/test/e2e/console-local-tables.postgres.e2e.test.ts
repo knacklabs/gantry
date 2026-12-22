@@ -10,6 +10,7 @@ import type {
   ProviderId,
 } from '@core/domain/provider/provider.js';
 import { checkScreen } from '../../../../.forge/design/render-check.mjs';
+import { waitForToast } from '../harness/console-toasts.js';
 import { hasPostgresIntegrationDatabase } from '../harness/postgres-integration-runtime.js';
 import { withSignedInConsole } from '../harness/signed-in-console.js';
 
@@ -275,10 +276,11 @@ it.skipIf(!hasPostgresIntegrationDatabase)(
         { times: 1 },
       );
       await person.getByRole('button', { name: 'Disable' }).click();
-      await page
-        .getByRole('alert')
-        .filter({ hasText: /Reload the page to see the latest changes/ })
-        .waitFor();
+      await waitForToast(
+        page,
+        /Console access could not be refreshed/,
+        'error',
+      );
       await person.getByRole('button', { name: 'Restore' }).waitFor();
       expect(await emails()).toEqual(expect.arrayContaining(invitationEmails));
       await checkScreen(page, {

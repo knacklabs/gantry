@@ -1,5 +1,6 @@
 import type { Dispatch, SetStateAction } from 'react';
 import { browserCsrfHeader, browserFetch } from '../../lib/auth/browser-auth';
+import { linkAction, notify } from '../../ui/compositions/notify';
 import type { AccessGrant, CandidateForm } from './authentication-access-types';
 
 type ActionsOptions = {
@@ -9,11 +10,15 @@ type ActionsOptions = {
   reloadAccessData: () => Promise<void>;
   setAuthorizationUrl: Dispatch<SetStateAction<string | undefined>>;
   setConfigurationMessage: Dispatch<SetStateAction<string | undefined>>;
-  setError: Dispatch<SetStateAction<string | undefined>>;
   setInvitationUrl: Dispatch<SetStateAction<string | undefined>>;
-  setReauthenticationRequired: Dispatch<SetStateAction<boolean>>;
-  setReceipt: Dispatch<SetStateAction<string | undefined>>;
-  showReceipt: (message: string) => void;
+};
+
+type Body = {
+  message?: string;
+  authorizationUrl?: unknown;
+  invitationUrl?: unknown;
+  redirectUrl?: unknown;
+  error?: { code?: string; message?: string };
 };
 
 export function useAuthenticationAccessActions(options: ActionsOptions) {
@@ -24,129 +29,113 @@ export function useAuthenticationAccessActions(options: ActionsOptions) {
     reloadAccessData,
     setAuthorizationUrl,
     setConfigurationMessage,
-    setError,
     setInvitationUrl,
-    setReauthenticationRequired,
-    setReceipt,
-    showReceipt,
   } = options;
-  const request = (path: string, init: RequestInit = {}) =>
-    browserFetch(path, {
-      credentials: 'same-origin',
-      ...init,
-      headers: {
-        ...(init.body ? { 'content-type': 'application/json' } : {}),
-        ...browserCsrfHeader(),
-        ...init.headers,
-      },
-    });
+  /** Sends one change. A failure shows as a toast and returns nothing. */
+  const send = async (
+    path: string,
+    init: RequestInit,
+    failure: string,
+  ): Promise<Body | undefined> => {
+    try {
+      const response = await browserFetch(path, {
+        credentials: 'same-origin',
+        ...init,
+        headers: {
+          ...(init.body ? { 'content-type': 'application/json' } : {}),
+          ...browserCsrfHeader(),
+        },
+      });
+      const body = (await response.json().catch(() => ({}))) as Body;
+      if (response.ok) return body;
+      notify.error(body.error?.message ?? failure, {
+        action:
+          body.error?.code === 'REAUTHENTICATION_REQUIRED'
+            ? linkAction('Sign in again', '/ui/auth/reauthenticate')
+            : undefined,
+      });
+    } catch (error) {
+      notify.failed(error, failure);
+    }
+    return undefined;
+  };
   const authorizeBrowser = async () => {
-    setError(undefined);
-    const response = await request('/ui/api/auth/local/authorize', {
-      method: 'POST',
-    });
-    const body = await response.json();
-    if (!response.ok || typeof body.authorizationUrl !== 'string')
-      return setError(
-        body.error?.message ?? 'Unable to create an authorization link.',
-      );
+    const failure = "Couldn't create the authorization link";
+    const body = await send(
+      '/ui/api/auth/local/authorize',
+      { method: 'POST' },
+      failure,
+    );
+    if (!body) return;
+    if (typeof body.authorizationUrl !== 'string') return notify.error(failure);
     setAuthorizationUrl(body.authorizationUrl);
   };
   const createInvitation = async () => {
-    setError(undefined);
-    setReceipt(undefined);
-    const response = await request('/ui/api/auth/invitations', {
-      method: 'POST',
-      body: JSON.stringify({ email: inviteEmail, role: inviteRole }),
-    });
-    const body = await response.json();
-    if (!response.ok || typeof body.invitationUrl !== 'string')
-      return setError(body.error?.message ?? 'Unable to create an invitation.');
+    const failure = "Couldn't create the invitation";
+    const body = await send(
+      '/ui/api/auth/invitations',
+      {
+        method: 'POST',
+        body: JSON.stringify({ email: inviteEmail, role: inviteRole }),
+      },
+      failure,
+    );
+    if (!body) return;
+    if (typeof body.invitationUrl !== 'string') return notify.error(failure);
     setInvitationUrl(body.invitationUrl);
-    showReceipt(body.message);
+    notify.success(body.message ?? 'Invitation created');
     await reloadAccessData();
   };
   const revokeInvitation = async (id: string) => {
-    setError(undefined);
-    const response = await request(`/ui/api/auth/invitations/${id}`, {
-      method: 'DELETE',
-    });
-    const body = await response.json();
-    if (!response.ok)
-      return setError(
-        body.error?.message ?? 'Unable to revoke this invitation.',
-      );
-    showReceipt(body.message);
+    const body = await send(
+      `/ui/api/auth/invitations/${id}`,
+      { method: 'DELETE' },
+      "Couldn't revoke the invitation",
+    );
+    if (!body) return;
+    notify.success(body.message ?? 'Invitation revoked');
     await reloadAccessData();
   };
   const configureOidc = async (action: 'test' | 'activate') => {
-    setError(undefined);
-    const response = await request(`/ui/api/auth/config/${action}`, {
-      method: 'POST',
-    });
-    const body = await response.json();
-    if (!response.ok) {
-      setReauthenticationRequired(
-        body.error?.code === 'REAUTHENTICATION_REQUIRED',
-      );
-      return setError(
-        body.error?.message ?? 'Unable to update sign-in configuration.',
-      );
-    }
+    const body = await send(
+      `/ui/api/auth/config/${action}`,
+      { method: 'POST' },
+      "Couldn't update the sign-in configuration",
+    );
+    if (!body) return;
     if (typeof body.redirectUrl === 'string')
       return window.location.assign(body.redirectUrl);
     setConfigurationMessage(body.message);
   };
   const saveCandidate = async () => {
-    setError(undefined);
-    const response = await request('/ui/api/auth/config/candidate', {
-      method: 'PUT',
-      body: JSON.stringify(candidate),
-    });
-    const body = await response.json();
-    if (!response.ok) {
-      setReauthenticationRequired(
-        body.error?.code === 'REAUTHENTICATION_REQUIRED',
-      );
-      return setError(
-        body.error?.message ?? 'Unable to save sign-in configuration.',
-      );
-    }
-    setConfigurationMessage(body.message);
+    const body = await send(
+      '/ui/api/auth/config/candidate',
+      { method: 'PUT', body: JSON.stringify(candidate) },
+      "Couldn't save the sign-in configuration",
+    );
+    if (body) setConfigurationMessage(body.message);
   };
   const updateAccess = async (
     id: string,
     change: Partial<Pick<AccessGrant, 'role' | 'status'>>,
   ) => {
-    setError(undefined);
-    setReauthenticationRequired(false);
-    const response = await request(`/ui/api/auth/access/${id}`, {
-      method: 'PATCH',
-      body: JSON.stringify(change),
-    });
-    const body = await response.json();
-    if (!response.ok) {
-      setReauthenticationRequired(
-        body.error?.code === 'REAUTHENTICATION_REQUIRED',
-      );
-      return setError(
-        body.error?.message ?? 'Unable to update console access.',
-      );
-    }
-    showReceipt(body.message);
+    const body = await send(
+      `/ui/api/auth/access/${id}`,
+      { method: 'PATCH', body: JSON.stringify(change) },
+      "Couldn't update Console access",
+    );
+    if (!body) return;
+    notify.success(body.message ?? 'Access updated');
     await reloadAccessData();
   };
   const revokeSession = async (id: string) => {
-    setError(undefined);
-    const response = await request(`/ui/api/auth/sessions/${id}/revoke`, {
-      method: 'POST',
-    });
-    const body = await response.json();
-    if (!response.ok)
-      return setError(
-        body.error?.message ?? 'Unable to revoke this browser session.',
-      );
-    showReceipt(body.message);
+    const body = await send(
+      `/ui/api/auth/sessions/${id}/revoke`,
+      { method: 'POST' },
+      "Couldn't sign out that browser",
+    );
+    if (!body) return;
+    notify.success(body.message ?? 'Browser session revoked');
     await reloadAccessData();
   };
   return {

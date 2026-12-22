@@ -1,8 +1,10 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 
+import { isReportedRequestError } from '../../../lib/auth/request-errors';
 import { invalidateAgentAccessViews } from '../../agents/agents-queries';
 import { navigationSummaryQuery } from '../../navigation/navigation-summary-query';
+import { notify } from '../../../ui/compositions/notify';
 import { Button } from '../../../ui/primitives/button';
 import { Checkbox } from '../../../ui/primitives/checkbox';
 import {
@@ -117,20 +119,17 @@ export function SkillEmployeePicker({
 
 export function SkillAttachmentsDialog({
   onOpenChange,
-  onSaved,
   open,
   returnFocusRef,
   skill,
 }: {
   onOpenChange: (open: boolean) => void;
-  onSaved: (skill: BrowserSkill, attachedCount: number) => void;
   open: boolean;
   returnFocusRef: RefObject<HTMLElement | null>;
   skill: BrowserSkill | undefined;
 }) {
   const queryClient = useQueryClient();
   const cancelRef = useRef<HTMLButtonElement>(null);
-  const doneRef = useRef<HTMLButtonElement>(null);
   const initializedSkillId = useRef<string | undefined>(undefined);
   const query = useQuery(skillAttachmentsQuery(skill?.id, open));
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -139,7 +138,6 @@ export function SkillAttachmentsDialog({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string>();
   const [reconciliationRequired, setReconciliationRequired] = useState(false);
-  const [success, setSuccess] = useState<string>();
 
   useEffect(() => {
     if (!open) {
@@ -149,7 +147,6 @@ export function SkillAttachmentsDialog({
       setHydratedSkillId(undefined);
       setError(undefined);
       setReconciliationRequired(false);
-      setSuccess(undefined);
       return;
     }
     if (!query.data || query.isFetching || query.isError) return;
@@ -174,10 +171,6 @@ export function SkillAttachmentsDialog({
     reconciliationRequired,
   ]);
 
-  useEffect(() => {
-    if (success) doneRef.current?.focus();
-  }, [success]);
-
   function changeOpen(next: boolean) {
     if (!next && saving) return;
     if (!next) {
@@ -187,7 +180,6 @@ export function SkillAttachmentsDialog({
       setHydratedSkillId(undefined);
       setError(undefined);
       setReconciliationRequired(false);
-      setSuccess(undefined);
     }
     onOpenChange(next);
   }
@@ -220,13 +212,10 @@ export function SkillAttachmentsDialog({
         ),
       ]);
       setSaving(false);
-      const savedAgents = attachedIds(result);
-      setSelected(savedAgents);
-      setConfirmed(new Set(savedAgents));
-      setSuccess(
-        'Attachments saved. Changes apply on each AI employee’s next run.',
-      );
-      onSaved(skill, result.agents.filter((agent) => agent.attached).length);
+      notify.success('Skill attachments saved', {
+        description: 'Changes apply on each AI employee’s next run.',
+      });
+      onOpenChange(false);
     } catch (caught) {
       const code = errorCode(caught);
       if (code === 'SETTINGS_PROJECTION_FAILED' || !code) {
@@ -252,7 +241,9 @@ export function SkillAttachmentsDialog({
           invalidateAgentAccessViews(queryClient, agentId),
         ),
       ]);
-      setError(messageFor(caught, 'Attachments could not be saved.'));
+      if (!isReportedRequestError(caught)) {
+        setError(messageFor(caught, 'Attachments could not be saved.'));
+      }
       setSaving(false);
     }
   }
@@ -334,9 +325,7 @@ export function SkillAttachmentsDialog({
 
         <DialogFooter layout="full">
           <p aria-live="polite" className="m-0 min-w-0 text-xs">
-            {success ? (
-              <span className="text-status-success">{success}</span>
-            ) : error ? (
+            {error ? (
               <span className="text-danger" role="alert">
                 {error}
               </span>
@@ -353,34 +342,26 @@ export function SkillAttachmentsDialog({
             )}
           </p>
           <div>
-            {!success ? (
-              <Button
-                disabled={saving}
-                onClick={() => changeOpen(false)}
-                ref={cancelRef}
-                variant="secondary"
-              >
-                Cancel
-              </Button>
-            ) : null}
-            {success ? (
-              <Button onClick={() => changeOpen(false)} ref={doneRef}>
-                Done
-              </Button>
-            ) : (
-              <Button
-                disabled={
-                  !skill ||
-                  hydratedSkillId !== skill.id ||
-                  saving ||
-                  query.isError ||
-                  reconciliationRequired
-                }
-                onClick={() => void save()}
-              >
-                {saving ? 'Saving…' : 'Save attachments'}
-              </Button>
-            )}
+            <Button
+              disabled={saving}
+              onClick={() => changeOpen(false)}
+              ref={cancelRef}
+              variant="secondary"
+            >
+              Cancel
+            </Button>
+            <Button
+              disabled={
+                !skill ||
+                hydratedSkillId !== skill.id ||
+                saving ||
+                query.isError ||
+                reconciliationRequired
+              }
+              onClick={() => void save()}
+            >
+              {saving ? 'Saving…' : 'Save attachments'}
+            </Button>
           </div>
         </DialogFooter>
       </DialogContent>

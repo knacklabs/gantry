@@ -125,6 +125,7 @@ export async function installSkillZip(file: File): Promise<BrowserSkill> {
 export async function replaceSkillAttachments(
   skillId: string,
   agentIds: readonly string[],
+  options?: { reportNetworkFailure?: boolean },
 ): Promise<BrowserSkillAttachments> {
   const response = await browserFetch(
     `/ui/api/skills/${encodeURIComponent(skillId)}/agents`,
@@ -137,6 +138,7 @@ export async function replaceSkillAttachments(
       },
       body: JSON.stringify({ agentIds }),
     },
+    options,
   );
   return responseBody(response, 'Skill attachments could not be saved.');
 }

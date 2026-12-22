@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 
+import { isReportedRequestError } from '../../../lib/auth/request-errors';
 import { cn } from '../../../lib/utils';
+import { notify } from '../../../ui/compositions/notify';
 import { Button } from '../../../ui/primitives/button';
 import { Textarea } from '../../../ui/primitives/textarea';
-import { toast } from '../../../ui/primitives/toast';
 import {
   agentProfileQuery,
   saveAgentProfile,
@@ -74,17 +75,12 @@ export function AgentProfileEditor({
       });
       queryClient.setQueryData(options.queryKey, saved);
       changeDraft(null);
-      toast.success(copy.saved);
+      notify.success(copy.saved);
     },
   });
   const reload = useMutation({
     networkMode: 'always',
     mutationFn: async () => {
-      if (!navigator.onLine) {
-        throw new Error(
-          'You’re offline. Connect to the internet and try again.',
-        );
-      }
       const result = await profile.refetch();
       if (!result.isSuccess) {
         throw new Error(
@@ -232,7 +228,7 @@ export function AgentProfileEditor({
               </Button>
             </div>
           </div>
-          {update.isError ? (
+          {update.isError && !isReportedRequestError(update.error) ? (
             <div className="grid justify-items-start gap-2">
               <p className="m-0 text-sm text-danger" role="alert">
                 {update.error.message}

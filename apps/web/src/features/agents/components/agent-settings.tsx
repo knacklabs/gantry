@@ -5,6 +5,8 @@ import {
   browserCsrfHeader,
   browserFetch,
 } from '../../../lib/auth/browser-auth';
+import { isReportedRequestError } from '../../../lib/auth/request-errors';
+import { notify } from '../../../ui/compositions/notify';
 import { TextField } from '../../../ui/compositions/text-field';
 import { Button } from '../../../ui/primitives/button';
 import { agentQueryKeys, type AgentDirectoryItem } from '../agents-queries';
@@ -41,8 +43,10 @@ export function AgentSettings({
       );
       if (!response.ok) throw new Error('AI employee name could not be saved.');
     },
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: agentQueryKeys.all }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: agentQueryKeys.all });
+      notify.success('Settings saved');
+    },
   });
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -66,7 +70,11 @@ export function AgentSettings({
         <form className="grid max-w-xl gap-3" onSubmit={submit}>
           <TextField
             disabled={offboarded}
-            error={rename.isError ? rename.error.message : undefined}
+            error={
+              rename.isError && !isReportedRequestError(rename.error)
+                ? rename.error.message
+                : undefined
+            }
             id="agent-name"
             label="AI employee name"
             value={name}

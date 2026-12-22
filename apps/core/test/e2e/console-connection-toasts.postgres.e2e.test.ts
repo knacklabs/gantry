@@ -51,6 +51,10 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         const save = page.getByRole('button', { name: 'Save changes' });
         const connection = toasts(page, /offline|Can't reach/);
         const unchanged = async () => {
+          // The shared toast reports it, so the page shows no alert of its own.
+          expect(await page.getByRole('main').getByRole('alert').count()).toBe(
+            0,
+          );
           expect(page.url()).toBe(url);
           expect(await name.inputValue()).toBe('Renamed coordinator');
         };

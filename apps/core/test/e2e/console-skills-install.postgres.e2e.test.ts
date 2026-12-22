@@ -11,6 +11,7 @@ import { createServer, type ViteDevServer } from 'vite';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { checkScreen } from '../../../../.forge/design/render-check.mjs';
+import { toasts, waitForToast } from '../harness/console-toasts.js';
 import {
   reserveControlPort,
   startTestControlServer,
@@ -260,14 +261,9 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           }
           if (lost) {
             expect(lostResponseStatus).toBe(200);
-            await attach.getByText('Attached', { exact: true }).waitFor();
-            expect(await employeeOption.isChecked()).toBe(true);
-            expect(
-              await attach
-                .getByRole('button', { name: 'Retry', exact: true })
-                .isVisible(),
-            ).toBe(false);
-            await page.keyboard.press('Escape');
+            // The recheck confirms the lost save, so the step closes with one toast.
+            await waitForToast(page, 'Skill attachments saved', 'success');
+            expect(await toasts(page).count()).toBe(1);
           }
           await attach.waitFor({ state: 'hidden' });
           const inventory = await page.request.get(`${origin}/ui/api/skills`);
@@ -283,7 +279,8 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           ]);
           expect(installs).toBe(1);
           expect(saves).toBe(refused ? 2 : 1);
-          await page.getByText(skillName, { exact: true }).first().waitFor();
+          // The card shows the name in title case, and a role name matches without case.
+          await page.getByRole('heading', { name: skillName }).waitFor();
           if (!refused && !lost) {
             await installButton(page).click();
             await input.setInputFiles({

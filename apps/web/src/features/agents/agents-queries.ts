@@ -1,7 +1,12 @@
 import type { RuntimeEventPage } from '../runtime/runtime-queries';
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
 
-import { browserCsrfHeader, browserFetch } from '../../lib/auth/browser-auth';
+import {
+  SignedOutError,
+  browserCsrfHeader,
+  browserFetch,
+} from '../../lib/auth/browser-auth';
+import { linkAction, notify } from '../../ui/compositions/notify';
 
 export const agentQueryKeys = {
   all: ['agents'] as const,
@@ -132,9 +137,6 @@ export async function saveAgentProfile(
   kind: AgentProfileKind,
   input: { content: string; expectedVersion: number },
 ): Promise<AgentProfile> {
-  if (!navigator.onLine) {
-    throw new Error('You’re offline. Connect to the internet and try again.');
-  }
   const response = await browserFetch(agentProfilePath(agentId, kind), {
     method: 'PUT',
     credentials: 'same-origin',
@@ -143,16 +145,20 @@ export async function saveAgentProfile(
       ...browserCsrfHeader(),
     },
     body: JSON.stringify(input),
-  }).catch(() => {
-    throw new Error(
-      'Could not reach Gantry. Check your connection and try again.',
-    );
   });
+  if (response.status === 401) {
+    // A hosted save needs a recent sign-in. The toast carries the way to fix it.
+    const body = await response.json().catch(() => null);
+    if (body?.error?.code === 'REAUTHENTICATION_REQUIRED') {
+      notify.error('Sign in again to save this profile', {
+        description: 'Your edits stay here until you come back.',
+        action: linkAction('Sign in again', '/ui/auth/reauthenticate'),
+      });
+      throw new SignedOutError();
+    }
+  }
   if (response.status === 409) {
     throw new Error('This profile changed elsewhere', { cause: 409 });
-  }
-  if (response.status === 401) {
-    throw new Error('Sign in again to save this profile.');
   }
   if (response.status === 413) {
     throw new Error('This profile is too large. Shorten it and try again.');
