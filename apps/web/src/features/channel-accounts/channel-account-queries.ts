@@ -137,7 +137,7 @@ export function slackAppManifestQuery(agentId: string) {
       permissionGroups: SlackPermissionGroup[];
     }> => {
       const response = await browserFetch(
-        `/ui/api/agents/${encodeURIComponent(agentId)}/slack-app-manifest`,
+        `/ui/api/agents/${encodeURIComponent(agentId)}/channel-app-manifests/slack`,
         { credentials: 'same-origin' },
       );
       if (!response.ok)

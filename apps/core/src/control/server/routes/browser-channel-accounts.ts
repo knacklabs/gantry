@@ -11,11 +11,7 @@ import {
 } from '../../../application/provider-conversations/provider-conversation-control-use-cases.js';
 import type { ConsoleRole } from '../../../application/auth/auth-foundations.js';
 import { isRecentlyReauthenticated } from '../../../application/auth/auth-foundations.js';
-import {
-  BuiltInControlChannelProviderCatalog,
-  slackCreateManifestUrl,
-  slackManifestPermissionGroups,
-} from '../../../channels/control-provider-catalog.js';
+import { BuiltInControlChannelProviderCatalog } from '../../../channels/control-provider-catalog.js';
 import type { AgentId } from '../../../domain/agent/agent.js';
 import type { AppId } from '../../../domain/app/app.js';
 import type { ConversationId } from '../../../domain/conversation/conversation.js';
@@ -49,6 +45,10 @@ import {
   requireBrowserMutationSession,
 } from './browser-auth.js';
 import {
+  isBrowserAgentChannelReadPath,
+  sendBrowserAgentChannelRead,
+} from './browser-agent-channel-reads.js';
+import {
   createBrowserConversationAdministrationService,
   sendBrowserConversationMembers,
 } from './browser-conversation-members.js';
@@ -65,10 +65,6 @@ const CHANNEL_ACCOUNTS_PATH = '/ui/api/channel-accounts';
 const CONVERSATION_MESSAGES_PATH =
   /^\/ui\/api\/conversations\/([^/]+)\/messages$/;
 const CONVERSATIONS_PATH = '/ui/api/conversations';
-const AGENT_INSTALLS_PATH =
-  /^\/ui\/api\/agents\/([^/]+)\/conversation-installs$/;
-const AGENT_SLACK_MANIFEST_PATH =
-  /^\/ui\/api\/agents\/([^/]+)\/slack-app-manifest$/;
 const ACCOUNT_DISCOVERY_PATH =
   /^\/ui\/api\/channel-accounts\/([^/]+)\/discover-conversations$/;
 const ACCOUNT_CONVERSATION_JOIN_PATH =
@@ -98,8 +94,7 @@ export function isBrowserChannelAccountsPath(pathname: string): boolean {
     pathname === CHANNEL_ACCOUNTS_PATH ||
     pathname === CONVERSATIONS_PATH ||
     CONVERSATION_MESSAGES_PATH.test(pathname) ||
-    AGENT_INSTALLS_PATH.test(pathname) ||
-    AGENT_SLACK_MANIFEST_PATH.test(pathname) ||
+    isBrowserAgentChannelReadPath(pathname) ||
     ACCOUNT_DISCOVERY_PATH.test(pathname) ||
     ACCOUNT_CONVERSATION_JOIN_PATH.test(pathname) ||
     AGENT_INSTALL_PATH.test(pathname) ||
@@ -188,8 +183,7 @@ export async function handleBrowserChannelAccountRoutes(
   const appId = session.appId as AppId;
   const role = session.role as ConsoleRole;
   const needsAgentAdministration =
-    AGENT_INSTALLS_PATH.test(pathname) ||
-    AGENT_SLACK_MANIFEST_PATH.test(pathname) ||
+    isBrowserAgentChannelReadPath(pathname) ||
     AGENT_INSTALL_PATH.test(pathname) ||
     CONVERSATION_MEMBERS_PATH.test(pathname);
   const messagesMatch = pathname.match(CONVERSATION_MESSAGES_PATH);
@@ -301,48 +295,8 @@ export async function handleBrowserChannelAccountRoutes(
     await sendBrowserConversationMembers(req, res, appId, conversationId);
     return true;
   }
-  const manifestMatch = pathname.match(AGENT_SLACK_MANIFEST_PATH);
-  const match = manifestMatch ?? pathname.match(AGENT_INSTALLS_PATH);
-  if (!match) {
-    sendError(
-      res,
-      404,
-      'NOT_FOUND',
-      'Browser channel account route not found.',
-    );
-    return true;
-  }
-  const agentId = decodeURIComponent(match[1]!) as AgentId;
-  const agent = await storage.repositories.agents.getAgent(agentId);
-  if (!agent || agent.appId !== appId) {
-    sendError(res, 404, 'NOT_FOUND', 'Agent not found.');
-    return true;
-  }
-  if (manifestMatch) {
-    sendJson(res, 200, {
-      createUrl: slackCreateManifestUrl(agent.name),
-      permissionGroups: slackManifestPermissionGroups(),
-    });
-    return true;
-  }
-  const installs =
-    await storage.repositories.providerAccounts.listConversationInstalls(
-      appId,
-      agentId,
-    );
-  sendJson(res, 200, {
-    installs: installs.map((install) => ({
-      id: install.id,
-      providerAccountId: install.providerAccountId,
-      conversationId: install.conversationId,
-      threadId: install.threadId ?? null,
-      displayName: install.displayName,
-      status: install.status,
-      memoryScope: install.memoryScope,
-      createdAt: install.createdAt,
-      updatedAt: install.updatedAt,
-    })),
-  });
+  if (await sendBrowserAgentChannelRead(res, appId, pathname)) return true;
+  sendError(res, 404, 'NOT_FOUND', 'Browser channel account route not found.');
   return true;
 }
 

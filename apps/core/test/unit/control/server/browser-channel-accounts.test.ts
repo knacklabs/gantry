@@ -234,8 +234,9 @@ it('keeps the existing browser conversation listing shape', async () => {
   });
 });
 
-it('refuses the Slack app link for viewers and for another app employee', async () => {
-  const manifestPath = '/ui/api/agents/agent%3Amara/slack-app-manifest';
+it('refuses the channel app link for viewers, another app employee and providers without one', async () => {
+  const manifestPath =
+    '/ui/api/agents/agent%3Amara/channel-app-manifests/slack';
   discoveryMocks.session.mockResolvedValueOnce({
     appId: 'app',
     userId: 'viewer',
@@ -254,4 +255,11 @@ it('refuses the Slack app link for viewers and for another app employee', async 
   } finally {
     discoveryMocks.agent.appId = 'app';
   }
+  expect(
+    await browserDiscovery(
+      null,
+      'GET',
+      '/ui/api/agents/agent%3Amara/channel-app-manifests/telegram',
+    ),
+  ).toMatchObject({ status: 404, body: { error: { code: 'NOT_FOUND' } } });
 });
