@@ -1,7 +1,9 @@
+// forge-ui-ignore all-caps: the approved design uses uppercase DM Mono table headings.
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from '@tanstack/react-router';
 import { ArrowLeft, RefreshCw, SearchX, UserRound } from 'lucide-react';
 
+import { MetricTile } from '../../../ui/compositions/metric-tile';
 import { PageContainer } from '../../../ui/compositions/page-container';
 import {
   PageHeader,
@@ -14,57 +16,191 @@ import { StatusBadge } from '../../../ui/compositions/status-badge';
 import { Badge } from '../../../ui/primitives/badge';
 import { Button } from '../../../ui/primitives/button';
 import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '../../../ui/primitives/table';
+import {
+  approverEmployeeNames,
+  channelKey,
+  formatLastActive,
+  listFormat,
+} from '../people-format';
+import {
   type BrowserPersonDirectoryItem,
+  type PersonWork,
   peopleDirectoryQuery,
 } from '../people-queries';
 import { defaultPeopleSearch } from '../people-search';
+import { EmployeeChips } from '../components/employee-chips';
+import { PersonChannels } from '../components/person-channels';
+import { PersonLastActive } from '../components/person-last-active';
+import { PersonRoleBadge } from '../components/person-role-badge';
+
+const verificationLabels = {
+  verified: 'Verified',
+  unverified: 'Unverified',
+  retired: 'Retired',
+} as const;
+
+const headings = ['AI employee', 'Channel', 'Role', 'Last active'];
+const cell = 'whitespace-normal text-text-secondary';
+
+/** One row per AI employee and channel, with the person's role there. */
+function WorkTable({ work }: { work: PersonWork[] }) {
+  if (work.length === 0)
+    return (
+      <p className="m-0 p-5 text-sm text-text-secondary">
+        This person has not written to an AI employee yet.
+      </p>
+    );
+  return (
+    <Table aria-label="AI employees and channels" className="min-w-[480px]">
+      <TableHeader className="bg-surface-muted">
+        <TableRow className="border-border hover:bg-transparent">
+          {headings.map((heading) => (
+            <TableHead
+              className="font-mono text-micro font-normal tracking-[0.07em] text-text-secondary uppercase"
+              key={heading}
+              scope="col"
+            >
+              {heading}
+            </TableHead>
+          ))}
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {work.map((item, index) => (
+          <TableRow
+            className="border-border hover:bg-surface-muted"
+            key={`${item.agentId}:${index}`}
+          >
+            <TableCell className={cell}>
+              <EmployeeChips work={[item]} />
+            </TableCell>
+            <TableCell className={cell}>
+              <PersonChannels work={[item]} />
+            </TableCell>
+            <TableCell className={cell}>
+              <PersonRoleBadge role={item.role} />
+            </TableCell>
+            <TableCell className={cell}>
+              <PersonLastActive value={item.lastActiveAt} />
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}
+
+function uniqueNames(names: string[]) {
+  return [...new Set(names)];
+}
 
 function PersonProfile({ person }: { person: BrowserPersonDirectoryItem }) {
+  const approverFor = approverEmployeeNames(person.work);
+  const employees = uniqueNames(person.work.map((work) => work.agentName));
+  const channels = [
+    ...new Map(
+      person.work.map((work) => [
+        channelKey(work),
+        `${work.providerLabel} ${work.channelName}`,
+      ]),
+    ).values(),
+  ];
+  const approverChannels = uniqueNames(
+    person.work
+      .filter((work) => work.role === 'approver')
+      .map((work) => work.channelName),
+  );
+  const lastActive = formatLastActive(person.lastActiveAt);
+  const roleText = approverFor.length
+    ? `Approver for ${listFormat.format(approverFor)}`
+    : person.role === 'approver'
+      ? 'Approver'
+      : 'Member';
   const aliasCount = person.aliases.length;
   return (
     <>
       <PageHeader
         title={<span className="wrap-anywhere">{person.displayName}</span>}
-        description={`${person.kind === 'service' ? 'Service identity' : 'Human'} · Updated ${new Date(person.updatedAt).toLocaleDateString()}`}
+        description={`${roleText} · ${lastActive ? `Last active ${lastActive.relative.toLowerCase()}` : 'Not active yet'}`}
         action={<StatusBadge status={person.status} />}
       />
-      <Panel
-        title="Provider identities"
-        description={`${aliasCount} ${aliasCount === 1 ? 'alias' : 'aliases'} linked to this person`}
-      >
-        {aliasCount ? (
-          <div className="grid gap-3 p-5">
-            {person.aliases.map((alias) => (
-              <article
-                className="flex flex-wrap items-start justify-between gap-3 rounded-md border border-border p-4"
-                key={alias.id}
-              >
-                <div className="grid min-w-0 gap-1 wrap-anywhere">
-                  <span className="text-sm font-medium text-text">
-                    {alias.displayName ?? alias.provider}
-                  </span>
-                  <span className="text-xs text-text-secondary">
-                    {alias.provider}
-                  </span>
-                </div>
-                <Badge
-                  variant={
-                    alias.verificationStatus === 'verified'
-                      ? 'success'
-                      : 'attention'
-                  }
+      <div className="grid gap-3 md:grid-cols-3">
+        <MetricTile
+          label="Role"
+          value={person.role === 'approver' ? 'Approver' : 'Member'}
+          detail={
+            person.role === 'member'
+              ? 'Not an approver in any channel'
+              : approverFor.length
+                ? `for ${listFormat.format(approverFor)} in ${listFormat.format(approverChannels)}`
+                : 'In a channel with no AI employee'
+          }
+        />
+        <MetricTile
+          label="AI employees"
+          value={employees.length}
+          detail={employees.length ? employees.join(', ') : 'None yet'}
+        />
+        <MetricTile
+          label="Channels"
+          value={channels.length}
+          detail={channels.length ? channels.join(', ') : 'No channels yet'}
+        />
+      </div>
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <Panel
+          className="min-w-0"
+          title="AI employees and channels"
+          description="Approvers answer the AI employee's approval requests in that channel."
+        >
+          <WorkTable work={person.work} />
+        </Panel>
+        <Panel
+          className="min-w-0"
+          title="Accounts"
+          description={`${aliasCount} ${aliasCount === 1 ? 'account' : 'accounts'} linked to this person`}
+        >
+          {aliasCount ? (
+            <div className="grid gap-3 p-4">
+              {person.aliases.map((alias) => (
+                <article
+                  className="flex flex-wrap items-start justify-between gap-3 rounded-md border border-border p-4"
+                  key={alias.id}
                 >
-                  {alias.verificationStatus}
-                </Badge>
-              </article>
-            ))}
-          </div>
-        ) : (
-          <p className="m-0 p-5 text-sm text-text-secondary">
-            No provider identities are linked to this person.
-          </p>
-        )}
-      </Panel>
+                  <div className="grid min-w-0 gap-1 wrap-anywhere">
+                    <span className="text-sm font-medium text-text">
+                      {alias.displayName ?? alias.providerLabel}
+                    </span>
+                    <span className="text-xs text-text-secondary">
+                      {alias.providerLabel}
+                    </span>
+                  </div>
+                  <Badge
+                    variant={
+                      alias.verificationStatus === 'verified'
+                        ? 'success'
+                        : 'attention'
+                    }
+                  >
+                    {verificationLabels[alias.verificationStatus]}
+                  </Badge>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <p className="m-0 p-5 text-sm text-text-secondary">
+              No accounts are linked to this person.
+            </p>
+          )}
+        </Panel>
+      </div>
       <p className="m-0 font-mono text-xs wrap-anywhere text-text-secondary">
         Gantry person ID: {person.id}
       </p>
@@ -80,6 +216,15 @@ export function PersonDetailRoute() {
   let content;
   if (person) {
     content = <PersonProfile person={person} />;
+  } else if (directory.isPaused) {
+    content = (
+      <PageState
+        kind="offline"
+        title="You’re offline"
+        icon={<UserRound />}
+        description="Reconnect to load this person."
+      />
+    );
   } else if (directory.isPending) {
     content = (
       <PageState
@@ -128,7 +273,7 @@ export function PersonDetailRoute() {
         <ArrowLeft size={15} aria-hidden="true" /> People
       </Link>
       {!person &&
-        (directory.isPending ? (
+        (directory.isPending && !directory.isPaused ? (
           <PendingTitle>Loading person</PendingTitle>
         ) : (
           <ConsoleTitle>Person unavailable</ConsoleTitle>
