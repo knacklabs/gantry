@@ -1,6 +1,17 @@
 {
   "accounting_since": "2026-12-22T10:22:20.955313+00:00",
   "branch": "task/ATTN-1-T1",
+  "chat": {
+    "approval": null,
+    "claude": {
+      "id": "0bb8026c-c890-4288-be83-3ae3f2cda44b",
+      "rounds": 0,
+      "start": "56ea7c76761b24275c2b077a062124abc8363920"
+    },
+    "conversation": null,
+    "head": null,
+    "start": null
+  },
   "human_touches": 0,
   "round": 1,
   "status": "working",
