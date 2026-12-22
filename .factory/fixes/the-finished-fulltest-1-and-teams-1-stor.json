@@ -7,13 +7,26 @@
   "fix_kind_explicit": false,
   "human_touches": 0,
   "kind": "fix",
-  "status": "started",
+  "round": 1,
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-22T06:56:42.571486+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-22T06:57:20.041403+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
+  "stuck": {
+    "close": null,
+    "head": "db5bba41b0e35c47c5a704d7eaaf1c6c6a7086b1",
+    "keys": {},
+    "round": null
+  },
   "touch_tracking": true,
-  "why": "The finished FULLTEST-1 and TEAMS-1 stories have no recorded outcome"
+  "why": "The finished FULLTEST-1 and TEAMS-1 stories have no recorded outcome",
+  "worker": "claude"
 }
