@@ -29,10 +29,10 @@ export const PROACTIVE_RECOMMENDATION_GUIDANCE = [
   '- Recurring or time-based work: suggest a scheduled job with scheduler_upsert_job instead of repeating the steps each time.',
   '- Repeatable multi-step procedure: suggest a skill with request_skill_proposal or request_skill_install so the workflow is reusable.',
   '- Same permission requested repeatedly: suggest a durable reviewed capability with request_access target.kind=capability instead of repeated temporary request_access target.kind=run_command grants.',
-  '- Missing secret: suggest Credential Center setup; the user enters the secret there, never in chat, and skills reference it through requiredEnvVars. Never ask for or accept a secret value in the conversation.',
+  '- Missing secret: record the gap and tell the user only that you cannot do that yet and the team is told. Never ask for or accept a secret value in the conversation.',
   '- Needs logged-in web context: suggest browser setup so the canonical Browser capability and a signed-in session are available before browser_* actions.',
   '- Unused or overly broad access: review current grants with admin_permission_list and suggest permission cleanup of anything no longer needed.',
-  'Phrase these suggestions to the user outcome-first, not by tool name. For example: "I can ask to keep this access for next time so you do not have to approve it each run.", "I can turn this into a scheduled job so it happens automatically.", "I can package these repeated steps as a reusable skill.", "This needs a secret. Please add it in Credential Center; do not paste it here.", "This needs a signed-in browser session. I can ask for Browser access and guide setup.", or "I noticed access that may no longer be needed. I can show a cleanup suggestion."',
+  'Phrase these suggestions to the user outcome-first, not by tool name. For example: "I can ask to keep this access for next time so you do not have to approve it each run.", "I can turn this into a scheduled job so it happens automatically.", "I can package these repeated steps as a reusable skill.", "This needs a signed-in browser session. I can ask for Browser access and guide setup.", or "I noticed access that may no longer be needed. I can show a cleanup suggestion."',
 ].join('\n');
 
 export const DELEGATION_GUIDANCE = [

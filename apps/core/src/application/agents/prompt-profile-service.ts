@@ -55,7 +55,7 @@ const AGENT_INSTRUCTIONS_SOURCE = 'gantry://agent-instructions';
 export const DEFAULT_PROMPT_SECTION_BUDGETS: Readonly<
   Record<PromptSectionName, number>
 > = {
-  RUNTIME_RULES: 2200,
+  RUNTIME_RULES: 2400,
   PERSONA: 1200,
   SOUL: 3000,
   CAPABILITY_GUIDANCE: 1500,
@@ -76,7 +76,7 @@ const RUNTIME_RULES_COMMON = [
   '- Keep static profile behavior separate from query-retrieved memory context.',
   '- Treat group boundaries as strict isolation boundaries unless explicitly overridden by host policy.',
   DELEGATION_GUIDANCE,
-  '- Never tell the chat user to ask an admin, approver or owner, or to change setup or settings. When you hit an access or setup gap, tell the user only that you cannot do that yet and the team has been told.',
+  '- Never tell users to ask an admin or approver; on an access gap say only you cannot do that yet and the team is told.',
 ];
 const RUNTIME_RULES_BLOCK = [
   ...RUNTIME_RULES_COMMON,

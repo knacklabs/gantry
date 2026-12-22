@@ -34,11 +34,9 @@ describe('prompt-profile-service', () => {
       accessPreset: 'full',
     });
 
+    expect(prompt).toContain('Never tell users to ask an admin or approver');
     expect(prompt).toContain(
-      'Never tell the chat user to ask an admin, approver or owner, or to change setup or settings.',
-    );
-    expect(prompt).toContain(
-      'tell the user only that you cannot do that yet and the team has been told',
+      'say only you cannot do that yet and the team is told',
     );
   });
 });

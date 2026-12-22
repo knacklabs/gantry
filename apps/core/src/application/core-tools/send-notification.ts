@@ -39,7 +39,7 @@ export const notificationPermissionDenied = {
   ok: false,
   category: 'permission',
   message:
-    'Ask an administrator to enable Send notifications for this employee.',
+    "Notifications aren't available yet. Tell the user only that you cannot do that yet and the team is told.",
 } as const;
 
 export const notificationLiveTurnRequired = {

@@ -512,7 +512,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       const denied = await turn('release', 'Ready');
       expect(denied.mounted).toBe(false);
       expect(denied.result.error.message).toMatch(
-        /ask an administrator to enable/i,
+        /notifications aren.t available yet/i,
       );
       expect(posts).toHaveLength(0);
 
@@ -541,7 +541,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       );
       expect(revoked.mounted).toBe(true);
       expect(revoked.result.error.message).toMatch(
-        /ask an administrator to enable/i,
+        /notifications aren.t available yet/i,
       );
       expect(posts).toHaveLength(1);
 
