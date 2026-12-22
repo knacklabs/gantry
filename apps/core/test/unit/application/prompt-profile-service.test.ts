@@ -27,4 +27,16 @@ describe('prompt-profile-service', () => {
       'When creating a scheduled job, declare every tool the task will need in scheduler_upsert_job access_requirements at creation. Prefer reviewed semantic-capability IDs',
     );
   });
+
+  it('system prompt tells the agent to give chat users only a neutral line on access gaps', async () => {
+    const prompt = await new PromptProfileService().compileSystemPrompt({
+      agentFolder: 'gap-agent',
+      accessPreset: 'full',
+    });
+
+    expect(prompt).toContain('Never tell users to ask an admin or approver');
+    expect(prompt).toContain(
+      'say only you cannot do that yet and the team is told',
+    );
+  });
 });

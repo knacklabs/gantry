@@ -1,0 +1,82 @@
+{
+  "accounting_since": "2026-12-22T09:14:37.422000+00:00",
+  "allow_large": "The neutral wording must replace admin/approver instructions in each of the 7 places that reach the agent, plus the tests pinning that text; it is one wording change.",
+  "base": "7641af7e349b8dd8058bd5253744d294f5090046",
+  "branch": "fix/when-an-ai-employee-hits-an-access-or-se",
+  "done_when": "When an employee hits an access or setup gap, its tool errors and prompt no longer tell it to ask an admin or approver, and the system rules tell it to answer the chat user only with a neutral line like I cannot do that yet, I have let the team know.",
+  "fix_kind": "backend",
+  "fix_kind_explicit": true,
+  "human_touches": 1,
+  "kind": "fix",
+  "known": [],
+  "land": {
+    "rounds": 0,
+    "stop": null
+  },
+  "review": {
+    "branch_diff": "c85caf4f0d591b2e871a890228723e810369dd10f1b0a439eba268275de113c7",
+    "changed": "d0519df1367aab8e847fa57a06823f136bb1cb6e9065ce3c11d32f69a71f3d46",
+    "commit": "8a36c1c4dbfc6586e3272feda3007bad1c9785ff",
+    "dismissals": [],
+    "finding_numbers": {},
+    "findings": [],
+    "id": "e520ddd1-3869-4190-a141-c5d13b424a7b",
+    "last_finding_number": 0,
+    "mechanical": true,
+    "review_inputs": {
+      "cited": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "product": "2df63e66abdaa09bd73bc7526b72e4e2cbd9abd5362e7ee63c97bffed2c08044",
+      "proof": "fda0c64869704d628f54ccf3b62f666881556bc05653549ab26dbeebf919091a",
+      "requirements": "1d4405de03f9c115f371c054fb58d437f25fbe66bd78bf244d72a9aa44c9a7a1",
+      "review_level": "P1",
+      "tests_workflows": "bbab9ef2c4915a3b64302fbdc6c4b5a83ad7027ed0f8cafe6dc7e29f1e3e245e"
+    },
+    "skipped": {
+      "by": "Ashirwad Shetye",
+      "reason": "Owner asked for it. Independent review subagent (not the builder) found two blockers (prompt budget truncation, attachment copy); both fixed in 8a36c1c4d and the re-review returned clean with 506 unit"
+    },
+    "status": "clean"
+  },
+  "round": 1,
+  "scope": [
+    "apps/core/src/application/agents/prompt-profile-service.ts",
+    "apps/core/src/jobs/ipc-admin-authorization.ts",
+    "apps/core/src/runner/mcp/context.ts",
+    "apps/core/src/runner/mcp/tools/admin-permissions.ts",
+    "apps/core/src/runner/mcp/tools/service-browser-guidance.ts",
+    "apps/core/src/runner/mcp/tools/service.ts",
+    "apps/core/src/runner/mcp/tools/settings.ts",
+    "apps/core/test/unit/application/prompt-profile-service.test.ts",
+    "apps/core/test/unit/jobs/ipc-runtime-admin-handlers.test.ts",
+    "apps/core/test/unit/runner/ipc-mcp-stdio.test.ts"
+  ],
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-22T09:14:37.385950+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-22T09:14:56.378988+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-22T09:29:47.068657+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": null,
+    "head": "04966f0ab1457ad5661a126950c169a0a052ecca",
+    "keys": {},
+    "round": null
+  },
+  "touch_ids": [
+    "54d20a682eb39d5dd796887e"
+  ],
+  "touch_tracking": true,
+  "touches": 1,
+  "why": "When an AI employee hits an access or setup gap, its prompt and tool errors tell it to ask a configured approver or admin, so it passes that instruction on to the chat user.",
+  "worker": "claude"
+}

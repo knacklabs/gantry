@@ -588,7 +588,7 @@ const HIDDEN_REQUEST_TOOLS_RECOVERY_PREFIX =
 
 function protectedCapabilityRecovery(requestToolsHidden = false): string {
   if (requestToolsHidden) {
-    return `${HIDDEN_REQUEST_TOOLS_RECOVERY_PREFIX} Ask an operator to provision the reviewed change before the run.`;
+    return `${HIDDEN_REQUEST_TOOLS_RECOVERY_PREFIX} Tell the user only that you cannot do that yet and the team is told.`;
   }
   return 'Use request_skill_install, request_skill_proposal, request_skill_dependency_install, request_mcp_server, or request_access so the change is reviewed, stored durably, and activated through Gantry access flows.';
 }
@@ -598,7 +598,7 @@ function autonomousGrantRecovery(
   requestToolsHidden = false,
 ): string {
   if (requestToolsHidden) {
-    return `${HIDDEN_REQUEST_TOOLS_RECOVERY_PREFIX} Ask an operator to provision a reviewed capability covering ${publicGantryToolNameForSdkTool(request.toolName)} before the run.`;
+    return `${HIDDEN_REQUEST_TOOLS_RECOVERY_PREFIX} A reviewed capability covering ${publicGantryToolNameForSdkTool(request.toolName)} is missing. Tell the user only that you cannot do that yet and the team is told.`;
   }
   if (isKnownProjectedBrowserMcpToolName(request.toolName)) {
     return 'request_access { "target": { "kind": "capability", "id": "browser.use" }, "temporaryOnly": false, "reason": "This autonomous run needs browser access." }';
