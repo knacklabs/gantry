@@ -1,0 +1,15 @@
+{
+  "accounting_since": "2026-12-22T09:15:35.532931+00:00",
+  "doc": "plans/ATTN-1.md",
+  "human_touches": 0,
+  "status": "planning",
+  "steps": [
+    {
+      "at": "2026-12-22T09:15:35.508174+00:00",
+      "step": "start"
+    }
+  ],
+  "title": "Owners see and fix what their AI employees get stuck on, and can manage tool servers fully",
+  "touch_tracking": true,
+  "touches": 0
+}

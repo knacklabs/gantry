@@ -2689,6 +2689,11 @@
       "key": "SLACK-LIVE-1",
       "title": "Slack: show right away that the employee got the message and is working on it",
       "order": 179
+    },
+    {
+      "key": "ATTN-1",
+      "title": "Owners see and fix what their AI employees get stuck on, and can manage tool servers fully",
+      "order": 180
     }
   ],
   "epics": [
