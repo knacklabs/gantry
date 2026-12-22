@@ -30,7 +30,7 @@ import {
   TabsList,
   TabsTrigger,
 } from '../../../ui/primitives/tabs';
-import { agentSourcesQuery } from '../../agents/agents-queries';
+import { invalidateAgentAccessViews } from '../../agents/agents-queries';
 import { navigationSummaryQuery } from '../../navigation/navigation-summary-query';
 import { mcpServerQuery, type McpServer } from '../operations-queries';
 import type { McpTab } from '../operations-search';
@@ -120,9 +120,7 @@ export function McpServerDetail({
       );
       if (result !== false) {
         await Promise.all([
-          client.invalidateQueries({
-            queryKey: agentSourcesQuery(id).queryKey,
-          }),
+          invalidateAgentAccessViews(client, id),
           client.invalidateQueries({
             queryKey: mcpEligibleAgentsKey(server.id),
           }),
