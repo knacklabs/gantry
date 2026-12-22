@@ -63,7 +63,7 @@ class InMemoryCapabilitySecretRepository implements CapabilitySecretRepository {
 }
 
 describe('CapabilitySecretService', () => {
-  it('clears the owner items that wait for a login once the login is stored', async () => {
+  it('clears a login item once its login is stored, and a tool server item only once all its logins are stored', async () => {
     const open = [
       {
         kind: 'credential_missing',
@@ -99,13 +99,27 @@ describe('CapabilitySecretService', () => {
       value: 'secret-value',
     });
 
+    // The tool server item also waits for OTHER_KEY, so it stays open.
+    expect(
+      ownerAttention.resolveByKeyPrefix.mock.calls.map(
+        ([call]) => (call as { prefix: string }).prefix,
+      ),
+    ).toEqual(['credential_missing:secret:WEATHER_API_KEY']);
+
+    ownerAttention.resolveByKeyPrefix.mockClear();
+    await service.set({
+      appId: 'app:one' as AppId,
+      name: 'OTHER_KEY',
+      value: 'other-value',
+    });
+
     expect(
       ownerAttention.resolveByKeyPrefix.mock.calls.map(
         ([call]) => (call as { prefix: string }).prefix,
       ),
     ).toEqual([
-      'credential_missing:secret:WEATHER_API_KEY',
       'credential_missing:mcp:agent:one:mcp:weather',
+      'credential_missing:secret:OTHER_KEY',
     ]);
   });
 

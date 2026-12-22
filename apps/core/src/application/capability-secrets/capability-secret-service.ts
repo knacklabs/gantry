@@ -76,6 +76,10 @@ export class CapabilitySecretService {
     await this.ownerAttention?.resolveCredential({
       appId: input.appId,
       name: metadata.name,
+      isStored: async (name) =>
+        (await this.status({ appId: input.appId, name }).catch(
+          () => 'needs_secret',
+        )) === 'ready',
     });
     return metadata;
   }

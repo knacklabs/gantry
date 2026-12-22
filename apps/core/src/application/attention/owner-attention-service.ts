@@ -98,12 +98,13 @@ export class OwnerAttentionService {
   }
 
   /**
-   * A stored login clears every open item that waits for it: the secret's own
-   * item and each tool server item that lists the name. Never throws.
+   * A stored login clears the secret's own item, and each tool server item
+   * whose other logins `isStored` confirms are stored too. Never throws.
    */
   async resolveCredential(input: {
     appId: AppId;
     name: string;
+    isStored: (name: string) => Promise<boolean>;
     now?: string;
   }): Promise<void> {
     try {
@@ -111,16 +112,24 @@ export class OwnerAttentionService {
         appId: input.appId,
         limit: 500,
       });
-      const keys = open
-        .filter(
-          (item) =>
-            item.kind === 'credential_missing' &&
-            (item.detail.name === input.name ||
-              (Array.isArray(item.detail.names) &&
-                item.detail.names.includes(input.name))),
-        )
-        .map((item) => item.dedupeKey);
-      for (const keyPrefix of new Set(keys)) {
+      const keys = new Set<string>();
+      for (const item of open) {
+        if (item.kind !== 'credential_missing') continue;
+        if (item.detail.name === input.name) {
+          keys.add(item.dedupeKey);
+          continue;
+        }
+        const names = Array.isArray(item.detail.names)
+          ? item.detail.names.filter(
+              (name): name is string => typeof name === 'string',
+            )
+          : [];
+        if (!names.includes(input.name)) continue;
+        const others = names.filter((name) => name !== input.name);
+        const stored = await Promise.all(others.map(input.isStored));
+        if (stored.every(Boolean)) keys.add(item.dedupeKey);
+      }
+      for (const keyPrefix of keys) {
         await this.resolve({ appId: input.appId, keyPrefix, now: input.now });
       }
     } catch (err) {
