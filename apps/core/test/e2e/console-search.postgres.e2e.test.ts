@@ -44,17 +44,18 @@ it.skipIf(!hasPostgresIntegrationDatabase)(
           expect(box.x).toBeGreaterThanOrEqual(0);
           expect(box.x + box.width).toBeLessThanOrEqual(toggle.x);
           expect(Math.abs(box.y - toggle.y)).toBeLessThan(box.height);
+          expect(box.height).toBe(toggle.height);
           return field;
         }
 
         await page.goto(origin + '/ui/people');
         const search = await searchFor('People', 'Search people');
-        const provider = page.getByRole('combobox', { name: 'Provider' });
+        const role = page.getByRole('combobox', { name: 'Role' });
         const sam = page.getByText('Sam Lee', { exact: true });
         const kim = page.getByText('Kim Lane', { exact: true });
         await sam.waitFor();
-        await provider.click();
-        await page.getByRole('option', { name: 'app', exact: true }).click();
+        await role.click();
+        await page.getByRole('option', { name: 'Member', exact: true }).click();
         await search.fill('Sam');
         await kim.waitFor();
         await search.press('Enter');
@@ -83,7 +84,7 @@ it.skipIf(!hasPostgresIntegrationDatabase)(
         await page.goBack();
         await sam.waitFor();
         expect(await search.inputValue()).toBe('Sam');
-        expect(await provider.innerText()).toBe('app');
+        expect(await role.innerText()).toBe('Member');
         expect(await kim.isVisible()).toBe(false);
 
         await page.getByRole('link', { name: 'Overview', exact: true }).click();

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Button } from '../primitives/button';
 import { Input } from '../primitives/input';
 import { ConsoleSearchSlot } from './page-header';
+import { topBarSearchIconClass, topBarSearchInputClass } from './search-field';
 
 export function useSearchDraft(query: string) {
   const [value, onChange] = useState(query);
@@ -31,7 +32,7 @@ export function ConsoleSearch({
       id={id}
       aria-label={label}
       name="q"
-      className="h-[38px] rounded-md border-border-strong bg-surface-muted pl-9 text-text max-md:h-[44px] max-md:pl-14 md:text-ui"
+      className={topBarSearchInputClass}
       placeholder={placeholder}
       value={value}
       onChange={(event) => onChange(event.target.value)}
@@ -53,7 +54,7 @@ export function ConsoleSearch({
             variant="ghost"
             size="icon"
             aria-label="Search"
-            className="absolute inset-y-0 left-0 my-auto size-9 text-text-secondary max-md:size-[44px]"
+            className="absolute inset-y-0 left-0 my-auto h-(--top-bar-control) w-9 text-text-secondary max-md:size-[44px]"
           >
             <Search aria-hidden="true" />
           </Button>
@@ -61,10 +62,7 @@ export function ConsoleSearch({
         </form>
       ) : (
         <div className="relative">
-          <Search
-            aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 left-3 size-4 max-md:left-4 -translate-y-1/2 text-text-secondary"
-          />
+          <Search aria-hidden="true" className={topBarSearchIconClass} />
           {field}
         </div>
       )}
