@@ -1,0 +1,28 @@
+{
+  "accounting_since": "2026-12-22T18:27:35.549605+00:00",
+  "base": "e3ac5ac9aa6b30e2e9b3f3aa3ab86773223b7296",
+  "branch": "fix/the-server-page-shows-replace-configurat",
+  "done_when": "A tool server's page offers Duplicate instead of Replace configuration (a prefilled connect dialog named with a copy suffix that goes on to the attach step), nothing creates a replacement server or shows Disable old source, a disabled server's Allowed tools section says to turn the server back on to change its tools, and Edit then Save on an active server still updates the same server in place with employee access kept.",
+  "fix_kind": "ui",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "scope": [
+    "apps/core/test/e2e/console-mcp-browse.postgres.e2e.test.ts",
+    "apps/core/test/e2e/console-mcp-connect-tools.postgres.e2e.test.ts",
+    "apps/web/src/features/operations/routes/mcp-connect-server-dialog.tsx",
+    "apps/web/src/features/operations/routes/mcp-connection-receipt.tsx",
+    "apps/web/src/features/operations/routes/mcp-server-detail.tsx",
+    "apps/web/src/features/operations/routes/mcp-server-overview.tsx",
+    "apps/web/src/features/operations/routes/mcp-servers-route.tsx"
+  ],
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-22T18:27:35.525740+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true,
+  "why": "The server page shows Replace configuration whatever the server's status but hides the in-place allowed-tools Edit button when the server is disabled, so the owner's only way to add tools was Replace, which creates a new server named with a replacement suffix."
+}
