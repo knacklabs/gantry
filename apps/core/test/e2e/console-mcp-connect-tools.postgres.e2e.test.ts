@@ -185,7 +185,8 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           path: path.join(screens, 'mcp-connect-tools-listed.png'),
         });
 
-        await echo.click();
+        await echo.press('Space');
+        await expect.poll(() => echo.isChecked()).toBe(false);
         await form.getByRole('button', { name: 'Connect server' }).click();
         const picker = page.getByRole('dialog', {
           name: 'Attach AI employees',
