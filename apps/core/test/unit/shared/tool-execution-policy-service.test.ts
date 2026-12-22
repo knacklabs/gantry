@@ -659,7 +659,7 @@ describe('ToolExecutionPolicyService', () => {
     });
   });
 
-  it('gives provision-before-run recovery when capability request tools are hidden', () => {
+  it('gives a neutral user-facing recovery when capability request tools are hidden', () => {
     const request = classifier.classify({
       origin: 'sdk',
       toolName: 'mcp__github__create_issue',
@@ -682,13 +682,13 @@ describe('ToolExecutionPolicyService', () => {
     });
     expect(hidden.status).toBe('deny');
     expect(hidden.recoveryAction).toContain(
-      'provision a reviewed capability covering mcp__github__create_issue before the run',
+      'A reviewed capability covering mcp__github__create_issue is missing',
     );
     expect(hidden.recoveryAction).not.toContain('request_mcp_server');
     expect(hidden.recoveryAction).not.toContain('request_access');
   });
 
-  it('gives provision-before-run recovery for protected capability writes when request tools are hidden', () => {
+  it('gives a neutral user-facing recovery for protected capability writes when request tools are hidden', () => {
     const request = classifier.classify({
       origin: 'sdk',
       toolName: 'Write',
@@ -700,7 +700,7 @@ describe('ToolExecutionPolicyService', () => {
       capabilityRequestToolsHidden: true,
     });
     expect(hidden.status).toBe('deny');
-    expect(hidden.recoveryAction).toContain('provision the reviewed change');
+    expect(hidden.recoveryAction).toContain('the team is told');
     expect(hidden.recoveryAction).not.toContain('request_mcp_server');
     expect(hidden.recoveryAction).not.toContain('request_skill_install');
   });
@@ -1030,7 +1030,7 @@ describe('autonomousGrantRecovery', () => {
       capabilityRequestToolsHidden: true,
     });
     expect(hidden.recoveryAction).toContain(
-      'provision a reviewed capability covering WebSearch before the run',
+      'A reviewed capability covering WebSearch is missing',
     );
     expect(
       autonomousToolAuthorityAddition({

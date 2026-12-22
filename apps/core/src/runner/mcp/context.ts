@@ -316,7 +316,7 @@ export function capabilityStatusText(): string {
             if (currentAdminTools.has(toolName)) {
               return `- available: ${fullName}`;
             }
-            return `- requestable: ${fullName} (ask a configured approver to approve this capability)`;
+            return `- requestable: ${fullName} (not available yet; record the need with request_access)`;
           }),
         ]),
     '',

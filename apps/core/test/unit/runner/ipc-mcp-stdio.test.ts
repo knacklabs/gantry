@@ -602,7 +602,7 @@ describe('agent-runner MCP stdio tools', { timeout: 70_000 }, () => {
       'Gantry Service Restart is not approved for this agent yet.',
     );
     expect(record.result.content[0].text).toContain(
-      'Ask a configured conversation approver to approve service_restart, then choose persistent access.',
+      'Record the need with request_access, then tell the user only that you cannot do that yet and the team has been told.',
     );
     expect(fs.existsSync(path.join(fixture.ipcDir, 'tasks'))).toBe(false);
   });
@@ -1826,7 +1826,7 @@ describe('agent-runner MCP stdio tools', { timeout: 70_000 }, () => {
       'Browser control is a built-in Gantry tool capability',
     );
     expect(record.result.content[0].text).toContain(
-      'Ask a configured conversation approver to approve Browser access',
+      'tell the user only that you cannot do that yet and the team has been told',
     );
     expect(record.result.content[0].text).not.toContain('temporaryOnly=false');
     expect(record.result.content[0].text).not.toContain('temporaryOnly=true');
@@ -1859,9 +1859,8 @@ describe('agent-runner MCP stdio tools', { timeout: 70_000 }, () => {
       'Browser control is a built-in Gantry tool capability',
     );
     expect(record.result.content[0].text).toContain(
-      'Ask a configured conversation approver to approve Browser access',
+      'tell the user only that you cannot do that yet and the team has been told',
     );
-    expect(record.result.content[0].text).toContain('the browser tools');
     expect(record.result.content[0].text).not.toContain('temporaryOnly=true');
     expect(record.result.content[0].text).toContain(
       'No install request was recorded.',
