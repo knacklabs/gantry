@@ -2704,6 +2704,11 @@
       "key": "PEOPLE-ROLES-1",
       "title": "People page lists only real people and shows what each one does",
       "order": 180
+    },
+    {
+      "key": "ATTN-2",
+      "title": "Owners see and fix what their AI employees get stuck on, and can manage tool servers fully",
+      "order": 181
     }
   ],
   "epics": [
