@@ -1,25 +1,17 @@
-// forge-ui-ignore all-caps: the approved roster uses uppercase DM Mono column headings.
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
+import type { ColumnDef } from '@tanstack/react-table';
 import { Boxes, Lock } from 'lucide-react';
+import { useState } from 'react';
+
+import { DataTable } from '../../../ui/compositions/data-table';
 
 import { PageContainer } from '../../../ui/compositions/page-container';
 import { PageHeader } from '../../../ui/compositions/page-header';
 import { PageState } from '../../../ui/compositions/page-state';
 import { Panel } from '../../../ui/compositions/panel';
 import { SelectField } from '../../../ui/compositions/select-field';
-import { TableFrame } from '../../../ui/compositions/table-frame';
-import { TablePager } from '../../../ui/compositions/table-pager';
-import { useLocalTablePage } from '../../../ui/compositions/use-local-table-page';
 import { Badge } from '../../../ui/primitives/badge';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '../../../ui/primitives/table';
 import { AgentDetailReadState } from '../../agents/detail/agent-detail-read-state';
 import { modelsQuery, type CatalogModel } from '../runtime-queries';
 
@@ -75,10 +67,39 @@ function ModelCatalog() {
   );
 }
 
-const columnHeading =
-  'px-2 font-medium text-text-secondary h-[var(--table-header-height)] sm:px-4 lg:px-7';
-const modelCell =
-  'h-[var(--table-row-height)] px-2 py-1 whitespace-normal wrap-anywhere sm:px-4 lg:px-7';
+const columns: ColumnDef<CatalogModel>[] = [
+  {
+    accessorKey: 'displayName',
+    header: 'Model',
+    enableSorting: false,
+    cell: ({ row: { original } }) => (
+      <span className="font-medium wrap-anywhere text-text">
+        {original.displayName}
+      </span>
+    ),
+  },
+  {
+    accessorKey: 'routeLabel',
+    header: 'Provider',
+    enableSorting: false,
+    cell: ({ row: { original } }) => (
+      <span className="wrap-anywhere">{original.routeLabel}</span>
+    ),
+  },
+  {
+    accessorKey: 'available',
+    header: 'Status',
+    enableSorting: false,
+    cell: ({ row: { original } }) => (
+      <Badge
+        className="text-text"
+        variant={original.available ? 'success' : 'neutral'}
+      >
+        {original.available ? 'Configured' : 'Not configured'}
+      </Badge>
+    ),
+  },
+];
 
 function ModelTable({
   models,
@@ -91,11 +112,9 @@ function ModelTable({
   provider: string;
   onProviderChange: (provider: string) => void;
 }) {
-  const { rows, frame, pager } = useLocalTablePage(
-    'Models',
-    models.filter(
-      (model) => provider === 'all' || model.routeLabel === provider,
-    ),
+  const [page, setPage] = useState(1);
+  const visible = models.filter(
+    (model) => provider === 'all' || model.routeLabel === provider,
   );
 
   return (
@@ -109,60 +128,22 @@ function ModelTable({
             ...providers.map((label) => ({ label, value: label })),
           ]}
           onValueChange={(family) => {
-            pager.onPageChange(1);
+            setPage(1);
             onProviderChange(family);
           }}
         />
       </div>
-      <Panel className="min-w-0 bg-surface-muted">
-        <TableFrame
-          {...frame}
-          scrollResetKey={frame.scrollResetKey + provider}
-          pager={<TablePager {...pager} />}
-        >
-          <Table aria-label="Models" className="min-w-[600px] table-fixed">
-            <TableHeader className="bg-surface font-mono text-micro tracking-[0.1em] uppercase">
-              <TableRow className="border-border transition-none hover:bg-transparent">
-                <TableHead className={`${columnHeading} w-[40%]`} scope="col">
-                  Model
-                </TableHead>
-                <TableHead className={`${columnHeading} w-[35%]`} scope="col">
-                  Provider
-                </TableHead>
-                <TableHead className={columnHeading} scope="col">
-                  Status
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows?.map((model) => (
-                <TableRow
-                  className="border-border transition-none hover:bg-surface-strong"
-                  key={model.id}
-                >
-                  <TableCell
-                    className={`${modelCell} text-entity font-medium text-text`}
-                  >
-                    {model.displayName}
-                  </TableCell>
-                  <TableCell
-                    className={`${modelCell} text-ui text-text-secondary`}
-                  >
-                    {model.routeLabel}
-                  </TableCell>
-                  <TableCell className={modelCell}>
-                    <Badge
-                      className="text-text"
-                      variant={model.available ? 'success' : 'neutral'}
-                    >
-                      {model.available ? 'Configured' : 'Not configured'}
-                    </Badge>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </TableFrame>
+      <Panel className="min-w-0">
+        <DataTable
+          label="Models"
+          columns={columns}
+          data={visible}
+          emptyMessage="No models match this provider."
+          filters={[provider]}
+          page={page}
+          onPageChange={setPage}
+          onSortChange={() => undefined}
+        />
       </Panel>
     </>
   );

@@ -59,7 +59,7 @@ export function ConversationDetailRoute() {
         <>
           <PageHeader
             title={conversation.title || 'Untitled conversation'}
-            description={`Updated ${new Date(conversation.updatedAt).toLocaleString()}`}
+            description={`${conversation.kind} · Updated ${new Date(conversation.updatedAt).toLocaleString()}`}
             action={<StatusBadge status={conversation.status} />}
           />
           <Panel

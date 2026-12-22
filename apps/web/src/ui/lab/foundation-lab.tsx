@@ -1,4 +1,3 @@
-// forge-ui-ignore bold-text: the UI lab keeps its existing semibold labels.
 import { Link } from '@tanstack/react-router';
 import {
   AlertTriangle,

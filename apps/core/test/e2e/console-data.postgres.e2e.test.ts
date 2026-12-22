@@ -113,7 +113,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
             encodeURIComponent(entry.modelRoute.label);
           await page.goto(path);
           const model = page
-            .getByRole('table', { name: 'Models' })
+            .getByRole('region', { name: 'Models' })
             .getByRole('row')
             .filter({
               has: page.getByText(entry.displayName, { exact: true }),
@@ -148,7 +148,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           await model.getByText('Configured', { exact: true }).waitFor();
           await page.goto(origin + '/ui/runtime/models?family=OpenAI');
           await page
-            .getByRole('table', { name: 'Models' })
+            .getByRole('region', { name: 'Models' })
             .getByRole('row')
             .filter({ has: page.getByText('OpenAI', { exact: true }) })
             .first()
