@@ -1,0 +1,37 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/core/test/e2e/console-page-headers.postgres.e2e.test.ts\tThe expected People subtext is the old copy, so the test fails on main.",
+      "kind": "bug",
+      "path": "apps/core/test/e2e/console-page-headers.postgres.e2e.test.ts",
+      "line": 36,
+      "text": "The expected People subtext is the old copy, so the test fails on main.",
+      "from": "worker",
+      "item": "the-top-bar-search-slot-and-the-10-row-m",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "bug\tapps/core/test/e2e/console-search.postgres.e2e.test.ts\tThe test still clicks a People Provider filter that the People page no longer has, so it fails on main.",
+      "kind": "bug",
+      "path": "apps/core/test/e2e/console-search.postgres.e2e.test.ts",
+      "line": 52,
+      "text": "The test still clicks a People Provider filter that the People page no longer has, so it fails on main.",
+      "from": "worker",
+      "item": "the-top-bar-search-slot-and-the-10-row-m",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "edge\tapps/web/src/features/operations/routes/mcp-servers-route.tsx\tThe MCP search writes every keystroke to the URL, the pattern that lost typed letters on Models; check fast typing there.",
+      "kind": "edge",
+      "path": "apps/web/src/features/operations/routes/mcp-servers-route.tsx",
+      "line": 82,
+      "text": "The MCP search writes every keystroke to the URL, the pattern that lost typed letters on Models; check fast typing there.",
+      "from": "worker",
+      "item": "the-top-bar-search-slot-and-the-10-row-m",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

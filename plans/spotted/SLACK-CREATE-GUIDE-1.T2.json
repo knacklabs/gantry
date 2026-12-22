@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/core/test/e2e/onboarding-workspace.postgres.e2e.test.ts\tThe case \"keeps a connect intent through recent reauthentication and saves only after an explicit retry\" times out at waitForURL here, with this change and with the base product code alike.",
+      "kind": "bug",
+      "path": "apps/core/test/e2e/onboarding-workspace.postgres.e2e.test.ts",
+      "line": 554,
+      "text": "The case \"keeps a connect intent through recent reauthentication and saves only after an explicit retry\" times out at waitForURL here, with this change and with the base product code alike.",
+      "from": "worker",
+      "item": "SLACK-CREATE-GUIDE-1/T2",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

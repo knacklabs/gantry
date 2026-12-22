@@ -1,12 +1,8 @@
 import { ShieldCheck } from 'lucide-react';
 
 import { Badge } from '../../../ui/primitives/badge';
+import { listFormat } from '../people-format';
 import type { PersonRole } from '../people-queries';
-
-const listFormat = new Intl.ListFormat('en', {
-  style: 'long',
-  type: 'conjunction',
-});
 
 /** "Approver" (with the AI employees it applies to) or "Member". */
 export function PersonRoleBadge({

@@ -247,32 +247,40 @@ it.skipIf(!hasPostgresIntegrationDatabase)(
 
 // reason: the signed-in console requires an isolated Postgres database.
 it.skipIf(!hasPostgresIntegrationDatabase)(
-  'Models table fills the viewport and scrolls inside itself',
+  'Models shows every model in one table that fills the viewport, with a top-bar search',
   () =>
     withSignedInConsole(async ({ page, origin }) => {
       await page.setViewportSize({ width: 1440, height: 900 });
-      await page.goto(origin + '/ui/runtime/models');
+      const [response] = await Promise.all([
+        page.waitForResponse(origin + '/ui/api/models'),
+        page.goto(origin + '/ui/runtime/models'),
+      ]);
+      const { models } = (await response.json()) as {
+        models: { displayName: string; routeLabel: string }[];
+      };
+      expect(models.length).toBeGreaterThan(50);
       const region = page.getByRole('region', { name: 'Models' });
       const header = region.getByRole('columnheader', { name: 'Model' });
+      const rows = region.getByRole('row').filter({ has: page.locator('td') });
+      const names = () => rows.locator('td:first-child').allInnerTexts();
       await header.waitFor();
+      // Every model is in the one table, with no pager.
+      await expect.poll(() => rows.count()).toBe(models.length);
+      expect(
+        await page
+          .getByRole('navigation', { name: 'Models pagination' })
+          .count(),
+      ).toBe(0);
       await expect
         .poll(async () =>
           Math.abs(
             900 -
               (await region.evaluate(
                 (node) => node.getBoundingClientRect().bottom,
-              )) -
-              (await page
-                .getByRole('navigation', { name: 'Models pagination' })
-                .evaluate((node) => node.offsetHeight)),
+              )),
           ),
         )
         .toBeLessThan(36);
-      await page.getByRole('combobox', { name: 'Rows per page' }).click();
-      await page.getByRole('option', { name: '50' }).click();
-      await expect
-        .poll(() => region.getByRole('row').count())
-        .toBeGreaterThan(30);
       const top = () =>
         header.evaluate((node) => node.getBoundingClientRect().top);
       const before = await top();
@@ -282,6 +290,53 @@ it.skipIf(!hasPostgresIntegrationDatabase)(
         .poll(() => region.evaluate((node) => node.scrollTop))
         .toBeGreaterThan(0);
       expect(await top()).toBe(before);
+
+      // The top-bar search matches model names and providers, and works with the Provider filter.
+      const search = page
+        .getByRole('banner')
+        .getByRole('textbox', { name: 'Search models' });
+      await search.fill('OPUS');
+      await expect
+        .poll(names)
+        .toEqual(
+          models
+            .filter((model) => model.displayName.includes('Opus'))
+            .map((model) => model.displayName),
+        );
+      await search.fill('openrouter');
+      await expect
+        .poll(names)
+        .toEqual(
+          models
+            .filter((model) => model.routeLabel === 'OpenRouter')
+            .map((model) => model.displayName),
+        );
+      await search.fill('gpt-oss');
+      await page.getByRole('combobox', { name: 'Provider' }).click();
+      await page
+        .getByRole('option', { name: 'Amazon Bedrock', exact: true })
+        .click();
+      const bedrockGptOss = models
+        .filter(
+          (model) =>
+            model.routeLabel === 'Amazon Bedrock' &&
+            model.displayName.includes('GPT-OSS'),
+        )
+        .map((model) => model.displayName);
+      expect(bedrockGptOss.length).toBeGreaterThan(0);
+      await expect.poll(names).toEqual(bedrockGptOss);
+      await search.fill('absent-model');
+      await region
+        .getByText(
+          'No models match this search or provider. Try a different name or provider.',
+        )
+        .waitFor();
+      await search.fill('');
+      await page.getByRole('combobox', { name: 'Provider' }).click();
+      await page.getByRole('option', { name: 'All providers' }).click();
+      await expect.poll(() => rows.count()).toBe(models.length);
+
+      // At a short viewport the table still shows at least 10 rows.
       await page.setViewportSize({ width: 1440, height: 400 });
       await expect
         .poll(() => region.evaluate((node) => node.clientHeight))
