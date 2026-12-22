@@ -92,6 +92,16 @@ export type ConnectMcpServerRequest = z.infer<
   typeof ConnectMcpServerRequestSchema
 >;
 
+/** Lists a server's tools before it is connected. Nothing is stored. */
+export const DiscoverMcpServerToolsRequestSchema = z.object({
+  transport: McpServerTransportSchema,
+  config: McpServerTransportConfigSchema,
+  credentialRefs: z.array(McpCredentialRefSchema).default([]),
+});
+export type DiscoverMcpServerToolsRequest = z.infer<
+  typeof DiscoverMcpServerToolsRequestSchema
+>;
+
 export const DisableMcpServerRequestSchema = z.object({
   appId: z.string().optional(),
   disabledBy: z.string().optional(),

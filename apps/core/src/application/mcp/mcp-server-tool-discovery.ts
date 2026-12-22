@@ -1,31 +1,39 @@
 import type { AgentId } from '../../domain/agent/agent.js';
 import type { AppId } from '../../domain/app/app.js';
-import type {
-  AgentMcpServerBinding,
-  McpCredentialRef,
-  McpServerDefinition,
-  McpServerId,
-  McpServerTransportConfig,
+import {
+  assertNoRawSecretsInMcpConfig,
+  type AgentMcpServerBinding,
+  type McpCredentialRef,
+  type McpServerDefinition,
+  type McpServerId,
+  type McpServerTransportConfig,
 } from '../../domain/mcp/mcp-servers.js';
 import type { HostnameLookup } from '../../domain/network/public-address-policy.js';
 import type { McpServerRepository } from '../../domain/ports/repositories.js';
+import { logger } from '../../infrastructure/logging/logger.js';
 import { nowIso, nowMs } from '../../shared/time/datetime.js';
+import { ApplicationError } from '../common/application-error.js';
 import {
   materializeMcpRecord,
   MissingCapabilitySecretError,
 } from './mcp-server-materialization.js';
 import {
   assertRemoteMcpDestinationPublic,
-  type RemoteMcpDnsValidationCache,
   validateTransportConfig,
 } from './mcp-server-policy.js';
-import { fetchMcpToolListPages } from './mcp-tool-list-fetch.js';
 import {
+  fetchMcpToolListPages,
+  type McpToolListClient,
+} from './mcp-tool-list-fetch.js';
+import { closeCachedMcpClient } from './mcp-tool-proxy-client-cache.js';
+import {
+  type ConnectableMcpClient,
   connectMcpToolProxyClient,
   MCP_TOOL_PROXY_CLIENT_ADAPTERS,
+  type McpToolProxyClientAdapters,
 } from './mcp-tool-proxy-connection.js';
 
-const DISCOVERY_TIMEOUT_MS = 15_000;
+const LISTING_TIMEOUT_MS = 10_000;
 const DISCOVERY_CACHE_MS = 60_000;
 
 export type McpToolDiscoveryStatus =
@@ -40,21 +48,19 @@ export interface McpToolDiscoveryResult {
   truncated: boolean;
 }
 
-export interface McpToolDiscoveryTarget {
-  appId: AppId;
-  name: string;
-  transportConfig: McpServerTransportConfig;
-  credentialRefs?: McpCredentialRef[];
-  /** Login values for the credential refs, resolved by the caller. */
-  credentialEnv?: Record<string, string>;
-  networkHosts?: string[];
-  sandboxProfileId?: string;
-}
+type ListingClient = McpToolListClient & ConnectableMcpClient<unknown>;
 
-export interface McpToolDiscoveryOptions {
-  lookupHostname?: HostnameLookup;
-  dnsValidationCache?: RemoteMcpDnsValidationCache;
+export interface McpToolListingInput {
+  appId: AppId;
+  config: McpServerTransportConfig;
+  credentialRefs: McpCredentialRef[];
+  /** Login values for the credential refs. Absent means no login is known. */
+  resolvedCredentials?: Record<string, string>;
   egressDenylist?: readonly string[];
+  lookupHostname?: HostnameLookup;
+  timeoutMs?: number;
+  /** Client adapters; the runtime's MCP SDK adapters by default. */
+  adapters?: McpToolProxyClientAdapters<unknown, ListingClient>;
 }
 
 const empty = (status: McpToolDiscoveryStatus): McpToolDiscoveryResult => ({
@@ -64,20 +70,27 @@ const empty = (status: McpToolDiscoveryStatus): McpToolDiscoveryResult => ({
 });
 
 /**
- * Lists a server's tools whatever its allowed patterns are, through the same
- * checks and client path the runtime uses.
+ * Lists the tools of a server described by its transport config, through the
+ * same checks and client path the runtime uses. Refused addresses throw
+ * ApplicationError; a login wall gives needs_login and any other failure
+ * gives unreachable. The client never outlives the call.
  */
-export async function discoverMcpServerTools(
-  target: McpToolDiscoveryTarget,
-  options: McpToolDiscoveryOptions = {},
+export async function listMcpToolsForConfig(
+  input: McpToolListingInput,
 ): Promise<McpToolDiscoveryResult> {
-  const config = target.transportConfig;
+  const { config } = input;
   if (config.transport === 'stdio_template') return empty('local_process');
+  validateTransportConfig(config);
+  assertNoRawSecretsInMcpConfig(config);
+  await assertRemoteMcpDestinationPublic(config, input.lookupHostname);
+  if (input.credentialRefs.length > 0 && !input.resolvedCredentials) {
+    return empty('needs_login');
+  }
   let capability;
   try {
     capability = materializeMcpRecord(
-      discoveryRecord(target),
-      target.credentialEnv ?? {},
+      previewRecord(input),
+      input.resolvedCredentials ?? {},
     );
   } catch (error) {
     if (error instanceof MissingCapabilitySecretError) {
@@ -85,21 +98,23 @@ export async function discoverMcpServerTools(
     }
     throw error;
   }
+  const adapters: McpToolProxyClientAdapters<unknown, ListingClient> =
+    input.adapters ?? MCP_TOOL_PROXY_CLIENT_ADAPTERS;
+  const timeoutMs = input.timeoutMs ?? LISTING_TIMEOUT_MS;
+  const startedAt = nowMs();
   try {
-    validateTransportConfig(config, {
-      sandboxProfileId: target.sandboxProfileId,
-    });
-    await assertRemoteMcpDestinationPublic(config, options.lookupHostname, {
-      cache: options.dnsValidationCache,
-    });
     const client = await connectMcpToolProxyClient(
       capability,
-      options,
-      MCP_TOOL_PROXY_CLIENT_ADAPTERS,
+      {
+        lookupHostname: input.lookupHostname,
+        egressDenylist: input.egressDenylist,
+        timeoutMs,
+      },
+      adapters,
     );
     const listed = await fetchMcpToolListPages({
       client,
-      timeoutMs: DISCOVERY_TIMEOUT_MS,
+      timeoutMs: Math.max(1, timeoutMs - (nowMs() - startedAt)),
     });
     return {
       status: 'listed',
@@ -111,35 +126,52 @@ export async function discoverMcpServerTools(
       })),
       truncated: listed.truncated,
     };
-  } catch {
+  } catch (error) {
+    if (error instanceof ApplicationError) throw error;
+    if (isLoginRefusal(error)) return empty('needs_login');
+    logger.warn(
+      { err: error, code: 'MCP_TOOL_LISTING_FAILED' },
+      'Tool server could not be reached to list its tools',
+    );
     return empty('unreachable');
+  } finally {
+    await closeCachedMcpClient(capability);
   }
 }
 
-function discoveryRecord(target: McpToolDiscoveryTarget) {
+/**
+ * The SDK's HTTP and SSE errors carry the status as a number. Gantry passes
+ * no auth provider, so the SDK never throws its own unauthorized error here.
+ */
+function isLoginRefusal(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null)?.code;
+  return code === 401 || code === 403;
+}
+
+/** A one-off record with a random id, so no cached client is shared. */
+function previewRecord(input: McpToolListingInput) {
   const now = nowIso();
-  const id = `mcp:discovery:${target.name}` as McpServerId;
+  const id = `mcp-preview:${crypto.randomUUID()}` as McpServerId;
   const definition: McpServerDefinition = {
     id,
-    appId: target.appId,
-    name: target.name,
+    appId: input.appId,
+    name: 'console-preview',
     status: 'active',
     createdSource: 'admin',
     riskClass: 'medium',
-    transport: target.transportConfig.transport,
-    config: target.transportConfig,
+    transport: input.config.transport,
+    config: input.config,
     allowedToolPatterns: [],
     autoApproveToolPatterns: [],
-    credentialRefs: target.credentialRefs ?? [],
-    networkHosts: target.networkHosts ?? [],
-    sandboxProfileId: target.sandboxProfileId,
+    credentialRefs: input.credentialRefs,
+    networkHosts: [],
     createdAt: now,
     updatedAt: now,
   };
   const binding: AgentMcpServerBinding = {
-    id: `agent-mcp-binding:discovery:${id}` as AgentMcpServerBinding['id'],
-    appId: target.appId,
-    agentId: 'discovery' as AgentId,
+    id: id as string as AgentMcpServerBinding['id'],
+    appId: input.appId,
+    agentId: 'console-preview' as AgentId,
     serverId: id,
     status: 'active',
     required: false,
@@ -156,6 +188,11 @@ const savedServerCache = new Map<
   { expiresAt: number; result: McpToolDiscoveryResult }
 >();
 
+type SavedServerListingOptions = Pick<
+  McpToolListingInput,
+  'egressDenylist' | 'lookupHostname'
+>;
+
 /**
  * Discovery for a saved server. A server that needs a login borrows the
  * login of its first active attached employee. Results are kept 60 seconds.
@@ -167,13 +204,19 @@ export async function discoverSavedMcpServerTools(
     resolveCredentialEnv: (agentId: AgentId) => Promise<Record<string, string>>;
     listActiveAgentIds: () => Promise<AgentId[]>;
   },
-  options: McpToolDiscoveryOptions = {},
+  options: SavedServerListingOptions,
 ): Promise<McpToolDiscoveryResult> {
   const { server } = input;
   const key = `${server.appId}:${server.id}`;
   const cached = savedServerCache.get(key);
   if (cached && cached.expiresAt > nowMs()) return cached.result;
-  const result = await discoverWithEmployeeLogin(input, options);
+  const result = await listMcpToolsForConfig({
+    ...options,
+    appId: server.appId,
+    config: server.config,
+    credentialRefs: server.credentialRefs,
+    resolvedCredentials: await borrowedLogin(input),
+  });
   savedServerCache.set(key, {
     expiresAt: nowMs() + DISCOVERY_CACHE_MS,
     result,
@@ -181,39 +224,24 @@ export async function discoverSavedMcpServerTools(
   return result;
 }
 
-async function discoverWithEmployeeLogin(
+/** The first active attached employee's login, when the server needs one. */
+async function borrowedLogin(
   input: Parameters<typeof discoverSavedMcpServerTools>[0],
-  options: McpToolDiscoveryOptions,
-): Promise<McpToolDiscoveryResult> {
+): Promise<Record<string, string> | undefined> {
   const { server } = input;
-  const target: McpToolDiscoveryTarget = {
-    appId: server.appId,
-    name: server.name,
-    transportConfig: server.config,
-    credentialRefs: server.credentialRefs,
-    networkHosts: server.networkHosts,
-    sandboxProfileId: server.sandboxProfileId,
-  };
   if (
     server.transport === 'stdio_template' ||
     server.credentialRefs.length === 0
   ) {
-    return discoverMcpServerTools(target, options);
+    return undefined;
   }
-  const activeAgentIds = new Set(await input.listActiveAgentIds());
+  const activeAgentIds = await input.listActiveAgentIds();
   const bindings = await input.mcpServers.listAgentBindingsForAgents({
     appId: server.appId,
-    agentIds: [...activeAgentIds],
+    agentIds: activeAgentIds,
   });
   const lender = bindings.find(
     (binding) => binding.serverId === server.id && binding.status === 'active',
   );
-  if (!lender) return empty('needs_login');
-  return discoverMcpServerTools(
-    {
-      ...target,
-      credentialEnv: await input.resolveCredentialEnv(lender.agentId),
-    },
-    options,
-  );
+  return lender ? input.resolveCredentialEnv(lender.agentId) : undefined;
 }

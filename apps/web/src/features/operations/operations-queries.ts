@@ -157,6 +157,56 @@ export function mcpServerToolsQuery(serverId: string) {
   });
 }
 
+export type McpCredentialRef = {
+  name: string;
+  target: 'env' | 'header';
+  key: string;
+};
+
+export type McpToolPreviewInput = {
+  transport: 'http' | 'sse';
+  url: string;
+  credentialRefs: McpCredentialRef[];
+};
+
+/** Lists a server's tools before it is connected. Nothing is stored. */
+export function mcpToolPreviewQuery(input: McpToolPreviewInput) {
+  return queryOptions({
+    // The address can hold private parameters, so the result is never kept.
+    queryKey: [...operationsQueryKeys.all, 'mcp-tool-preview', input] as const,
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+    queryFn: async ({ signal }): Promise<McpToolDiscovery> => {
+      const response = await browserFetch(
+        '/ui/api/mcp-servers/discover-tools',
+        {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: {
+            'content-type': 'application/json',
+            ...browserCsrfHeader(),
+          },
+          body: JSON.stringify({
+            transport: input.transport,
+            config: { transport: input.transport, url: input.url },
+            credentialRefs: input.credentialRefs,
+          }),
+          signal,
+        },
+      );
+      if (!response.ok)
+        throw new Error(
+          await errorMessage(
+            response,
+            "Gantry could not list this server's tools. Try again.",
+          ),
+        );
+      return (await response.json()) as McpToolDiscovery;
+    },
+  });
+}
+
 export async function saveMcpServerAllowedTools(
   serverId: string,
   allowedToolPatterns: string[],
