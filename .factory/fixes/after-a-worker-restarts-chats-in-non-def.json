@@ -2,6 +2,12 @@
   "base": "8ce1a4127af83eb9a4a82949ea8ce1b9663fcc8f",
   "branch": "fix/after-a-worker-restarts-chats-in-non-def",
   "done_when": "A restarted worker reloads routes for every app it serves, and a recovered turn in a non-default app is processed; a Postgres test covers restart with a non-default app route",
+  "drop": {
+    "at": "2026-12-22T06:38:59.071887+00:00",
+    "because": "Owner agreed to drop: stopped for weeks, pull request closed or superseded, main has moved on.",
+    "by": "Ashirwad Shetye <ashirwad.shetye@caw.tech> 1797921539 +0530",
+    "status": "fixing"
+  },
   "kind": "fix",
   "review": {
     "commit": "36c2ce0251ecbda977c9db35bbeed2ea5acb37a5",
@@ -32,7 +38,7 @@
     "status": "blocked",
     "tree": "4d7ab423dd0843a30361b873d1b32bd4969106d6d9826a024eedbe8c949ebd5c"
   },
-  "status": "fixing",
+  "status": "dropped",
   "steps": [
     {
       "at": "2026-09-29T16:36:26+00:00",
@@ -45,6 +51,10 @@
     {
       "at": "2026-09-29T18:50:12+00:00",
       "step": "review"
+    },
+    {
+      "at": "2026-12-22T06:38:59.072027+00:00",
+      "step": "drop"
     }
   ],
   "why": "After a worker restarts, chats in non-default apps lose their routes, so recovered turns for those apps are silently skipped"
