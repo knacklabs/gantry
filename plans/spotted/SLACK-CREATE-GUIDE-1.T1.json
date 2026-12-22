@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/core/test/e2e/onboarding-workspace.postgres.e2e.test.ts\t\"keeps a connect intent through recent reauthentication\" and local-session-renewal fail on the base commit too (timeouts).",
+      "kind": "bug",
+      "path": "apps/core/test/e2e/onboarding-workspace.postgres.e2e.test.ts",
+      "line": 1,
+      "text": "\"keeps a connect intent through recent reauthentication\" and local-session-renewal fail on the base commit too (timeouts).",
+      "from": "worker",
+      "item": "SLACK-CREATE-GUIDE-1/T1",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}
