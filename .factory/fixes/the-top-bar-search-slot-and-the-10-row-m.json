@@ -7,6 +7,11 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
+  "land": {
+    "rounds": 0,
+    "stop": null
+  },
+  "round": 1,
   "scope": [
     "apps/core/test/e2e/console-data.postgres.e2e.test.ts",
     "apps/core/test/e2e/console-tables.postgres.e2e.test.ts",
@@ -14,13 +19,25 @@
     "apps/web/src/ui/compositions/data-table.tsx",
     "apps/web/src/ui/compositions/table-frame.tsx"
   ],
-  "status": "started",
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-22T11:09:26.651540+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-22T11:09:40.802012+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
+  "stuck": {
+    "close": null,
+    "head": "2726b20ccb71fe6e73e3c1fb6045882cba551e09",
+    "keys": {},
+    "round": null
+  },
   "touch_tracking": true,
-  "why": "The top-bar search slot and the 10-row minimum height already exist, so only an option to show all rows and the Models page itself need to change."
+  "why": "The top-bar search slot and the 10-row minimum height already exist, so only an option to show all rows and the Models page itself need to change.",
+  "worker": "claude"
 }
