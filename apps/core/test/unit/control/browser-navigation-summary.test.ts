@@ -13,6 +13,7 @@ const storage = vi.hoisted(() => ({
     mcpServers: { listServers: vi.fn(), summarizeNavigation: vi.fn() },
     skills: { listSkills: vi.fn(), summarizeNavigation: vi.fn() },
     modelCredentials: {},
+    ownerAttention: { countOpen: vi.fn() },
   },
 }));
 
@@ -69,8 +70,12 @@ beforeEach(() => {
   storage.repositories.mcpServers.summarizeNavigation.mockReset();
   storage.repositories.skills.listSkills.mockReset();
   storage.repositories.skills.summarizeNavigation.mockReset();
+  storage.repositories.ownerAttention.countOpen.mockReset();
 });
 
+// Test audit: extends the summary owner with the open attention count, which
+// drives the Waiting on you sidebar badge; a dropped or wrong-app count hides
+// stuck employees from the owner. No new seam.
 it('returns one redacted, app-scoped navigation summary', async () => {
   activeSession.mockResolvedValue({ appId: 'app:one', role: 'administrator' });
   browserRoleAllowsScope.mockReturnValue(true);
@@ -92,6 +97,7 @@ it('returns one redacted, app-scoped navigation summary', async () => {
     { health: 'missing' },
     { health: 'disabled' },
   ]);
+  storage.repositories.ownerAttention.countOpen.mockResolvedValue(2);
   const res = response();
 
   await handleBrowserNavigationSummary(
@@ -111,6 +117,10 @@ it('returns one redacted, app-scoped navigation summary', async () => {
     mcpServers: { active: 1, disabled: 1 },
     skills: { installed: 3 },
     modelProviders: { ready: 1, missing: 1, disabled: 1 },
+    attention: { open: 2 },
+  });
+  expect(storage.repositories.ownerAttention.countOpen).toHaveBeenCalledWith({
+    appId: 'app:one',
   });
 });
 
@@ -142,6 +152,7 @@ it('returns only a viewer-safe Skills navigation count', async () => {
     storage.repositories.mcpServers.summarizeNavigation,
   ).not.toHaveBeenCalled();
   expect(listProviders).not.toHaveBeenCalled();
+  expect(storage.repositories.ownerAttention.countOpen).not.toHaveBeenCalled();
 });
 
 it('does not leak navigation counts without a session', async () => {

@@ -8,6 +8,7 @@ import { PageHeader } from '../../../ui/compositions/page-header';
 import { PageState } from '../../../ui/compositions/page-state';
 import { Panel } from '../../../ui/compositions/panel';
 import { AgentDetailReadState } from '../../agents/detail/agent-detail-read-state';
+import { navigationSummaryQuery } from '../../navigation/navigation-summary-query';
 import {
   conversationsQuery,
   diagnosticsQuery,
@@ -22,6 +23,8 @@ export function OverviewRoute() {
   const questions = useQuery(questionsQuery);
   const conversations = useQuery(conversationsQuery);
   const diagnostics = useQuery(diagnosticsQuery);
+  const summary = useQuery(navigationSummaryQuery);
+  const openAttention = summary.data?.attention?.open;
 
   return (
     <PageContainer>
@@ -32,7 +35,7 @@ export function OverviewRoute() {
 
       <section
         aria-label="Workspace activity"
-        className="grid gap-4 md:grid-cols-3"
+        className="grid gap-4 md:grid-cols-2 xl:grid-cols-4"
       >
         {conversations.isSuccess ? (
           <MetricTile
@@ -62,6 +65,26 @@ export function OverviewRoute() {
           />
         ) : (
           <AgentDetailReadState label="questions" query={questions} />
+        )}
+        {openAttention !== undefined ? (
+          <MetricTile
+            label={
+              <span className="text-text-secondary">Needs your attention</span>
+            }
+            value={openAttention}
+            detail={
+              <Link
+                className="inline-flex min-h-6 items-center gap-1 font-medium text-text no-underline hover:underline pointer-coarse:min-h-11"
+                search={{ kind: 'all' }}
+                to="/interactions"
+              >
+                Review stuck items
+                <ArrowRight size={14} aria-hidden="true" />
+              </Link>
+            }
+          />
+        ) : summary.isSuccess ? null : (
+          <AgentDetailReadState label="stuck items" query={summary} />
         )}
       </section>
 

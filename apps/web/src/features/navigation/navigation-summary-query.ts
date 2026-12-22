@@ -12,6 +12,8 @@ export type NavigationSummary = {
   mcpServers?: { active: number; disabled: number };
   modelProviders?: { ready: number; missing: number; disabled: number };
   skills: { installed: number };
+  /** Open items employees are stuck on. Administrators only. */
+  attention?: { open: number };
 };
 
 export const navigationSummaryQuery = queryOptions({

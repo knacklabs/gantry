@@ -279,6 +279,15 @@ function navigationCountDetails(item: string, summary?: NavigationSummary) {
       ],
     };
   }
+  if (item === '/interactions' && summary.attention?.open) {
+    const open = summary.attention.open;
+    return {
+      count: open,
+      lines: [
+        `${open} stuck item${open === 1 ? '' : 's'} need${open === 1 ? 's' : ''} you`,
+      ],
+    };
+  }
   if (item === '/skills') {
     const installed = summary.skills.installed;
     return {
