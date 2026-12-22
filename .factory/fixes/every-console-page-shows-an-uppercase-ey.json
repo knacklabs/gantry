@@ -7,6 +7,11 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
+  "land": {
+    "rounds": 0,
+    "stop": null
+  },
+  "round": 1,
   "scope": [
     "apps/core/test/e2e/console-data.postgres.e2e.test.ts",
     "apps/core/test/e2e/console-page-headers.postgres.e2e.test.ts",
@@ -15,13 +20,25 @@
     "apps/web/src/features/runtime/routes/models-route.tsx",
     "apps/web/src/ui/compositions/page-header.tsx"
   ],
-  "status": "started",
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-22T08:47:15.741118+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-22T08:47:38.493127+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
+  "stuck": {
+    "close": null,
+    "head": "42779d0a76fe8a56e4d013e15e8ec3821a0bb953",
+    "keys": {},
+    "round": null
+  },
   "touch_tracking": true,
-  "why": "Every console page shows an uppercase eyebrow above its subtext though the top bar already shows the title, the Runtime and Settings pages show a nested breadcrumb, and the Models page has no fixed-height table that scrolls inside."
+  "why": "Every console page shows an uppercase eyebrow above its subtext though the top bar already shows the title, the Runtime and Settings pages show a nested breadcrumb, and the Models page has no fixed-height table that scrolls inside.",
+  "worker": "claude"
 }
