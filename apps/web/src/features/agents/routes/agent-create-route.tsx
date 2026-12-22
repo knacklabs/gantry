@@ -1,6 +1,7 @@
 // forge-ui-ignore bold-text: existing headings predate this fix; restyling the create page is outside this cleanup.
 // forge-ui-ignore spacing-scale: the five padding values predate this fix and preserve the current layout.
 
+import { zodResolver } from '@hookform/resolvers/zod';
 import {
   useInfiniteQuery,
   useMutation,
@@ -10,6 +11,7 @@ import {
 import { useNavigate } from '@tanstack/react-router';
 import { ArrowRight, X } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
+import { useForm } from 'react-hook-form';
 
 import {
   browserCsrfHeader,
@@ -52,7 +54,14 @@ import {
   slackAppManifestQuery,
   verifyConversationApprovers,
 } from '../../channel-accounts/channel-account-queries';
-import { SlackAppSetup } from '../../channel-accounts/slack-setup/slack-app-setup';
+import {
+  SlackAppSetup,
+  SlackTokenFields,
+} from '../../channel-accounts/slack-setup/slack-app-setup';
+import {
+  slackCredentialsSchema,
+  type SlackCredentials,
+} from '../../channel-accounts/slack-setup/slack-tokens';
 import { AgentConversationPicker } from '../components/agent-conversation-picker';
 import { AgentRoleSelector } from '../components/agent-role-selector';
 import { AgentModelSelect } from '../components/agent-model-select';
@@ -61,6 +70,9 @@ import {
   RoleEditorDialog,
   type RoleEditorTarget,
 } from '../components/role-editor-dialog';
+
+// This route stores tokens as new secrets, so secret names are refused.
+const slackCredentials = slackCredentialsSchema({ allowSecretRefs: false });
 
 export function AgentCreateRoute() {
   const navigate = useNavigate({ from: '/agents/new' });
@@ -115,8 +127,12 @@ export function AgentCreateDialog({
   const [providerAccountId, setProviderAccountId] = useState('');
   // Null until someone picks a provider, so the default can follow the loaded accounts.
   const [providerId, setProviderId] = useState<string | null>(null);
-  const [accountLabel, setAccountLabel] = useState('');
   const [credentials, setCredentials] = useState<Record<string, string>>({});
+  const slackForm = useForm<SlackCredentials>({
+    mode: 'onChange',
+    resolver: zodResolver(slackCredentials),
+    defaultValues: { appToken: '', botToken: '' },
+  });
   const [conversationId, setConversationId] = useState('');
   const [memoryScope, setMemoryScope] = useState<
     'conversation' | 'agent' | 'app'
@@ -182,17 +198,19 @@ export function AgentCreateDialog({
     },
   });
   const saveAccount = useMutation({
-    mutationFn: () =>
+    mutationFn: (values: Record<string, string>) =>
       createChannelAccount({
         agentId: agentId!,
         providerId: chosenProviderId,
-        label: accountLabel,
-        credentials,
+        label: name.trim(),
+        credentials: values,
       }),
     onSuccess: ({ account }) => {
       void queryClient.invalidateQueries({
         queryKey: channelAccountQueryKeys.all,
       });
+      setCredentials({});
+      slackForm.reset();
       setProviderAccountId(account.id);
       setConversationId('');
       setStep('conversation');
@@ -277,22 +295,21 @@ export function AgentCreateDialog({
   );
   const providerList = providers.data?.providers ?? [];
   // Slack has the guided setup, so it is chosen when the employee has no account yet.
+  const slackAvailable = providerList.some(
+    (provider) => provider.id === 'slack' && provider.status === 'available',
+  );
   const chosenProviderId =
     providerId ??
-    (accounts.isSuccess &&
-    !ownedAccounts.length &&
-    providerList.some(
-      (provider) => provider.id === 'slack' && provider.status === 'available',
-    )
+    (accounts.isSuccess && !ownedAccounts.length && slackAvailable
       ? 'slack'
       : '');
+  const isSlack = chosenProviderId === 'slack';
   const selectedProvider = providerList.find(
     (provider) => provider.id === chosenProviderId,
   );
   const slackManifest = useQuery({
     ...slackAppManifestQuery(agentId ?? ''),
-    enabled:
-      step === 'account' && chosenProviderId === 'slack' && Boolean(agentId),
+    enabled: step === 'account' && isSlack && Boolean(agentId),
   });
   const selectedAccountProvider = (providers.data?.providers ?? []).find(
     (provider) => provider.id === selectedAccount?.providerId,
@@ -315,33 +332,17 @@ export function AgentCreateDialog({
       verifyApprovers.data?.verification.validUserIds ?? [],
       currentApproverIds(),
     );
-  const credentialFields = (
-    <>
-      <TextField
-        id="channel-account-label"
-        label="Account label"
-        placeholder="Acme Slack · Support bot"
-        value={accountLabel}
-        onChange={(event) => setAccountLabel(event.target.value)}
-      />
-      {selectedProvider?.credentialKeys.map((key) => (
-        <TextField
-          id={`channel-credential-${key}`}
-          key={key}
-          label={formatCredentialLabel(key)}
-          placeholder="Enter value"
-          type="password"
-          value={credentials[key] ?? ''}
-          onChange={(event) =>
-            setCredentials((current) => ({
-              ...current,
-              [key]: event.target.value,
-            }))
-          }
-        />
-      ))}
-    </>
-  );
+  const submitAccount = isSlack
+    ? slackForm.handleSubmit(({ appToken, botToken }) =>
+        saveAccount.mutate({
+          app_token: appToken.trim(),
+          bot_token: botToken.trim(),
+        }),
+      )
+    : (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        saveAccount.mutate(credentials);
+      };
   const stepOrder = [
     'base',
     'sources',
@@ -536,9 +537,9 @@ export function AgentCreateDialog({
                       onClick={() => {
                         setProviderAccountId('');
                         setConversationId('');
-                        setProviderId('');
-                        setAccountLabel('');
+                        setProviderId(slackAvailable ? 'slack' : '');
                         setCredentials({});
+                        slackForm.reset();
                       }}
                     >
                       Add another account
@@ -577,15 +578,18 @@ export function AgentCreateDialog({
                 </div>
               ) : null}
               {!providerAccountId ? (
-                <div className="grid gap-3 rounded-lg border border-border bg-surface-muted p-4">
-                  <div>
-                    <h3 className="m-0 text-sm font-semibold">
-                      Add a channel account
-                    </h3>
-                    <p className="mt-1 mb-0 text-xs text-text-secondary">
-                      The account is owned by {name || 'this AI employee'}.
-                    </p>
-                  </div>
+                <form
+                  aria-labelledby="channel-account-add-title"
+                  className="grid gap-3 rounded-lg border border-border bg-surface-muted p-4"
+                  noValidate
+                  onSubmit={submitAccount}
+                >
+                  <h3
+                    className="m-0 text-sm font-semibold"
+                    id="channel-account-add-title"
+                  >
+                    Add a channel account for {name}
+                  </h3>
                   <label className="grid content-start gap-1.5 text-xs font-semibold text-text">
                     Provider
                     <select
@@ -611,7 +615,7 @@ export function AgentCreateDialog({
                       ))}
                     </select>
                   </label>
-                  {chosenProviderId === 'slack' ? (
+                  {isSlack ? (
                     <SlackAppSetup
                       createUrl={slackManifest.data?.createUrl ?? null}
                       missingLinkMessage={
@@ -637,10 +641,28 @@ export function AgentCreateDialog({
                       botName={name}
                       connected={false}
                     >
-                      {credentialFields}
+                      <SlackTokenFields
+                        form={slackForm}
+                        idPrefix="channel-slack"
+                      />
                     </SlackAppSetup>
                   ) : (
-                    credentialFields
+                    selectedProvider?.credentialKeys.map((key) => (
+                      <TextField
+                        id={`channel-credential-${key}`}
+                        key={key}
+                        label={formatCredentialLabel(key)}
+                        placeholder="Enter value"
+                        type="password"
+                        value={credentials[key] ?? ''}
+                        onChange={(event) =>
+                          setCredentials((current) => ({
+                            ...current,
+                            [key]: event.target.value,
+                          }))
+                        }
+                      />
+                    ))
                   )}
                   {selectedProvider?.status === 'setup_only' ? (
                     <p className="m-0 rounded-md border border-status-attention/40 bg-status-attention-soft p-3 text-xs text-status-attention">
@@ -652,14 +674,14 @@ export function AgentCreateDialog({
                     disabled={
                       saveAccount.isPending ||
                       !chosenProviderId ||
-                      !accountLabel.trim() ||
-                      (selectedProvider?.credentialKeys ?? []).some(
-                        (key) => !credentials[key]?.trim(),
-                      )
+                      (isSlack
+                        ? !slackForm.formState.isValid
+                        : (selectedProvider?.credentialKeys ?? []).some(
+                            (key) => !credentials[key]?.trim(),
+                          ))
                     }
-                    type="button"
+                    type="submit"
                     variant="secondary"
-                    onClick={() => saveAccount.mutate()}
                   >
                     {saveAccount.isPending ? 'Saving account…' : 'Save account'}
                   </Button>
@@ -668,7 +690,7 @@ export function AgentCreateDialog({
                       {saveAccount.error.message}
                     </p>
                   ) : null}
-                </div>
+                </form>
               ) : (
                 <p className="m-0 rounded-[7px] border border-border bg-surface-muted p-[13px] text-xs leading-[1.45] text-text-secondary">
                   <strong className="block text-text">
