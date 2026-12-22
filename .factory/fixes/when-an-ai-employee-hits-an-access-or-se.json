@@ -1,11 +1,12 @@
 {
   "accounting_since": "2026-12-22T09:14:37.422000+00:00",
+  "allow_large": "The neutral wording must replace admin/approver instructions in each of the 7 places that reach the agent, plus the tests pinning that text; it is one wording change.",
   "base": "7641af7e349b8dd8058bd5253744d294f5090046",
   "branch": "fix/when-an-ai-employee-hits-an-access-or-se",
   "done_when": "When an employee hits an access or setup gap, its tool errors and prompt no longer tell it to ask an admin or approver, and the system rules tell it to answer the chat user only with a neutral line like I cannot do that yet, I have let the team know.",
   "fix_kind": "backend",
   "fix_kind_explicit": true,
-  "human_touches": 0,
+  "human_touches": 1,
   "kind": "fix",
   "scope": [
     "apps/core/src/application/agents/prompt-profile-service.ts",
@@ -26,20 +27,10 @@
       "step": "start"
     }
   ],
-  "stop": {
-    "at": "2026-12-22T09:14:36.738655+00:00",
-    "predicted_files": [
-      "apps/core/src/application/agents/prompt-profile-service.ts",
-      "apps/core/src/jobs/ipc-admin-authorization.ts",
-      "apps/core/src/runner/mcp/context.ts",
-      "apps/core/src/runner/mcp/tools/admin-permissions.ts",
-      "apps/core/src/runner/mcp/tools/service-browser-guidance.ts",
-      "apps/core/src/runner/mcp/tools/service.ts",
-      "apps/core/src/runner/mcp/tools/settings.ts"
-    ],
-    "question": "Allow this fix to change 7 code files: apps/core/src/application/agents/prompt-profile-service.ts, apps/core/src/jobs/ipc-admin-authorization.ts, apps/core/src/runner/mcp/context.ts, apps/core/src/runner/mcp/tools/admin-permissions.ts, apps/core/src/runner/mcp/tools/service-browser-guidance.ts, apps/core/src/runner/mcp/tools/service.ts, apps/core/src/runner/mcp/tools/settings.ts?",
-    "wait_id": "b22c21a5-15f7-4f7e-abeb-75b5129f7f08"
-  },
+  "touch_ids": [
+    "54d20a682eb39d5dd796887e"
+  ],
   "touch_tracking": true,
+  "touches": 1,
   "why": "When an AI employee hits an access or setup gap, its prompt and tool errors tell it to ask a configured approver or admin, so it passes that instruction on to the chat user."
 }
