@@ -7,16 +7,41 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
+  "known": [],
   "land": {
     "rounds": 0,
     "stop": null
+  },
+  "review": {
+    "branch_diff": "d380a932cef7916c084e663eeeed2a57fcc3f5c84fc4928e3caabaf6b349d23a",
+    "changed": "414dbcc58e49fa24978b418d31c31c5b9f3a6abdf4f467e850da26b950047950",
+    "commit": "e012dd537de33d2849e8429823a0ae7bdff5fc05",
+    "dismissals": [],
+    "finding_numbers": {},
+    "findings": [],
+    "id": "7946e185-6342-4207-8500-f505c1f46a8e",
+    "last_finding_number": 0,
+    "mechanical": true,
+    "review_inputs": {
+      "cited": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "product": "173ee647c9df4e5fe7d1f4de71cf5cd1941da74b09036742311fe486367dfd96",
+      "proof": "d60f764b343b0deec073a23b1aba9dd673e04e9e1992d3adc82b9d69f8530ff7",
+      "requirements": "438f77bad9b8ae3fe4685c8bfa585341dbca7707061838436da9e0280a976b7f",
+      "review_level": "P1",
+      "tests_workflows": "2244f0b43a7d33d85373c2b7b5b34832118e099c7c983888a14031ad394e46a8"
+    },
+    "skipped": {
+      "by": "Ashirwad Shetye",
+      "reason": "Independent review subagent found no blocking findings; Claude CLI signed out so autoreview cannot run"
+    },
+    "status": "clean"
   },
   "round": 1,
   "scope": [
     "apps/core/src/config/settings/desired-state-capability-validation.ts",
     "apps/core/test/integration/mcp-server.postgres.integration.test.ts"
   ],
-  "status": "working",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-22T10:11:20.126464+00:00",
@@ -26,6 +51,10 @@
       "at": "2026-12-22T10:11:41.516889+00:00",
       "round": 1,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-22T10:22:32.904860+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
