@@ -8,12 +8,12 @@
 - Each person shows their role (for example approver or member), which AI employees they work with, which channels they use, and when they were last active. (Source: owner request, 22 December 2026: "show who are they like approver and for which agent and give actual useful info")
 - The table has five columns: Person, Role, AI employees, Channels and Last active.
   - Role says "Approver" with the AI employees it applies to, for example "for Donna and Harvey", or "Member".
-  - Channels show the chat app and the channel name, for example "Slack" and "support-escalations", or "Direct message".
+  - Channels show the chat app, the workspace, and the channel or group name, for example "Slack · KnackLabs · #gantry-full-test-1". A private group shows its group name, and a one-to-one chat shows "Direct message". (Source: owner request, 22 December 2026: "also show which channel/group in the channel provider". Gantry already stores all three: the workspace name of each connected chat account, and the name and type of each channel.)
   - Last active is when the person last wrote in a channel with an AI employee, for example "12 minutes ago".
 - A person is an approver for an AI employee when they are an approver in a channel where that employee works. In the other channels they are a member.
 - People who signed in to the Console but never wrote to an AI employee still show, as Member, with no AI employees or channels yet.
 - You can filter by role (Approver or Member) and by chat app. Search finds a person by their name, an AI employee's name or a channel name.
-- Opening a person shows one row per AI employee and channel, with their role there and when they last wrote there. Each AI employee name opens that employee's page. Their chat accounts and the person ID are still shown.
+- Opening a person shows one row per AI employee and channel, with the chat app, workspace and channel or group name, their role there and when they last wrote there. Each AI employee name opens that employee's page. Their chat accounts and the person ID are still shown.
 - The local console account is only hidden. Signing in to the Console works as before.
 - AI employees stay on the Roster page. If you open an old People link for an AI employee, the page says the person was not found.
 - The public People API (the one for scripts and the SDK) does not change.
@@ -28,7 +28,7 @@ The People page lists every identity record, so AI employees, Local console and 
 
 1. **The People page shows no AI employees, no Local console and no leftover slack row.**
 2. **Each person row shows a role such as Approver or Member, and the AI employees that role applies to.**
-3. **Each person row shows the channels where they talk to AI employees, with the provider name, and when they were last active.**
+3. **Each person row shows the channels or groups where they talk to AI employees, with the chat app and workspace name, and when they were last active.**
 4. **Opening a person shows the same information in full, including each approver role per employee and channel.**
 5. **A person who is an approver in no channel still appears, with the role shown as Member.**
 
@@ -82,9 +82,9 @@ Risks: none
   1. Participations: `conversation_participants` for the page's `user_id`s with `status = 'active'`, keeping the newest `updated_at` per person and conversation.
   2. Approver roles: `conversation_approvers` for the page's `person_id`s. Rows with no `person_id` are never read.
   3. Employees: for all conversations from steps 1 and 2, `conversation_installs` with `status = 'active'`, joined to `agents` with `status <> 'offboarded'`. Keep one entry per conversation and employee, and ignore `thread_id`.
-  4. Channels: `conversations` joined to `provider_accounts`, for `title`, `kind` and `provider_id`.
+  4. Channels: `conversations` joined to `provider_accounts`, for `title`, `kind`, `provider_id` and the workspace name `provider_accounts.label` (for example "KnackLabs").
 - `PersonRecord` gets two optional fields, set only on this path:
-  - `work?: Array<{ agentId; agentName; providerId; conversationTitle: string | null; conversationKind; role: 'approver' | 'member'; lastActiveAt: string | null }>`.
+  - `work?: Array<{ agentId; agentName; providerId; conversationTitle: string | null; conversationKind; workspaceName: string | null; role: 'approver' | 'member'; lastActiveAt: string | null }>`.
     - There is one entry per conversation and active employee.
     - `role` is `'approver'` when the person has an approver row for that conversation.
     - `lastActiveAt` is that conversation's participant `updated_at`, or `null` when there is none (an approver who never wrote there).
@@ -93,7 +93,7 @@ Risks: none
 - `browser-people.ts` keeps every field it returns today, and adds:
   - `role`: `'approver'` if any `work` entry is an approver, else `'member'`;
   - `lastActiveAt`;
-  - `work`: entries `{ agentId, agentName, providerId, providerLabel, channelName, role, lastActiveAt }`. `providerLabel` is `getProvider(providerId)?.label ?? providerId`. `channelName` is "Direct message" for `conversationKind = 'direct'`, else `conversationTitle ?? 'Unnamed channel'`;
+  - `work`: entries `{ agentId, agentName, providerId, providerLabel, workspaceName, channelName, channelKind, role, lastActiveAt }`. `providerLabel` is `getProvider(providerId)?.label ?? providerId`. `channelName` is "Direct message" for `conversationKind = 'direct'`, else `conversationTitle ?? 'Unnamed channel'`;
   - `providerLabel` on each alias: the registry label, "Console sign-in" for `oidc`, else the raw provider.
   - It adds no chat-app user id (`externalUserId`, `external_user_id`, `sender_user_id`) and no conversation id.
 - `apps/web/src/features/people/people-queries.ts`: `BrowserPersonDirectoryItem` gets the same fields.
@@ -138,7 +138,7 @@ Risks: none
      - T1: end-to-end, a new case "item 2 shows Approver for the employees the role applies to". Search for the approver's name first. The approver's table row shows "Approver", "for <Employee A> and <Employee B>" and both employee chips. Clicking a chip opens `/agents/<agentId>`.
 
 3. Channels and last active in each row (T2).
-   - **Channels:** one line per distinct `providerLabel` and `channelName`. The chat app name is in mono, then the channel name with a `Hash` icon, or `MessageCircle` for "Direct message", as `channel-pill.tsx` does. Show "No channels yet" when there are none. Make it one reusable `PersonChannels` component in `apps/web/src/features/people/components/`.
+   - **Channels:** one line per distinct `providerLabel`, `workspaceName` and `channelName`, read as "Slack · KnackLabs · #gantry-full-test-1". The chat app name is in mono, then the workspace name (left out when null), then the channel or group name with a `Hash` icon, or `MessageCircle` for "Direct message", as `channel-pill.tsx` does. Show "No channels yet" when there are none. Make it one reusable `PersonChannels` component in `apps/web/src/features/people/components/`.
    - **Last active:** a relative time ("12 minutes ago", "Yesterday") from `Intl.RelativeTimeFormat`, with the local date under it, or "Not yet" for `null`. Put the formatting in one helper, `formatLastActive`, in `apps/web/src/features/people/people-format.ts`. The column sorts with `null` last.
    - The Provider filter becomes "Channel provider". Its options are the distinct `providerLabel`s in `work`. It keeps rows that have a matching `work` entry. In `people-search.ts`, `sort` gets `'lastActiveAt'`. Search also matches channel names.
    - **Tests.**
@@ -227,3 +227,4 @@ New moving parts: none
 - Ruling: "Gantry person ID" stays on the person page - it is how an administrator names a person in support or merge work, and the existing end-to-end case checks it.
 - Ruling: PEOPLE-UI-1's criterion "Service-kind Persons link to their agent detail" no longer applies - this story removes service people from the People page at the owner's request, and AI employees are managed on the Roster. Its other criteria (person detail, aliases, offboarding, accessibility) still stand. This story does not edit `plans/roadmap.json`; PEOPLE-UI-1 can be reworded when it is picked up.
 - Ruling: the default sort stays by name - that is today's behaviour. Last active is one click away, and sorting by it puts people who never wrote last.
+- Ruling: rows show the workspace name from `provider_accounts.label` and keep `conversations.kind` as `channelKind` so a group (`kind = 'group'`) shows its own name with the group icon, a channel shows `#name`, and a direct chat shows "Direct message" - owner asked on 22 December 2026 to "show which channel/group in the channel provider"; the item 3 integration and end-to-end checks also assert the workspace name. The design mockup shows channel names; builders add the workspace name in the same line without a new design.
