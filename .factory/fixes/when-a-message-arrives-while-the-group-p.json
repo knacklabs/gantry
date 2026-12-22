@@ -1,0 +1,23 @@
+{
+  "accounting_since": "2026-12-22T08:47:30.690289+00:00",
+  "base": "5a001fe0b150769a4d7f8df03a55f0b449afa0e4",
+  "branch": "fix/when-a-message-arrives-while-the-group-p",
+  "done_when": "A message admitted while the group run is idle-waiting makes that run close at once and start a new run that answers the message, instead of waiting for the idle timeout.",
+  "fix_kind": "backend",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "scope": [
+    "apps/core/src/runtime/group-queue.ts",
+    "apps/core/test/unit/runtime/group-queue.test.ts"
+  ],
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-22T08:47:30.666442+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true,
+  "why": "When a message arrives while the group previous run is still alive but idle-waiting, the queue only sets pendingMessages, and nothing closes the idle runner, so the reply waits until the 30 minute idle timeout."
+}
