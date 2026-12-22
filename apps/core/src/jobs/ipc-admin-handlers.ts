@@ -355,19 +355,25 @@ const requestOnlyCapabilityHandler: TaskHandler = async (context) => {
   const owner = { appId: data.appId as never, agentId, conversationId: requestedTargetJid, agentReason: parsed.review.reason };
   if (typeof deps.requestPermissionApproval !== 'function' || typeof deps.sendMessage !== 'function') { await recordForOwner({ ...owner, event: { kind: 'approval_not_delivered', cause: 'no_approval_surface', requestKind: parsed.review.toolName } }); reject(OWNER_ATTENTION_AGENT_REJECT, 'preflight_failed'); return; }
   let review = parsed.review;
-  let catalogProblem: Awaited<ReturnType<typeof missingReviewedCapabilityCatalogEntry>>;
+  const refuseForOwner = async (refusal: McpCapabilityRefusal) => {
+    await recordForOwner({ ...owner, event: { kind: 'access_refused', refusal: refusal.reason, serverId: refusal.serverId, serverName: refusal.serverName, tools: refusal.tools } });
+    reject(OWNER_ATTENTION_AGENT_REJECT, 'invalid_request');
+  };
   try {
     review = await attachReviewedMcpCapabilityCandidate({ deps, appId: data.appId as never, agentId: agentId as never, conversationId: approvalRoute.conversationId, threadId: data.authThreadId, review });
-    const jobConflict = await jobLocalCliCapabilityConflict({ deps, jobId: data.jobId, review });
-    if (jobConflict) { reject(jobConflict, 'wrong_capability_lane'); return; }
+  } catch (err) {
+    if (err instanceof McpCapabilityRefusal) { await refuseForOwner(err); return; }
+    reject(err instanceof Error ? err.message : 'Invalid MCP capability proposal.', 'invalid_request');
+    return;
+  }
+  const jobConflict = await jobLocalCliCapabilityConflict({ deps, jobId: data.jobId, review });
+  if (jobConflict) { reject(jobConflict, 'wrong_capability_lane'); return; }
+  let catalogProblem: Awaited<ReturnType<typeof missingReviewedCapabilityCatalogEntry>>;
+  try {
     catalogProblem = await missingReviewedCapabilityCatalogEntry({ deps, appId: data.appId as string, agentId, conversationId: approvalRoute.conversationId, threadId: data.authThreadId, review });
   } catch (err) {
-    if (err instanceof McpCapabilityRefusal) {
-      await recordForOwner({ ...owner, event: { kind: 'access_refused', refusal: err.reason, serverId: err.serverId, serverName: err.serverName, tools: err.tools } });
-      reject(OWNER_ATTENTION_AGENT_REJECT, 'invalid_request');
-      return;
-    }
-    reject(err instanceof Error ? err.message : 'Invalid MCP capability proposal.', 'invalid_request');
+    if (!(err instanceof McpCapabilityRefusal)) throw err;
+    await refuseForOwner(err);
     return;
   }
   if (catalogProblem?.conflict) { await recordForOwner({ ...owner, event: { kind: 'access_refused', refusal: 'catalog_conflict', ...catalogProblem.conflict } }); reject(OWNER_ATTENTION_AGENT_REJECT, 'invalid_request'); return; }
