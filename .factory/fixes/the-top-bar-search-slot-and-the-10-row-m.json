@@ -1,5 +1,6 @@
 {
   "accounting_since": "2026-12-22T11:09:26.686969+00:00",
+  "allow_large": "Owner asked for this exact Models screen change (all rows, viewport fill, top-bar search) and approved letting it through as a fix",
   "base": "b2513c4354a863c030a9d5c2f0dd110a9c20f813",
   "branch": "fix/the-top-bar-search-slot-and-the-10-row-m",
   "done_when": "The Models table shows every model in one table with no pager, still fills the viewport height and scrolls inside itself with at least 10 rows visible, and a top-bar search filters by model name and provider next to the Provider filter.",
