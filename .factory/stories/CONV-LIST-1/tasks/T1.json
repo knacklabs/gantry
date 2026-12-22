@@ -1,0 +1,13 @@
+{
+  "accounting_since": "2026-12-22T16:29:11.700346+00:00",
+  "branch": "task/CONV-LIST-1-T1",
+  "human_touches": 0,
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-22T16:29:11.675679+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true
+}
