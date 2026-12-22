@@ -20,6 +20,12 @@
     "start": null
   },
   "done_when": "Scheduler dispatch and ordering assertions remain strict and pass with explicit CPU fixtures covering one, two and four CPUs. Preserve the existing ten-minute Forge job limit. Keep dependency updates out of this separate draft PR and do not merge.",
+  "drop": {
+    "at": "2026-12-22T06:39:30.329949+00:00",
+    "because": "Owner agreed to drop: stopped for weeks, pull request closed or superseded, main has moved on.",
+    "by": "Ashirwad Shetye <ashirwad.shetye@caw.tech> 1797921570 +0530",
+    "status": "fixing"
+  },
   "flagged": [
     "apps/core/test/unit/runtime/task-scheduler-pgboss.test.ts"
   ],
@@ -35,7 +41,7 @@
     "status": "clean"
   },
   "round": 2,
-  "status": "fixing",
+  "status": "dropped",
   "steps": [
     {
       "at": "2026-10-30T09:22:19+00:00",
@@ -53,6 +59,10 @@
       "at": "2026-12-18T11:26:06.650366+00:00",
       "round": 2,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-22T06:39:30.330073+00:00",
+      "step": "drop"
     }
   ],
   "stuck": {
