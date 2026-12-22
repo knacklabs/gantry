@@ -332,22 +332,32 @@ export class PostgresCanonicalGraphRepository {
       .insert(pgSchema.providersPostgres)
       .values({ id: providerId, displayName: providerId })
       .onConflictDoNothing();
-    const providerAccountAgentId = await this.ensureAgent(
-      input.agentFolder || providerId,
-      input.agentFolder || providerId,
-      executor,
-    );
-    await executor
-      .insert(pgSchema.providerAccountsPostgres)
-      .values({
-        id: providerAccountId,
-        appId: CANONICAL_APP_ID,
-        agentId: providerAccountAgentId,
-        providerId,
-        externalIdentityRefJson: json({ providerId }),
-        label: providerId,
-      })
-      .onConflictDoNothing();
+    // An account that already has an owner keeps it; only a new account
+    // needs an agent, so a save never creates an agent named after the
+    // provider for an account that is already configured.
+    const [existingAccount] = await executor
+      .select({ id: pgSchema.providerAccountsPostgres.id })
+      .from(pgSchema.providerAccountsPostgres)
+      .where(eq(pgSchema.providerAccountsPostgres.id, providerAccountId))
+      .limit(1);
+    if (!existingAccount) {
+      const providerAccountAgentId = await this.ensureAgent(
+        input.agentFolder || providerId,
+        input.agentFolder || providerId,
+        executor,
+      );
+      await executor
+        .insert(pgSchema.providerAccountsPostgres)
+        .values({
+          id: providerAccountId,
+          appId: CANONICAL_APP_ID,
+          agentId: providerAccountAgentId,
+          providerId,
+          externalIdentityRefJson: json({ providerId }),
+          label: providerId,
+        })
+        .onConflictDoNothing();
+    }
     await executor
       .insert(pgSchema.conversationsPostgres)
       .values({
