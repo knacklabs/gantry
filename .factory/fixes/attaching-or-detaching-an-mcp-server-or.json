@@ -7,6 +7,11 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
+  "land": {
+    "rounds": 0,
+    "stop": null
+  },
+  "round": 1,
   "scope": [
     "apps/web/src/features/operations/routes/mcp-agent-attachments-dialog.test.tsx",
     "apps/web/src/features/operations/routes/mcp-agent-attachments-dialog.tsx",
@@ -14,13 +19,25 @@
     "apps/web/src/features/operations/routes/skill-attachments-dialog.tsx",
     "apps/web/src/features/operations/routes/skill-install-attachments.tsx"
   ],
-  "status": "started",
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-22T08:41:50.591218+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-22T08:42:03.362020+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
+  "stuck": {
+    "close": null,
+    "head": "f320754d9db3a42043b0d4c3ebc69f270d168d8a",
+    "keys": {},
+    "round": null
+  },
   "touch_tracking": true,
-  "why": "Attaching or detaching an MCP server or a skill refreshes the employee sources and capabilities but never the workflow map, so the change only shows after a page reload."
+  "why": "Attaching or detaching an MCP server or a skill refreshes the employee sources and capabilities but never the workflow map, so the change only shows after a page reload.",
+  "worker": "claude"
 }
