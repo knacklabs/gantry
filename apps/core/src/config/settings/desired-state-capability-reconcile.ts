@@ -491,6 +491,11 @@ async function configuredMcpSourceBindings(input: {
       .map(async (source) => {
         const serverId = source.id as McpServerId;
         const server = await input.repositories.mcpServers.getServer(serverId);
+        const existing = existingByServerId.get(serverId);
+        if (server?.appId === input.appId && server.status !== 'active') {
+          // A disabled server keeps its attachment; runs skip it until it is active again.
+          if (existing) return existing;
+        }
         if (
           !server ||
           server.appId !== input.appId ||
@@ -503,7 +508,6 @@ async function configuredMcpSourceBindings(input: {
           );
           return null;
         }
-        const existing = existingByServerId.get(serverId);
         return {
           id: `agent-mcp-binding:${input.agentId}:${serverId}` as never,
           appId: input.appId,
