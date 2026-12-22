@@ -1,0 +1,42 @@
+{
+  "accounting_since": "2026-12-22T16:24:59.105571+00:00",
+  "approval": {
+    "at": "2026-12-22T16:34:38.673799+00:00",
+    "by": "human-via-Claude",
+    "event": "toolu_01FMErVq2YgKdsauu71QffBc",
+    "hash": "4119d822156c971f927b3bd8bef29cb9a3e0ce694d77c974950df7ad7b2f2ddf",
+    "login": "kl-ashirwad",
+    "plan_hash": "f739670c820c988865371d93610575f59f89e7ba",
+    "read_at": "2026-12-22T16:34:19.874214+00:00",
+    "round": 2,
+    "runtime": "claude",
+    "session": "514f626f-fdd6-41b9-9194-09ada9d3bc5e"
+  },
+  "doc": "plans/FILTERS-1.md",
+  "human_touches": 1,
+  "status": "approved",
+  "steps": [
+    {
+      "at": "2026-12-22T16:24:59.040964+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-22T16:32:04.152310+00:00",
+      "step": "read"
+    },
+    {
+      "at": "2026-12-22T16:34:19.918243+00:00",
+      "step": "read"
+    },
+    {
+      "at": "2026-12-22T16:34:39.390357+00:00",
+      "step": "approved"
+    }
+  ],
+  "title": "Every page puts its filter dropdowns at the top right, beside the page's other action",
+  "touch_ids": [
+    "c5f35401c44cffbd6a4b460f"
+  ],
+  "touch_tracking": true,
+  "touches": 1
+}
