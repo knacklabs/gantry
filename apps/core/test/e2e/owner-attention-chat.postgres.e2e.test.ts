@@ -53,6 +53,7 @@ vi.mock('grammy', () => ({
 import { _setRuntimeStorageForTest } from '@core/adapters/storage/postgres/runtime-store.js';
 import { recordUndeliveredApprovalCards } from '@core/application/attention/owner-attention-service.js';
 import { OwnerAttentionService } from '@core/application/attention/owner-attention-service.js';
+import { CapabilitySecretService } from '@core/application/capability-secrets/capability-secret-service.js';
 import { asPermissionApprovalSurface } from '@core/app/bootstrap/channel-capability-ports.js';
 import { createPermissionApprovalRequester } from '@core/channels/permission-approval-requester.js';
 import { TelegramChannel } from '@core/channels/telegram/channel-adapter.js';
@@ -180,6 +181,11 @@ maybeDescribe('owner attention from the chat', () => {
   async function seedAttachedServer(input: {
     name: string;
     allowedToolPatterns: string[];
+    credentialRefs?: Array<{
+      name: string;
+      target: 'env' | 'header';
+      key: string;
+    }>;
   }): Promise<string> {
     const serverId = `mcp:${input.name}`;
     await runtime.repositories.mcpServers.saveServer({
@@ -193,7 +199,7 @@ maybeDescribe('owner attention from the chat', () => {
       config: { transport: 'http', url: 'https://example.com/mcp' },
       allowedToolPatterns: input.allowedToolPatterns,
       autoApproveToolPatterns: [],
-      credentialRefs: [],
+      credentialRefs: input.credentialRefs ?? [],
       networkHosts: [],
       createdAt: NOW,
       updatedAt: NOW,
@@ -314,6 +320,51 @@ maybeDescribe('owner attention from the chat', () => {
     return JSON.parse(fs.readFileSync(responsePath, 'utf-8'));
   }
 
+  /** The agent's mcp_list_tools call, as the tool sends it. */
+  async function listMcpTools(input: {
+    taskId: string;
+    channel: TelegramChannel;
+  }): Promise<{ ok: boolean; code?: string; error?: string; data?: unknown }> {
+    const file = writeTask({
+      type: 'mcp_list_tools',
+      taskId: input.taskId,
+      targetJid: TARGET_JID,
+      chatJid: TARGET_JID,
+      payload: {},
+      timestamp: new Date().toISOString(),
+    });
+    const claimed = runnerControl.claimRequest(AGENT_FOLDER, 'tasks', file);
+    await processTaskIpc(
+      parseTaskIpcData(claimed.raw, AGENT_FOLDER),
+      AGENT_FOLDER,
+      {
+        sendMessage: (jid, text, options) =>
+          input.channel.sendMessage(jid, text, options as never),
+        conversationRoutes,
+        registerGroup: async () => undefined,
+        syncGroups: async () => undefined,
+        getAvailableGroups: () => [],
+        writeGroupsSnapshot: async () => undefined,
+        onSchedulerChanged: () => undefined,
+        requestUserAnswer: async () => ({ answers: {} }),
+        opsRepository: runtime.ops,
+        getMcpServerRepository: () => runtime.repositories.mcpServers,
+        getCapabilitySecretRepository: () =>
+          runtime.repositories.capabilitySecrets,
+        // The server's public address check needs DNS; answer it locally.
+        mcpHostnameLookup: async () => [
+          { address: '93.184.216.34', family: 4 },
+        ],
+      } as IpcDeps,
+      ipcBaseDir,
+    );
+    const responsePath = taskIpcResponsePath(AGENT_FOLDER, input.taskId);
+    await vi.waitFor(() => expect(fs.existsSync(responsePath)).toBe(true), {
+      timeout: 10_000,
+    });
+    return JSON.parse(fs.readFileSync(responsePath, 'utf-8'));
+  }
+
   async function openItems(kind: string) {
     return (
       await runtime.repositories.ownerAttention.listOpen({ appId: APP_ID })
@@ -415,5 +466,55 @@ maybeDescribe('owner attention from the chat', () => {
       }),
     ]);
     expect(await openItems('internal_error')).toEqual([]);
+  }, 60_000);
+
+  it('records a missing tool server login for the owner and keeps the login name out of the chat and the tool result', async () => {
+    const serverName = 'weather-login';
+    const login = 'WEATHER_LOGIN_TOKEN';
+    const serverId = await seedAttachedServer({
+      name: serverName,
+      allowedToolPatterns: ['get_weather'],
+      credentialRefs: [{ name: login, target: 'header', key: 'Authorization' }],
+    });
+    const { channel } = await connectTelegram();
+    const sentBefore = telegram.sent.length;
+
+    const response = await listMcpTools({
+      taskId: 'attention-missing-login',
+      channel,
+    });
+
+    const toolResult = JSON.stringify(response);
+    expect(toolResult).not.toContain(login);
+    expect(toolResult).not.toContain('Credential Center');
+    for (const text of chatText(telegram.sent.slice(sentBefore))) {
+      expect(text).not.toContain(login);
+      expect(text).not.toContain('Credential Center');
+    }
+    const key = `credential_missing:mcp:${AGENT_ID}:${serverId}`;
+    const missing = (await openItems('credential_missing')).filter(
+      (item) => item.dedupeKey === key,
+    );
+    expect(missing).toEqual([
+      expect.objectContaining({
+        agentId: AGENT_ID,
+        summary: `Donna needs the login ${login} for the ${serverName} tool server.`,
+      }),
+    ]);
+    expect(missing[0]!.detail.nextStep).toContain(
+      `gantry credentials access set ${login}`,
+    );
+
+    await new CapabilitySecretService(
+      runtime.repositories.capabilitySecrets,
+      undefined,
+      new OwnerAttentionService(() => runtime.repositories),
+    ).set({ appId: APP_ID, name: login, value: 'weather-secret-value' });
+
+    expect(
+      (await openItems('credential_missing')).filter(
+        (item) => item.dedupeKey === key,
+      ),
+    ).toEqual([]);
   }, 60_000);
 });

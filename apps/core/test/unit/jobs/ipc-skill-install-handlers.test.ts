@@ -335,11 +335,14 @@ describe('safe installer env', () => {
 
 describe('skill install command receipt', () => {
   it('keeps the operational failure reason out of the agent-facing receipt', () => {
-    const receipt = skillInstallCommandReceipt({
-      skills: [],
-      failed: [{ name: 'bad', reason: RAW_SKILL_FAILURE_SENTINEL }],
-      skippedBeyondLimit: false,
-    });
+    const receipt = skillInstallCommandReceipt(
+      {
+        skills: [],
+        failed: [{ name: 'bad', reason: RAW_SKILL_FAILURE_SENTINEL }],
+        skippedBeyondLimit: false,
+      },
+      [],
+    );
 
     expect(receipt).toBe(
       "I couldn't install bad. I left it unchanged and can try again after the setup issue is fixed.",
@@ -473,6 +476,7 @@ describe('replacement rollback partial-write heal', () => {
 
 describe('approved command skill installs', () => {
   function setup(input?: {
+    loginRepositories?: Record<string, unknown>;
     failArtifactSkillName?: string;
     failBindingSkillName?: string;
     failRollbackSkillName?: string;
@@ -502,7 +506,7 @@ describe('approved command skill installs', () => {
     const logError = vi.fn();
     configureSkillInstallHandlers({
       getStorage: () => ({
-        repositories: { skills },
+        repositories: { skills, ...input?.loginRepositories },
         skillArtifacts,
       }),
       logInfo: vi.fn(),
@@ -942,8 +946,14 @@ describe('approved command skill installs', () => {
     );
   });
 
-  it('preserves credential setup guidance for all installed skills', async () => {
-    setup();
+  it('records unset logins of installed skills for the owner and keeps their names out of the chat', async () => {
+    const ownerAttention = { record: vi.fn(async () => undefined) };
+    setup({
+      loginRepositories: {
+        capabilitySecrets: { getSecret: vi.fn(async () => null) },
+        ownerAttention,
+      },
+    });
     const sendMessage = vi.fn(async () => undefined);
 
     await requestSkillInstallHandler(
@@ -957,7 +967,20 @@ describe('approved command skill installs', () => {
     );
 
     await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(1));
-    expect(sendMessage.mock.calls[0]?.[1]).toContain('Credential Center');
+    expect(sendMessage.mock.calls[0]?.[1]).toContain(
+      'Some of its actions need a login the team has not added yet. I have let the team know.',
+    );
+    expect(sendMessage.mock.calls[0]?.[1]).not.toContain('Credential Center');
+    expect(
+      ownerAttention.record.mock.calls.map(
+        ([item]) => (item as { dedupeKey: string }).dedupeKey,
+      ),
+    ).toEqual(
+      expect.arrayContaining([
+        'credential_missing:secret:ALPHA_TOKEN',
+        'credential_missing:secret:ZETA_TOKEN',
+      ]),
+    );
     expect(sendMessage.mock.calls[0]?.[1]).not.toContain('ALPHA_TOKEN');
     expect(sendMessage.mock.calls[0]?.[1]).not.toContain('ZETA_TOKEN');
     expect(sendMessage.mock.calls[0]?.[1]).not.toContain('gantry credentials');

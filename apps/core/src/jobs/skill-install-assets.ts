@@ -8,7 +8,14 @@ import type {
   SkillArtifactBundle,
   SkillArtifactStore,
 } from '../domain/ports/skill-artifact-store.js';
-import type { SkillCatalogRepository } from '../domain/ports/repositories.js';
+import type {
+  AgentRepository,
+  CapabilitySecretRepository,
+  OwnerAttentionRepository,
+  SkillCatalogRepository,
+} from '../domain/ports/repositories.js';
+import { OwnerAttentionService } from '../application/attention/owner-attention-service.js';
+import { recordMissingSkillSecrets } from '../application/capability-secrets/capability-secret-service.js';
 import {
   materializedSkillDirectoryNameFor,
   type AgentSkillBinding,
@@ -43,8 +50,41 @@ export type InstalledSkillSnapshot = {
   binding?: AgentSkillBinding;
 };
 
+export type SkillLoginRepositories = {
+  capabilitySecrets?: CapabilitySecretRepository;
+  ownerAttention?: OwnerAttentionRepository;
+  agents?: Pick<AgentRepository, 'getAgent'>;
+};
+
+/** Unset logins of a new skill go to the owner; returns the unset names. */
+export async function recordMissingSkillLoginsForOwner(input: {
+  repositories?: SkillLoginRepositories;
+  appId: AppId;
+  agentId: AgentId;
+  skillName: string;
+  names: readonly string[];
+}): Promise<string[]> {
+  const { capabilitySecrets, ownerAttention, agents } =
+    input.repositories ?? {};
+  if (input.names.length === 0 || !capabilitySecrets || !ownerAttention) {
+    return [];
+  }
+  return recordMissingSkillSecrets({
+    secrets: capabilitySecrets,
+    ownerAttention: new OwnerAttentionService(() => ({
+      ownerAttention,
+      agents,
+    })),
+    appId: input.appId,
+    agentId: input.agentId,
+    skillName: input.skillName,
+    names: input.names,
+  });
+}
+
 export function skillInstallCommandReceipt(
   result: ApprovedCommandSkillInstallResult,
+  missingSecretNames: readonly string[],
 ): string {
   const lines: string[] = [];
   if (result.skills.length === 0 && result.failed.length === 0) {
@@ -73,16 +113,7 @@ export function skillInstallCommandReceipt(
       `I stopped after ${MAX_SKILLS_PER_INSTALL_COMMAND} skills because one request cannot install more than that.`,
     );
   }
-  lines.push(
-    ...formatDeclaredGantrySecretLines(
-      [
-        ...new Set(
-          result.skills.flatMap((skill) => skill.requiredEnvVars ?? []),
-        ),
-      ],
-      'The installed skill set',
-    ),
-  );
+  lines.push(...formatDeclaredGantrySecretLines(missingSecretNames));
   return lines.join('\n');
 }
 

@@ -2,6 +2,8 @@ import {
   ensureAgentCredentialBinding as ensureApplicationAgentCredentialBinding,
   ensureModelCredentialBinding as ensureApplicationModelCredentialBinding,
 } from '../../application/credentials/agent-credential-service.js';
+import type { OwnerAttentionService } from '../../application/attention/owner-attention-service.js';
+import type { AppId } from '../../domain/app/app.js';
 import type { RuntimeEventPublishInput } from '../../domain/events/events.js';
 import type { AgentCredentialBroker } from '../../domain/ports/agent-credential-broker.js';
 import type { ModelCredentialRepository } from '../../domain/ports/repositories.js';
@@ -26,6 +28,8 @@ export interface AgentCredentialBrokerFactoryOptions {
   // Live settings getter for per-provider gateway rate caps (so a reload applies
   // without rebuilding the broker). Absent -> no caps.
   limits?: () => GatewayProviderRateLimits;
+  /** Records a model request that found no stored login, for the owner. */
+  ownerAttention?: Pick<OwnerAttentionService, 'record'>;
 }
 
 export async function createAgentCredentialBroker(
@@ -40,9 +44,49 @@ export async function createAgentCredentialBroker(
   }
   return new GantryModelGatewayBroker(options.modelCredentials, {
     bindHost: options.gatewayBindHost,
-    audit: options.publishRuntimeEvent,
+    audit: options.ownerAttention
+      ? recordMissingModelLogins(
+          options.ownerAttention,
+          options.publishRuntimeEvent,
+        )
+      : options.publishRuntimeEvent,
     ...(options.limits ? { limits: options.limits } : {}),
   });
+}
+
+type RuntimeEventPublisher = (
+  event: RuntimeEventPublishInput,
+) => Promise<unknown> | unknown;
+
+/** Forwards every gateway audit event, and records a missing model login. */
+function recordMissingModelLogins(
+  ownerAttention: Pick<OwnerAttentionService, 'record'>,
+  publish: RuntimeEventPublisher | undefined,
+): RuntimeEventPublisher {
+  return async (event) => {
+    const payload = event.payload as
+      | { outcome?: unknown; providerId?: unknown }
+      | undefined;
+    if (
+      payload?.outcome === 'credential_missing' &&
+      typeof payload.providerId === 'string' &&
+      event.agentId
+    ) {
+      await ownerAttention.record({
+        appId: event.appId as AppId,
+        agentId: event.agentId,
+        ...(event.conversationId
+          ? { conversationId: event.conversationId }
+          : {}),
+        event: {
+          kind: 'credential_missing',
+          login: 'model',
+          providerId: payload.providerId,
+        },
+      });
+    }
+    return publish?.(event);
+  };
 }
 
 export async function ensureModelCredentialBinding(input: {

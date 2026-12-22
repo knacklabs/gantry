@@ -1,3 +1,5 @@
+import { OwnerAttentionService } from '../application/attention/owner-attention-service.js';
+import { modelCredentialMissingKey } from '../domain/attention/owner-attention.js';
 import * as p from '@clack/prompts';
 
 import { CapabilitySecretService } from '../application/capability-secrets/capability-secret-service.js';
@@ -97,20 +99,51 @@ async function withCredentialServices<T>(
   });
   try {
     await storage.service.assertMigrationsCurrent();
+    const ownerAttention = new OwnerAttentionService(
+      () => storage.repositories,
+    );
+    const model = new ModelCredentialService(
+      storage.repositories.modelCredentials,
+      (event) => storage.runtimeEvents.publish(event),
+    );
     return await fn({
-      model: new ModelCredentialService(
-        storage.repositories.modelCredentials,
-        (event) => storage.runtimeEvents.publish(event),
-      ),
+      model: clearOwnerItemOnSave(model, ownerAttention),
       capability: new CapabilitySecretService(
         storage.repositories.capabilitySecrets,
         (event) => storage.runtimeEvents.publish(event),
+        ownerAttention,
       ),
     });
   } finally {
     await storage.runtimeEventNotifier.close();
     await storage.service.close();
   }
+}
+
+/** A saved model login clears the owner's missing-login item, as the Console does. */
+function clearOwnerItemOnSave(
+  model: ModelCredentialService,
+  ownerAttention: OwnerAttentionService,
+): ModelCredentialService {
+  const clear = (input: { appId: AppId; providerId: string }) =>
+    ownerAttention.resolve({
+      appId: input.appId,
+      keyPrefix: modelCredentialMissingKey(input.providerId),
+    });
+  const set = model.set.bind(model);
+  const rotate = model.rotate.bind(model);
+  return Object.assign(model, {
+    set: async (input: Parameters<typeof set>[0]) => {
+      const saved = await set(input);
+      await clear(input);
+      return saved;
+    },
+    rotate: async (input: Parameters<typeof rotate>[0]) => {
+      const saved = await rotate(input);
+      await clear(input);
+      return saved;
+    },
+  });
 }
 
 export async function storeModelCredentialInput(input: {

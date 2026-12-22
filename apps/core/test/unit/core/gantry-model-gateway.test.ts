@@ -14,6 +14,8 @@ import {
   getVertexServiceAccountBearerToken,
 } from '@core/adapters/llm/anthropic-claude-agent/gantry-model-gateway-auth-vertex.js';
 import type { AppId } from '@core/domain/app/app.js';
+import { OwnerAttentionService } from '@core/application/attention/owner-attention-service.js';
+import { createAgentCredentialBroker } from '@core/adapters/credentials/agent-credential-broker-factory.js';
 import type {
   ModelCredential,
   ModelCredentialMetadata,
@@ -1306,6 +1308,57 @@ describe('GantryModelGatewayBroker', () => {
       );
     } finally {
       await broker.close();
+    }
+  });
+
+  it('records a missing model login for the owner and records nothing for a request that succeeds', async () => {
+    const repo = new MutableModelCredentialRepository();
+    repo.set('anthropic', 'sk-ant-active');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('{"ok":true}')),
+    );
+    const ownerAttention = { record: vi.fn(async () => undefined) };
+    const broker = (await createAgentCredentialBroker({
+      mode: 'gantry',
+      modelCredentials: repo,
+      ownerAttention: new OwnerAttentionService(() => ({
+        ownerAttention: ownerAttention as never,
+      })),
+    }))!;
+    try {
+      const injection = await broker.getInjection({
+        binding: {
+          profile: 'gantry',
+          purpose: 'model_runtime',
+          appId,
+          agentId: 'agent:donna' as never,
+          modelRouteId: 'anthropic',
+        },
+      });
+      const request = () =>
+        gatewayRequest({
+          url: `${injection.env[anthropicBaseUrlKey]}/v1/messages`,
+          token: injection.env[anthropicApiKeyKey]!,
+        });
+
+      expect((await request()).status).toBe(200);
+      expect(ownerAttention.record).not.toHaveBeenCalled();
+
+      repo.disable('anthropic');
+      expect((await request()).status).toBe(503);
+
+      expect(ownerAttention.record).toHaveBeenCalledTimes(1);
+      expect(ownerAttention.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          appId,
+          kind: 'credential_missing',
+          agentId: 'agent:donna',
+          dedupeKey: 'credential_missing:model:anthropic',
+        }),
+      );
+    } finally {
+      await broker.close?.();
     }
   });
 

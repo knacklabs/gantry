@@ -2,34 +2,31 @@ export function formatAvailableNowMessage(input: {
   action: string;
   noun: string;
   name: string;
-  requiredEnvVars?: readonly string[];
+  /** Logins not stored yet; the owner has been told which ones. */
+  missingSecretNames?: readonly string[];
 }): string {
   const ready = `${input.action} ${input.noun} ${input.name}. It is available now.`;
   const secretLines = formatDeclaredGantrySecretLines(
-    input.requiredEnvVars ?? [],
-    `This ${input.noun}`,
+    input.missingSecretNames ?? [],
   );
   return secretLines.length > 0 ? [ready, ...secretLines].join('\n') : ready;
 }
 
 export function formatDeclaredGantrySecretLines(
   names: readonly string[],
-  subject = 'This capability',
 ): string[] {
   const unique = uniqueNames(names);
   if (unique.length === 0) return [];
   return [
-    `${subject} needs ${unique.length === 1 ? 'a credential' : 'credentials'} before it can be used. Add ${unique.length === 1 ? 'it' : 'them'} in Credential Center.`,
+    'Some of its actions need a login the team has not added yet. I have let the team know.',
   ];
 }
 
+/** Never names the login: the owner gets the name in the Console. */
 export function formatMissingGantrySecretsMessage(
-  names: readonly string[],
+  _names: readonly string[],
 ): string {
-  const unique = uniqueNames(names);
-  return unique.length > 1
-    ? 'Gantry credentials are required before this can run. Add them in Credential Center, then try again.'
-    : 'A Gantry credential is required before this can run. Add it in Credential Center, then try again.';
+  return 'This needs a login the team has not added yet. I have let the team know.';
 }
 
 export function formatApprovalRequestedMessage(displayName: string): string {

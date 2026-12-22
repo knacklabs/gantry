@@ -39,6 +39,9 @@ import { reviewedMcpToolPatterns } from '../../shared/mcp-tool-scope.js';
 import {
   materializeMcpRecord,
   type MaterializedMcpCapability,
+  MissingCapabilitySecretError,
+  reportMcpLogin,
+  type McpOwnerAttention,
 } from './mcp-server-materialization.js';
 import { nowIso } from '../../shared/time/datetime.js';
 import { bindAgentsToMcpServer } from './mcp-server-bulk-binding.js';
@@ -58,6 +61,7 @@ export class McpServerService {
       dnsValidationCache?: RemoteMcpDnsValidationCache;
       dnsLookupTimeoutMs?: number;
       auditMaterialization?: boolean;
+      ownerAttention?: McpOwnerAttention;
     } = {},
   ) {}
 
@@ -543,11 +547,13 @@ export class McpServerService {
       ),
     );
     const capabilities: MaterializedMcpCapability[] = [];
+    const owner = this.options.ownerAttention;
     for (let index = 0; index < settled.length; index += 1) {
       const result = settled[index]!;
       const record = records[index]!;
       if (result.status === 'fulfilled') {
         capabilities.push(result.value);
+        await reportMcpLogin(owner, input, record);
         continue;
       }
       const reason =
@@ -566,12 +572,8 @@ export class McpServerService {
           required: record.binding.required,
         },
       });
-      if (
-        result.reason instanceof ApplicationError &&
-        /(?:Missing Gantry Credential|(?:A )?Gantry (?:Credential|capability credential)(?:s)? (?:is |are )?required|required Gantry capability credential is missing)/i.test(
-          result.reason.message,
-        )
-      ) {
+      if (result.reason instanceof MissingCapabilitySecretError) {
+        await reportMcpLogin(owner, input, record, result.reason);
         continue;
       }
       if (record.binding.required) {

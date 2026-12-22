@@ -32,6 +32,8 @@ import {
   safeInstallerEnv,
   withSkillMaterializationLock,
   snapshotInstalledSkill,
+  recordMissingSkillLoginsForOwner,
+  type SkillLoginRepositories,
   skillInstallCommandReceipt,
   skillNameForReceipt,
   type ApprovedCommandSkillInstallResult,
@@ -51,7 +53,7 @@ type SkillInstallRuntimeDeps = {
     repositories: {
       skills: ConstructorParameters<typeof SkillService>[0];
       patternCandidates?: PatternCandidateRepository;
-    };
+    } & SkillLoginRepositories;
     skillArtifacts: ConstructorParameters<typeof SkillService>[1];
   };
   logInfo: (context: Record<string, unknown>, message: string) => void;
@@ -286,11 +288,27 @@ async function completeSkillInstallCommandReview(input: {
       runApprovedCommand,
       installedBy: decision.decidedBy,
     });
-    const message = skillInstallCommandReceipt(installed);
+    const missingSecretNames = (
+      await Promise.all(
+        installed.skills.map((skill) =>
+          recordMissingSkillLoginsForOwner({
+            repositories: getRuntimeDeps().getStorage().repositories,
+            appId: data.appId as never,
+            agentId,
+            skillName: skill.name,
+            names: skill.requiredEnvVars ?? [],
+          }),
+        ),
+      )
+    ).flat();
+    const message = skillInstallCommandReceipt(installed, missingSecretNames);
     if (installed.skills.length > 0) {
       await deps.sendMessage(
         input.targetJid,
-        skillInstallCommandReceipt({ ...installed, failed: [] }),
+        skillInstallCommandReceipt(
+          { ...installed, failed: [] },
+          missingSecretNames,
+        ),
         skillInstallMessageOptions(data),
       );
     }
@@ -447,6 +465,7 @@ const requestSkillPackageHandler = async (
       service,
       syncApprovedCapabilitySettings:
         getRuntimeDeps().syncApprovedCapabilitySettings,
+      loginRepositories: storage.repositories,
       appId: data.appId as never,
       agentId,
       sourceAgentFolder,

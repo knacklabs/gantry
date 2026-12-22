@@ -1,0 +1,26 @@
+{
+  "items": [
+    {
+      "key": "edge\tapps/core/src/application/attention/owner-attention-service.ts\tresolveCredential matches names in the stored detail, which is redacted, so a login name that redaction rewrites would never match and its item would not clear (rare).",
+      "kind": "edge",
+      "path": "apps/core/src/application/attention/owner-attention-service.ts",
+      "line": 115,
+      "text": "resolveCredential matches names in the stored detail, which is redacted, so a login name that redaction rewrites would never match and its item would not clear (rare).",
+      "from": "worker",
+      "item": "ATTN-1/T2",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "improve\tapps/core/src/application/jobs/job-readiness-service.ts\tthe job setup card's blocker id is the server name, so the job card still names the tool server even though the login itself stays hidden.",
+      "kind": "improve",
+      "path": "apps/core/src/application/jobs/job-readiness-service.ts",
+      "line": 740,
+      "text": "the job setup card's blocker id is the server name, so the job card still names the tool server even though the login itself stays hidden.",
+      "from": "worker",
+      "item": "ATTN-1/T2",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

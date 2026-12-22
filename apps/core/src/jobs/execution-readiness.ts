@@ -25,6 +25,7 @@ import {
   assertHostAccessSnapshot,
   type AgentAccessSnapshot,
 } from '../application/agent-execution/agent-access-snapshot.js';
+import { OwnerAttentionService } from '../application/attention/owner-attention-service.js';
 import { raiseSetupPausePermissionPrompt } from '../application/jobs/setup-pause-permission-prompt.js';
 import { logger } from '../infrastructure/logging/logger.js';
 import type { JobSetupRequiredNotificationPort } from '../application/jobs/job-management-types.js';
@@ -86,6 +87,9 @@ export async function pauseJobForSetupIfNeeded(input: {
     getBrowserStatus: input.deps.getBrowserStatus,
     workerImageInventory: readImageCapabilityInventory(),
     accessSnapshot,
+    ownerAttention: new OwnerAttentionService(
+      () => getRuntimeStorage().repositories,
+    ),
   });
   if (readiness.ready) return false;
 
