@@ -1,4 +1,4 @@
-import type { ReactElement, ReactNode } from 'react';
+import { useRef, type ReactElement, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 
 import { Button } from '../primitives/button';
@@ -11,8 +11,11 @@ import {
   DialogTrigger,
 } from '../primitives/dialog';
 
+/** Opens from `trigger`, or from `open` when the parent controls it. */
 export function SideDrawer({
   trigger,
+  open,
+  onOpenChange,
   eyebrow,
   title,
   description,
@@ -20,7 +23,9 @@ export function SideDrawer({
   closeLabel,
   children,
 }: {
-  trigger: ReactElement;
+  trigger?: ReactElement;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   eyebrow: string;
   title: string;
   description: string;
@@ -28,11 +33,25 @@ export function SideDrawer({
   closeLabel: string;
   children: ReactNode;
 }) {
+  // Without a trigger, Radix has nothing to refocus, so return focus to the opener.
+  const opener = useRef<HTMLElement | null>(null);
   return (
-    <Dialog>
-      <DialogTrigger asChild>{trigger}</DialogTrigger>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      {trigger ? <DialogTrigger asChild>{trigger}</DialogTrigger> : null}
       <DialogContent
         drawer
+        onCloseAutoFocus={(event) => {
+          if (trigger || !opener.current?.isConnected) return;
+          event.preventDefault();
+          opener.current.focus();
+        }}
+        onOpenAutoFocus={() => {
+          if (trigger) return;
+          opener.current =
+            document.activeElement instanceof HTMLElement
+              ? document.activeElement
+              : null;
+        }}
         showCloseButton={false}
         className="web-drawer top-0 right-0 left-auto flex h-dvh flex-col translate-x-0 translate-y-0 overflow-hidden rounded-none border-l border-border bg-surface p-0 shadow-popover"
       >

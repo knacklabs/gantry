@@ -1,35 +1,109 @@
 import { Link } from '@tanstack/react-router';
 import {
   ArrowRight,
+  ChevronRight,
   KeyRound,
   SendHorizontal,
   ShieldOff,
   TriangleAlert,
+  type LucideIcon,
 } from 'lucide-react';
+import type { ReactNode } from 'react';
 
+import { Badge } from '../../../ui/primitives/badge';
 import { Button, buttonVariants } from '../../../ui/primitives/button';
 import { CopyButton } from '../../../ui/primitives/copy-button';
 import { formatLastActive } from '../../people/people-format';
 import type { OwnerAttentionItem } from '../attention-queries';
+import { formatDateTime } from './question-answer-form';
 
 const kindIcons = {
   access_refused: ShieldOff,
   approval_not_delivered: SendHorizontal,
   credential_missing: KeyRound,
   internal_error: TriangleAlert,
-} satisfies Record<OwnerAttentionItem['kind'], unknown>;
+} satisfies Record<OwnerAttentionItem['kind'], LucideIcon>;
+
+const pills = {
+  question: { label: 'Question', variant: 'attention' },
+  stuck: { label: 'Stuck', variant: 'neutral' },
+} as const;
+
+/** One row of the Waiting on you list. Questions and stuck items share it. */
+export function WaitingRow({
+  actions,
+  icon: Icon,
+  kind,
+  meta,
+  title,
+  titleId,
+}: {
+  actions: ReactNode;
+  icon: LucideIcon;
+  kind: keyof typeof pills;
+  meta: ReactNode;
+  title: string;
+  titleId: string;
+}) {
+  const pill = pills[kind];
+  return (
+    <li className="grid gap-3 px-4 py-4 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-start md:px-6">
+      <Icon
+        className="hidden size-[17px] text-text-secondary sm:mt-0.5 sm:block"
+        aria-hidden="true"
+      />
+      <div className="grid min-w-0 gap-1.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <Badge variant={pill.variant}>{pill.label}</Badge>
+          <p id={titleId} className="m-0 min-w-0 text-ui font-medium text-text">
+            {title}
+          </p>
+        </div>
+        <p className="m-0 text-meta text-text-secondary">{meta}</p>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+        {actions}
+      </div>
+    </li>
+  );
+}
+
+/** The arrow that opens a row's details in the drawer. */
+export function DetailsButton({
+  describedBy,
+  onOpen,
+}: {
+  describedBy: string;
+  onOpen: () => void;
+}) {
+  return (
+    <Button
+      aria-describedby={describedBy}
+      aria-label="Open details"
+      className="pointer-coarse:size-11"
+      onClick={onOpen}
+      size="icon-sm"
+      title="Open details"
+      type="button"
+      variant="outline"
+    >
+      <ChevronRight aria-hidden="true" />
+    </Button>
+  );
+}
 
 /** One thing an AI employee is stuck on, with its fix link and Dismiss. */
 export function AttentionItem({
   dismissing,
   item,
   onDismiss,
+  onOpen,
 }: {
   dismissing: boolean;
   item: OwnerAttentionItem;
   onDismiss: (id: string) => void;
+  onOpen: () => void;
 }) {
-  const Icon = kindIcons[item.kind];
   const lastSeen = formatLastActive(item.lastSeenAt);
   const summaryId = `attention-${item.id}`;
   const facts = [
@@ -38,17 +112,22 @@ export function AttentionItem({
   ].filter(Boolean);
 
   return (
-    <li className="grid gap-3 px-4 py-4 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-start md:px-6">
-      <Icon
-        className="hidden size-[17px] text-text-secondary sm:mt-0.5 sm:block"
-        aria-hidden="true"
-      />
-      <div className="grid min-w-0 gap-1.5">
-        <p id={summaryId} className="m-0 text-ui font-medium text-text">
-          {item.summary}
-        </p>
-        {item.nextStep ? <NextStep item={item} /> : null}
-        <p className="m-0 text-meta text-text-secondary">
+    <WaitingRow
+      actions={
+        <>
+          <StuckActions
+            dismissing={dismissing}
+            item={item}
+            onDismiss={onDismiss}
+            summaryId={summaryId}
+          />
+          <DetailsButton describedBy={summaryId} onOpen={onOpen} />
+        </>
+      }
+      icon={kindIcons[item.kind]}
+      kind="stuck"
+      meta={
+        <>
           {facts.length ? `${facts.join(' · ')} · ` : ''}
           {lastSeen ? (
             <time dateTime={item.lastSeenAt} title={lastSeen.date}>
@@ -57,48 +136,111 @@ export function AttentionItem({
           ) : (
             'Last seen date unavailable'
           )}
-        </p>
-      </div>
-      <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-        {item.fix ? (
-          <Link
-            aria-describedby={summaryId}
-            className={buttonVariants({
-              size: 'sm',
-              variant: 'outline',
-              className: 'pointer-coarse:min-h-11',
-            })}
-            search={item.fix.search as never}
-            to={item.fix.to as never}
-          >
-            {item.fix.label}
-            <ArrowRight aria-hidden="true" />
-          </Link>
-        ) : null}
-        <Button
+        </>
+      }
+      title={item.summary}
+      titleId={summaryId}
+    />
+  );
+}
+
+/** The fix link and Dismiss, shown on the row and again in the drawer. */
+function StuckActions({
+  dismissing,
+  item,
+  onDismiss,
+  summaryId,
+}: {
+  dismissing: boolean;
+  item: OwnerAttentionItem;
+  onDismiss: (id: string) => void;
+  /** The row's summary, when the actions sit outside the drawer. */
+  summaryId?: string;
+}) {
+  return (
+    <>
+      {item.fix ? (
+        <Link
           aria-describedby={summaryId}
-          className="pointer-coarse:min-h-11"
-          disabled={dismissing}
-          onClick={() => onDismiss(item.id)}
-          size="sm"
-          type="button"
-          variant="ghost"
+          className={buttonVariants({
+            size: 'sm',
+            variant: 'outline',
+            className: 'pointer-coarse:min-h-11',
+          })}
+          search={item.fix.search as never}
+          to={item.fix.to as never}
         >
-          {dismissing ? 'Dismissing…' : 'Dismiss'}
-        </Button>
+          {item.fix.label}
+          <ArrowRight aria-hidden="true" />
+        </Link>
+      ) : null}
+      <Button
+        aria-describedby={summaryId}
+        className="pointer-coarse:min-h-11"
+        disabled={dismissing}
+        onClick={() => onDismiss(item.id)}
+        size="sm"
+        type="button"
+        variant="ghost"
+      >
+        {dismissing ? 'Dismissing…' : 'Dismiss'}
+      </Button>
+    </>
+  );
+}
+
+/** Everything known about a stuck item, for the drawer. Its title holds the summary. */
+export function StuckDetails({
+  dismissing,
+  item,
+  onDismiss,
+}: {
+  dismissing: boolean;
+  item: OwnerAttentionItem;
+  onDismiss: (id: string) => void;
+}) {
+  const facts = [
+    ['Employee', item.employee?.name ?? 'No employee recorded'],
+    ['Times seen', String(item.count)],
+    ['First seen', formatDateTime(item.firstSeenAt)],
+    ['Last seen', formatDateTime(item.lastSeenAt)],
+  ] as const;
+
+  return (
+    <div className="grid content-start gap-5">
+      {item.nextStep ? (
+        <section className="grid gap-2" aria-label="Next step">
+          <h3 className="m-0 text-meta text-text-secondary">Next step</h3>
+          <NextStep item={item} />
+        </section>
+      ) : null}
+      <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-2 text-ui tabular-nums">
+        {facts.map(([label, value]) => (
+          <div className="contents" key={label}>
+            <dt className="text-text-secondary">{label}</dt>
+            <dd className="m-0 text-text">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="flex flex-wrap items-center gap-2">
+        <StuckActions
+          dismissing={dismissing}
+          item={item}
+          onDismiss={onDismiss}
+        />
       </div>
-    </li>
+    </div>
   );
 }
 
 function NextStep({ item }: { item: OwnerAttentionItem }) {
   const { command, nextStep } = item;
   if (!command || !nextStep?.endsWith(command)) {
-    return <p className="m-0 text-ui text-text-secondary">{nextStep}</p>;
+    return <p className="m-0 text-ui text-text">{nextStep}</p>;
   }
   return (
     <div className="grid gap-2">
-      <p className="m-0 text-ui text-text-secondary">
+      <p className="m-0 text-ui text-text">
         {nextStep.slice(0, -command.length).trim()}
       </p>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
