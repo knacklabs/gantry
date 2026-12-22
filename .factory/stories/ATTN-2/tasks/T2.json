@@ -1,0 +1,29 @@
+{
+  "accounting_since": "2026-12-22T13:25:57.109584+00:00",
+  "branch": "task/ATTN-2-T2",
+  "human_touches": 0,
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-22T11:45:21.550565+00:00",
+      "dependency": "ATTN-1/T4",
+      "ended_at": "2026-12-22T13:24:24Z",
+      "phase": "pre_start",
+      "step": "dependency wait",
+      "wait_id": "9c3d5374-7ea5-49c9-8af2-0417b709bbc5"
+    },
+    {
+      "at": "2026-12-22T11:45:21.550565+00:00",
+      "dependency": "ATTN-1/T4",
+      "ended_at": "2026-12-22T13:24:24Z",
+      "phase": "pre_start",
+      "step": "dependency wait",
+      "wait_id": "afc8e610-7284-4081-9233-55d53e491a37"
+    },
+    {
+      "at": "2026-12-22T13:25:57.087429+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true
+}
