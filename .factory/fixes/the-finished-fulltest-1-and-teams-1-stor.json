@@ -14,6 +14,12 @@
     "start": null
   },
   "done_when": "check: forge next no longer asks to record the FULLTEST-1 and TEAMS-1 outcomes",
+  "drop": {
+    "at": "2026-12-22T06:59:43.256711+00:00",
+    "because": "Forge refuses a records-only fix; the two story outcomes will ride on the next real work branch, as the Forge guide says.",
+    "by": "Ashirwad Shetye <ashirwad.shetye@caw.tech> 1797922783 +0530",
+    "status": "working"
+  },
   "fix_kind": "mechanical",
   "fix_kind_explicit": false,
   "human_touches": 0,
@@ -23,7 +29,7 @@
     "stop": null
   },
   "round": 2,
-  "status": "working",
+  "status": "dropped",
   "steps": [
     {
       "at": "2026-12-22T06:56:42.571486+00:00",
@@ -38,6 +44,10 @@
       "at": "2026-12-22T06:57:51.784934+00:00",
       "round": 2,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-22T06:59:43.257109+00:00",
+      "step": "drop"
     }
   ],
   "stuck": {
