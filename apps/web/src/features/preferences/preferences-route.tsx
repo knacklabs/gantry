@@ -13,11 +13,7 @@ export function PreferencesRoute() {
 
   return (
     <PageContainer role="region" aria-labelledby="preferences-title">
-      <PageHeader
-        eyebrow="Local preferences"
-        title="Profile"
-        id="preferences-title"
-      />
+      <PageHeader title="Profile" id="preferences-title" />
       <div className="min-w-0 max-w-[840px] border-t border-border">
         <section
           aria-labelledby="appearance-title"

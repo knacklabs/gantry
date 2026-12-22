@@ -119,7 +119,6 @@ export function InteractionLab() {
         <ArrowLeft size={15} aria-hidden="true" /> Component lab
       </Link>
       <PageHeader
-        eyebrow="UI system"
         title="Interaction renderers"
         description="Development-only coverage for populated, disabled, empty, and long-content states."
       />

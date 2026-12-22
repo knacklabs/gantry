@@ -59,7 +59,6 @@ export function AgentsRoute() {
             Onboard an AI employee
           </Button>
         }
-        eyebrow="Employees"
         title="Roster"
         description="Your AI employees and their status."
       />

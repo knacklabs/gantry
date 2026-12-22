@@ -109,7 +109,6 @@ export function DiagnosticsRoute() {
   return (
     <PageContainer>
       <PageHeader
-        eyebrow="Runtime"
         title="Diagnostics"
         description="Checks that Gantry is ready to work."
         action={

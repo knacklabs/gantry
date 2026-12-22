@@ -91,8 +91,6 @@ function parentFor(route: string) {
         </Link>
       );
     default:
-      if (route.startsWith('/settings/')) return 'Settings';
-      if (route.startsWith('/runtime/')) return 'Runtime';
       return null;
   }
 }

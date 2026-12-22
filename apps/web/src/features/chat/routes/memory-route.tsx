@@ -19,7 +19,6 @@ export function MemoryRoute() {
   return (
     <PageContainer>
       <PageHeader
-        eyebrow="Workspace"
         title="What I remember"
         description="Memories shared across this workspace."
       />

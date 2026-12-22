@@ -37,7 +37,6 @@ export function FoundationLab() {
           </Link>
         }
         description="Development-only reference for shared Gantry components and states."
-        eyebrow="UI system"
         id="component-lab-title"
         title="Component lab"
       />

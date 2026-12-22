@@ -73,7 +73,6 @@ export function ConversationsRoute() {
   return (
     <PageContainer>
       <PageHeader
-        eyebrow="Today"
         title="Conversations"
         description="Channels and chats Gantry can see."
         action={

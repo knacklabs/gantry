@@ -46,7 +46,6 @@ export function RoleLibraryRoute() {
         Back to directory
       </Link>
       <PageHeader
-        eyebrow="Employees"
         title="Role library"
         description="Reusable instructions for new employees."
       />

@@ -20,7 +20,6 @@ export function ActivityRoute() {
   return (
     <PageContainer>
       <PageHeader
-        eyebrow="Runtime"
         title="Activity"
         description="Everything that happened, newest first."
       />

@@ -78,7 +78,6 @@ function ChatDetail() {
         <ChatSessionDrawer currentSessionId={session.id} sessions={sessions} />
       </div>
       <PageHeader
-        eyebrow={`${session.agent} · ${session.conversation}`}
         title={session.title}
         description={`Last activity ${session.activity}`}
         action={<StatusBadge status={session.status} />}
