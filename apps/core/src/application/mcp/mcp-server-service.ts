@@ -28,6 +28,9 @@ import {
   normalizeCredentialRefs,
   normalizeMcpNetworkHosts,
   validateCredentialRefs,
+  normalizeAllowedToolsUpdate,
+  validateToolPatternPolicy,
+  validateStoredMcpDefinition,
   validateTransportConfig,
 } from './mcp-server-policy.js';
 import type { HostnameLookup } from '../../domain/network/public-address-policy.js';
@@ -223,7 +226,7 @@ export class McpServerService {
         `Only disabled MCP servers can be reconnected: ${server.id}`,
       );
     }
-    await this.validateStoredDefinition(server);
+    await validateStoredMcpDefinition(server, this.options);
     if (!this.agents) {
       throw new ApplicationError(
         'INVALID_REQUEST',
@@ -295,6 +298,68 @@ export class McpServerService {
     return transitioned;
   }
 
+  async updateAllowedTools(input: {
+    appId: AppId;
+    serverId: McpServerId;
+    allowedToolPatterns: string[];
+    updatedBy?: string;
+  }): Promise<McpServerDefinition> {
+    const server = await this.requireServer(input.appId, input.serverId);
+    if (!isMcpServerActive(server)) {
+      throw new ApplicationError(
+        'INVALID_REQUEST',
+        'Turn this tool server back on before you change its tools.',
+      );
+    }
+    const { allowedToolPatterns, autoApproveToolPatterns } =
+      normalizeAllowedToolsUpdate(server, input.allowedToolPatterns);
+    const updated = await this.mcpServers.updateAllowedTools({
+      appId: input.appId,
+      serverId: server.id,
+      allowedToolPatterns,
+      autoApproveToolPatterns,
+      updatedAt: nowIso(),
+    });
+    if (!updated) {
+      throw new ApplicationError(
+        'CONFLICT',
+        'This tool server changed while you were saving. Reload the page and try again.',
+      );
+    }
+    await this.audit({
+      appId: input.appId,
+      serverId: server.id,
+      eventType: 'update_allowed_tools',
+      actorId: auditActor(input.updatedBy),
+      metadata: { previous: server.allowedToolPatterns, allowedToolPatterns },
+    });
+    return updated;
+  }
+
+  /** Deletes an active or disabled server and takes it from every employee. */
+  async deleteServer(input: {
+    appId: AppId;
+    serverId: McpServerId;
+    deletedBy?: string;
+  }): Promise<{ server: McpServerDefinition; agentIds: AgentId[] }> {
+    const server = await this.requireServer(input.appId, input.serverId);
+    const agentIds = await this.mcpServers.deleteServer(server);
+    if (!agentIds) {
+      throw new ApplicationError(
+        'NOT_FOUND',
+        `MCP server not found: ${server.id}`,
+      );
+    }
+    // The row is gone, so the event keeps the server id in its metadata.
+    await this.audit({
+      appId: input.appId,
+      eventType: 'delete',
+      actorId: auditActor(input.deletedBy),
+      metadata: { serverId: server.id, name: server.name, agentIds },
+    });
+    return { server, agentIds };
+  }
+
   async testServer(input: {
     appId: AppId;
     serverId: McpServerId;
@@ -307,7 +372,7 @@ export class McpServerService {
         `MCP server must be active before testing: ${server.id}`,
       );
     }
-    await this.validateStoredDefinition(server);
+    await validateStoredMcpDefinition(server, this.options);
     await this.audit({
       appId: input.appId,
       serverId: server.id,
@@ -323,31 +388,6 @@ export class McpServerService {
           ? 'Configuration is valid. Local-process execution is not available yet.'
           : 'Configuration is valid. It did not contact the server or discover tools.',
     };
-  }
-
-  private async validateStoredDefinition(server: McpServerDefinition) {
-    validateTransportConfig(server.config, {
-      sandboxProfileId: server.sandboxProfileId,
-    });
-    normalizeMcpNetworkHosts({
-      serverName: server.name,
-      networkHosts: server.networkHosts,
-      config: server.config,
-    });
-    assertNoRawSecretsInMcpConfig(server.config);
-    validateCredentialRefs(server.credentialRefs);
-    validateToolPatternPolicy({
-      allowedToolPatterns: server.allowedToolPatterns,
-      autoApproveToolPatterns: server.autoApproveToolPatterns,
-    });
-    await assertRemoteMcpDestinationPublic(
-      server.config,
-      this.options.lookupHostname,
-      {
-        cache: this.options.dnsValidationCache,
-        lookupTimeoutMs: this.options.dnsLookupTimeoutMs,
-      },
-    );
   }
 
   async bindToAgent(input: {
@@ -657,44 +697,4 @@ export class McpServerService {
       ...input,
     });
   }
-}
-
-const MCP_TOOL_PATTERN = /^[A-Za-z0-9_.-]+(?:\*)?$/;
-
-function validateToolPatternPolicy(input: {
-  allowedToolPatterns: string[];
-  autoApproveToolPatterns: string[];
-}): void {
-  const allowed = new Set(input.allowedToolPatterns);
-  for (const pattern of [
-    ...input.allowedToolPatterns,
-    ...input.autoApproveToolPatterns,
-  ]) {
-    if (!MCP_TOOL_PATTERN.test(pattern)) {
-      throw new ApplicationError(
-        'INVALID_REQUEST',
-        `Invalid MCP tool pattern: ${pattern}`,
-      );
-    }
-  }
-  if (allowed.size === 0) return;
-  for (const pattern of input.autoApproveToolPatterns) {
-    if (
-      ![...allowed].some((allowedPattern) =>
-        toolPatternCovers(allowedPattern, pattern),
-      )
-    ) {
-      throw new ApplicationError(
-        'INVALID_REQUEST',
-        `Auto-approved MCP tool must also be listed in allowedToolPatterns: ${pattern}`,
-      );
-    }
-  }
-}
-
-function toolPatternCovers(allowedPattern: string, candidate: string): boolean {
-  if (allowedPattern === candidate) return true;
-  return allowedPattern.endsWith('*')
-    ? candidate.startsWith(allowedPattern.slice(0, -1))
-    : false;
 }

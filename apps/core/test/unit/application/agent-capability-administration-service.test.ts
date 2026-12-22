@@ -561,6 +561,100 @@ describe('AgentCapabilityAdministrationService', () => {
   });
 });
 
+describe('saving Capabilities while a tool server is empty', () => {
+  const capabilityId = 'mcp.records.0123456789ab';
+  const toolId = `tool:capability:${capabilityId}`;
+  function emptiedServerState(bound: boolean) {
+    const state = createState();
+    const definition = {
+      capabilityId,
+      version: '1',
+      displayName: 'records',
+      category: 'mcp',
+      risk: 'write' as const,
+      can: 'Call the tools allowed by this MCP server.',
+      cannot: 'Call tools outside the reviewed server patterns.',
+      credentialSource: 'configured_access' as const,
+      implementationBindings: [
+        {
+          kind: 'mcp_pattern' as const,
+          mcpServer: 'records',
+          mcpToolPatterns: ['get_record'],
+        },
+      ],
+    };
+    // The server's allowed tools were emptied: its catalog item is off.
+    state.tools.set(toolId, {
+      id: toolId,
+      appId: 'app:one',
+      name: `capability:${capabilityId}`,
+      kind: 'host',
+      provider: 'gantry',
+      displayName: 'records',
+      category: 'productivity',
+      risk: 'high',
+      selectable: true,
+      status: 'disabled',
+      inputSchema: semanticCapabilityInputSchema(definition),
+      adapterRef: `capability/${capabilityId}`,
+      createdAt: '2026-04-30T00:00:00.000Z',
+      updatedAt: '2026-04-30T00:00:00.000Z',
+    });
+    if (bound) {
+      state.toolBindings.push({
+        id: `agent-tool-binding:agent:one:${toolId}`,
+        appId: 'app:one',
+        agentId: 'agent:one',
+        toolId,
+        status: 'active',
+        createdAt: '2026-04-30T00:00:00.000Z',
+        updatedAt: '2026-04-30T00:00:00.000Z',
+      });
+    }
+    const service = new AgentCapabilityAdministrationService(
+      state.repositories,
+      { now: () => '2026-05-01T00:00:00.000Z' },
+    );
+    const bindingStatus = () =>
+      state.toolBindings.find((binding) => binding.toolId === toolId)?.status;
+    return { service, bindingStatus };
+  }
+  const selections = {
+    'leaves it out': [],
+    includes: [{ id: capabilityId, version: '1' }],
+  };
+
+  for (const [label, capabilities] of Object.entries(selections)) {
+    it(`keeps the binding active when a save ${label} the switched-off server`, async () => {
+      const { service, bindingStatus } = emptiedServerState(true);
+      await service.replaceCapabilities({
+        appId: 'app:one' as never,
+        agentId: 'agent:one' as never,
+        capabilities,
+      });
+      expect(bindingStatus()).toBe('active');
+      await service.replaceAccessDocument({
+        appId: 'app:one' as never,
+        agentId: 'agent:one' as never,
+        sources: { skills: [], tools: [], mcpServers: [] },
+        capabilities,
+      });
+      expect(bindingStatus()).toBe('active');
+    });
+  }
+
+  it('still refuses selecting a switched-off item the employee does not have', async () => {
+    const { service } = emptiedServerState(false);
+    await expect(
+      service.replaceCapabilities({
+        appId: 'app:one' as never,
+        agentId: 'agent:one' as never,
+        capabilities: [{ id: capabilityId, version: '1' }],
+      }),
+    ).rejects.toThrow(`Unknown semantic capability ${capabilityId}`);
+  });
+});
+
 function createState() {
   const now = '2026-04-30T00:00:00.000Z';
   const tools = new Map<string, any>([
@@ -843,7 +937,10 @@ function createState() {
       },
       tools: {
         getTool: async (id: string) => tools.get(id) ?? null,
-        listTools: async () => Array.from(tools.values()),
+        listTools: async (input: { statuses?: string[] } = {}) =>
+          Array.from(tools.values()).filter(
+            (tool) => !input.statuses || input.statuses.includes(tool.status),
+          ),
         saveTool: async (tool: any) => {
           tools.set(tool.id, tool);
         },

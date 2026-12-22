@@ -40,6 +40,20 @@ export interface McpServerRepository {
     expectedStatus: McpServerDefinition['status'];
     next: McpServerDefinition;
   }): Promise<McpServerDefinition | null>;
+  /** Saves allowed tools and re-syncs attached employees in one transaction. */
+  updateAllowedTools(input: {
+    appId: AppId;
+    serverId: McpServerId;
+    allowedToolPatterns: string[];
+    autoApproveToolPatterns: string[];
+    updatedAt: string;
+  }): Promise<McpServerDefinition | null>;
+  /**
+   * Detaches every employee, revokes and disables the server's catalog items
+   * and deletes the server in one transaction. Returns the employees that
+   * were attached, or null when the server was already gone.
+   */
+  deleteServer(server: McpServerDefinition): Promise<AgentId[] | null>;
   getAgentBinding(input: {
     appId: AppId;
     agentId: AgentId;

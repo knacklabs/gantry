@@ -9,16 +9,19 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '../../../ui/primitives/alert-dialog';
+import { ConfirmDialog } from '../../../ui/compositions/confirm-dialog';
 import { Badge } from '../../../ui/primitives/badge';
 import { Button } from '../../../ui/primitives/button';
 import { TabsContent } from '../../../ui/primitives/tabs';
 import { type McpServer } from '../operations-queries';
+import { McpAllowedToolsSection } from './mcp-allowed-tools-editor';
 
 export function McpServerOverview({
   canManage,
   error,
   feedback,
   onClearError,
+  onDeleted,
   onNotice,
   onReplace,
   onRequest,
@@ -28,16 +31,18 @@ export function McpServerOverview({
   error?: string;
   feedback: ReactNode;
   onClearError: () => void;
+  onDeleted: () => void;
   onNotice: (notice: string) => void;
   onReplace: () => void;
   onRequest: (
     path: string,
-    method: 'POST',
+    method: 'POST' | 'DELETE',
   ) => Promise<string | false | undefined>;
   server: McpServer;
 }) {
   const [confirmation, setConfirmation] = useState<'disable' | 'reconnect'>();
   const [pending, setPending] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const statusAction = useRef<HTMLButtonElement>(null);
   const name = server.displayName ?? server.name;
   const active = server.status === 'active';
@@ -65,6 +70,21 @@ export function McpServerOverview({
     }
   }
 
+  async function remove() {
+    setPending(true);
+    try {
+      const result = await onRequest(
+        `/ui/api/mcp-servers/${encodeURIComponent(server.id)}`,
+        'DELETE',
+      );
+      if (result === false) return;
+      setDeleteOpen(false);
+      onDeleted();
+    } finally {
+      setPending(false);
+    }
+  }
+
   return (
     <>
       <TabsContent className="grid gap-4 p-5 pt-8" value="overview">
@@ -80,13 +100,7 @@ export function McpServerOverview({
             value={server.networkHosts.join(', ') || 'None declared'}
           />
         </dl>
-        <Definition
-          label="Allowed tool names"
-          value={
-            server.allowedToolPatterns.join(', ') ||
-            'All discovered tools are visible. Execution requires its own permission.'
-          }
-        />
+        <McpAllowedToolsSection canEdit={canManage && active} server={server} />
         {server.credentialRefs.length ? (
           <Definition
             label="Credential mappings"
@@ -95,7 +109,7 @@ export function McpServerOverview({
               .join(', ')}
           />
         ) : null}
-        {confirmation ? null : feedback}
+        {confirmation || deleteOpen ? null : feedback}
         {canManage ? (
           <div className="flex flex-wrap gap-2">
             {active ? (
@@ -132,6 +146,18 @@ export function McpServerOverview({
               variant="secondary"
             >
               {actionLabel}
+            </Button>
+            <Button
+              className="pointer-coarse:min-h-11"
+              disabled={pending}
+              onClick={() => {
+                onClearError();
+                setDeleteOpen(true);
+              }}
+              size="sm"
+              variant="destructive"
+            >
+              Delete server
             </Button>
           </div>
         ) : null}
@@ -185,8 +211,30 @@ export function McpServerOverview({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      <ConfirmDialog
+        confirmLabel={pending ? 'Deleting…' : 'Delete server'}
+        description={`${losingEmployees(server)} This cannot be undone.`}
+        error={deleteOpen ? error : undefined}
+        eyebrow="Tool server"
+        onConfirm={() => void remove()}
+        onOpenChange={(next) => {
+          if (!pending) setDeleteOpen(next);
+        }}
+        open={deleteOpen}
+        pending={pending}
+        size="default"
+        title={`Delete ${name}?`}
+        variant="destructive"
+      />
     </>
   );
+}
+
+/** "Donna and Ravi will lose these tools." */
+function losingEmployees(server: McpServer) {
+  const names = server.bindings.map((binding) => binding.name);
+  if (names.length === 0) return 'No employees use this server.';
+  return `${new Intl.ListFormat('en').format(names)} will lose these tools.`;
 }
 
 function Detail({ label, value }: { label: string; value: string }) {

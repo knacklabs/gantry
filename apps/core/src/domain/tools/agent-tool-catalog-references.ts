@@ -1,6 +1,6 @@
 import type { AppId } from '../app/app.js';
 import type { ToolCatalogRepository } from '../ports/repositories.js';
-import type { ToolCatalogItem, ToolId } from './tools.js';
+import type { AgentToolBinding, ToolCatalogItem, ToolId } from './tools.js';
 import {
   adminMcpToolIdForFullName,
   isDurableGantryMcpToolFullName,
@@ -315,5 +315,51 @@ function catalogToolSharesMcpProposalAuthority(
   });
   return Boolean(
     existing && sameMcpCapabilityProposalAuthority(existing, capability),
+  );
+}
+
+/** The capability's catalog item, only when it exists in the app and is not active. */
+export async function findInactiveCapabilityCatalogItem(input: {
+  repository: Pick<ToolCatalogRepository, 'getTool'>;
+  appId: AppId;
+  capabilityId: string;
+}): Promise<ToolCatalogItem | null> {
+  const tool = await input.repository.getTool(
+    `tool:capability:${input.capabilityId}` as ToolId,
+  );
+  return tool && tool.appId === input.appId && tool.status !== 'active'
+    ? tool
+    : null;
+}
+
+/**
+ * Active employee bindings to catalog items that are switched off (an emptied
+ * tool server). Saves keep these as stored, so the owner's choice survives.
+ */
+export async function activeBindingsToInactiveCapabilities(input: {
+  repository: Pick<ToolCatalogRepository, 'getTool'>;
+  appId: AppId;
+  bindings: readonly AgentToolBinding[];
+}): Promise<AgentToolBinding[]> {
+  const prefix = 'tool:capability:';
+  const kept = await Promise.all(
+    input.bindings.map(async (binding) => {
+      if (
+        binding.status !== 'active' ||
+        binding.personId != null ||
+        !binding.toolId.startsWith(prefix)
+      ) {
+        return null;
+      }
+      const inactive = await findInactiveCapabilityCatalogItem({
+        repository: input.repository,
+        appId: input.appId,
+        capabilityId: binding.toolId.slice(prefix.length),
+      });
+      return inactive ? binding : null;
+    }),
+  );
+  return kept.filter(
+    (binding): binding is AgentToolBinding => binding !== null,
   );
 }

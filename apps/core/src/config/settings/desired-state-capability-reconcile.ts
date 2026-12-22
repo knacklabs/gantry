@@ -10,7 +10,10 @@ import type {
   RuntimeConfiguredAgent,
   RuntimeSettings,
 } from './runtime-settings-types.js';
-import { ensureAgentToolCatalogItem } from '../../domain/tools/agent-tool-catalog-references.js';
+import {
+  ensureAgentToolCatalogItem,
+  findInactiveCapabilityCatalogItem,
+} from '../../domain/tools/agent-tool-catalog-references.js';
 import { resolveAgentToolReference } from '../../domain/tools/agent-tool-catalog-references.js';
 import type { AgentToolSource } from '../../domain/tools/tools.js';
 import {
@@ -440,12 +443,26 @@ async function toolIdsForReplacement(input: {
     ...(await catalogSemanticCapabilityDefinitions(input)),
     ...semanticCapabilityDefinitionsById(input.skillActionDefinitions ?? []),
   };
+  const byReference = new Map(
+    normalized.capabilities.map((capability) => [
+      settingsCapabilityToToolReference(capability),
+      capability.id,
+    ]),
+  );
   const ids = await Promise.all(
-    [
-      ...new Set(
-        normalized.capabilities.map(settingsCapabilityToToolReference),
-      ),
-    ].map(async (reference) => {
+    [...byReference].map(async ([reference, capabilityId]) => {
+      const inactive = await findInactiveCapabilityCatalogItem({
+        repository: input.repositories.tools,
+        appId: input.appId,
+        capabilityId,
+      });
+      if (inactive) {
+        // Keep the owner's choice; the runtime gives no access while it is off.
+        console.warn(
+          `[settings] capability ${capabilityId} is switched off for agents.${input.agent.folder}.capabilities; keeping that binding`,
+        );
+        return String(inactive.id);
+      }
       const tool = await ensureAgentToolCatalogItem({
         repository: input.repositories.tools,
         appId: input.appId,

@@ -117,6 +117,7 @@ export function McpAgentAttachmentsDialog({
       let failure =
         'Some AI employees could not be attached. Select Retry to attach the remaining employees.';
       let count: number | undefined;
+      let gone = false;
       try {
         const response = await browserFetch(
           `/ui/api/mcp-servers/${encodeURIComponent(serverId)}/agents`,
@@ -140,9 +141,15 @@ export function McpAgentAttachmentsDialog({
           result.error.message
         ) {
           failure = result.error.message;
+          // The server was deleted: a recheck would close this page.
+          gone = response.status === 404;
         }
       } catch (error) {
         if (!(error instanceof Error)) throw error;
+      }
+      if (gone) {
+        setFeedback({ kind: 'retry', message: failure });
+        return;
       }
       if (typeof count !== 'number') {
         await checkAttachments(ids, failure);
