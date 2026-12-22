@@ -3,6 +3,7 @@ import type {
   McpServerDefinition,
   McpServerTransportConfig,
 } from '../../domain/mcp/mcp-servers.js';
+import { assertNoRawSecretsInMcpConfig } from '../../domain/mcp/mcp-servers.js';
 import {
   assertValidCapabilitySecretName,
   normalizeCapabilitySecretName,
@@ -153,6 +154,39 @@ export function validateTransportConfig(
   throw new ApplicationError(
     'INVALID_REQUEST',
     'Unsupported MCP server transport.',
+  );
+}
+
+/** Re-checks a stored definition before it is tested or turned back on. */
+export async function validateStoredMcpDefinition(
+  server: McpServerDefinition,
+  options: {
+    lookupHostname?: HostnameLookup;
+    dnsValidationCache?: RemoteMcpDnsValidationCache;
+    dnsLookupTimeoutMs?: number;
+  },
+): Promise<void> {
+  validateTransportConfig(server.config, {
+    sandboxProfileId: server.sandboxProfileId,
+  });
+  normalizeMcpNetworkHosts({
+    serverName: server.name,
+    networkHosts: server.networkHosts,
+    config: server.config,
+  });
+  assertNoRawSecretsInMcpConfig(server.config);
+  validateCredentialRefs(server.credentialRefs);
+  validateToolPatternPolicy({
+    allowedToolPatterns: server.allowedToolPatterns,
+    autoApproveToolPatterns: server.autoApproveToolPatterns,
+  });
+  await assertRemoteMcpDestinationPublic(
+    server.config,
+    options.lookupHostname,
+    {
+      cache: options.dnsValidationCache,
+      lookupTimeoutMs: options.dnsLookupTimeoutMs,
+    },
   );
 }
 
