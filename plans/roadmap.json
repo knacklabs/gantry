@@ -2714,6 +2714,11 @@
       "key": "CONV-LIST-1",
       "title": "The Conversations list shows the chat app, workspace and AI employees for each conversation",
       "order": 182
+    },
+    {
+      "key": "CHAT-NOTES-1",
+      "title": "Chat users see only an AI employee's final reply, never its working notes",
+      "order": 181
     }
   ],
   "epics": [

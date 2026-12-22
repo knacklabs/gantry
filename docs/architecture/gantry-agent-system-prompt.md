@@ -52,8 +52,10 @@ The prompt names Gantry public tools, not provider-native tools:
 - `file` only for Gantry FileArtifacts
 - `mcp_list_tools`, `mcp_describe_tool`, and `mcp_call_tool` for MCP/app tools
 - `RunCommand(<argv pattern>)` for scoped command fallback
-- `send_message` for one short natural acknowledgement before non-trivial live
-  work and for concrete blockers, decisions, or results
+- `send_message` for concrete blockers, decisions, or results; never for an
+  acknowledgement or progress note. Only the employee's final message reaches
+  the person (`FINAL_REPLY_ONLY_GUIDANCE`); text written before a tool call is
+  kept as a working note, so the final message must stand on its own
 - `todo_update` for visible multi-step task state instead of repeated generic
   progress chatter
 

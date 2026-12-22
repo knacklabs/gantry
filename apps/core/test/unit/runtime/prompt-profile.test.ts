@@ -25,6 +25,7 @@ import {
   renderCapabilityGuidancePrompt,
 } from '@core/application/agents/agent-prompt-capability-guidance.js';
 import { DEFAULT_AGENT_ENGINE } from '@core/shared/agent-engine.js';
+import { FINAL_REPLY_ONLY_GUIDANCE } from '@core/shared/capability-guidance.js';
 import '@core/channels/register-builtins.js';
 
 const loggerSpies = vi.hoisted(() => ({
@@ -271,9 +272,7 @@ describe('PromptProfileService', () => {
       'Use only the Gantry tools mounted in the current run',
     );
     expect(prompt).toContain('admin_permission_list');
-    expect(prompt).toContain(
-      'first send one short natural acknowledgement with send_message',
-    );
+    expect(prompt).toContain(FINAL_REPLY_ONLY_GUIDANCE);
     expect(prompt).toContain('repeated generic progress chatter');
     expect(prompt).toContain('# Capability catalog');
     expect(prompt).toContain(
@@ -632,9 +631,6 @@ describe('PromptProfileService', () => {
       'Lead with the answer or outcome in the first sentence',
     );
     expect(prompt).toContain('Do not narrate execution');
-    expect(prompt).toContain(
-      'The single short acknowledgement before non-trivial live work is the only exception.',
-    );
     expect(prompt).toContain(
       'ask only the next missing decision-blocking question',
     );

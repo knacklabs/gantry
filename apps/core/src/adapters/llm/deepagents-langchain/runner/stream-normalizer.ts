@@ -183,6 +183,7 @@ async function consumeDeepAgentStream(
 ): Promise<NormalizedTurnResult> {
   let accumulatedText = '';
   let sawPartialText = false;
+  let toolStartedSinceLastText = false;
   let sawFirstEvent = false;
   let sawFirstVisibleText = false;
   let toolSequence = 0;
@@ -213,10 +214,13 @@ async function consumeDeepAgentStream(
         }
         accumulatedText += delta;
         sawPartialText = true;
+        const newTextSegment = toolStartedSinceLastText;
+        toolStartedSinceLastText = false;
         input.emit({
           status: 'success',
           result: delta,
           newSessionId: input.newSessionId,
+          ...(newTextSegment ? { newTextSegment: true } : {}),
         });
       }
       continue;
@@ -230,6 +234,7 @@ async function consumeDeepAgentStream(
     }
     if (event.event === 'on_tool_start' && typeof event.name === 'string') {
       input.onToolStart?.(event.name);
+      toolStartedSinceLastText = true;
       const seq = nextToolSequence();
       const tracerRunId = event.run_id?.trim();
       const invocationId =

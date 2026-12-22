@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  FINAL_REPLY_ONLY_GUIDANCE,
   PROACTIVE_RECOMMENDATION_GUIDANCE,
   renderDefaultCapabilityRules,
 } from '@core/shared/capability-guidance.js';
@@ -27,9 +28,7 @@ describe('capability guidance', () => {
     for (const stale of STALE_TOOL_NAMES) {
       expect(rules).not.toContain(stale);
     }
-    expect(rules).toContain(
-      'first send one short natural acknowledgement with send_message',
-    );
+    expect(rules).toContain(FINAL_REPLY_ONLY_GUIDANCE);
     expect(rules).toContain(
       'use todo_update for progress instead of repeated generic progress messages',
     );

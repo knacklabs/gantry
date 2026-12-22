@@ -34,6 +34,7 @@ import { canSteer, MessageStream } from '../runner/message-stream.js';
 import { resolveConfiguredAgentControlOptions } from '../runner/model-config.js';
 import { usageEventIdForMessage } from '../runner/query-usage-event-id.js';
 import {
+  hasTopLevelToolUse,
   sdkResultFailureMessage,
   topLevelAssistantText,
 } from '../runner/sdk-message-output.js';
@@ -258,6 +259,7 @@ export const runClaudeInlineAgentLoopLane: ProviderInlineAgentLoopLane = async (
     let sawMessage = false;
     let sawPartialText = false;
     let assistantText = '';
+    let toolUseSinceLastText = false;
     let resultCount = 0;
     try {
       for await (const message of sdkQuery) {
@@ -302,16 +304,20 @@ export const runClaudeInlineAgentLoopLane: ProviderInlineAgentLoopLane = async (
         }
         if (record?.type === 'assistant') {
           if (!responseSchema) assistantText += topLevelAssistantText(message);
+          if (hasTopLevelToolUse(message)) toolUseSinceLastText = true;
           continue;
         }
         const delta = textDelta(record);
         if (delta !== null) {
           if (responseSchema) continue;
           sawPartialText = true;
+          const newTextSegment = toolUseSinceLastText;
+          toolUseSinceLastText = false;
           await input.emitOutput({
             status: 'success',
             result: delta,
             newSessionId,
+            ...(newTextSegment ? { newTextSegment: true } : {}),
           });
           continue;
         }
@@ -396,6 +402,7 @@ export const runClaudeInlineAgentLoopLane: ProviderInlineAgentLoopLane = async (
         };
         await input.emitOutput(lastTerminal);
         sawPartialText = false;
+        toolUseSinceLastText = false;
         assistantText = '';
       }
     } catch (error) {

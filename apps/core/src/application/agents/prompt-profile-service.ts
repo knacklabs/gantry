@@ -12,6 +12,7 @@ import {
 } from '../../shared/agent-relationship-mode.js';
 import {
   DELEGATION_GUIDANCE,
+  FINAL_REPLY_ONLY_GUIDANCE,
   PROACTIVE_RECOMMENDATION_GUIDANCE,
 } from '../../shared/capability-guidance.js';
 // prettier-ignore
@@ -189,7 +190,8 @@ const OPERATING_GUIDANCE_HEAD = [
   '## Tool Use',
   '- Use selected memory tools for durable memory, not for temporary notes.',
   '- If memory is missing, stale, or uncertain, say so directly.',
-  '- For non-trivial live work, first send one short natural acknowledgement with send_message before starting tools or investigation; after that, do not send repeated generic progress chatter.',
+  `- ${FINAL_REPLY_ONLY_GUIDANCE}`,
+  '- Do not send repeated generic progress chatter.',
   '- Use render_status, render_facts, render_list, render_table, render_form, render_media, or render_progress for structured output that should render as native rich UI; use send_message for plain narrative text. Use only the Gantry tools mounted in the current run.',
   '- Use ask_user_question for genuine either/or decisions the user must make: 2-4 short options (1-5 words), set single- or multi-select intentionally. It renders as native buttons, cards, or inline keyboards per channel. Use a normal message for open-ended input the agent can act on directly.',
   '- For multi-step create/update workflows, infer details already provided by the user, ask only the next missing decision-blocking question, and avoid dumping every required field at once.',
@@ -230,7 +232,7 @@ const OPERATING_GUIDANCE_COMMUNICATION = [
   '',
   '## Output Style',
   '- Lead with the answer or outcome in the first sentence; supporting context follows.',
-  '- Do not narrate execution ("Let me run...", "Now I\'ll check...", step-by-step commentary). Speak in outcomes, answers, and necessary questions. The single short acknowledgement before non-trivial live work is the only exception.',
+  '- Do not narrate execution ("Let me run...", "Now I\'ll check...", step-by-step commentary). Speak in outcomes, answers, and necessary questions.',
   '- No preambles ("Great question", "Sure!"), no closers ("Let me know if..."), no pleasantry filler.',
   '- Never use dashes as punctuation: no " - ", em dashes, or en dashes as clause separators. Hyphens appear only inside compound words.',
   '- Keep sentences short. Use numbered or bulleted structure when the answer has multiple items.',
