@@ -1,36 +1,67 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { Brain, Lock } from 'lucide-react';
 
 import { PageContainer } from '../../../ui/compositions/page-container';
-import { PageHeader } from '../../../ui/compositions/page-header';
+import {
+  PageHeader,
+  PageHeaderActions,
+} from '../../../ui/compositions/page-header';
 import { PageState } from '../../../ui/compositions/page-state';
 import { Panel } from '../../../ui/compositions/panel';
 import { SelectField } from '../../../ui/compositions/select-field';
 import { StatusList } from '../../../ui/compositions/status-list';
 import { Badge } from '../../../ui/primitives/badge';
 import { AgentDetailReadState } from '../../agents/detail/agent-detail-read-state';
-import { memoriesQuery } from '../chat-queries';
+import { memoriesQuery, type MemoriesResponse } from '../chat-queries';
 import { memoryKinds } from '../chat-search';
 
 const kinds = ['all', ...memoryKinds] as const;
 
 export function MemoryRoute() {
+  const { kind } = useSearch({ from: '/memory' });
+  const navigate = useNavigate({ from: '/memory' });
+  const query = useQuery(memoriesQuery);
+  // The kinds are fixed, but the list only exists once memory is on.
+  const ready =
+    query.isSuccess && query.fetchStatus !== 'paused' && query.data?.enabled;
   return (
     <PageContainer>
       <PageHeader
         title="What I remember"
         description="Memories shared across this workspace."
+        action={
+          ready ? (
+            <PageHeaderActions>
+              <SelectField
+                size="compact"
+                label="Kind"
+                options={kinds.map((value) => ({
+                  value,
+                  label:
+                    value === 'all'
+                      ? 'All kinds'
+                      : value[0].toUpperCase() + value.slice(1),
+                }))}
+                value={kind}
+                onValueChange={(kind) => void navigate({ search: { kind } })}
+              />
+            </PageHeaderActions>
+          ) : null
+        }
       />
-      <SharedMemories />
+      <MemoryList kind={kind} query={query} />
     </PageContainer>
   );
 }
 
-function SharedMemories() {
-  const { kind } = useSearch({ from: '/memory' });
-  const navigate = useNavigate({ from: '/memory' });
-  const query = useQuery(memoriesQuery);
+function MemoryList({
+  kind,
+  query,
+}: {
+  kind: string;
+  query: UseQueryResult<MemoriesResponse | null>;
+}) {
   if (!query.isSuccess || query.fetchStatus === 'paused') {
     return <AgentDetailReadState label="shared memories" query={query} />;
   }
@@ -60,25 +91,7 @@ function SharedMemories() {
     (item) => kind === 'all' || item.kind === kind,
   );
   return (
-    <Panel
-      title="Recent memories shared across the workspace"
-      action={
-        <div className="w-full sm:w-56">
-          <SelectField
-            label="Kind"
-            options={kinds.map((value) => ({
-              value,
-              label:
-                value === 'all'
-                  ? 'All kinds'
-                  : value[0].toUpperCase() + value.slice(1),
-            }))}
-            value={kind}
-            onValueChange={(kind) => void navigate({ search: { kind } })}
-          />
-        </div>
-      }
-    >
+    <Panel title="Recent memories shared across the workspace">
       {visible.length === 0 ? (
         <PageState
           kind="empty"

@@ -4,7 +4,10 @@ import { MessageSquarePlus } from 'lucide-react';
 
 import { useConnectionGate } from '../../../ui/compositions/connection-gate';
 import { PageContainer } from '../../../ui/compositions/page-container';
-import { PageHeader } from '../../../ui/compositions/page-header';
+import {
+  PageHeader,
+  PageHeaderActions,
+} from '../../../ui/compositions/page-header';
 import { Panel } from '../../../ui/compositions/panel';
 import { StatusBadge } from '../../../ui/compositions/status-badge';
 import { SelectField } from '../../../ui/compositions/select-field';
@@ -48,10 +51,28 @@ export function ChatRoute() {
         title="Chat"
         description="Your recent chat sessions."
         action={
-          <Button onClick={() => requestConnection('Create chat session')}>
-            <MessageSquarePlus size={16} aria-hidden="true" />
-            New chat
-          </Button>
+          <PageHeaderActions>
+            <FilterSelect
+              label="Status"
+              options={statuses}
+              value={search.status}
+              onChange={(status) =>
+                void navigate({ search: { ...search, status } })
+              }
+            />
+            <FilterSelect
+              label="AI employee"
+              options={agents}
+              value={search.agent}
+              onChange={(agent) =>
+                void navigate({ search: { ...search, agent } })
+              }
+            />
+            <Button onClick={() => requestConnection('Create chat session')}>
+              <MessageSquarePlus size={16} aria-hidden="true" />
+              New chat
+            </Button>
+          </PageHeaderActions>
         }
       />
 
@@ -62,23 +83,6 @@ export function ChatRoute() {
         {...draft}
         onSubmit={(q) => void navigate({ search: { ...search, q } })}
       />
-      <div className="grid items-end gap-3 md:grid-cols-[170px_190px]">
-        <FilterSelect
-          label="Status"
-          options={statuses}
-          value={search.status}
-          onChange={(status) =>
-            void navigate({ search: { ...search, status } })
-          }
-        />
-        <FilterSelect
-          label="AI employee"
-          options={agents}
-          value={search.agent}
-          onChange={(agent) => void navigate({ search: { ...search, agent } })}
-        />
-      </div>
-
       <Panel
         title="Sessions"
         description={`${visible.length} matching sessions`}
@@ -136,6 +140,7 @@ function FilterSelect<T extends string>({
 }) {
   return (
     <SelectField
+      size="compact"
       label={label}
       onValueChange={onChange}
       options={options.map((value) => ({
