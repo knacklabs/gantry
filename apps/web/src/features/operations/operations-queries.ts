@@ -1,6 +1,7 @@
 import { queryOptions } from '@tanstack/react-query';
 
 import { browserCsrfHeader, browserFetch } from '../../lib/auth/browser-auth';
+import type { WorkStep } from '../../ui/compositions/work-steps';
 import type { ChannelConversation } from '../channel-accounts/channel-account-queries';
 
 export const operationsQueryKeys = {
@@ -262,6 +263,8 @@ export type ConversationMessage = {
   isApprover: boolean;
   agentName: string | null;
   createdAt: string;
+  workingNotes: string | null;
+  workingSteps: WorkStep[];
   text: string;
 };
 

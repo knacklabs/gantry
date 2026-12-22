@@ -254,6 +254,8 @@ export function browserMessageToResponse(
     sender: message.senderDisplayName?.trim() || message.direction,
     ...sender,
     createdAt: message.createdAt,
+    workingNotes: message.workingNotes ?? null,
+    workingSteps: message.workingSteps ?? [],
     text: message.parts
       .flatMap((part) => {
         switch (part.kind) {
