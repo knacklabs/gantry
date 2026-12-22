@@ -1,0 +1,69 @@
+{
+  "accounting_since": "2026-12-22T18:17:32.329880+00:00",
+  "branch": "task/CONV-VIEW-1-T1",
+  "human_touches": 0,
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-22T12:51:37.804816+00:00",
+      "dependency": "ATTN-1/T4",
+      "ended_at": "2026-12-22T13:24:24Z",
+      "phase": "pre_start",
+      "step": "dependency wait",
+      "wait_id": "89197b89-0bf7-4a82-a5d6-eed0a0fb7f8f"
+    },
+    {
+      "at": "2026-12-22T12:51:42.175193+00:00",
+      "dependency": "ATTN-1/T3",
+      "ended_at": "2026-12-22T13:12:58+00:00",
+      "phase": "pre_start",
+      "step": "dependency wait",
+      "wait_id": "7d8aad27-31f8-47f3-bdf9-2139f34c0cdd"
+    },
+    {
+      "at": "2026-12-22T12:51:42.175227+00:00",
+      "dependency": "ATTN-1/T4",
+      "ended_at": "2026-12-22T13:24:24Z",
+      "phase": "pre_start",
+      "step": "dependency wait",
+      "wait_id": "8172906c-8bbe-48a6-aa8d-56f8073970e8"
+    },
+    {
+      "at": "2026-12-22T13:25:36.137650+00:00",
+      "dependency": "ATTN-1/T5",
+      "ended_at": "2026-12-22T15:34:36Z",
+      "phase": "pre_start",
+      "step": "dependency wait",
+      "wait_id": "85ed3dbe-29e0-4ae1-ad9c-1faee3a81a0a"
+    },
+    {
+      "at": "2026-12-22T15:50:33.394015+00:00",
+      "dependency": "ATTN-2/T1",
+      "ended_at": "2026-12-22T16:46:24+00:00",
+      "phase": "pre_start",
+      "step": "dependency wait",
+      "wait_id": "f5d17363-e4b3-46bd-9a9a-75736c785456"
+    },
+    {
+      "at": "2026-12-22T15:55:58.912701+00:00",
+      "dependency": "CHAT-NOTES-1/T1",
+      "ended_at": "2026-12-22T17:12:18Z",
+      "phase": "pre_start",
+      "step": "dependency wait",
+      "wait_id": "e5de1efa-9ca8-448e-8a74-6b857d7bbae9"
+    },
+    {
+      "at": "2026-12-22T16:35:05.720828+00:00",
+      "dependency": "CONV-LIST-1/T1",
+      "ended_at": "2026-12-22T18:16:17Z",
+      "phase": "pre_start",
+      "step": "dependency wait",
+      "wait_id": "74be8880-1d0f-4442-8b51-f4be459e5ccd"
+    },
+    {
+      "at": "2026-12-22T18:17:32.306974+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true
+}
