@@ -2,12 +2,37 @@
   "accounting_since": "2026-12-22T10:48:06.173248+00:00",
   "branch": "task/SLACK-CREATE-GUIDE-1-T2",
   "human_touches": 0,
+  "known": [],
   "land": {
     "rounds": 0,
     "stop": null
   },
+  "review": {
+    "branch_diff": "5e20e63f260faab975ca4ab5bdd815ab3ac5be23e95bc299d1b7af63e77a98cb",
+    "changed": "ba807cbc48e6ed1a4ae15492a7042a276cc757ea0149fc520682dcbfe108e57b",
+    "commit": "5fb95807d8fa0cf240059ce7a2d174548eeb17cb",
+    "dismissals": [],
+    "finding_numbers": {},
+    "findings": [],
+    "id": "12577e05-f1a6-4904-8329-e9ef867416f8",
+    "last_finding_number": 0,
+    "mechanical": true,
+    "review_inputs": {
+      "cited": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "product": "22d44131e94a4cb5f1e8a5179b6e4e4c7514220fe32241776e7247210fbdd2ef",
+      "proof": "6e0f986fe4c98b1d44a507d05d0b18558436609bc319196622275f67154b2044",
+      "requirements": "6bb944afc49a38095fbef6c51ff9231c91f180da6e6ecd9ac59fb3ebf241b08f",
+      "review_level": "P1",
+      "tests_workflows": "d9ccc180b7e69499804adae51824c70168fa8b83feee3afd123116fcfe901a13"
+    },
+    "skipped": {
+      "by": "Ashirwad Shetye",
+      "reason": "Independent reader review found no findings; Claude CLI signed out"
+    },
+    "status": "clean"
+  },
   "round": 1,
-  "status": "working",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-22T09:44:14.561456+00:00",
@@ -25,6 +50,10 @@
       "at": "2026-12-22T10:48:18.721572+00:00",
       "round": 1,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-22T11:36:11.122625+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
