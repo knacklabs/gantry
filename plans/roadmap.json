@@ -2699,6 +2699,11 @@
       "key": "SLACK-CREATE-GUIDE-1",
       "title": "Connect Slack from Create AI employee with the same guided steps as onboarding",
       "order": 180
+    },
+    {
+      "key": "ATTN-2",
+      "title": "Owners see and fix what their AI employees get stuck on, and can manage tool servers fully",
+      "order": 181
     }
   ],
   "epics": [
