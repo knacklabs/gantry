@@ -253,7 +253,10 @@ export function SkillsRoute() {
             (trigger?.isConnected ? trigger : searchRef.current)?.focus();
           }}
           onTabChange={(tab) => {
-            void navigate({ search: (previous) => ({ ...previous, tab }) });
+            void navigate({
+              resetScroll: false,
+              search: (previous) => ({ ...previous, tab }),
+            });
           }}
           receipt={
             receiptSkillId === selectedSkill.id ? attachmentsSaved : undefined

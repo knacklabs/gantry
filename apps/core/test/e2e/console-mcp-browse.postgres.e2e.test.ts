@@ -19,6 +19,7 @@ import {
   hasPostgresIntegrationDatabase,
   type PostgresIntegrationRuntime,
 } from '../harness/postgres-integration-runtime.js';
+import { pageScrollAfterRender, scrollPageTo } from './support/page-scroll.js';
 
 const screens = path.resolve('.forge/screens');
 
@@ -163,6 +164,18 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         .getByRole('tab', { name: /AI employees/, selected: true })
         .waitFor();
       expect(new URL(page.url()).searchParams.get('tab')).toBe('agents');
+
+      // Switching tabs keeps the reader where they scrolled to.
+      await page.setViewportSize({ width: 1440, height: 300 });
+      await scrollPageTo(page, 100);
+      await detail.getByRole('tab', { name: 'Overview' }).click();
+      await page.waitForURL(
+        (url) => url.searchParams.get('tab') === 'overview',
+      );
+      expect(await pageScrollAfterRender(page)).toBe(100);
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await detail.getByRole('tab', { name: /AI employees/ }).click();
+      await page.waitForURL((url) => url.searchParams.get('tab') === 'agents');
       await page.reload();
       await detail
         .getByRole('tabpanel', { name: /AI employees/ })

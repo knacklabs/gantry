@@ -94,7 +94,7 @@ export function AgentDetailRoute() {
         ? 'disable'
         : 'enable';
   const selectTab = (next: AgentDetailTab) =>
-    void navigate({ search: { tab: next } });
+    void navigate({ resetScroll: false, search: { tab: next } });
   const openDeployment = () => setDeploymentOpen(true);
   const openStatus = () => {
     status.reset();

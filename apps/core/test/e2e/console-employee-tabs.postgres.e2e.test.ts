@@ -28,6 +28,7 @@ import {
   hasPostgresIntegrationDatabase,
   type PostgresIntegrationRuntime,
 } from '../harness/postgres-integration-runtime.js';
+import { pageScrollAfterRender, scrollPageTo } from './support/page-scroll.js';
 
 const appId = 'default' as AppId;
 const agentId = 'agent:employee-tabs' as AgentId;
@@ -280,7 +281,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         await page.goto(
           await createLocalAuthorizationUrl({ canonicalOrigin: origin }),
         );
-        await page.waitForURL(`${origin}/ui`);
+        await page.waitForURL((url) => !url.pathname.includes('/auth/'));
 
         const employeePath = (
           tab: string,
@@ -336,6 +337,16 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           ).toBe(true);
           await page.getByRole('tabpanel').waitFor();
         }
+
+        // Switching tabs keeps the reader where they scrolled to. The tab bar
+        // stays in view at this offset, so focusing a tab does not scroll.
+        await page.setViewportSize({ width: 1440, height: 400 });
+        await scrollPageTo(page, 500);
+        await page.keyboard.press('ArrowLeft');
+        await waitForTab('usage');
+        await page.getByRole('tabpanel').waitFor();
+        expect(await pageScrollAfterRender(page)).toBe(500);
+        await page.setViewportSize({ width: 1440, height: 900 });
 
         for (const viewport of [
           { width: 360, height: 640 },
