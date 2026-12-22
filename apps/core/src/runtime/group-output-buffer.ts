@@ -298,7 +298,7 @@ export function createGroupOutputBuffer(input: {
     setReplyTarget(target: MessageSendOptions['replyTo'] | null) {
       replyTo = target ?? undefined;
     },
-    appendRawOutput: async (
+    appendRawOutput: (
       raw: string,
       segment: { newTextSegment?: boolean } = {},
     ) => {
@@ -307,9 +307,11 @@ export function createGroupOutputBuffer(input: {
       pendingOutputHasParts = true;
       pendingOutputRawChars += raw.length;
       pendingOutputVisible.append(raw);
-      if (!input.supportsStreamingChunks) return;
       const safeDelta = streamSanitizer.append(raw);
-      if (safeDelta) heldStreamParts.push(safeDelta);
+      if (safeDelta && input.supportsStreamingChunks)
+        heldStreamParts.push(safeDelta);
+      // Whether this frame held text the person could see.
+      return safeDelta.length > 0;
     },
     setHeldTextAside,
     recordToolActivity: (events?: readonly AgentOutputRuntimeEvent[]) =>

@@ -579,15 +579,11 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
             await sendResponseReceipt();
           }
           if (result.result) {
-            // Held text is activity: it keeps typing on and the stall notice away.
-            const phase = liveness.currentPhase();
             if (
               result.status !== 'error' &&
-              (phase === 'waiting' || phase === 'stalled')
+              liveness.currentPhase() === 'waiting'
             ) {
               liveness.resume();
-            } else {
-              liveness.resetStallEpoch();
             }
             activeGenerationHasOutput = true;
             const raw =
@@ -596,9 +592,14 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
                 : JSON.stringify(result.result);
             sawRawOutput = true;
             pendingIdleBoundary = true;
-            await outputBuffer.appendRawOutput(raw, {
+            const heldVisibleText = outputBuffer.appendRawOutput(raw, {
               newTextSegment: !preserveStream && result.newTextSegment === true,
             });
+            // Held text is activity: it keeps typing on and the stall notice away.
+            if (heldVisibleText && result.status !== 'error') {
+              if (liveness.currentPhase() === 'stalled') liveness.resume();
+              else liveness.resetStallEpoch();
+            }
             resetIdleTimer();
           }
           if (result.interactionBoundary) {
@@ -660,7 +661,12 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
           if (result.status === 'error') {
             hadError = true;
             lastAgentError = result.error;
-            outputBuffer.setHeldTextAside();
+            // A failed turn's half-written text is a working note. A whole
+            // candidate the engine reports as its partial result (a reply that
+            // failed its response schema) is still delivered.
+            if (typeof result.failure?.partialResult === 'string')
+              await finalizeStreamingOutput('error-marker');
+            else outputBuffer.setHeldTextAside();
             if (!outputSentToUser && isModelAccessAuthFailure(result.error)) {
               applyDeliverySettlement(
                 await sendModelAccessAuthFailureNotice({
@@ -722,8 +728,10 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
             groupName: group.name,
             logger,
           });
-          // A failed turn's text is never posted; it becomes a working note.
-          if (output === 'error' || hadError) outputBuffer.setHeldTextAside();
+          // A failed run's text is never posted; it becomes a working note.
+          // An error frame already set aside its own text, so text held after
+          // it (a retry inside the same run) is still the reply.
+          if (output === 'error') outputBuffer.setHeldTextAside();
           else await finalizeStreamingOutput('turn-complete');
           if (output === 'success' && pendingIdleBoundary) {
             notifyTurnIdle();
