@@ -2716,8 +2716,8 @@
       "order": 181
     },
     {
-      "key": "FILTERS-1",
-      "title": "Every page puts its filter dropdowns at the top right, beside the page's other action",
+      "key": "TOAST-1",
+      "title": "Action results show as toasts at bottom right, and sign-in trouble shows as a note in the sidebar",
       "order": 182
     },
     {
@@ -2729,6 +2729,11 @@
       "key": "CONV-VIEW-1",
       "title": "Conversation messages fill the screen, can be searched, and show who sent each one",
       "order": 181
+    },
+    {
+      "key": "FILTERS-1",
+      "title": "Every page puts its filter dropdowns at the top right, beside the page's other action",
+      "order": 182
     }
   ],
   "epics": [
