@@ -1,14 +1,18 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import type { z } from 'zod';
 
 import { toast } from '../../../../ui/primitives/toast';
 import { useOnboardingError } from '../../errors';
 import { onboardingApi, OnboardingApiError } from '../../api';
 import type { OnboardingScreenProps } from '../registry';
 
-import { credentialsSchema } from './slack-tokens';
+import {
+  slackCredentialsSchema,
+  type SlackCredentials,
+} from '../../../channel-accounts/slack-setup/slack-tokens';
+
+const credentialsSchema = slackCredentialsSchema({ allowSecretRefs: true });
 
 export function revealWorkspaceError(element: HTMLElement | null) {
   element?.scrollIntoView({ block: 'nearest' });
@@ -23,7 +27,7 @@ function workspaceError(error: unknown) {
 }
 
 export function useWorkspace({ status, refresh }: OnboardingScreenProps) {
-  const form = useForm<z.infer<typeof credentialsSchema>>({
+  const form = useForm<SlackCredentials>({
     mode: 'onTouched',
     resolver: zodResolver(credentialsSchema),
     defaultValues: {

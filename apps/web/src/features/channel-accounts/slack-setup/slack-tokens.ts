@@ -23,7 +23,10 @@ export const TOKEN_GUIDES = [
   },
 ] as const;
 
-function slackToken({ title, prefix }: (typeof TOKEN_GUIDES)[number]) {
+function slackToken(
+  { title, prefix }: (typeof TOKEN_GUIDES)[number],
+  allowSecretRefs: boolean,
+) {
   return z
     .string()
     .trim()
@@ -31,13 +34,24 @@ function slackToken({ title, prefix }: (typeof TOKEN_GUIDES)[number]) {
     .refine(
       (token) =>
         token.startsWith(prefix) ||
-        token.startsWith('env:') ||
-        token.startsWith('aws-sm:'),
+        (allowSecretRefs &&
+          (token.startsWith('env:') || token.startsWith('aws-sm:'))),
       title + ' must start with ' + prefix + '.',
     );
 }
 
-export const credentialsSchema = z.object({
-  appToken: slackToken(TOKEN_GUIDES[0]),
-  botToken: slackToken(TOKEN_GUIDES[1]),
-});
+/** Slack tokens; `allowSecretRefs` also accepts `env:` and `aws-sm:` secret names. */
+export function slackCredentialsSchema({
+  allowSecretRefs,
+}: {
+  allowSecretRefs: boolean;
+}) {
+  return z.object({
+    appToken: slackToken(TOKEN_GUIDES[0], allowSecretRefs),
+    botToken: slackToken(TOKEN_GUIDES[1], allowSecretRefs),
+  });
+}
+
+export type SlackCredentials = z.infer<
+  ReturnType<typeof slackCredentialsSchema>
+>;
