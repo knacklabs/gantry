@@ -26,6 +26,10 @@ import {
 } from '../features/navigation/navigation-summary-query';
 import { attentionCountLabel } from '../features/operations/attention-queries';
 import {
+  questionCountLabel,
+  questionsQuery,
+} from '../features/operations/operations-queries';
+import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -90,6 +94,9 @@ export function AppNavigation({
   onToggleCollapse?: () => void;
 }) {
   const summary = useQuery(navigationSummaryQuery);
+  // Waiting on you counts questions too, as the page does.
+  const questions = useQuery({ ...questionsQuery, refetchInterval: 60_000 });
+  const questionCount = questions.data?.questions.length ?? 0;
   const collapseLabel = collapsed ? 'Expand navigation' : 'Collapse navigation';
   return (
     <div className="console-navigation" data-collapsed={collapsed || undefined}>
@@ -146,6 +153,7 @@ export function AppNavigation({
                     item={item.to}
                     summary={summary.data}
                     pending={summary.isPending}
+                    questionCount={questionCount}
                   />
                 )}
               </NavigationLink>
@@ -207,12 +215,14 @@ function NavigationCount({
   item,
   summary,
   pending,
+  questionCount,
 }: {
   item: string;
   summary?: NavigationSummary;
   pending: boolean;
+  questionCount: number;
 }) {
-  const details = navigationCountDetails(item, summary);
+  const details = navigationCountDetails(item, summary, questionCount);
   if (!details) {
     return pending &&
       (item === '/agents' ||
@@ -246,7 +256,24 @@ function NavigationCount({
   );
 }
 
-function navigationCountDetails(item: string, summary?: NavigationSummary) {
+function navigationCountDetails(
+  item: string,
+  summary: NavigationSummary | undefined,
+  questionCount: number,
+) {
+  if (item === '/interactions') {
+    // Non-administrators get no stuck count, only questions.
+    const stuck = summary?.attention?.open ?? 0;
+    const total = questionCount + stuck;
+    if (!total) return null;
+    return {
+      count: total,
+      lines: [
+        ...(questionCount ? [questionCountLabel(questionCount)] : []),
+        ...(stuck ? [attentionCountLabel(stuck)] : []),
+      ],
+    };
+  }
   if (!summary) return null;
   if (item === '/agents' && summary.agents) {
     return {
@@ -278,13 +305,6 @@ function navigationCountDetails(item: string, summary?: NavigationSummary) {
         `${summary.modelProviders.missing} need credentials`,
         `${summary.modelProviders.disabled} disabled`,
       ],
-    };
-  }
-  if (item === '/interactions' && summary.attention?.open) {
-    const open = summary.attention.open;
-    return {
-      count: open,
-      lines: [attentionCountLabel(open)],
     };
   }
   if (item === '/skills') {

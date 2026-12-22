@@ -27,6 +27,8 @@ export const navigationSummaryQuery = queryOptions({
     return response.json() as Promise<NavigationSummary>;
   },
   refetchInterval: 60_000,
+  // The app default never goes stale, which would stop the focus reload.
+  staleTime: 0,
   refetchOnWindowFocus: true,
   retry: 1,
 });

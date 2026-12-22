@@ -5,6 +5,7 @@ import {
 } from '../shared/agent-persona.js';
 import {
   DELEGATION_GUIDANCE,
+  FINAL_REPLY_ONLY_GUIDANCE,
   STRUCTURED_LOCAL_CLI_GUIDANCE,
 } from '../shared/capability-guidance.js';
 import { publicGantryToolNameForSdkTool } from '../shared/gantry-tool-facades.js';
@@ -194,8 +195,8 @@ function gantryControlSection(): string {
   // agents (this section is not accessPreset-aware, the locked profile strips it).
   return [
     '## Gantry Control',
-    'For non-trivial live work, first send one short natural acknowledgement with send_message before starting tools or investigation.',
-    'For multi-step work, then use todo_update to show a short visible plan and update item status as work moves pending -> inProgress -> completed.',
+    FINAL_REPLY_ONLY_GUIDANCE,
+    'For multi-step work, use todo_update to show a short visible plan and update item status as work moves pending -> inProgress -> completed.',
     'Use render_* rich UI tools for structured status, facts, lists, tables, forms, media, or progress that should render natively; keep send_message for plain narrative.',
     'Use only the Gantry tools mounted in the current run; if a requested workflow cannot be done with them, say what is unavailable and continue with the best available path.',
     'Avoid repeated generic progress chatter; keep progress in todo_update unless there is a concrete blocker, decision, or result to share.',
