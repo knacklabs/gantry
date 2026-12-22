@@ -1,0 +1,27 @@
+{
+  "accounting_since": "2026-12-22T08:47:15.770050+00:00",
+  "base": "5a001fe0b150769a4d7f8df03a55f0b449afa0e4",
+  "branch": "fix/every-console-page-shows-an-uppercase-ey",
+  "done_when": "On the Models page the top bar shows only the title Models with no Runtime parent, no uppercase eyebrow appears above the subtext on any console page, and the Models table fills the viewport height, at least 10 rows tall, and scrolls inside itself.",
+  "fix_kind": "ui",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "scope": [
+    "apps/core/test/e2e/console-data.postgres.e2e.test.ts",
+    "apps/core/test/e2e/console-page-headers.postgres.e2e.test.ts",
+    "apps/core/test/e2e/console-shell.postgres.e2e.test.ts",
+    "apps/web/src/app/app-shell.tsx",
+    "apps/web/src/features/runtime/routes/models-route.tsx",
+    "apps/web/src/ui/compositions/page-header.tsx"
+  ],
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-22T08:47:15.741118+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true,
+  "why": "Every console page shows an uppercase eyebrow above its subtext though the top bar already shows the title, the Runtime and Settings pages show a nested breadcrumb, and the Models page has no fixed-height table that scrolls inside."
+}
