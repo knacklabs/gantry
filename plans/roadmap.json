@@ -2706,13 +2706,18 @@
       "order": 180
     },
     {
-      "key": "CHAT-NOTES-1",
-      "title": "Chat users see only an AI employee's final reply, never its working notes",
+      "key": "ATTN-2",
+      "title": "Owners see and fix what their AI employees get stuck on, and can manage tool servers fully",
       "order": 181
     },
     {
-      "key": "ATTN-2",
-      "title": "Owners see and fix what their AI employees get stuck on, and can manage tool servers fully",
+      "key": "CONV-LIST-1",
+      "title": "The Conversations list shows the chat app, workspace and AI employees for each conversation",
+      "order": 182
+    },
+    {
+      "key": "CHAT-NOTES-1",
+      "title": "Chat users see only an AI employee's final reply, never its working notes",
       "order": 181
     }
   ],

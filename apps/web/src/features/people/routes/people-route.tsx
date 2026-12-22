@@ -22,7 +22,7 @@ import {
   peopleDirectoryQuery,
 } from '../people-queries';
 import { peopleSearchSchema } from '../people-search';
-import { EmployeeChips } from '../components/employee-chips';
+import { EmployeeChips } from '../../../ui/compositions/employee-chips';
 import { PersonChannels } from '../components/person-channels';
 import { PersonLastActive } from '../components/person-last-active';
 import { PersonRoleBadge } from '../components/person-role-badge';
@@ -86,7 +86,12 @@ const columns: ColumnDef<BrowserPersonDirectoryItem>[] = [
     header: 'AI employees',
     enableSorting: false,
     cell: ({ row: { original: person } }) => (
-      <EmployeeChips work={person.work} />
+      <EmployeeChips
+        employees={person.work.map((w) => ({
+          id: w.agentId,
+          name: w.agentName,
+        }))}
+      />
     ),
   },
   {
