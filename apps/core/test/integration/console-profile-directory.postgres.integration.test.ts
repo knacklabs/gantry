@@ -22,6 +22,7 @@ import {
   hasPostgresIntegrationDatabase,
   type PostgresIntegrationRuntime,
 } from '../harness/postgres-integration-runtime.js';
+import { seedPeopleRoles } from '../harness/people-roles-seed.js';
 
 const maybeDescribe = hasPostgresIntegrationDatabase ? describe : describe.skip;
 const APP_ID = 'default' as AppId;
@@ -305,6 +306,82 @@ maybeDescribe('Console profile editors and directory (Postgres)', () => {
       { headers },
     );
     expect(invalid.status).toBe(400);
+  });
+
+  it('lists only real people with their roles, employees, channels and last activity', async () => {
+    const seeded = await seedPeopleRoles(runtime, { appId: APP_ID });
+    const [donna, harvey] = seeded.employees;
+    const response = await fetch(`${baseUrl}/ui/api/people`, { headers });
+    expect(response.status).toBe(200);
+    const text = await response.text();
+    expect(text).not.toContain('externalUserId');
+    const body = JSON.parse(text) as {
+      people: Array<{
+        id: string;
+        role: string;
+        lastActiveAt: string | null;
+        work: Array<Record<string, unknown>>;
+        aliases: Array<{ provider: string; providerLabel: string }>;
+      }>;
+    };
+    const listed = new Map(body.people.map((person) => [person.id, person]));
+    for (const id of [...seeded.servicePersonIds, `local-console:${APP_ID}`])
+      expect(listed.has(id), id).toBe(false);
+
+    expect(listed.get(seeded.hosted.id)).toMatchObject({
+      role: 'member',
+      work: [],
+      lastActiveAt: null,
+      aliases: [{ provider: 'oidc', providerLabel: 'Console sign-in' }],
+    });
+    const channel = {
+      provider: 'slack',
+      providerLabel: 'Slack',
+      workspaceName: seeded.workspaceName,
+      channelName: seeded.channelName,
+      channelKind: 'channel',
+    };
+    const direct = {
+      ...channel,
+      channelName: 'Direct message',
+      channelKind: 'direct',
+    };
+    const approver = listed.get(seeded.approver.id)!;
+    expect(approver).toMatchObject({
+      role: 'approver',
+      lastActiveAt: seeded.approverDirectAt,
+      aliases: [{ provider: 'slack', providerLabel: 'Slack' }],
+    });
+    // Approver entries first, then the newest activity, then employee name.
+    expect(approver.work).toEqual([
+      {
+        ...channel,
+        agentId: donna.id,
+        agentName: donna.name,
+        role: 'approver',
+        lastActiveAt: seeded.approverChannelAt,
+      },
+      {
+        ...channel,
+        agentId: harvey.id,
+        agentName: harvey.name,
+        role: 'approver',
+        lastActiveAt: seeded.approverChannelAt,
+      },
+      {
+        ...direct,
+        agentId: donna.id,
+        agentName: donna.name,
+        role: 'member',
+        lastActiveAt: seeded.approverDirectAt,
+      },
+    ]);
+    const member = listed.get(seeded.member.id)!;
+    expect(member.role).toBe('member');
+    expect(member.work.map((work) => [work.agentId, work.role])).toEqual([
+      [donna.id, 'member'],
+      [harvey.id, 'member'],
+    ]);
   });
 
   it('Done when 6: continues the real directory cursor until every recorded person is returned', async () => {

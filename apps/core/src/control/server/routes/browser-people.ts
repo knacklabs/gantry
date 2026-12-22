@@ -5,7 +5,10 @@ import { z } from 'zod';
 import { PostgresPersonIdentityRepository } from '../../../adapters/storage/postgres/repositories/person-identity-repository.postgres.js';
 import type { ConsoleRole } from '../../../application/auth/auth-foundations.js';
 import { PersonIdentityService } from '../../../application/identity/person-identity-service.js';
-import { normalizeProviderId } from '../../../channels/provider-registry.js';
+import {
+  getProvider,
+  normalizeProviderId,
+} from '../../../channels/provider-registry.js';
 import type { AppId } from '../../../domain/app/app.js';
 import { browserRoleAllowsScope } from '../browser-scope-policy.js';
 import { sendApplicationError, sendError, sendJson } from '../http.js';
@@ -19,6 +22,14 @@ const PeopleQuerySchema = z
     cursor: z.string().min(1).optional(),
   })
   .strict();
+
+/** Hosted Console sign-in aliases; not a chat app. */
+const CONSOLE_SIGN_IN_PROVIDER = 'oidc';
+
+function providerLabel(provider: string): string {
+  if (provider === CONSOLE_SIGN_IN_PROVIDER) return 'Console sign-in';
+  return getProvider(provider)?.label ?? provider;
+}
 
 type BrowserPeopleSettings = {
   authentication: { mode: 'local' | 'hosted' };
@@ -64,7 +75,10 @@ export async function handleBrowserPeopleRoutes(
       new PostgresPersonIdentityRepository(storage.service.db),
       (provider) =>
         normalizeProviderId(provider) || provider.trim().toLowerCase(),
-    ).listPeople(session.appId as AppId, parsed.data);
+    ).listPeople(session.appId as AppId, {
+      ...parsed.data,
+      forPeoplePage: true,
+    });
     sendJson(res, 200, {
       nextCursor: people.nextCursor,
       people: people.people.map((person) => ({
@@ -72,9 +86,18 @@ export async function handleBrowserPeopleRoutes(
         kind: person.kind,
         displayName: person.displayName ?? 'Unnamed person',
         status: person.status,
+        role: person.work?.some((work) => work.role === 'approver')
+          ? 'approver'
+          : 'member',
+        lastActiveAt: person.lastActiveAt ?? null,
+        work: (person.work ?? []).map((work) => ({
+          ...work,
+          providerLabel: providerLabel(work.provider),
+        })),
         aliases: (person.aliases ?? []).map((alias) => ({
           id: alias.id,
           provider: alias.provider,
+          providerLabel: providerLabel(alias.provider),
           displayName: alias.displayName ?? null,
           verificationStatus: alias.verificationStatus,
         })),

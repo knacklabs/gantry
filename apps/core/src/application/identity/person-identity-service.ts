@@ -27,6 +27,20 @@ export interface PersonRecord {
     superseded: number;
     deleted: number;
   };
+  /** Set only for People page reads: one entry per conversation and AI employee. */
+  work?: PersonWorkRecord[];
+  lastActiveAt?: string | null;
+}
+
+export interface PersonWorkRecord {
+  agentId: string;
+  agentName: string;
+  provider: string;
+  workspaceName: string;
+  channelName: string;
+  channelKind: string;
+  role: 'approver' | 'member';
+  lastActiveAt: string | null;
 }
 
 export interface PersonListCursor {
@@ -47,11 +61,14 @@ export interface PersonListPage {
 export interface PersonListInput {
   limit?: number;
   cursor?: string;
+  /** Lists real people only, with their work. Set only by the Console People page. */
+  forPeoplePage?: boolean;
 }
 
 export interface PersonListRepositoryInput {
   limit: number;
   cursor?: PersonListCursor;
+  forPeoplePage?: boolean;
 }
 
 export interface PersonAliasRecord {
@@ -279,6 +296,7 @@ export class PersonIdentityService {
     const page = await this.repository.listPeople(appId, {
       limit,
       cursor: input.cursor ? this.decodeListCursor(input.cursor) : undefined,
+      forPeoplePage: input.forPeoplePage,
     });
     return {
       people: page.people,
