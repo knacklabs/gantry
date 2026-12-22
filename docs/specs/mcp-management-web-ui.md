@@ -22,8 +22,8 @@ key, a secret value, or accidental authority to execute a source's tools.
 The web console provides a dedicated Configure page for sanitized MCP source
 inventory. Viewers can inspect it. Administrators can connect remote or
 approved local-process sources, optionally attach compatible agents with a
-scope that can only narrow, run diagnostics, replace an immutable definition,
-and disable a source. All browser mutations use the existing MCP application
+scope that can only narrow, run diagnostics, edit a source's allowed tools in
+place, duplicate a source, and disable a source. All browser mutations use the existing MCP application
 service and settings projection. Connecting or binding a source never grants
 semantic capability authority.
 
@@ -36,7 +36,7 @@ semantic capability authority.
 - Remote and local-process forms expose only backend-supported safe inputs.
 - Source connection, binding, and semantic capability authority remain
   separate.
-- Replacement and partial attachment failures are explicit and recoverable.
+- Duplicate and partial attachment failures are explicit and recoverable.
 
 ## Goal
 
@@ -60,7 +60,7 @@ The page manages:
 - app-wide MCP server definitions;
 - agent MCP source bindings and per-agent narrowing;
 - explicit diagnostics;
-- disablement and guided configuration replacement.
+- disablement and guided duplication of a configuration.
 - revalidation and reconnect of a disabled source.
 
 It does not manage semantic capability authoring, raw secrets, agent identities,
@@ -78,7 +78,7 @@ The desktop page uses the existing Gantry shell and a two-column workspace:
 - left: searchable server inventory with `All`, `Active`, and `Disabled`
   status filters;
 - right: the selected server's sanitized definition, attached agents, allowed
-  tool names, diagnostics, replacement, and disable actions.
+  tool names, diagnostics, duplicate, and disable actions.
 
 Only `active` and `disabled` are durable server statuses. The UI must not invent
 background health, last-test, or readiness history. Diagnostics are explicit
@@ -86,7 +86,7 @@ and their result is shown as a current action receipt.
 
 Viewer sessions see the same inventory and details without mutation controls.
 Administrator sessions can add, attach, update bindings, detach, diagnose,
-replace, and disable.
+duplicate, and disable.
 
 ## Add MCP Server Flow
 
@@ -190,9 +190,14 @@ An agent binding can narrow but never widen the server definition's reviewed
 tool-name scope. Permission-policy identifiers remain implementation details
 and are not exposed as primary UI controls.
 
-### Immutable Definition And Replacement
+### Immutable Definition And Duplicate
 
-The security-reviewed definition is immutable after connection:
+The security-reviewed definition is immutable after connection, except the
+server-wide allowed tool names, which an administrator edits in place on an
+active server. A disabled server's Allowed tools section says to turn the
+server back on to change its tools.
+
+The definition covers:
 
 - source name and transport;
 - endpoint, package, or approved launcher;
@@ -201,14 +206,17 @@ The security-reviewed definition is immutable after connection:
 - expected network destinations;
 - server-wide allowed tool names.
 
-The UI labels the correction action `Replace configuration`. It opens the Add
-flow with non-secret fields prefilled and requires a new source name, matching
-the current definition-fingerprint contract.
+The UI labels the action for changed settings `Duplicate`. It opens the Add flow
+with non-secret fields prefilled and a name ending in `-copy`, matching the
+current definition-fingerprint contract. Private URL parameters are never sent
+to the browser, so the administrator re-enters them. The tool list starts with
+every listed tool checked, falls back to the old tool names typed in when the
+server cannot list its tools, and then goes on to the attach step like a new
+connect.
 
-The old source remains active after the replacement connects. The success
-receipt offers an explicit `Disable old source` action. Bindings and semantic
-capabilities are not silently copied because the new definition may expose a
-different trust boundary and exact MCP tool identity.
+The original source is not changed, and nothing creates a replacement or offers
+to disable it. Bindings and semantic capabilities are not copied because the new
+definition may expose a different trust boundary and exact MCP tool identity.
 
 ## Diagnostics
 
@@ -278,7 +286,7 @@ panel, page-state, and receipt primitives.
 - Local-process/inline-agent incompatibility is rejected before mutation.
 - Disable uses a confirmation dialog and states that future materialization
   stops while audit history remains.
-- Replacement never disables the old source automatically.
+- Duplicate never changes or disables the original source.
 
 ## Component Boundaries
 
@@ -288,7 +296,7 @@ when a real ownership boundary exists:
 - route: search state, selected server, role, and page composition;
 - query/view-model module: browser projection types and fetch functions;
 - server list/detail components: inventory selection and read-only display;
-- add/replace dialog: transport-specific form state and submission stages;
+- add/duplicate dialog: transport-specific form state and submission stages;
 - attachment dialog: bind/update/unbind controls;
 - diagnostic and disable receipts/dialogs.
 
@@ -351,8 +359,8 @@ Focused proof must cover:
 - diagnostics with and without an attached agent produce the correct bounded
   receipt;
 - disable confirmation and result are accurate;
-- replacement leaves the old source active and copies no binding or semantic
-  authority;
+- duplicate leaves the original source unchanged and copies no binding or
+  semantic authority;
 - viewer UI omits mutation controls and administrator UI exposes them;
 - loading, empty, filtered-empty, validation, offline, and server-error states
   remain accessible;
@@ -367,8 +375,8 @@ Focused proof must cover:
 - Credential Center web UI or raw secret entry;
 - semantic capability authoring or approval UI;
 - arbitrary local command execution;
-- editing an existing MCP definition in place;
-- automatic binding/capability migration during replacement;
+- editing an existing MCP definition in place, other than its allowed tools;
+- automatic binding/capability migration during duplicate;
 - background health monitoring or diagnostic history;
 - server deletion or audit-history removal;
 - schema migrations or compatibility shims.
@@ -376,7 +384,7 @@ Focused proof must cover:
 ## Acceptance Criteria
 
 - Operators can find, inspect, connect, diagnose, attach, scope, detach,
-  replace, and disable MCP sources from one dedicated page.
+  duplicate, and disable MCP sources from one dedicated page.
 - Viewer and administrator capabilities match the existing browser role model.
 - Remote and local-process setup expose only fields supported by current MCP
   contracts and validators.
@@ -384,7 +392,7 @@ Focused proof must cover:
   persistence payload.
 - UI language consistently distinguishes source connection from semantic
   action authority.
-- Partial success and replacement behavior are explicit and recoverable.
+- Partial success and duplicate behavior are explicit and recoverable.
 - Existing MCP CLI and Control API behavior remains compatible and covered.
 
 ## Approved Visual References

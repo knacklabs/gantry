@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "key": "improve\tapps/web/src/features/operations/routes/mcp-allowed-tools-editor.tsx\ta disabled server with no tools shows \"Choose tools\" next to the turn-it-back-on note.",
+      "kind": "improve",
+      "path": "apps/web/src/features/operations/routes/mcp-allowed-tools-editor.tsx",
+      "line": 86,
+      "text": "a disabled server with no tools shows \"Choose tools\" next to the turn-it-back-on note.",
+      "from": "worker",
+      "item": "the-server-page-shows-replace-configurat",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}
