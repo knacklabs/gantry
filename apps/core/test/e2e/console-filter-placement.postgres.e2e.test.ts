@@ -4,6 +4,7 @@ import type { Locator, Page } from 'playwright-core';
 import { PostgresPersonIdentityRepository } from '@core/adapters/storage/postgres/repositories/person-identity-repository.postgres.js';
 import { OwnerAttentionService } from '@core/application/attention/owner-attention-service.js';
 import type { AppId } from '@core/domain/app/app.js';
+import { AppMemoryService } from '@core/memory/app-memory-service.js';
 import { hasPostgresIntegrationDatabase } from '../harness/postgres-integration-runtime.js';
 import {
   seedHistoryAccount,
@@ -24,6 +25,8 @@ type FilterPage = {
   body: (page: Page) => Locator;
   /** Table pages also fill the screen without page scroll. */
   table?: string;
+  /** Checked down to iPad width (768px) only, not at phone width. */
+  tablet?: true;
 };
 
 const filterPages: FilterPage[] = [
@@ -58,6 +61,35 @@ const filterPages: FilterPage[] = [
     neighbour: { badge: true },
     body: (page) => page.getByRole('region', { name: 'Waiting on you' }),
     table: 'Waiting on you',
+  },
+  {
+    path: '/ui/chat',
+    tablet: true,
+    dropdowns: ['Status', 'AI employee'],
+    neighbour: { button: 'New chat' },
+    body: (page) => page.getByRole('heading', { name: 'Sessions' }),
+  },
+  {
+    path: '/ui/providers',
+    tablet: true,
+    dropdowns: ['Status'],
+    body: (page) => page.locator('main').getByRole('list').first(),
+  },
+  {
+    path: '/ui/diagnostics',
+    tablet: true,
+    dropdowns: ['Status'],
+    neighbour: { button: 'Refresh' },
+    body: (page) => page.getByRole('heading', { name: 'System health' }),
+  },
+  {
+    path: '/ui/memory',
+    tablet: true,
+    dropdowns: ['Kind'],
+    body: (page) =>
+      page.getByRole('heading', {
+        name: 'Recent memories shared across the workspace',
+      }),
   },
 ];
 
@@ -116,6 +148,17 @@ it.skipIf(!hasPostgresIntegrationDatabase)(
         displayName: 'Sam Lee',
         evidenceType: 'web_user',
         createIfMissing: true,
+      });
+      // Memory shows its list only when a shared memory exists.
+      await new AppMemoryService(runtime.service.db).save({
+        appId,
+        agentId: 'agent:reader',
+        subjectType: 'common',
+        isAdminWrite: true,
+        key: 'delivery',
+        value: 'Send the weekly report on Friday.',
+        kind: 'decision',
+        confidence: 0.875,
       });
       // Waiting on you shows its table only when something is waiting.
       await runtime.repositories.agents.saveAgent({
@@ -246,28 +289,39 @@ it.skipIf(!hasPostgresIntegrationDatabase)(
         }
       }
 
-      // On a phone the dropdowns and the button wrap without leaving the screen.
-      await page.setViewportSize({ width: 375, height: 812 });
-      for (const spec of filterPages) {
-        const { dropdowns, right } = await open(spec);
-        const label = spec.path;
-        const controls = await Promise.all(
-          [...dropdowns.map((d) => d.trigger), ...(right ? [right] : [])].map(
-            box,
-          ),
-        );
-        expect(
-          await page.evaluate(() => document.documentElement.scrollWidth),
-          label,
-        ).toBeLessThanOrEqual(375);
-        controls.forEach((control, index) => {
-          expect(control.left, label).toBeGreaterThanOrEqual(0);
-          expect(control.right, label).toBeLessThanOrEqual(375);
-          controls.slice(index + 1).forEach((other) => {
-            expect(overlaps(control, other), label).toBe(false);
+      // The dropdowns and the button wrap without leaving the screen.
+      async function fitsWithin(width: number, specs: FilterPage[]) {
+        for (const spec of specs) {
+          const { dropdowns, right } = await open(spec);
+          const label = `${spec.path} at ${width}px`;
+          const controls = await Promise.all(
+            [...dropdowns.map((d) => d.trigger), ...(right ? [right] : [])].map(
+              box,
+            ),
+          );
+          expect(
+            await page.evaluate(() => document.documentElement.scrollWidth),
+            label,
+          ).toBeLessThanOrEqual(width);
+          controls.forEach((control, index) => {
+            expect(control.left, label).toBeGreaterThanOrEqual(0);
+            expect(control.right, label).toBeLessThanOrEqual(width);
+            controls.slice(index + 1).forEach((other) => {
+              expect(overlaps(control, other), label).toBe(false);
+            });
           });
-        });
+        }
       }
+      await page.setViewportSize({ width: 375, height: 812 });
+      await fitsWithin(
+        375,
+        filterPages.filter((spec) => !spec.tablet),
+      );
+      await page.setViewportSize({ width: 768, height: 1024 });
+      await fitsWithin(
+        768,
+        filterPages.filter((spec) => spec.tablet),
+      );
     }),
   240_000,
 );
