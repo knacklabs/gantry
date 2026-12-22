@@ -10,7 +10,7 @@
 - When an action fails because there is no network, or because the user is signed out, one toast says so, and the page-wide offline banner goes away.
 - Errors on form fields, errors inside a dialog the user still has open, and pages that cannot load keep their message on the page.
 
-Design: small flow changes, no new screens - result banners become toasts, signed-out recovery is a sidebar note (expanded, collapsed and phone menu) whose Sign in again opens a new tab instead of redirecting, and Disable old source moves into the replace toast. Each follows the flow the owner described and reuses sonner already installed, lucide icons, the sidebar and the shared confirmation dialog, in the Roster, Tools and Onboarding design language.
+Design: none (no new screens; the owner described each flow change himself, see the Ruling in Notes: result banners become toasts, signed-out recovery is a sidebar note (expanded, collapsed and phone menu) whose Sign in again opens a new tab instead of redirecting, and Disable old source moves into the replace toast. Each follows the flow the owner described and reuses sonner already installed, lucide icons, the sidebar and the shared confirmation dialog, in the Roster, Tools and Onboarding design language)
 
 ## Why
 
