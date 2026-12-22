@@ -77,6 +77,8 @@ describe('streamed generation persistence', () => {
     });
 
     await buffer.appendRawOutput('visible output '.repeat(20));
+    expect(order).toEqual([]);
+    await buffer.flushBufferedOutput('end');
 
     expect(order).toEqual(['commit', 'send', 'settlement', 'hook']);
   });
@@ -103,9 +105,10 @@ describe('streamed generation persistence', () => {
       },
     });
 
-    await expect(
-      buffer.appendRawOutput('visible output '.repeat(20)),
-    ).rejects.toThrow('input commit refused');
+    await buffer.appendRawOutput('visible output '.repeat(20));
+    await expect(buffer.flushBufferedOutput('end')).rejects.toThrow(
+      'input commit refused',
+    );
     expect(sendStreamingChunk).not.toHaveBeenCalled();
   });
 
@@ -193,35 +196,146 @@ describe('streamed generation persistence', () => {
   });
 });
 
+type PersistCall = [
+  string,
+  string,
+  readonly unknown[],
+  string,
+  { workingNotes?: string; workingSteps?: unknown[] },
+];
+
+function makeSegmentBuffer(options: { streaming: boolean }) {
+  const sendStreamingChunk = vi.fn(async () => true);
+  const sendMessageToChannel = vi.fn(async () => {});
+  const persistStreamedGeneration = vi.fn(async () => {});
+  const undelivered: string[] = [];
+  let deliveryStatus: 'none' | 'sent' = 'none';
+  const buffer = createGroupOutputBuffer({
+    channelRuntime: { sendStreamingChunk } as never,
+    chatJid: 'sl:C1',
+    groupName: 'group',
+    supportsStreamingChunks: options.streaming,
+    buildStreamingOptions: ({ done }) => ({ done }),
+    buildMessageOptions: () => ({ threadId: 't1' }),
+    sendMessageToChannel,
+    applyDeliverySettlement: () => {
+      deliveryStatus = 'sent';
+    },
+    resetStreamedTranscriptDeliveryStatus: () => {
+      deliveryStatus = 'none';
+    },
+    onGenerationUndelivered: (text) => undelivered.push(text),
+    getStreamedTranscriptDeliveryStatus: () => deliveryStatus,
+    persistStreamedGeneration,
+    log: { info: vi.fn(), warn: vi.fn() },
+  });
+  const persistCalls = () =>
+    persistStreamedGeneration.mock.calls as unknown as PersistCall[];
+  return {
+    buffer,
+    sendStreamingChunk,
+    sendMessageToChannel,
+    persistCalls,
+    undelivered,
+  };
+}
+
+const toolSuccess = [
+  {
+    eventType: 'tool.activity',
+    correlationId: 'call-1',
+    payload: { phase: 'success', tool: 'web_search', invocationId: 'call-1' },
+  },
+];
+
 describe('new text segment after a tool call', () => {
-  it('asks the channel to replace earlier streamed text once', async () => {
-    const sendStreamingChunk = vi.fn(async () => true);
-    const buffer = createGroupOutputBuffer({
-      channelRuntime: { sendStreamingChunk } as never,
-      chatJid: 'teams:19:abc@thread.v2',
-      groupName: 'group',
-      supportsStreamingChunks: true,
-      buildStreamingOptions: () => ({}) as never,
-      buildMessageOptions: () => undefined,
-      sendMessageToChannel: async () => {},
-      applyDeliverySettlement: () => {},
-      getStreamedTranscriptDeliveryStatus: () => 'sent',
-      log: { info: vi.fn(), warn: vi.fn() } as never,
+  it('keeps a note out of the chat and saves it and the steps with the final segment when the turn completes', async () => {
+    const { buffer, sendStreamingChunk, persistCalls } = makeSegmentBuffer({
+      streaming: true,
     });
+    buffer.recordToolActivity(toolSuccess);
     await buffer.appendRawOutput('Let me check. ');
-    await buffer.appendRawOutput('The answer is 42. ', {
-      newTextSegment: true,
-    });
-    await buffer.appendRawOutput('Done.');
-    const calls = sendStreamingChunk.mock.calls as unknown as [
-      string,
-      string,
-      { replace?: boolean },
-    ][];
-    expect(calls.map((c) => c[2].replace === true)).toEqual([
-      false,
-      true,
-      false,
+    await buffer.appendRawOutput('The answer is 42.', { newTextSegment: true });
+    expect(sendStreamingChunk).not.toHaveBeenCalled();
+
+    await buffer.flushBufferedOutput('success-marker');
+
+    expect(sendStreamingChunk.mock.calls).toEqual([
+      ['sl:C1', 'The answer is 42.', { done: true }],
     ]);
+    expect(buffer.transcriptSnapshot()?.trim()).toBe('The answer is 42.');
+    const calls = persistCalls();
+    expect(calls.length).toBeGreaterThan(0);
+    for (const call of calls) {
+      expect(call[0]).toBe('The answer is 42.');
+      expect(call[4]).toEqual({
+        workingNotes: 'Let me check.',
+        workingSteps: [{ label: 'Web search', status: 'done' }],
+      });
+    }
+  });
+
+  it('sets held text aside without sending it', async () => {
+    const {
+      buffer,
+      sendStreamingChunk,
+      sendMessageToChannel,
+      persistCalls,
+      undelivered,
+    } = makeSegmentBuffer({ streaming: true });
+    await buffer.appendRawOutput('I will request access now.');
+    buffer.setHeldTextAside();
+
+    await expect(buffer.flushBufferedOutput('success-marker')).resolves.toBe(
+      false,
+    );
+    expect(sendStreamingChunk).not.toHaveBeenCalled();
+    expect(sendMessageToChannel).not.toHaveBeenCalled();
+    expect(persistCalls()).toEqual([]);
+    expect(undelivered).toEqual([]);
+
+    await buffer.appendRawOutput('Later reply.');
+    await buffer.flushBufferedOutput('success-marker');
+    expect(persistCalls().at(-1)?.[0]).toBe('Later reply.');
+    expect(persistCalls().at(-1)?.[4]).toEqual({});
+  });
+
+  it('sends only the final segment as one message, with the note as working notes, when the channel cannot stream', async () => {
+    const { buffer, sendMessageToChannel } = makeSegmentBuffer({
+      streaming: false,
+    });
+    buffer.recordToolActivity(toolSuccess);
+    await buffer.appendRawOutput('Let me check. ');
+    await buffer.appendRawOutput('The answer is 42.', { newTextSegment: true });
+    await buffer.flushBufferedOutput('success-marker');
+
+    expect(sendMessageToChannel.mock.calls).toEqual([
+      [
+        'The answer is 42.',
+        {
+          threadId: 't1',
+          workingNotes: 'Let me check.',
+          workingSteps: [{ label: 'Web search', status: 'done' }],
+        },
+      ],
+    ]);
+  });
+
+  it('sends a whole reply that has no tool call once', async () => {
+    const { buffer, sendStreamingChunk, persistCalls } = makeSegmentBuffer({
+      streaming: true,
+    });
+    await buffer.appendRawOutput('First part. ');
+    await buffer.appendRawOutput('Second part. ');
+    await buffer.appendRawOutput('Third part.');
+    await buffer.flushBufferedOutput('success-marker');
+
+    expect(sendStreamingChunk.mock.calls).toEqual([
+      ['sl:C1', 'First part. Second part. Third part.', { done: true }],
+    ]);
+    expect(persistCalls().at(-1)?.[0]).toBe(
+      'First part. Second part. Third part.',
+    );
+    expect(persistCalls().at(-1)?.[4]).toEqual({});
   });
 });

@@ -416,8 +416,12 @@ export function createChannelWiring(
 
     let result: MessageDeliveryResult | undefined;
     try {
-      const delivery = options.messageOptions
-        ? await channel.sendMessage(jid, formatted, options.messageOptions)
+      // Working notes and steps are saved for Gantry only; adapters never see them.
+      const adapterOptions = options.messageOptions
+        ? withoutWorkingRecord(options.messageOptions)
+        : undefined;
+      const delivery = adapterOptions
+        ? await channel.sendMessage(jid, formatted, adapterOptions)
         : await channel.sendMessage(jid, formatted);
       result = delivery as MessageDeliveryResult | undefined;
       if (requireProviderReceipt && !result?.externalMessageId?.trim())
@@ -784,4 +788,15 @@ export function createChannelWiring(
     },
     resolveControlApproverPrincipal,
   };
+}
+
+function withoutWorkingRecord(
+  options: MessageSendOptions,
+): MessageSendOptions {
+  const {
+    workingNotes: _workingNotes,
+    workingSteps: _workingSteps,
+    ...rest
+  } = options;
+  return rest;
 }

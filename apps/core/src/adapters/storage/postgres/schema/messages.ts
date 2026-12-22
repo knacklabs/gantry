@@ -58,6 +58,9 @@ export const messagesPostgres = pgTable(
       mode: 'string',
     }),
     deliveryError: text('delivery_error'),
+    // Saved with an employee reply for Gantry only; never sent to the chat.
+    workingNotes: text('working_notes'),
+    workingSteps: jsonb('working_steps'),
   },
   (table) => ({
     conversationCursorIdx: index('idx_messages_conversation_cursor').on(

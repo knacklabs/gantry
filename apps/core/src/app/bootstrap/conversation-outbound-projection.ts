@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { AppId } from '../../domain/app/app.js';
 import type { RuntimeEventPublishInput } from '../../domain/events/events.js';
 import { RUNTIME_EVENT_TYPES } from '../../domain/events/runtime-event-types.js';
+import type { WorkingStep } from '../../domain/messages/messages.js';
 import type { NewMessage } from '../../domain/types.js';
 import { formatOutboundForChannel } from '../../messaging/router.js';
 import { nowIso } from '../../shared/time/datetime.js';
@@ -25,6 +26,8 @@ export function createConversationOutboundProjection(input: {
   providerAccountId?: string;
   runId?: string;
   hostNotice?: boolean;
+  workingNotes?: string;
+  workingSteps?: WorkingStep[];
   conversationJid: string;
   threadId?: string;
   appId: AppId;
@@ -64,6 +67,8 @@ export function createConversationOutboundProjection(input: {
     is_from_me: true,
     is_bot_message: true,
     thread_id: input.threadId,
+    working_notes: input.workingNotes,
+    working_steps: input.workingSteps,
   };
 
   return {

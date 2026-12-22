@@ -527,6 +527,7 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
             deliveryStatus,
             receipts,
             generationId,
+            record,
           ) => {
             persistedAnyGeneration = true;
             const timestamp = nowIso();
@@ -545,6 +546,8 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
               delivery_status: deliveryStatus,
               // Only claim a delivery time when something was actually delivered.
               delivered_at: deliveryStatus === 'failed' ? undefined : timestamp,
+              working_notes: record.workingNotes,
+              working_steps: record.workingSteps,
             };
             await persistBotMessage(ops(), message, receipts).catch(
               (err: unknown) =>
@@ -562,6 +565,7 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
           const isTurnCompleteMarker =
             agentOutputCallbacks.isAgentTurnCompleteMarker(result);
           const wasAwaitingResponseReceipt = awaitingResponseReceipt;
+          outputBuffer.recordToolActivity(result.runtimeEvents);
           if (result.status === 'error') endInteractionWaitForError();
           if (
             result.status !== 'error' &&
@@ -575,11 +579,15 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
             await sendResponseReceipt();
           }
           if (result.result) {
+            // Held text is activity: it keeps typing on and the stall notice away.
+            const phase = liveness.currentPhase();
             if (
               result.status !== 'error' &&
-              liveness.currentPhase() === 'waiting'
+              (phase === 'waiting' || phase === 'stalled')
             ) {
               liveness.resume();
+            } else {
+              liveness.resetStallEpoch();
             }
             activeGenerationHasOutput = true;
             const raw =
@@ -595,10 +603,10 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
           }
           if (result.interactionBoundary) {
             pendingIdleBoundary = true;
-            await finalizeStreamingOutput('interaction-boundary', {
-              done: true,
-              terminal: false,
-            });
+            // Text before an interaction is a working note; the card or the
+            // waiting status already shows something, so nothing is sent.
+            outputBuffer.setHeldTextAside();
+            sawRawOutput = false;
             await pauseTurnProgress();
             awaitingResponseReceipt = true;
             resetIdleTimer();
@@ -652,7 +660,7 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
           if (result.status === 'error') {
             hadError = true;
             lastAgentError = result.error;
-            await finalizeStreamingOutput('error-marker');
+            outputBuffer.setHeldTextAside();
             if (!outputSentToUser && isModelAccessAuthFailure(result.error)) {
               applyDeliverySettlement(
                 await sendModelAccessAuthFailureNotice({
@@ -714,7 +722,9 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
             groupName: group.name,
             logger,
           });
-          await finalizeStreamingOutput('turn-complete');
+          // A failed turn's text is never posted; it becomes a working note.
+          if (output === 'error' || hadError) outputBuffer.setHeldTextAside();
+          else await finalizeStreamingOutput('turn-complete');
           if (output === 'success' && pendingIdleBoundary) {
             notifyTurnIdle();
           }
@@ -742,7 +752,10 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
               failoverExhausted,
               groupName: group.name,
               chatJid,
-              buildMessageOptions,
+              buildMessageOptions: async () => ({
+                ...(await buildMessageOptions()),
+                ...outputBuffer.takeWorkingRecord(),
+              }),
               sendMessage: sendMessageToChannel,
               log: logger,
             });
