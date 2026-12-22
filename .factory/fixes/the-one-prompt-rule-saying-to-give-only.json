@@ -14,26 +14,26 @@
     "stop": null
   },
   "review": {
-    "branch_diff": "e89eb7fc8f14c8a822e23a2d39116fcade8e79f1bd1acf8e19a3810cfcf233b3",
-    "changed": "f8a7d2bedef5cbc8ad7316236a0c85d1ffbb8cacc79fb5c52f312064a66834ca",
-    "commit": "fb574afac01f9b6932684aeccf6c86cb2dee5499",
+    "branch_diff": "7bc598323ac163db28245591151dd41ee6e1e3ccb8767e932010a06d4e9cc050",
+    "changed": "0371bfc209a471298e07bb74841f1518128603309b95587140763694904ce850",
+    "commit": "5835beb5c7ad76a99843ec9805f2102dc5b53a6b",
     "dismissals": [],
     "finding_numbers": {},
     "findings": [],
-    "id": "46e52ab2-80f2-4a44-aa4d-2a1bdcbf8b24",
+    "id": "c6a9550d-d6d6-4b0d-be03-79f8b1c67766",
     "last_finding_number": 0,
     "mechanical": true,
     "review_inputs": {
       "cited": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      "product": "31de6727f896ca2965b78568e7e992261d0de89103b567bc5f3bf8826ee57201",
-      "proof": "a99b552d4b39d04e88ca321df08c8bb6027568c04a2334b2596109084be62b9d",
+      "product": "f1d0d59ac7963ecf93ac00c099c2f37def1a1b03ae21516639faa849a940bf7b",
+      "proof": "69fa7f14623e2e2dc8d2e1df12c46c4b0c84386731a6d328470a91b6d43d6dc9",
       "requirements": "8198979f06e8e49e4a01e2d218d425774ddca1fc52026ab094e9d5651ea95a93",
       "review_level": "P1",
       "tests_workflows": "4c55fe0537680bc3ebf7e849bc4e6517ad2e9fa02b0a1957d68b307b666b6b4c"
     },
     "skipped": {
       "by": "Ashirwad Shetye",
-      "reason": "Independent review subagent: three rounds, all P1 findings fixed, no blocking findings; Claude CLI signed out"
+      "reason": "Round 4 is a formatting-only change; independent review across three rounds found no blocking findings; Claude CLI signed out"
     },
     "status": "clean"
   },
@@ -50,7 +50,7 @@
     "apps/core/test/unit/jobs/ipc-admin-handlers.test.ts",
     "apps/core/test/unit/runner/mcp/locked-introspection.test.ts"
   ],
-  "status": "fixing",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-22T10:11:13.225040+00:00",
@@ -79,6 +79,10 @@
       "at": "2026-12-22T10:44:52.076374+00:00",
       "round": 4,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-22T10:45:49.885542+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
