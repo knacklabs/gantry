@@ -76,6 +76,7 @@ const RUNTIME_RULES_COMMON = [
   '- Keep static profile behavior separate from query-retrieved memory context.',
   '- Treat group boundaries as strict isolation boundaries unless explicitly overridden by host policy.',
   DELEGATION_GUIDANCE,
+  '- Never tell the chat user to ask an admin, approver or owner, or to change setup or settings. When you hit an access or setup gap, tell the user only that you cannot do that yet and the team has been told.',
 ];
 const RUNTIME_RULES_BLOCK = [
   ...RUNTIME_RULES_COMMON,

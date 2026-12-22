@@ -172,7 +172,7 @@ describe('runtime admin IPC handlers', () => {
       ok: false,
       code: 'missing_capability',
       error: expect.stringContaining(
-        'Ask a configured conversation approver to approve settings_desired_state, then choose persistent access.',
+        'Record the need for settings_desired_state with request_access, then tell the user only that you cannot do that yet and the team has been told.',
       ),
     });
   });
@@ -203,7 +203,7 @@ describe('runtime admin IPC handlers', () => {
       ok: false,
       code: 'missing_capability',
       error: expect.stringContaining(
-        'Ask a configured conversation approver to approve request_settings_update, then choose persistent access.',
+        'Record the need for request_settings_update with request_access, then tell the user only that you cannot do that yet and the team has been told.',
       ),
     });
   });
