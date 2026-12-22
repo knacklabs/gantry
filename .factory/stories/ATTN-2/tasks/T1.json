@@ -1,0 +1,45 @@
+{
+  "accounting_since": "2026-12-22T15:50:17.081361+00:00",
+  "branch": "task/ATTN-2-T1",
+  "human_touches": 0,
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-22T11:45:21.550565+00:00",
+      "dependency": "ATTN-1/T4",
+      "ended_at": "2026-12-22T13:24:24Z",
+      "phase": "pre_start",
+      "step": "dependency wait",
+      "wait_id": "7d5c177b-9e1d-43ba-9b4e-bf32d1c8e463"
+    },
+    {
+      "at": "2026-12-22T11:45:21.550565+00:00",
+      "dependency": "ATTN-1/T5",
+      "ended_at": "2026-12-22T15:34:36Z",
+      "phase": "pre_start",
+      "step": "dependency wait",
+      "wait_id": "4e3329a3-e1a7-492d-846c-381b34b282ae"
+    },
+    {
+      "at": "2026-12-22T11:45:21.550565+00:00",
+      "dependency": "ATTN-1/T4",
+      "ended_at": "2026-12-22T13:24:24Z",
+      "phase": "pre_start",
+      "step": "dependency wait",
+      "wait_id": "7a5ffe48-7957-4d08-82a2-5226db76a938"
+    },
+    {
+      "at": "2026-12-22T11:45:21.550565+00:00",
+      "dependency": "ATTN-1/T5",
+      "ended_at": "2026-12-22T15:34:36Z",
+      "phase": "pre_start",
+      "step": "dependency wait",
+      "wait_id": "9550ad92-df2f-4a7b-8ab9-1c6c63812088"
+    },
+    {
+      "at": "2026-12-22T15:50:17.059349+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true
+}
