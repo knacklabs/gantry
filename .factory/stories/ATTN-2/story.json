@@ -2,11 +2,15 @@
   "accounting_since": "2026-12-22T11:19:51.556018+00:00",
   "doc": "plans/ATTN-2.md",
   "human_touches": 0,
-  "status": "planning",
+  "status": "read",
   "steps": [
     {
       "at": "2026-12-22T11:19:51.531044+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-22T11:40:40.599819+00:00",
+      "step": "read"
     }
   ],
   "title": "Owners see and fix what their AI employees get stuck on, and can manage tool servers fully",
