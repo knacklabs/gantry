@@ -1,6 +1,17 @@
 {
   "accounting_since": "2026-12-22T15:53:26.262145+00:00",
   "branch": "task/CHAT-NOTES-1-T2",
+  "chat": {
+    "approval": null,
+    "claude": {
+      "id": "cb232b0c-e551-4224-b140-4ed24cd7de52",
+      "rounds": 0,
+      "start": "72ae1d046a1d84f74e612c0fea5e9b58137937d3"
+    },
+    "conversation": null,
+    "head": null,
+    "start": null
+  },
   "human_touches": 0,
   "round": 1,
   "status": "working",
