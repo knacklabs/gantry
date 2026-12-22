@@ -11,6 +11,10 @@
     {
       "at": "2026-12-22T15:16:21.670584+00:00",
       "step": "read"
+    },
+    {
+      "at": "2026-12-22T15:52:16.855656+00:00",
+      "step": "read"
     }
   ],
   "title": "Chat users see only an AI employee's final reply, never its working notes",
