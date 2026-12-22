@@ -1,0 +1,53 @@
+{
+  "accounting_since": "2026-12-22T19:17:58.679162+00:00",
+  "branch": "task/CHAT-NOTES-1-T3",
+  "human_touches": 0,
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-22T15:52:39.167754+00:00",
+      "dependency": "CHAT-NOTES-1/T1",
+      "ended_at": "2026-12-22T17:12:18Z",
+      "phase": "pre_start",
+      "step": "dependency wait",
+      "wait_id": "25da8da8-0598-49d8-b0b6-d882ba78bb4a"
+    },
+    {
+      "at": "2026-12-22T15:52:39.167754+00:00",
+      "dependency": "CONV-VIEW-1/T1",
+      "ended_at": "2026-12-22T18:44:12Z",
+      "phase": "pre_start",
+      "step": "dependency wait",
+      "wait_id": "d4506470-6790-40e3-a964-b16699d54057"
+    },
+    {
+      "at": "2026-12-22T15:52:39.167754+00:00",
+      "dependency": "CONV-VIEW-1/T2",
+      "ended_at": "2026-12-22T19:17:12Z",
+      "phase": "pre_start",
+      "step": "dependency wait",
+      "wait_id": "a949102a-d246-4505-ab75-dafbd90f8717"
+    },
+    {
+      "at": "2026-12-22T15:53:04.034621+00:00",
+      "dependency": "ATTN-2/T1",
+      "ended_at": "2026-12-22T16:46:24+00:00",
+      "phase": "pre_start",
+      "step": "dependency wait",
+      "wait_id": "bcfa6d0c-1ae1-4a5a-8c4c-7fccedcdb61e"
+    },
+    {
+      "at": "2026-12-22T16:35:05.708992+00:00",
+      "dependency": "CONV-LIST-1/T1",
+      "ended_at": "2026-12-22T18:16:17Z",
+      "phase": "pre_start",
+      "step": "dependency wait",
+      "wait_id": "76404947-bbbb-4157-b381-74cd1e087254"
+    },
+    {
+      "at": "2026-12-22T19:17:58.656391+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true
+}
