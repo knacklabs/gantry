@@ -5,22 +5,22 @@
   "human_touches": 0,
   "known": [],
   "review": {
-    "branch_diff": "8770a9c89d6f9467d2b5d0c8cb753036c00506b0b3051769223a8438c0c23c18",
-    "changed": "63d21a244dad88d224fa0d52eb1351b91378826f79185ab2a5fae0d7599cfae7",
-    "commit": "22574c0fa4d4e212eb7b29b86eea79a38eef9653",
+    "branch_diff": "60de4c18005ce3ba0747fbba26dc6775dd8cd848d9ffb046d0aead7f4966f5dc",
+    "changed": "3bbb18d8cb692101b439d98d8745ca76ce8386421fc4709a81f3ae356cc4e01b",
+    "commit": "3c8c37e9e6ff66c9694604da9888b3348f38ec7a",
     "dismissals": [],
     "finding_numbers": {},
     "findings": [],
-    "id": "02e2f8a7-02c5-455f-a7e0-008d13a86780",
+    "id": "b10b06ee-1841-4692-8f16-ce804e14a752",
     "last_finding_number": 0,
     "mechanical": true,
     "review_inputs": {
       "cited": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      "product": "c88f566a7e520f136e4727c72ff26322427176161e9130eb26a9c12affcd9c11",
-      "proof": "effa7a3f504dcfa70ff03b94faeb7c25941aae639f56f930435d3c4d783d1de0",
+      "product": "ad6d24ac81d3363a9e71343fd6c5b1cdfa0061b50cabc810d2660000553e1ced",
+      "proof": "bde31be6651f0d7cf1c2c5ef0b4f1e63a6a68fc5ed9347460af55728559a9a85",
       "requirements": "1a52b7dcef1929c7ede8decfcd62992555891338fc98d63573e4d84bcdd75e22",
       "review_level": "P1",
-      "tests_workflows": "61a9f874eb0311e1d5bb8595cc609a26af6929b321c31e1dcb27a70d93daf378"
+      "tests_workflows": "47bd8a26e063b4ed49f0b6f50ee0415dfa09e67679e881d67055999c093acb9c"
     },
     "skipped": {
       "by": "Ashirwad Shetye",
@@ -68,6 +68,18 @@
     },
     {
       "at": "2026-12-22T19:35:37.815948+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-22T19:30:03.875176+00:00",
+      "dependency": "TOAST-1/T1",
+      "ended_at": "2026-12-22T19:49:00Z",
+      "phase": "stacked_merge",
+      "step": "dependency wait",
+      "wait_id": "ba39f36c-fc9c-4929-926d-4d1a76a3fb1e"
+    },
+    {
+      "at": "2026-12-22T20:02:40.940010+00:00",
       "step": "review"
     }
   ],
