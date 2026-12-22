@@ -139,8 +139,8 @@ Risks: none
          - old-imports: `chatApp: null`, `workspace: null` and `employees: []`, and the row is still listed.
      - T1: end-to-end, a new file `apps/core/test/e2e/console-conversation-directory.postgres.e2e.test.ts`. It signs in with `withSignedInConsole` and seeds with `seedPeopleRoles` and `seedConversationDirectory`, as `console-people.postgres.e2e.test.ts` does. It finds rows in the "Conversations" region by title.
        - Case "item 1 every row shows the chat app logo and name, and the workspace name when one is known":
-         - the support-escalations row shows "Slack" and "KnackLabs Rolecheck", and its logo image has loaded (`naturalWidth > 0`);
-         - the Lena Ops row shows "Telegram" with a loaded logo, and its Workspace cell is empty;
+         - the support-escalations row shows "Slack" and "KnackLabs Rolecheck", and its logo image has loaded: `img.decode()` resolves in the page. The logos are SVGs with only a `viewBox`, so do not check `naturalWidth`;
+         - the Lena Ops row shows "Telegram" with a loaded logo (checked the same way), and its Workspace cell is empty;
          - the region holds exactly one link per row.
 
 2. Each active AI employee once, or No AI employee (T1).
@@ -229,6 +229,7 @@ New moving parts: none
   - the fix `fix/the-status-dropdown-in-the-page-body-pus`. It moves Status beside Refresh in `conversations-route.tsx`, changes `select-field.tsx`, and adds a `console-tables` case that this story must keep passing;
   - CONV-VIEW-1/T1. It also changes `browser-channel-accounts.ts`, `openapi.ts`, the generated SDK types and `people-roles-seed.ts`.
   - ATTN-2/T1 changes `apps/web/src/features/operations/operations-queries.ts`. No part of this story touches that file.
+  - `openapi.ts` is at the 700-line budget, and CONV-VIEW-1/T1 adds lines to it. If that part moves the conversation paths into another file, re-check T1's steps and Scope against `main` before T1 starts: the inline block T1 removes may already live elsewhere.
   - If another branch changes `packages/sdk/src/generated/openapi.ts` first, rebase and regenerate it with `npm run generate --workspace @gantry/sdk`. Do not merge it by hand.
 - **Design rules.**
   - Follow the Roster, Tools and Onboarding design language.
