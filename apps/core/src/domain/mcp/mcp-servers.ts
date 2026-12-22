@@ -145,7 +145,8 @@ export type McpServerAuditEventType =
   | 'permission_allow'
   | 'permission_deny'
   | 'tool_activity'
-  | 'update_allowed_tools';
+  | 'update_allowed_tools'
+  | 'delete';
 
 export interface McpServerAuditEvent {
   id: McpServerAuditEventId;

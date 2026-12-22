@@ -326,7 +326,7 @@ export function ConnectMcpServerDialog({
             </div>
           </details>
           {error ? (
-            <p aria-live="polite" className="m-0 text-sm text-danger">
+            <p className="m-0 text-sm text-danger" role="alert">
               {error}
             </p>
           ) : null}

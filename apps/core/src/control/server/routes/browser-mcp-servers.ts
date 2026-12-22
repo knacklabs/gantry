@@ -32,6 +32,11 @@ import type { ControlRouteContext } from '../handler-context.js';
 import { isCanonicalBrowserOrigin } from '../browser-auth-boundary.js';
 import { browserRoleAllowsScope } from '../browser-scope-policy.js';
 import { readJson, sendError, sendJson } from '../http.js';
+import { logger } from '../../../infrastructure/logging/logger.js';
+import {
+  browserMcpError,
+  MCP_ROUTE_MESSAGES,
+} from './browser-mcp-error-messages.js';
 import {
   activeSession,
   requireBrowserMutationSession,
@@ -139,7 +144,12 @@ export async function handleBrowserMcpServerRoutes(
     const serverId = decodeURIComponent(eligibleAgents[1]) as McpServerId;
     const server = await storage.repositories.mcpServers.getServer(serverId);
     if (!server || server.appId !== appId)
-      return sendBrowserError(res, 404, 'NOT_FOUND', 'MCP server not found.');
+      return sendBrowserError(
+        res,
+        404,
+        'NOT_FOUND',
+        MCP_ROUTE_MESSAGES.notFound,
+      );
     const search = new URL(req.url ?? '/', 'http://localhost').searchParams;
     const page = Math.max(
       1,
@@ -206,7 +216,12 @@ export async function handleBrowserMcpServerRoutes(
     const serverId = decodeURIComponent(toolList[1]) as McpServerId;
     const server = await storage.repositories.mcpServers.getServer(serverId);
     if (!server || server.appId !== appId)
-      return sendBrowserError(res, 404, 'NOT_FOUND', 'MCP server not found.');
+      return sendBrowserError(
+        res,
+        404,
+        'NOT_FOUND',
+        MCP_ROUTE_MESSAGES.notFound,
+      );
     try {
       const result = await discoverSavedMcpServerTools(
         {
@@ -232,12 +247,7 @@ export async function handleBrowserMcpServerRoutes(
       );
       sendJson(res, 200, result);
     } catch (error) {
-      return sendBrowserError(
-        res,
-        400,
-        'INVALID_REQUEST',
-        error instanceof Error ? error.message : 'Could not list tools.',
-      );
+      return sendMcpError(res, error);
     }
     return true;
   }
@@ -279,7 +289,7 @@ export async function handleBrowserMcpServerRoutes(
           res,
           400,
           'INVALID_REQUEST',
-          'Invalid MCP server connect.',
+          MCP_ROUTE_MESSAGES.invalidConnect,
         );
       const server = await service().connectServer({
         appId,
@@ -311,7 +321,9 @@ export async function handleBrowserMcpServerRoutes(
           res,
           400,
           'INVALID_REQUEST',
-          'Choose one or more agents to attach.',
+          parsed.error.issues.some((issue) => issue.code === 'too_big')
+            ? MCP_ROUTE_MESSAGES.tooManyEmployees
+            : MCP_ROUTE_MESSAGES.chooseEmployees,
         );
       const bindings = await service().bindToAgents({
         appId,
@@ -339,7 +351,7 @@ export async function handleBrowserMcpServerRoutes(
           res,
           400,
           'INVALID_REQUEST',
-          'Send a list of tool names.',
+          MCP_ROUTE_MESSAGES.toolNames,
         );
       const server = await service().updateAllowedTools({
         appId,
@@ -349,9 +361,28 @@ export async function handleBrowserMcpServerRoutes(
       });
       await ctx.syncSettingsFromProjection(appId);
       if (server.allowedToolPatterns.length > 0) {
-        await resolveAccessRefusals(appId, server.id);
+        await resolveServerAttention(appId, server.id, ['access_refused']);
       }
       sendJson(res, 200, { server: browserServer(server, []) });
+      return true;
+    }
+    const serverPath = pathname.match(/^\/ui\/api\/mcp-servers\/([^/]+)$/);
+    if (serverPath && req.method === 'DELETE') {
+      const serverId = decodeURIComponent(serverPath[1]) as McpServerId;
+      const { server, agentIds } = await service().deleteServer({
+        appId,
+        serverId,
+        deletedBy: `browser:${session.userId}`,
+      });
+      await ctx.syncSettingsFromProjection(appId);
+      await resolveServerAttention(appId, server.id, [
+        'access_refused',
+        'credential_missing:mcp',
+      ]);
+      sendJson(res, 200, {
+        deleted: { id: server.id, name: server.name },
+        agentIds,
+      });
       return true;
     }
     const action = pathname.match(
@@ -371,7 +402,7 @@ export async function handleBrowserMcpServerRoutes(
             res,
             400,
             'INVALID_REQUEST',
-            'Invalid MCP server test.',
+            MCP_ROUTE_MESSAGES.invalidRequest,
           );
         const result = await service().testServer({
           appId,
@@ -397,7 +428,7 @@ export async function handleBrowserMcpServerRoutes(
             res,
             400,
             'INVALID_REQUEST',
-            'Invalid MCP server reconnect.',
+            MCP_ROUTE_MESSAGES.invalidRequest,
           );
         const server = await service().reconnectServer({
           appId,
@@ -417,7 +448,7 @@ export async function handleBrowserMcpServerRoutes(
           res,
           400,
           'INVALID_REQUEST',
-          'Invalid MCP server disable.',
+          MCP_ROUTE_MESSAGES.invalidRequest,
         );
       const server = await service().disableServer({
         appId,
@@ -455,7 +486,7 @@ export async function handleBrowserMcpServerRoutes(
           res,
           400,
           'INVALID_REQUEST',
-          'Invalid MCP server binding.',
+          MCP_ROUTE_MESSAGES.invalidRequest,
         );
       const result = await service().bindToAgent({
         appId,
@@ -474,12 +505,7 @@ export async function handleBrowserMcpServerRoutes(
       return true;
     }
   } catch (error) {
-    return sendBrowserError(
-      res,
-      400,
-      'INVALID_REQUEST',
-      error instanceof Error ? error.message : 'Invalid MCP server request.',
-    );
+    return sendMcpError(res, error);
   }
   return sendBrowserError(res, 404, 'NOT_FOUND', 'MCP server route not found.');
 }
@@ -490,16 +516,33 @@ const AllowedToolsRequestSchema = z
   })
   .strict();
 
-/** Clears refused-access items for this server; refusal keys hold the agent id. */
-async function resolveAccessRefusals(appId: AppId, serverId: McpServerId) {
+/** Clears this server's attention items; their keys hold the agent id. */
+async function resolveServerAttention(
+  appId: AppId,
+  serverId: McpServerId,
+  kinds: readonly string[],
+) {
   const storage = getRuntimeStorage();
   const attention = new OwnerAttentionService(() => storage.repositories);
   for (const agent of await storage.repositories.agents.listAgents(appId)) {
-    await attention.resolve({
-      appId,
-      keyPrefix: `access_refused:${agent.id}:${serverId}`,
-    });
+    for (const kind of kinds) {
+      await attention.resolve({
+        appId,
+        keyPrefix: `${kind}:${agent.id}:${serverId}`,
+      });
+    }
   }
+}
+
+function sendMcpError(res: ServerResponse, error: unknown): true {
+  const mapped = browserMcpError(error);
+  if (!mapped.known) {
+    logger.error(
+      { err: error, code: 'MCP_ROUTE_FAILED' },
+      'Tool server request failed',
+    );
+  }
+  return sendBrowserError(res, mapped.status, mapped.code, mapped.message);
 }
 
 function browserBinding(binding: AgentMcpServerBinding) {
