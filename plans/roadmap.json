@@ -2704,6 +2704,11 @@
       "key": "PEOPLE-ROLES-1",
       "title": "People page lists only real people and shows what each one does",
       "order": 180
+    },
+    {
+      "key": "CONV-VIEW-1",
+      "title": "Conversation messages fill the screen, can be searched, and show who sent each one",
+      "order": 181
     }
   ],
   "epics": [
