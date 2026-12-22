@@ -2,7 +2,12 @@
   "accounting_since": "2026-12-22T15:50:17.081361+00:00",
   "branch": "task/ATTN-2-T1",
   "human_touches": 0,
-  "status": "started",
+  "land": {
+    "rounds": 0,
+    "stop": null
+  },
+  "round": 1,
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-22T11:45:21.550565+00:00",
@@ -39,7 +44,19 @@
     {
       "at": "2026-12-22T15:50:17.059349+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-22T15:50:30.202654+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
-  "touch_tracking": true
+  "stuck": {
+    "close": null,
+    "head": "72e36a3a2b52b76a49c92453121a1db27764b8e1",
+    "keys": {},
+    "round": null
+  },
+  "touch_tracking": true,
+  "worker": "claude"
 }
