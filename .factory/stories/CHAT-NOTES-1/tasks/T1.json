@@ -1,0 +1,73 @@
+{
+  "accounting_since": "2026-12-22T15:53:15.263269+00:00",
+  "branch": "task/CHAT-NOTES-1-T1",
+  "human_touches": 0,
+  "known": [],
+  "land": {
+    "rounds": 0,
+    "stop": null
+  },
+  "review": {
+    "branch_diff": "bc056e6d4f7eabcea07473a5dc5624c73f8199049f12ae89a22da1f5c11248f0",
+    "changed": "c41de6a6ab0d94c4336b2f9c128f12cf09f63e3d098efb9d0ada12e9594303a8",
+    "commit": "296fba92ad307abea4d4ea96f847b12a8735b52a",
+    "dismissals": [],
+    "finding_numbers": {},
+    "findings": [],
+    "id": "362c6986-bd8b-451b-bbe1-e686aa6e71dd",
+    "last_finding_number": 0,
+    "mechanical": true,
+    "review_inputs": {
+      "cited": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "product": "3a7c3e6287f5ac5c16b906fac2ca2d6af882f0e78c3d1f85e304c7dd80384990",
+      "proof": "5774c721d4367f3f190195ec4f617e0c83f0256032158c0870d2b2bb4c17a53c",
+      "requirements": "1303523e4d8ad66e0b73974ff6015d6c1e995cb3f08f3b8b88a8e9927dfd9380",
+      "review_level": "P1",
+      "tests_workflows": "99495db1e7b7dfdb9d75be45d8aead0e5af7bc69f966496a0c9a518bf290db83"
+    },
+    "skipped": {
+      "by": "Ashirwad Shetye",
+      "reason": "Two independent reader reviews (round 1 P1 and P2s fixed, verification found none); round 3 is a test-only update for the single final reply; Claude CLI signed out"
+    },
+    "status": "clean"
+  },
+  "round": 3,
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-22T15:53:15.240758+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-22T15:53:28.118317+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-22T16:40:44.897099+00:00",
+      "round": 2,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-22T16:51:43.003677+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-22T16:59:39.053871+00:00",
+      "round": 3,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-22T17:02:22.776798+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": "d81b1ee6-2eed-44c9-81c8-d3bbafaa8ccf",
+    "head": "d52055f68ccdd97dc69d13eb848244323fefe81d",
+    "keys": {},
+    "round": 2
+  },
+  "touch_tracking": true,
+  "worker": "claude"
+}

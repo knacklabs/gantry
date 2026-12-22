@@ -141,14 +141,14 @@ const cases = [
     chars: 6500,
   },
   {
-    name: 'Discord reply while the bot is streaming',
+    name: 'Discord reply to a reply held until the turn ends',
     provider: 'discord',
     path: 'stream',
     chars: 20,
     live: true,
   },
   {
-    name: 'Discord thread opened on a still-streaming bot message',
+    name: 'Discord thread opened on a reply held until the turn ends',
     provider: 'discord',
     path: 'stream',
     chars: 20,
@@ -156,7 +156,7 @@ const cases = [
     opensThread: true,
   },
   {
-    name: 'Slack thread opened on a still-streaming bot message',
+    name: 'Slack thread opened on a reply held until the turn ends',
     provider: 'slack',
     path: 'stream',
     chars: 20,
@@ -301,7 +301,6 @@ maybeDescribe(
             throwOnMissing: true,
             messageOptions: options,
           });
-        let finishStream: (() => Promise<boolean>) | undefined;
         try {
           if (scenario.path === 'stream') {
             let status: 'none' | 'sent' | 'partially_sent' = 'none';
@@ -350,9 +349,10 @@ maybeDescribe(
             });
             await buffer.appendRawOutput(text);
             if ('resetBeforeFinal' in scenario) wiring.resetStreaming(jid);
-            // Live cases evaluate replies while generation output is still open.
-            finishStream = () => buffer.flushBufferedOutput('turn complete');
-            if (!('live' in scenario)) await finishStream();
+            // Held text is not visible while the turn runs; it becomes visible,
+            // and replyable, as one final chunk when the turn completes.
+            if ('live' in scenario) expect(providerEdge.visibleIds).toEqual([]);
+            await buffer.flushBufferedOutput('turn complete');
           } else if (scenario.path === 'core') {
             await sendCoreMessage({
               message: { text },
@@ -489,7 +489,6 @@ maybeDescribe(
             }
           }
           expect(await replyIsForAgent('unrelated-message')).toBe(false);
-          if ('live' in scenario) await finishStream?.();
           if (scenario.path === 'stream') {
             // Live projections and completion replace one row, preserving the
             // entire generation and every receipt instead of duplicating history.

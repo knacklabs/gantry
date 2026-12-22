@@ -2719,6 +2719,11 @@
       "key": "FILTERS-1",
       "title": "Every page puts its filter dropdowns at the top right, beside the page's other action",
       "order": 182
+    },
+    {
+      "key": "CONV-LIST-1",
+      "title": "The Conversations list shows the chat app, workspace and AI employees for each conversation",
+      "order": 182
     }
   ],
   "epics": [

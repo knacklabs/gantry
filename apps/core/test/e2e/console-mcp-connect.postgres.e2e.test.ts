@@ -13,6 +13,10 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { checkScreen } from '../../../../.forge/design/render-check.mjs';
 import {
+  startMcpTestServer,
+  type McpTestServer,
+} from '../agent-e2e/fixtures/mcp-test-server.js';
+import {
   reserveControlPort,
   startTestControlServer,
 } from '../harness/control-http-server.js';
@@ -77,6 +81,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
     let api: Awaited<ReturnType<typeof startTestControlServer>>;
     let web: ViteDevServer;
     let browser: Browser;
+    let fixture: McpTestServer;
     let session: Awaited<ReturnType<BrowserContext['storageState']>>;
     let origin: string;
     let employeeId: string;
@@ -114,6 +119,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         server: { host: '127.0.0.1', port, strictPort: true },
       });
       await web.listen();
+      fixture = await startMcpTestServer();
       browser = await chromium.launch({ headless: true });
       const setup = await browser.newPage();
       try {
@@ -122,7 +128,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         await setup.goto(
           await createLocalAuthorizationUrl({ canonicalOrigin: origin }),
         );
-        await setup.waitForURL(`${origin}/ui`);
+        await setup.waitForURL((url) => !url.pathname.includes('/auth/'));
         const csrf = (await setup.context().cookies()).find(
           (cookie) => cookie.name === 'gantry_csrf',
         );
@@ -141,6 +147,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
 
     afterAll(async () => {
       await browser?.close();
+      await fixture?.stop();
       await web?.close();
       await api?.close();
       await runtimeApp?.queue.shutdown(0);
@@ -232,13 +239,10 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
             await openForm(listUrl);
           }
           await form.getByLabel('Source name').fill(sourceName);
-          await form.getByLabel('Server URL').fill('https://1.1.1.1/mcp');
-          if (scenario !== 'skip') {
-            await form.getByText('Advanced', { exact: true }).click();
-            await form
-              .getByLabel('Allowed tool names (optional)')
-              .fill('read_*');
-          }
+          await form.getByLabel('Server URL').fill(fixture.url);
+          const echo = form.getByRole('checkbox', { name: 'echo' });
+          await expect.poll(() => echo.isChecked()).toBe(true);
+          if (scenario !== 'skip') await echo.click();
           const create = page.waitForResponse(
             (response) =>
               response.request().method() === 'POST' &&
@@ -270,10 +274,14 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           }
 
           if (scenario === 'skip') {
-            await picker.getByText(/tool access stays off/i).waitFor();
+            await picker
+              .getByText('Attaching grants access to echo, get-sum.')
+              .waitFor();
             await page.keyboard.press('Escape');
           } else {
-            await picker.getByText(/read_\*/).waitFor();
+            await picker
+              .getByText('Attaching grants access to get-sum.')
+              .waitFor();
             const attachmentUrl = `${origin}${inventoryPath}/${encodeURIComponent(server.id)}/agents`;
             if (scenario === 'refused' || scenario === 'lost') {
               await page.route(

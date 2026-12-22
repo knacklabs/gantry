@@ -256,7 +256,8 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         await page.getByRole('button', { name: 'Connect MCP server' }).click();
         const form = page.getByRole('dialog', { name: 'Connect MCP server' });
         await form.getByLabel('Source name').fill('cedar');
-        await form.getByLabel('Server URL').fill('https://1.1.1.1/mcp');
+        await form.getByLabel('Server URL').fill(fixture.url);
+        await form.getByRole('checkbox', { name: 'get-sum' }).waitFor();
         await form.getByRole('button', { name: 'Connect server' }).click();
         await expectPlain(
           form.getByRole('alert'),

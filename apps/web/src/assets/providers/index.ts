@@ -1,7 +1,17 @@
+import slack from './slack.svg';
+import teams from './teams.svg';
+import discord from './discord.svg';
+import telegram from './telegram.svg';
+
 // Brand artwork from the reference's Iconify Logos collection (SVG Porn).
-export { default as slack } from './slack.svg';
-export { default as teams } from './teams.svg';
-export { default as discord } from './discord.svg';
-export { default as telegram } from './telegram.svg';
+export { slack, teams, discord, telegram };
+
+/** Chat app logos by provider id. The App chat has none. */
+export const chatAppLogoById: Record<string, string> = {
+  slack,
+  teams,
+  discord,
+  telegram,
+};
 
 export const providerAssetById: Record<string, string> = {};

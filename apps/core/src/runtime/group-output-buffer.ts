@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
 
+import type { WorkingStep } from '../domain/messages/messages.js';
 import type { StreamingChunkResult } from '../domain/messages/streaming-chunk-result.js';
 import type {
   MessageSendOptions,
+  NewMessage,
   StreamingChunkOptions,
 } from '../domain/types.js';
 import {
@@ -15,7 +17,16 @@ import {
   createRuntimeUserVisibleResultAccumulator,
   createRuntimeUserVisibleStreamSanitizer,
 } from './session-resume-runtime.js';
+import type { AgentOutputRuntimeEvent } from './agent-spawn-types.js';
 import type { GroupProcessingDeps } from './group-processing-types.js';
+import { createWorkingStepRecorder } from './working-steps.js';
+
+export type WorkingRecord = {
+  workingNotes?: string;
+  workingSteps?: WorkingStep[];
+};
+
+const WORKING_NOTES_MAX_CHARS = 16_000;
 
 type RuntimeLogger = {
   info(input: unknown, message: string): void;
@@ -52,6 +63,7 @@ export function createGroupOutputBuffer(input: {
     deliveryStatus: 'sent' | 'partially_sent' | 'failed',
     receipts: readonly unknown[],
     generationId: string,
+    record: Pick<NewMessage, 'working_notes' | 'working_steps'>,
   ) => Promise<void>;
   log: RuntimeLogger;
 }) {
@@ -67,12 +79,20 @@ export function createGroupOutputBuffer(input: {
   let streamSanitizer = createRuntimeUserVisibleStreamSanitizer();
   let pendingOutputRawChars = 0;
   let pendingOutputHasParts = false;
-
-  // Set when a new assistant text segment starts after a tool call. The next
-  // streamed chunk asks the channel to drop earlier text (working notes).
-  let replaceStreamedText = false;
+  // Sanitized stream deltas held until the turn completes; nothing is sent live.
+  let heldStreamParts: string[] = [];
+  // Text set aside before the final reply, saved with it for Gantry only.
+  let workingNotes = createRuntimeResultSummaryAccumulator({
+    maxChars: WORKING_NOTES_MAX_CHARS,
+  });
+  const workingSteps = createWorkingStepRecorder();
+  // The record that the current generation's reply is saved with.
+  let generationRecord: WorkingRecord = {};
+  let afterErrorFrame = false;
   let replyTo: MessageSendOptions['replyTo'];
   let undeliveredTarget: MessageSendOptions['replyTo'];
+  // The notes and steps of the reply the fallback will resend.
+  let undeliveredRecord: WorkingRecord = {};
   const messageOptionsFor = async (target: MessageSendOptions['replyTo']) => {
     const options = await input.buildMessageOptions();
     return target ? { ...options, replyTo: target } : options;
@@ -84,10 +104,6 @@ export function createGroupOutputBuffer(input: {
   ) => {
     if (replyTo && generationReceipts.length === 0)
       options = { ...options, replyTo };
-    if (replaceStreamedText) {
-      replaceStreamedText = false;
-      options = { ...options, replace: true };
-    }
     try {
       const receipt = await input.channelRuntime.sendStreamingChunk(
         input.chatJid,
@@ -125,6 +141,7 @@ export function createGroupOutputBuffer(input: {
           deliveryStatus,
           generationReceipts,
           generationId,
+          savedRecord(),
         );
       }
       return settlement;
@@ -140,20 +157,57 @@ export function createGroupOutputBuffer(input: {
     }
   };
 
-  const flushBufferedOutput = async (
-    reason: string,
-    options: { done?: boolean; terminal?: boolean } = {},
-  ) => {
-    if (!pendingOutputHasParts) return false;
-    const done = options.done ?? true;
-    const terminal = options.terminal ?? true;
-    const visibleOutput = pendingOutputVisible.snapshot();
-    const finalStreamDelta = streamSanitizer.finish();
-    const rawChars = pendingOutputRawChars;
+  const resetHeldText = () => {
     pendingOutputVisible = createRuntimeUserVisibleResultAccumulator();
     streamSanitizer = createRuntimeUserVisibleStreamSanitizer();
     pendingOutputRawChars = 0;
     pendingOutputHasParts = false;
+    heldStreamParts = [];
+  };
+
+  /** Keep held text as a working note instead of sending it. */
+  const setHeldTextAside = () => {
+    if (!pendingOutputHasParts) return;
+    const visible = pendingOutputVisible.snapshot();
+    const note = visible ? formatOutboundForChannel(visible).trim() : '';
+    if (note) {
+      if (workingNotes.snapshot()) workingNotes.append('\n\n');
+      workingNotes.append(note);
+    }
+    resetHeldText();
+  };
+
+  const savedRecord = () => ({
+    working_notes: generationRecord.workingNotes,
+    working_steps: generationRecord.workingSteps,
+  });
+
+  const takeWorkingRecord = (): WorkingRecord => {
+    const notes = workingNotes.snapshot()?.trim();
+    const steps = workingSteps.take();
+    workingNotes = createRuntimeResultSummaryAccumulator({
+      maxChars: WORKING_NOTES_MAX_CHARS,
+    });
+    return {
+      ...(notes ? { workingNotes: notes } : {}),
+      ...(steps ? { workingSteps: steps } : {}),
+    };
+  };
+
+  const flushBufferedOutput = async (
+    reason: string,
+    options: { done?: boolean; terminal?: boolean } = {},
+  ) => {
+    const done = options.done ?? true;
+    // Every finished generation ends its notes and steps, sent or not.
+    generationRecord = done ? takeWorkingRecord() : {};
+    if (!pendingOutputHasParts) return false;
+    const terminal = options.terminal ?? true;
+    const visibleOutput = pendingOutputVisible.snapshot();
+    const finalStreamDelta =
+      heldStreamParts.join('') + streamSanitizer.finish();
+    const rawChars = pendingOutputRawChars;
+    resetHeldText();
     const text = visibleOutput ? formatOutboundForChannel(visibleOutput) : '';
     input.log.info(
       { group: input.groupName },
@@ -208,12 +262,14 @@ export function createGroupOutputBuffer(input: {
             deliveryStatus === 'none' ? 'failed' : deliveryStatus,
             generationReceipts,
             generationId,
+            savedRecord(),
           );
           if (deliveryStatus === 'none') {
             // Also offer it to finalization's fallback: the run-wide sent flag
             // may already be true from an earlier generation, which would
             // otherwise suppress a re-send to the user.
             undeliveredTarget = replyTo;
+            undeliveredRecord = generationRecord;
             input.onGenerationUndelivered?.(completed);
           }
         }
@@ -224,11 +280,17 @@ export function createGroupOutputBuffer(input: {
         replyTo = undefined;
         generationReceipts = [];
         generationId = randomUUID();
+        generationRecord = {};
         input.resetStreamedTranscriptDeliveryStatus?.();
       }
     } else {
-      const messageOptions = await messageOptionsFor(replyTo);
+      const baseOptions = await messageOptionsFor(replyTo);
+      const messageOptions =
+        Object.keys(generationRecord).length > 0
+          ? { ...baseOptions, ...generationRecord }
+          : baseOptions;
       replyTo = undefined;
+      generationRecord = {};
       await runVisibleDelivery(
         () =>
           settleDeliveryAttempt(
@@ -243,36 +305,64 @@ export function createGroupOutputBuffer(input: {
   };
 
   return {
-    buildFallbackOptions: () => messageOptionsFor(undeliveredTarget),
+    buildFallbackOptions: async () => {
+      const options = await messageOptionsFor(undeliveredTarget);
+      return Object.keys(undeliveredRecord).length > 0
+        ? { ...options, ...undeliveredRecord }
+        : options;
+    },
     setReplyTarget(target: MessageSendOptions['replyTo'] | null) {
       replyTo = target ?? undefined;
     },
-    appendRawOutput: async (
+    appendRawOutput: (
       raw: string,
       segment: { newTextSegment?: boolean } = {},
     ) => {
-      if (segment.newTextSegment && input.supportsStreamingChunks)
-        replaceStreamedText = true;
+      // Text before a later segment was a working note, not the reply.
+      if (segment.newTextSegment) setHeldTextAside();
       pendingOutputHasParts = true;
       pendingOutputRawChars += raw.length;
       pendingOutputVisible.append(raw);
-      if (!input.supportsStreamingChunks) return;
       const safeDelta = streamSanitizer.append(raw);
-      if (!safeDelta) return;
-      generationParts.push(safeDelta);
-      await runVisibleDelivery(
-        () =>
-          settleDeliveryAttempt(
-            () =>
-              sendStreamingChunk(
-                safeDelta,
-                input.buildStreamingOptions({ done: false }),
-              ),
-            { scope: 'runtime-streaming-output-live', target: input.chatJid },
-          ),
-        { streamed: true, terminal: false },
-      );
+      if (safeDelta && input.supportsStreamingChunks)
+        heldStreamParts.push(safeDelta);
+      // Whether this frame held text the person could see.
+      return safeDelta.length > 0;
     },
+    setHeldTextAside,
+    /** A failed turn's half-written text is a working note. A whole candidate
+     * the engine reports as its partial result (a reply that failed its
+     * response schema) is still delivered. */
+    settleErrorOutput: async (partialResult: unknown) => {
+      if (typeof partialResult === 'string')
+        await flushBufferedOutput('error-marker');
+      else setHeldTextAside();
+    },
+    /** A failed run's text is never posted. An error frame already set aside
+     * its own text, so text held after it (a retry in the same run) is still
+     * the reply. */
+    finishRun: async ({ failed }: { failed: boolean }) => {
+      if (failed) setHeldTextAside();
+      else await flushBufferedOutput('turn-complete');
+    },
+    /** Message options that also carry the notes and steps for this row. */
+    withWorkingRecord:
+      (build: typeof input.buildMessageOptions) =>
+      async (): Promise<MessageSendOptions> => ({
+        ...(await build()),
+        ...takeWorkingRecord(),
+      }),
+    /** Records a frame's tool steps. A frame after an error frame starts a
+     * retry, so the failed attempt's notes and steps are dropped. */
+    observeFrame: (frame: {
+      status: string;
+      runtimeEvents?: readonly AgentOutputRuntimeEvent[];
+    }) => {
+      if (afterErrorFrame && frame.status !== 'error') takeWorkingRecord();
+      afterErrorFrame = frame.status === 'error';
+      workingSteps.record(frame.runtimeEvents);
+    },
+    takeWorkingRecord,
     flushBufferedOutput,
     transcriptSnapshot: () => userVisibleTranscript.snapshot(),
     receiptsSnapshot: () => generationReceipts,

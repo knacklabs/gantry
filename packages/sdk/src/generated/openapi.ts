@@ -2552,6 +2552,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ui/api/attention": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List what AI employees are stuck on, newest first.
+         * @description Requires an administrator browser session. Each open item has a plain summary, the next step and, when the Console can fix it, a link built from the item kind and stored ids.
+         */
+        get: operations["listBrowserAttention"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ui/api/attention/{itemId}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Dismiss one open item.
+         * @description Requires an administrator session, the canonical Origin and a valid CSRF token. Items from another app are not found.
+         */
+        post: operations["dismissBrowserAttention"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ui/api/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List active conversations for the signed-in app. Include archived and disabled conversations on request.
+         * @description Each conversation carries its chat app and workspace, when known, and the active AI employees who work in it.
+         */
+        get: operations["listBrowserConversations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ui/api/agents/{agentId}": {
         parameters: {
             query?: never;
@@ -2688,23 +2748,6 @@ export interface paths {
          * @description Requires an administrator browser session. Cross-site reads are refused. Returns 50 events per page ordered by creation time and event id descending, without event payloads. Runtime cursor subscriptions keep their ascending order.
          */
         get: operations["getBrowserAgentAudit"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/ui/api/conversations": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List active conversations for the signed-in app. Include archived and disabled conversations on request. */
-        get: operations["listBrowserConversations"];
         put?: never;
         post?: never;
         delete?: never;
@@ -10938,6 +10981,128 @@ export interface operations {
             };
         };
     };
+    listBrowserAttention: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Open items, newest last seen first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            id: string;
+                            /** @enum {unknown} */
+                            kind: "access_refused" | "approval_not_delivered" | "credential_missing" | "internal_error";
+                            summary: string;
+                            nextStep: string | null;
+                            command: string | null;
+                            employee: {
+                                id: string;
+                                name: string;
+                            } | null;
+                            count: number;
+                            /** Format: date-time */
+                            firstSeenAt: string;
+                            /** Format: date-time */
+                            lastSeenAt: string;
+                            fix: {
+                                label: string;
+                                to: string;
+                                search?: {
+                                    [key: string]: string;
+                                };
+                            } | null;
+                        }[];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    dismissBrowserAttention: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf-token": string;
+            };
+            path: {
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Item dismissed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        dismissed: true;
+                    };
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listBrowserConversations: {
+        parameters: {
+            query?: {
+                includeInactive?: "true" | "false";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Conversations in this app. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        conversations: {
+                            id: string;
+                            providerAccountId: string;
+                            kind: string;
+                            title: string | null;
+                            status: string;
+                            /** Format: date-time */
+                            createdAt: string;
+                            /** Format: date-time */
+                            updatedAt: string;
+                            chatApp: {
+                                id: string;
+                                label: string;
+                            } | null;
+                            workspace: string | null;
+                            employees: {
+                                id: string;
+                                name: string;
+                            }[];
+                        }[];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
     deleteBrowserEmployee: {
         parameters: {
             query?: never;
@@ -11440,57 +11605,6 @@ export interface operations {
             };
             /** @description Employee not found in this app. */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": Record<string, never>;
-                };
-            };
-        };
-    };
-    listBrowserConversations: {
-        parameters: {
-            query?: {
-                includeInactive?: "true" | "false";
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Conversations in this app. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        conversations: Record<string, never>[];
-                    };
-                };
-            };
-            /** @description Invalid filter. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": Record<string, never>;
-                };
-            };
-            /** @description Sign in is required. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": Record<string, never>;
-                };
-            };
-            /** @description Viewer access is required. */
-            403: {
                 headers: {
                     [name: string]: unknown;
                 };

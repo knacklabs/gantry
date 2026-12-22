@@ -113,6 +113,13 @@ export class GroupLivenessController {
     this.clearStallClaim();
   }
 
+  /** Text held for the final reply is activity: typing stays on. */
+  noteHeldOutput(held: boolean): void {
+    if (!held) return;
+    if (this.phase === 'stalled') this.resume();
+    else this.resetStallEpoch();
+  }
+
   pause(): boolean {
     return this.pauseFor('waiting-for-user');
   }

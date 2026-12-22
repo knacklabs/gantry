@@ -505,6 +505,37 @@ maybeDescribe('session interaction response API (Postgres)', () => {
     expect(bad.status).toBe(400);
     expect(bad.body.error.code).toBe('INVALID_REQUEST');
   }, 60_000);
+  it('lists session messages without the working notes and steps saved for Gantry', async () => {
+    await runtime.ops.storeMessage({
+      id: 'iresp-reply-with-notes',
+      chat_jid: CHAT_JID,
+      sender: 'gantry',
+      sender_name: 'Gantry',
+      content: 'Here is the answer.',
+      timestamp: new Date().toISOString(),
+      is_from_me: true,
+      is_bot_message: true,
+      working_notes: 'Checked the tool list first.',
+      working_steps: [{ label: 'Request access', status: 'failed' }],
+    });
+
+    const response = await fetch(
+      `${server.baseUrl}/v1/sessions/${encodeURIComponent(sessionId)}/messages`,
+      { headers: { authorization: `Bearer ${TOKEN}` } },
+    );
+
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as {
+      messages: Array<Record<string, unknown>>;
+    };
+    const reply = body.messages.find((message) =>
+      JSON.stringify(message.parts).includes('Here is the answer.'),
+    );
+    expect(reply).toBeDefined();
+    expect(JSON.stringify(body)).not.toContain('Checked the tool list first.');
+    expect(JSON.stringify(body)).not.toContain('Request access');
+  });
+
   it('rejects an SDK message as busy without a wakeup when the active backlog is full', async () => {
     // Fill the app's active backlog to the live admission cap (100).
     for (let index = 0; index < 100; index += 1) {
