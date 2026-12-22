@@ -1,5 +1,5 @@
 import type { RuntimeEventPage } from '../runtime/runtime-queries';
-import { queryOptions } from '@tanstack/react-query';
+import { queryOptions, type QueryClient } from '@tanstack/react-query';
 
 import { browserCsrfHeader, browserFetch } from '../../lib/auth/browser-auth';
 
@@ -285,6 +285,23 @@ export type AgentWorkflowRelationship =
       conversationId: string;
       conversation: string;
     };
+
+// Refresh every view of what an employee can use. Call it after an MCP server
+// or skill is attached to or detached from the employee.
+export function invalidateAgentAccessViews(
+  client: QueryClient,
+  agentId: string,
+) {
+  return Promise.all([
+    client.invalidateQueries({ queryKey: agentSourcesQuery(agentId).queryKey }),
+    client.invalidateQueries({
+      queryKey: agentCapabilitiesQuery(agentId).queryKey,
+    }),
+    client.invalidateQueries({
+      queryKey: agentWorkflowMapQuery(agentId).queryKey,
+    }),
+  ]);
+}
 
 export type AgentWorkflowMap = { relationships: AgentWorkflowRelationship[] };
 

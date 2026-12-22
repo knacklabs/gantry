@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 
-import { agentQueryKeys } from '../../agents/agents-queries';
+import { invalidateAgentAccessViews } from '../../agents/agents-queries';
 import { navigationSummaryQuery } from '../../navigation/navigation-summary-query';
 import { Button } from '../../../ui/primitives/button';
 import { Checkbox } from '../../../ui/primitives/checkbox';
@@ -216,9 +216,7 @@ export function SkillAttachmentsDialog({
           queryKey: navigationSummaryQuery.queryKey,
         }),
         ...[...affectedAgentIds].map((agentId) =>
-          queryClient.invalidateQueries({
-            queryKey: [...agentQueryKeys.all, 'sources', agentId],
-          }),
+          invalidateAgentAccessViews(queryClient, agentId),
         ),
       ]);
       setSaving(false);
@@ -251,9 +249,7 @@ export function SkillAttachmentsDialog({
           queryKey: navigationSummaryQuery.queryKey,
         }),
         ...[...affectedAgentIds].map((agentId) =>
-          queryClient.invalidateQueries({
-            queryKey: [...agentQueryKeys.all, 'sources', agentId],
-          }),
+          invalidateAgentAccessViews(queryClient, agentId),
         ),
       ]);
       setError(messageFor(caught, 'Attachments could not be saved.'));

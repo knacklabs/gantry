@@ -1,0 +1,73 @@
+{
+  "accounting_since": "2026-12-22T08:41:50.625651+00:00",
+  "allow_large": "The skill ZIP install path needs the same one-line workflow map refresh as the other attach paths; a sixth file keeps every attach path consistent.",
+  "base": "5a001fe0b150769a4d7f8df03a55f0b449afa0e4",
+  "branch": "fix/attaching-or-detaching-an-mcp-server-or",
+  "done_when": "After attaching or detaching an MCP server or a skill, that employee workflow map shows the change without a page reload.",
+  "fix_kind": "ui",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "known": [],
+  "land": {
+    "rounds": 0,
+    "stop": null
+  },
+  "review": {
+    "branch_diff": "70c66aafa183cdcaeaa3cbbd0ee1df83744a2aa65a0afea22ec7312bb3f6bd56",
+    "changed": "ee5a359cdbd1063509deba768c53abf284590af131c7baf4815d464ee9239b4f",
+    "commit": "b485cfc3663682a640d6261b3bde2920500f6eb0",
+    "dismissals": [],
+    "finding_numbers": {},
+    "findings": [],
+    "id": "39b9d0f8-7184-49e8-beb4-75b59b3708bf",
+    "last_finding_number": 0,
+    "mechanical": true,
+    "review_inputs": {
+      "cited": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "product": "4a26e9b6d4ff18b588e42abd2164a91781ccdf034b410848b16d311650cfa8f5",
+      "proof": "b358edba7fdd253e53eb772ef96eecc39c666b2a1e08ec23aca946ab2fb8e4c6",
+      "requirements": "3fbcd38098879901dde734d21089b1f292f52fa860a3e6c97d2ebaee14f2076e",
+      "review_level": "P1",
+      "tests_workflows": "3a10e2dd98f8741c4a43201bfd8948e06f0a7b9f3dab17cdf8deebecaa79af0c"
+    },
+    "skipped": {
+      "by": "Ashirwad Shetye",
+      "reason": "Owner asked to fix. Independent review subagent (not the builder) returned clean and ran the test. Autoreview cannot start because the Claude CLI is signed out."
+    },
+    "status": "clean"
+  },
+  "round": 1,
+  "scope": [
+    "apps/web/src/features/operations/routes/mcp-agent-attachments-dialog.test.tsx",
+    "apps/web/src/features/operations/routes/mcp-agent-attachments-dialog.tsx",
+    "apps/web/src/features/operations/routes/mcp-server-detail.tsx",
+    "apps/web/src/features/operations/routes/skill-attachments-dialog.tsx",
+    "apps/web/src/features/operations/routes/skill-install-attachments.tsx"
+  ],
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-22T08:41:50.591218+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-22T08:42:03.362020+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-22T08:46:38.876854+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": null,
+    "head": "f320754d9db3a42043b0d4c3ebc69f270d168d8a",
+    "keys": {},
+    "round": null
+  },
+  "touch_tracking": true,
+  "why": "Attaching or detaching an MCP server or a skill refreshes the employee sources and capabilities but never the workflow map, so the change only shows after a page reload.",
+  "worker": "claude"
+}

@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "key": "edge\tapps/web/src/features/operations/routes/skills-admin-dialogs.tsx\tInstalling a skill ZIP that attaches employees refreshes only their sources, not the workflow map; a sixth file, so left for a follow-up.",
+      "kind": "edge",
+      "path": "apps/web/src/features/operations/routes/skills-admin-dialogs.tsx",
+      "line": 160,
+      "text": "Installing a skill ZIP that attaches employees refreshes only their sources, not the workflow map; a sixth file, so left for a follow-up.",
+      "from": "worker",
+      "item": "attaching-or-detaching-an-mcp-server-or",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

@@ -7,7 +7,7 @@ import {
   DialogFooter,
   DialogTitle,
 } from '../../../ui/primitives/dialog';
-import { agentQueryKeys } from '../../agents/agents-queries';
+import { invalidateAgentAccessViews } from '../../agents/agents-queries';
 import { navigationSummaryQuery } from '../../navigation/navigation-summary-query';
 import {
   replaceSkillAttachments,
@@ -87,9 +87,7 @@ export function InstallAttachments({
         queryKey: navigationSummaryQuery.queryKey,
       });
       for (const agentId of pending) {
-        void queryClient.invalidateQueries({
-          queryKey: [...agentQueryKeys.all, 'sources', agentId],
-        });
+        void invalidateAgentAccessViews(queryClient, agentId);
       }
       onBusyChange(false);
     }

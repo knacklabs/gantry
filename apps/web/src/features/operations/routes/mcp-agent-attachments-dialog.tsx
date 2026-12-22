@@ -14,10 +14,7 @@ import {
   DialogFooter,
   DialogTitle,
 } from '../../../ui/primitives/dialog';
-import {
-  agentCapabilitiesQuery,
-  agentSourcesQuery,
-} from '../../agents/agents-queries';
+import { invalidateAgentAccessViews } from '../../agents/agents-queries';
 import { mcpServerQuery } from '../operations-queries';
 import {
   mcpAttachmentLimit,
@@ -69,12 +66,7 @@ export function McpAgentAttachmentsDialog({
   async function refreshEmployees(ids: string[]) {
     await Promise.all([
       client.invalidateQueries({ queryKey: mcpEligibleAgentsKey(serverId) }),
-      ...ids.flatMap((id) => [
-        client.invalidateQueries({ queryKey: agentSourcesQuery(id).queryKey }),
-        client.invalidateQueries({
-          queryKey: agentCapabilitiesQuery(id).queryKey,
-        }),
-      ]),
+      ...ids.map((id) => invalidateAgentAccessViews(client, id)),
     ]);
   }
 

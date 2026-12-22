@@ -10,7 +10,10 @@ import {
   DialogFooter,
   DialogTitle,
 } from '../../../ui/primitives/dialog';
-import { agentQueryKeys } from '../../agents/agents-queries';
+import {
+  agentQueryKeys,
+  invalidateAgentAccessViews,
+} from '../../agents/agents-queries';
 import { navigationSummaryQuery } from '../../navigation/navigation-summary-query';
 import {
   installSkillZip,
@@ -156,9 +159,7 @@ function UploadSkill({
         queryKey: navigationSummaryQuery.queryKey,
       });
       for (const agent of skill.attachedAgents) {
-        void queryClient.invalidateQueries({
-          queryKey: [...agentQueryKeys.all, 'sources', agent.id],
-        });
+        invalidateAgentAccessViews(queryClient, agent.id);
       }
       onInstalled(skill);
     } catch (caught) {
