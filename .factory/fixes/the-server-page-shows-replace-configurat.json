@@ -1,5 +1,6 @@
 {
   "accounting_since": "2026-12-22T18:27:35.549605+00:00",
+  "allow_large": "Owner asked on 22 Dec 2026 to save tool server edits in place and offer Duplicate instead of Replace; six page files under features/operations/routes change, a UI rename and removal with no new interface; same allowance the owner approved for the earlier page fixes",
   "base": "e3ac5ac9aa6b30e2e9b3f3aa3ab86773223b7296",
   "branch": "fix/the-server-page-shows-replace-configurat",
   "done_when": "A tool server's page offers Duplicate instead of Replace configuration (a prefilled connect dialog named with a copy suffix that goes on to the attach step), nothing creates a replacement server or shows Disable old source, a disabled server's Allowed tools section says to turn the server back on to change its tools, and Edit then Save on an active server still updates the same server in place with employee access kept.",
