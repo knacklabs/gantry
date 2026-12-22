@@ -1,9 +1,16 @@
 {
   "accounting_since": "2026-12-22T18:32:02.951568+00:00",
   "allow_large": "Owner reported on 23 Dec 2026 that switching employee tabs jumps to the top; one-line change in the employee page route component under features/agents/routes, no interface change; same allowance the owner approved for earlier page fixes",
+  "amendments": [
+    {
+      "at": "2026-12-22T18:33:04.274007+00:00",
+      "because": "Owner on 23 Dec 2026: 'Fix those too' about the same jump on Tools and Skills",
+      "done_when": "Scroll down on an employee page, switch tab, and the page stays at the same scroll position."
+    }
+  ],
   "base": "e3ac5ac9aa6b30e2e9b3f3aa3ab86773223b7296",
   "branch": "fix/selecttab-calls-navigate-with-only-a-new",
-  "done_when": "Scroll down on an employee page, switch tab, and the page stays at the same scroll position.",
+  "done_when": "Scroll down on an employee page, switch tab, and the page stays at the same scroll position. Switching tabs on the Tools page (mcp-servers-route.tsx tab navigate near line 198) and the Skills page (skills-route.tsx near line 256) also keeps the scroll position.",
   "fix_kind": "ui",
   "fix_kind_explicit": true,
   "human_touches": 0,
