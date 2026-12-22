@@ -8,6 +8,7 @@ import {
   PageHeader,
   PageHeaderActions,
 } from '../../../ui/compositions/page-header';
+import { notify } from '../../../ui/compositions/notify';
 import { PageState } from '../../../ui/compositions/page-state';
 import { SelectField } from '../../../ui/compositions/select-field';
 import { ConsoleSearch } from '../../../ui/compositions/console-search';
@@ -19,7 +20,6 @@ import {
   CardTitle,
 } from '../../../ui/primitives/card';
 import { mcpServerQuery, type McpServer } from '../operations-queries';
-import { McpConnectionReceipt } from './mcp-connection-receipt';
 import { ConnectMcpServerDialog } from './mcp-connect-server-dialog';
 import { McpServerDetail } from './mcp-server-detail';
 import { McpServerStatus, transportLabel } from './mcp-server-overview';
@@ -31,7 +31,6 @@ export function McpServersRoute() {
   const connectTrigger = useRef<HTMLButtonElement>(null);
   const [connectOpen, setConnectOpen] = useState(false);
   const [duplicateOf, setDuplicateOf] = useState<McpServer>();
-  const [receipt, setReceipt] = useState<string>();
 
   const servers = query.data?.servers ?? [];
   const canManage = query.data?.role === 'administrator';
@@ -45,6 +44,8 @@ export function McpServersRoute() {
         .includes(term),
   );
   const selected = servers.find((server) => server.id === search.server);
+  const focusConnect = () =>
+    window.requestAnimationFrame(() => connectTrigger.current?.focus());
 
   return (
     <PageContainer>
@@ -81,9 +82,6 @@ export function McpServersRoute() {
         title="MCP servers"
         description="Outside tools your employees can connect to."
       />
-      {receipt ? (
-        <McpConnectionReceipt key={receipt} message={receipt} />
-      ) : null}
 
       <ConsoleSearch
         id="mcp-search"
@@ -170,7 +168,8 @@ export function McpServersRoute() {
             }
           }}
           onDeleted={(name) => {
-            setReceipt(`${name} deleted.`);
+            notify.success(`${name} deleted`);
+            focusConnect();
             void navigate({
               search: (previous) => ({
                 ...previous,
@@ -201,17 +200,15 @@ export function McpServersRoute() {
         onConnected={(server) => {
           setConnectOpen(false);
           setDuplicateOf(undefined);
-          setReceipt(`${server.displayName ?? server.name} connected.`);
+          notify.success(`${server.displayName ?? server.name} connected`);
+          focusConnect();
           void navigate({ search: {} });
         }}
         onOpenChange={(open) => {
           setConnectOpen(open);
           if (!open) {
             setDuplicateOf(undefined);
-            if (!duplicateOf)
-              window.requestAnimationFrame(() =>
-                connectTrigger.current?.focus(),
-              );
+            if (!duplicateOf) focusConnect();
           }
         }}
       />

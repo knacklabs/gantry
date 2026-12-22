@@ -7,6 +7,8 @@ import {
   browserCsrfHeader,
   browserFetch,
 } from '../../../lib/auth/browser-auth';
+import { isReportedRequestError } from '../../../lib/auth/request-errors';
+import { notify } from '../../../ui/compositions/notify';
 import { PageState } from '../../../ui/compositions/page-state';
 import {
   AlertDialog,
@@ -70,7 +72,6 @@ export function McpServerDetail({
     id: string;
     name: string;
   }>();
-  const [notice, setNotice] = useState<string>();
   const [error, setError] = useState<string>();
   const refresh = () =>
     Promise.all([
@@ -80,7 +81,6 @@ export function McpServerDetail({
 
   async function request(path: string, method: 'POST' | 'DELETE') {
     setError(undefined);
-    setNotice(undefined);
     try {
       const response = await browserFetch(path, {
         method,
@@ -104,15 +104,13 @@ export function McpServerDetail({
       await refresh();
       return data?.message;
     } catch (error) {
-      if (!(error instanceof Error)) throw error;
-      setError(
-        'The request could not reach Gantry. Check your connection and try again.',
-      );
+      // A toast or the sidebar note already told the user about this one.
+      if (!isReportedRequestError(error)) throw error;
       return false;
     }
   }
 
-  async function detach(id: string) {
+  async function detach({ id, name: employee }: { id: string; name: string }) {
     if (detaching) return;
     setDetaching(true);
     try {
@@ -128,7 +126,7 @@ export function McpServerDetail({
           }),
         ]);
         setDetachTarget(undefined);
-        setNotice('MCP source detached.');
+        notify.success(`Detached from ${employee}`);
       }
     } finally {
       setDetaching(false);
@@ -142,20 +140,11 @@ export function McpServerDetail({
   }
 
   const name = server.displayName ?? server.name;
-  const feedback = (
-    <>
-      {notice ? (
-        <p className="m-0 text-sm text-text" role="status">
-          {notice}
-        </p>
-      ) : null}
-      {error ? (
-        <p className="m-0 text-sm text-danger" role="alert">
-          {error}
-        </p>
-      ) : null}
-    </>
-  );
+  const feedback = error ? (
+    <p className="m-0 text-sm text-danger" role="alert">
+      {error}
+    </p>
+  ) : null;
 
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
@@ -220,7 +209,6 @@ export function McpServerDetail({
               }
               onDeleted(name);
             }}
-            onNotice={setNotice}
             onDuplicate={onDuplicate}
             onRequest={request}
             server={server}
@@ -285,11 +273,8 @@ export function McpServerDetail({
               open={attachOpen}
               onOpenChange={setAttachOpen}
               serverId={server.id}
-              onAttached={async (count) => {
+              onAttached={async () => {
                 await refresh();
-                setNotice(
-                  `MCP source attached to ${count} AI employee${count === 1 ? '' : 's'}. It becomes available on each AI employee’s next run.`,
-                );
               }}
             />
             <AlertDialog
@@ -327,7 +312,7 @@ export function McpServerDetail({
                   </AlertDialogCancel>
                   <Button
                     disabled={detaching}
-                    onClick={() => detachTarget && void detach(detachTarget.id)}
+                    onClick={() => detachTarget && void detach(detachTarget)}
                     variant="destructive"
                   >
                     {detaching ? 'Detaching…' : 'Detach source'}

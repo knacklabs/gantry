@@ -16,6 +16,7 @@ import {
   reserveControlPort,
   startTestControlServer,
 } from '../harness/control-http-server.js';
+import { toasts, waitForToast } from '../harness/console-toasts.js';
 import {
   createPostgresIntegrationRuntime,
   hasPostgresIntegrationDatabase,
@@ -79,7 +80,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       await page.goto(
         await createLocalAuthorizationUrl({ canonicalOrigin: origin }),
       );
-      await page.waitForURL(`${origin}/ui`);
+      await page.waitForURL((url) => !url.pathname.includes('/auth/'));
     }, 60_000);
 
     afterAll(async () => {
@@ -300,11 +301,10 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         { times: 1 },
       );
       await retry.click();
-      await row('Maple').getByText('Attached', { exact: true }).waitFor();
-      expect(await checkbox('Maple').isDisabled()).toBe(true);
-      await retry.waitFor({ state: 'hidden' });
-
-      await page.keyboard.press('Escape');
+      // The lost reply is confirmed by the picker's own recheck: one success
+      // toast, no connection toast, and the picker closes by itself.
+      await waitForToast(page, 'Added to 1 employee', 'success');
+      expect(await toasts(page, "Can't reach Gantry").count()).toBe(0);
       await picker.waitFor({ state: 'hidden' });
       await expect
         .poll(() =>
