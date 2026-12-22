@@ -1,0 +1,26 @@
+{
+  "accounting_since": "2026-12-22T11:09:26.686969+00:00",
+  "base": "b2513c4354a863c030a9d5c2f0dd110a9c20f813",
+  "branch": "fix/the-top-bar-search-slot-and-the-10-row-m",
+  "done_when": "The Models table shows every model in one table with no pager, still fills the viewport height and scrolls inside itself with at least 10 rows visible, and a top-bar search filters by model name and provider next to the Provider filter.",
+  "fix_kind": "ui",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "scope": [
+    "apps/core/test/e2e/console-data.postgres.e2e.test.ts",
+    "apps/core/test/e2e/console-tables.postgres.e2e.test.ts",
+    "apps/web/src/features/runtime/routes/models-route.tsx",
+    "apps/web/src/ui/compositions/data-table.tsx",
+    "apps/web/src/ui/compositions/table-frame.tsx"
+  ],
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-22T11:09:26.651540+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true,
+  "why": "The top-bar search slot and the 10-row minimum height already exist, so only an option to show all rows and the Models page itself need to change."
+}
