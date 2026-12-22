@@ -13,6 +13,8 @@
 - For Telegram, Discord and Teams, the token boxes stay as they are today.
 - The same flow opens when you connect a channel account from an existing employee's page.
 
+Design: docs/design/SLACK-CREATE-GUIDE-1/ (ded1432053cf354668cd2fef74dd0a7a0ad5d880)
+
 ## Why
 
 Create AI employee shows a plain provider dropdown, a label box and raw password fields, so people paste the wrong token, put tokens in the wrong box or give the bot another name, while onboarding already has a safer guided flow.
