@@ -2,12 +2,37 @@
   "accounting_since": "2026-12-22T15:50:17.081361+00:00",
   "branch": "task/ATTN-2-T1",
   "human_touches": 0,
+  "known": [],
   "land": {
     "rounds": 0,
     "stop": null
   },
+  "review": {
+    "branch_diff": "82f63e0e8587b6cc8a60860a5d408fa4d8a8f84c0f83a76fce77ca7f63d8ff75",
+    "changed": "36f9e5ce895b30785f20846238d0f3dacf63a6e0c3da18af8e870801412aa1be",
+    "commit": "f32dcd7a00a6d265c2df5dd3ba0e9c635b52b814",
+    "dismissals": [],
+    "finding_numbers": {},
+    "findings": [],
+    "id": "79a0cdbe-0527-4642-9226-a180e6bfee4c",
+    "last_finding_number": 0,
+    "mechanical": true,
+    "review_inputs": {
+      "cited": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "product": "4eb1abd64ee66832dbf320a4bb3b5ed2488cdae21b322117c30faac8f7f45225",
+      "proof": "1f100127a5e5d299ef91ff76fb21af65582d23a376d396633e898a3fa9a488ab",
+      "requirements": "030f0e8152cb588118d9d31824c70572b87ee3ae0a730a2b08ca2146a37218fc",
+      "review_level": "P1",
+      "tests_workflows": "ac3d1e13ebdf7fe734fd4b42349ab081714ed57b614d7975f2f381a4bd9e7f56"
+    },
+    "skipped": {
+      "by": "Ashirwad Shetye",
+      "reason": "Independent reader review (security focus on the discover-tools preview) found no findings; Claude CLI signed out"
+    },
+    "status": "clean"
+  },
   "round": 1,
-  "status": "working",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-22T11:45:21.550565+00:00",
@@ -49,6 +74,10 @@
       "at": "2026-12-22T15:50:30.202654+00:00",
       "round": 1,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-22T16:34:15.160702+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
