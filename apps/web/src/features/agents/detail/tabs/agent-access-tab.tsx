@@ -105,7 +105,13 @@ export function AgentAccessTab({ agent }: { agent: AgentDirectoryItem }) {
         {capabilities.data ? (
           <SummaryList
             empty="No capabilities allowed."
-            items={allowed.map((item) => `${item.id}@${item.version}`)}
+            items={allowed.map(
+              (item) =>
+                capabilities.data.catalog.capabilities?.find(
+                  (entry) =>
+                    entry.id === item.id && entry.version === item.version,
+                )?.label ?? item.id,
+            )}
           />
         ) : (
           <AgentDetailReadState label="capabilities" query={capabilities} />
@@ -189,6 +195,7 @@ function AgentAccessEditorDialog({
           {kind ? (
             <AgentSetupManager
               agentId={agent.id}
+              agentName={agent.name}
               formId={formId}
               kind={kind}
               onSaved={() => void onSaved()}

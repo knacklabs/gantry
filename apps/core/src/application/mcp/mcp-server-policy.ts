@@ -1,7 +1,9 @@
 import type {
   McpCredentialRef,
+  McpServerDefinition,
   McpServerTransportConfig,
 } from '../../domain/mcp/mcp-servers.js';
+import { assertNoRawSecretsInMcpConfig } from '../../domain/mcp/mcp-servers.js';
 import {
   assertValidCapabilitySecretName,
   normalizeCapabilitySecretName,
@@ -152,6 +154,39 @@ export function validateTransportConfig(
   throw new ApplicationError(
     'INVALID_REQUEST',
     'Unsupported MCP server transport.',
+  );
+}
+
+/** Re-checks a stored definition before it is tested or turned back on. */
+export async function validateStoredMcpDefinition(
+  server: McpServerDefinition,
+  options: {
+    lookupHostname?: HostnameLookup;
+    dnsValidationCache?: RemoteMcpDnsValidationCache;
+    dnsLookupTimeoutMs?: number;
+  },
+): Promise<void> {
+  validateTransportConfig(server.config, {
+    sandboxProfileId: server.sandboxProfileId,
+  });
+  normalizeMcpNetworkHosts({
+    serverName: server.name,
+    networkHosts: server.networkHosts,
+    config: server.config,
+  });
+  assertNoRawSecretsInMcpConfig(server.config);
+  validateCredentialRefs(server.credentialRefs);
+  validateToolPatternPolicy({
+    allowedToolPatterns: server.allowedToolPatterns,
+    autoApproveToolPatterns: server.autoApproveToolPatterns,
+  });
+  await assertRemoteMcpDestinationPublic(
+    server.config,
+    options.lookupHostname,
+    {
+      cache: options.dnsValidationCache,
+      lookupTimeoutMs: options.dnsLookupTimeoutMs,
+    },
   );
 }
 
@@ -352,4 +387,65 @@ function assertSafeRemoteMcpHostname(hostname: string): void {
 
 function defaultPortForProtocol(protocol: string): string {
   return protocol === 'http:' ? '80' : '443';
+}
+
+const MCP_TOOL_PATTERN = /^[A-Za-z0-9_.-]+(?:\*)?$/;
+
+export function validateToolPatternPolicy(input: {
+  allowedToolPatterns: string[];
+  autoApproveToolPatterns: string[];
+}): void {
+  const allowed = new Set(input.allowedToolPatterns);
+  for (const pattern of [
+    ...input.allowedToolPatterns,
+    ...input.autoApproveToolPatterns,
+  ]) {
+    if (!MCP_TOOL_PATTERN.test(pattern)) {
+      throw new ApplicationError(
+        'INVALID_REQUEST',
+        `Invalid MCP tool pattern: ${pattern}`,
+      );
+    }
+  }
+  if (allowed.size === 0) return;
+  for (const pattern of input.autoApproveToolPatterns) {
+    if (
+      ![...allowed].some((allowedPattern) =>
+        toolPatternCovers(allowedPattern, pattern),
+      )
+    ) {
+      throw new ApplicationError(
+        'INVALID_REQUEST',
+        `Auto-approved MCP tool must also be listed in allowedToolPatterns: ${pattern}`,
+      );
+    }
+  }
+}
+
+export function toolPatternCovers(
+  allowedPattern: string,
+  candidate: string,
+): boolean {
+  if (allowedPattern === candidate) return true;
+  return allowedPattern.endsWith('*')
+    ? candidate.startsWith(allowedPattern.slice(0, -1))
+    : false;
+}
+
+/** Cleans new allowed tools; auto-approval keeps only what stays allowed. */
+export function normalizeAllowedToolsUpdate(
+  server: Pick<McpServerDefinition, 'autoApproveToolPatterns'>,
+  requested: readonly string[],
+): { allowedToolPatterns: string[]; autoApproveToolPatterns: string[] } {
+  const allowedToolPatterns = [
+    ...new Set(requested.map((name) => name.trim()).filter(Boolean)),
+  ];
+  const autoApproveToolPatterns = server.autoApproveToolPatterns.filter(
+    (pattern) =>
+      allowedToolPatterns.some((allowed) =>
+        toolPatternCovers(allowed, pattern),
+      ),
+  );
+  validateToolPatternPolicy({ allowedToolPatterns, autoApproveToolPatterns });
+  return { allowedToolPatterns, autoApproveToolPatterns };
 }

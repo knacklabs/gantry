@@ -1,0 +1,91 @@
+{
+  "accounting_since": "2026-12-22T13:25:57.109584+00:00",
+  "branch": "task/ATTN-2-T2",
+  "chat": {
+    "approval": null,
+    "claude": {
+      "id": "b878aa49-48fa-48f0-9f64-00156cb57a48",
+      "rounds": 0,
+      "start": "b6304322cba2620b71fdc1a7e4c3bcd026b8896c"
+    },
+    "conversation": null,
+    "head": null,
+    "start": null
+  },
+  "human_touches": 0,
+  "known": [],
+  "land": {
+    "rounds": 0,
+    "stop": null
+  },
+  "review": {
+    "branch_diff": "e805df626d9bba23ecd69d0362af580d580b5f457dad015410541c7979499c82",
+    "changed": "335da2cf1ae2d2e0a419625981286d0f775d5af491bcc3b54fa61eb8b8b7c51c",
+    "commit": "cc8578536c15e29bd0d3006e4fa6c61c1def4b70",
+    "dismissals": [],
+    "finding_numbers": {},
+    "findings": [],
+    "id": "bfe59355-4324-46f6-8100-647a417dada7",
+    "last_finding_number": 0,
+    "mechanical": true,
+    "review_inputs": {
+      "cited": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "product": "7d01bb6c463abd3045906f43bd287dd47ef4ab2d0584bc1f6ec12885d2a2e5d7",
+      "proof": "47f31d6bf96310a5daf0f6e84a70daa39ea0c0389f7b6f9f597adff323d82ff2",
+      "requirements": "030f0e8152cb588118d9d31824c70572b87ee3ae0a730a2b08ca2146a37218fc",
+      "review_level": "P1",
+      "tests_workflows": "8a982f01670be6b161be5e92eb936e2fe1567990b3ebc8d4227c428edc504dd5"
+    },
+    "skipped": {
+      "by": "Ashirwad Shetye",
+      "reason": "Independent reader review found no findings; Claude CLI signed out"
+    },
+    "status": "clean"
+  },
+  "round": 2,
+  "status": "fixing",
+  "steps": [
+    {
+      "at": "2026-12-22T11:45:21.550565+00:00",
+      "dependency": "ATTN-1/T4",
+      "ended_at": "2026-12-22T13:24:24Z",
+      "phase": "pre_start",
+      "step": "dependency wait",
+      "wait_id": "9c3d5374-7ea5-49c9-8af2-0417b709bbc5"
+    },
+    {
+      "at": "2026-12-22T11:45:21.550565+00:00",
+      "dependency": "ATTN-1/T4",
+      "ended_at": "2026-12-22T13:24:24Z",
+      "phase": "pre_start",
+      "step": "dependency wait",
+      "wait_id": "afc8e610-7284-4081-9233-55d53e491a37"
+    },
+    {
+      "at": "2026-12-22T13:25:57.087429+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-22T13:26:10.084843+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-22T13:39:22.553047+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-22T15:21:01.241563+00:00",
+      "round": 2,
+      "step": "resume"
+    }
+  ],
+  "stuck": {
+    "close": "6ab4da17-5a3f-4384-94a3-0bce0d43b9a5",
+    "head": "e5a6a361d5de9fc45406fabafbcf0ab9a7455b96",
+    "keys": {},
+    "round": 1
+  },
+  "touch_tracking": true,
+  "worker": "claude"
+}

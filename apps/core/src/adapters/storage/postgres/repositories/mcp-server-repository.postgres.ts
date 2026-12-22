@@ -18,71 +18,19 @@ import {
 } from '../../../../domain/identity/principal-ref.js';
 import * as pgSchema from '../schema/schema.js';
 import { lockAgentMcpBindingSet } from './mcp-binding-authority-fence.postgres.js';
-import { syncMcpAttachmentCapabilities } from './mcp-attachment-capability.postgres.js';
+import {
+  deleteMcpServerWithAccess,
+  resyncMcpServerAllowedTools,
+  syncMcpAttachmentCapabilities,
+} from './mcp-attachment-capability.postgres.js';
 import { saveMcpAgentBindingsBatch } from './mcp-server-agent-bindings.postgres.js';
-
-function encodeJson(value: unknown): string {
-  return JSON.stringify(value ?? null);
-}
-
-function parseJsonArray(value: string | null | undefined): string[] {
-  if (!value) return [];
-  const parsed = JSON.parse(value);
-  return Array.isArray(parsed) ? parsed.map(String) : [];
-}
-
-function parseJsonRecord(
-  value: string | null | undefined,
-): Record<string, unknown> {
-  if (!value) return {};
-  const parsed = JSON.parse(value);
-  return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-    ? (parsed as Record<string, unknown>)
-    : {};
-}
-
-function jsonArray(value: unknown): Array<Record<string, unknown>> {
-  if (Array.isArray(value)) return value as Array<Record<string, unknown>>;
-  if (typeof value !== 'string') return [];
-  const parsed = JSON.parse(value);
-  return Array.isArray(parsed)
-    ? (parsed as Array<Record<string, unknown>>)
-    : [];
-}
-
-function fromDbJson(value: unknown): Record<string, unknown> {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
-  const row = value as Record<string, unknown>;
-  return {
-    id: row.id,
-    appId: row.app_id,
-    agentId: row.agent_id,
-    serverId: row.server_id,
-    status: row.status,
-    required: row.required,
-    permissionPolicyIdsJson: row.permission_policy_ids_json,
-    allowedToolPatternsJson: row.allowed_tool_patterns_json,
-    conversationId: row.conversation_id,
-    threadId: row.thread_id,
-    name: row.name,
-    displayName: row.display_name,
-    description: row.description,
-    createdSource: row.created_source,
-    riskClass: row.risk_class,
-    requestedBy: row.requested_by,
-    requestedReason: row.requested_reason,
-    transport: row.transport,
-    configJson: row.config_json,
-    autoApproveToolPatternsJson: row.auto_approve_tool_patterns_json,
-    credentialRefsJson: row.credential_refs_json,
-    networkHostsJson: row.network_hosts_json,
-    sandboxProfileId: row.sandbox_profile_id,
-    disabledBy: row.disabled_by,
-    disabledAt: row.disabled_at,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-  };
-}
+import {
+  encodeJson,
+  fromDbJson,
+  jsonArray,
+  parseJsonArray,
+  parseJsonRecord,
+} from './mcp-server-row-json.postgres.js';
 
 export class PostgresMcpServerRepository implements McpServerRepository {
   private readonly mcpCapabilityLockTails = new Map<string, Promise<void>>();
@@ -312,6 +260,44 @@ export class PostgresMcpServerRepository implements McpServerRepository {
       )
       .returning();
     return row ? this.mapServer(row) : null;
+  }
+
+  async updateAllowedTools(input: {
+    appId: McpServerDefinition['appId'];
+    serverId: McpServerId;
+    allowedToolPatterns: string[];
+    autoApproveToolPatterns: string[];
+    updatedAt: string;
+  }): Promise<McpServerDefinition | null> {
+    return this.db.transaction(async (tx) => {
+      const [row] = await tx
+        .update(pgSchema.mcpServersPostgres)
+        .set({
+          allowedToolPatternsJson: encodeJson(input.allowedToolPatterns),
+          autoApproveToolPatternsJson: encodeJson(
+            input.autoApproveToolPatterns,
+          ),
+          updatedAt: input.updatedAt,
+        })
+        .where(
+          and(
+            eq(pgSchema.mcpServersPostgres.id, input.serverId),
+            eq(pgSchema.mcpServersPostgres.appId, input.appId),
+            eq(pgSchema.mcpServersPostgres.status, 'active'),
+          ),
+        )
+        .returning();
+      if (!row) return null;
+      const server = this.mapServer(row);
+      await resyncMcpServerAllowedTools(tx, server);
+      return server;
+    });
+  }
+
+  async deleteServer(
+    server: McpServerDefinition,
+  ): Promise<AgentMcpServerBinding['agentId'][] | null> {
+    return this.db.transaction((tx) => deleteMcpServerWithAccess(tx, server));
   }
 
   async saveAgentBinding(binding: AgentMcpServerBinding): Promise<void> {

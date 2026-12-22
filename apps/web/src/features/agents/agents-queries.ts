@@ -212,6 +212,20 @@ export type AgentCapabilities = {
   capabilities: Array<{ id: string; version: string }>;
 };
 
+/** A tool server attached to the employee; capability is null with no tools. */
+export type AgentToolServer = {
+  serverId: string;
+  name: string;
+  capability: { id: string; version: string } | null;
+  tools: string[];
+};
+
+type AgentCapabilitiesResponse = {
+  capabilities: AgentCapabilities;
+  catalog: CapabilityCatalog;
+  toolServers: AgentToolServer[];
+};
+
 export function agentSourcesQuery(agentId: string) {
   return queryOptions({
     queryKey: [...agentQueryKeys.all, 'sources', agentId] as const,
@@ -231,20 +245,14 @@ export function agentSourcesQuery(agentId: string) {
 export function agentCapabilitiesQuery(agentId: string) {
   return queryOptions({
     queryKey: [...agentQueryKeys.all, 'capabilities', agentId] as const,
-    queryFn: async (): Promise<{
-      capabilities: AgentCapabilities;
-      catalog: CapabilityCatalog;
-    }> => {
+    queryFn: async (): Promise<AgentCapabilitiesResponse> => {
       const response = await browserFetch(
         `/ui/api/agents/${encodeURIComponent(agentId)}/capabilities`,
         { credentials: 'same-origin' },
       );
       if (!response.ok)
         throw new Error('AI employee capabilities could not be loaded.');
-      return response.json() as Promise<{
-        capabilities: AgentCapabilities;
-        catalog: CapabilityCatalog;
-      }>;
+      return response.json() as Promise<AgentCapabilitiesResponse>;
     },
   });
 }

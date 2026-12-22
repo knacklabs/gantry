@@ -32,7 +32,10 @@ import {
   displayToolReference,
   validateReadableAgentToolRule,
 } from '../../shared/agent-tool-references.js';
-import { ensureAgentToolCatalogItem } from '../../domain/tools/agent-tool-catalog-references.js';
+import {
+  activeBindingsToInactiveCapabilities,
+  ensureAgentToolCatalogItem,
+} from '../../domain/tools/agent-tool-catalog-references.js';
 import {
   buildConfiguredAgentToolAccess,
   buildRequestableAdminToolAccess,
@@ -236,8 +239,18 @@ export class AgentCapabilityAdministrationService {
         skillRepository: this.repositories.skills,
         toolRepository: this.repositories.tools,
       });
+    const keptBindings = await activeBindingsToInactiveCapabilities({
+      repository: this.repositories.tools,
+      appId: input.appId,
+      bindings: await this.repositories.tools.listAgentToolBindings(input),
+    });
+    const keptToolIds = new Set<string>(
+      keptBindings.map((binding) => binding.toolId),
+    );
     const selectedToolReferences = resolveSelectedToolReferences(
-      input.capabilities,
+      input.capabilities.filter(
+        (capability) => !keptToolIds.has(`tool:capability:${capability.id}`),
+      ),
       semanticCapabilityDefinitions,
     );
 
@@ -278,13 +291,17 @@ export class AgentCapabilityAdministrationService {
       ...toolBindings
         .filter(
           (binding) =>
-            binding.status === 'active' && !toolSelection.has(binding.toolId),
+            binding.status === 'active' &&
+            !toolSelection.has(binding.toolId) &&
+            !keptToolIds.has(binding.toolId),
         )
         .map((binding) => ({
           ...binding,
           status: 'disabled' as const,
           updatedAt: now,
         })),
+      // Bindings to switched-off catalog items stay exactly as stored.
+      ...keptBindings,
       ...capabilityToolIds.map((toolId) => {
         const existing = toolBindingMap.get(toolId);
         return {

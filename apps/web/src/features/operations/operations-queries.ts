@@ -7,6 +7,8 @@ export const operationsQueryKeys = {
   all: ['operations'] as const,
   providers: () => [...operationsQueryKeys.all, 'providers'] as const,
   mcpServers: () => [...operationsQueryKeys.all, 'mcp-servers'] as const,
+  mcpServerTools: (serverId: string) =>
+    [...operationsQueryKeys.mcpServers(), serverId, 'tools'] as const,
   skills: () => [...operationsQueryKeys.all, 'skills'] as const,
   skillFiles: (skillId: string) =>
     [...operationsQueryKeys.skills(), skillId, 'files'] as const,
@@ -130,6 +132,60 @@ export const mcpServerQuery = queryOptions({
     return (await response.json()) as McpInventory;
   },
 });
+
+export type McpToolDiscovery = {
+  status: 'listed' | 'needs_login' | 'local_process' | 'unreachable';
+  tools: Array<{ name: string; description?: string }>;
+  truncated: boolean;
+};
+
+export function mcpServerToolsQuery(serverId: string) {
+  return queryOptions({
+    queryKey: operationsQueryKeys.mcpServerTools(serverId),
+    staleTime: 0,
+    queryFn: async ({ signal }): Promise<McpToolDiscovery> => {
+      const response = await browserFetch(
+        `/ui/api/mcp-servers/${encodeURIComponent(serverId)}/tools`,
+        { credentials: 'same-origin', signal },
+      );
+      if (!response.ok)
+        throw new Error(
+          await errorMessage(response, 'The tool list could not be loaded.'),
+        );
+      return (await response.json()) as McpToolDiscovery;
+    },
+  });
+}
+
+export async function saveMcpServerAllowedTools(
+  serverId: string,
+  allowedToolPatterns: string[],
+): Promise<void> {
+  const response = await browserFetch(
+    `/ui/api/mcp-servers/${encodeURIComponent(serverId)}/allowed-tools`,
+    {
+      method: 'PUT',
+      credentials: 'same-origin',
+      headers: { 'content-type': 'application/json', ...browserCsrfHeader() },
+      body: JSON.stringify({ allowedToolPatterns }),
+    },
+  );
+  if (!response.ok)
+    throw new Error(
+      await errorMessage(
+        response,
+        'The allowed tools could not be saved. Try again.',
+      ),
+    );
+}
+
+async function errorMessage(response: Response, fallback: string) {
+  const data = (await response.json().catch(() => null)) as {
+    message?: string;
+    error?: { message?: string };
+  } | null;
+  return data?.message ?? data?.error?.message ?? fallback;
+}
 
 export const conversationsQuery = queryOptions({
   queryKey: operationsQueryKeys.conversations(),

@@ -2,6 +2,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { expect, it } from 'vitest';
 
+import {
+  capabilityIdForServer,
+  listAttachedToolServers,
+} from '@core/application/mcp/mcp-attachment-capability.js';
 import { isBrowserAgentsPath } from '@core/control/server/routes/browser-agents.js';
 
 const repoRoot = path.resolve(
@@ -115,4 +119,45 @@ it('requires Administrator, Origin, CSRF, and reauthentication for mutations', (
   );
   expect(source).toContain('ctx.syncSettingsFromProjection(appId)');
   expect(source).not.toContain('authorizeControlRequest(');
+});
+
+it('lists each attached tool server with its capability and allowed tools', async () => {
+  const server = (id: string, allowedToolPatterns: string[]) => ({
+    id,
+    appId: 'app:one',
+    name: id.replace('mcp:', ''),
+    allowedToolPatterns,
+  });
+  const servers = new Map([
+    ['mcp:sum', server('mcp:sum', ['get-sum'])],
+    ['mcp:empty', server('mcp:empty', [])],
+    ['mcp:detached', server('mcp:detached', ['echo'])],
+  ]);
+  const binding = (serverId: string, status: string) => ({ serverId, status });
+  const toolServers = await listAttachedToolServers({
+    appId: 'app:one' as never,
+    agentId: 'agent:one' as never,
+    mcpServers: {
+      listAgentBindings: async () =>
+        [
+          binding('mcp:sum', 'active'),
+          binding('mcp:empty', 'active'),
+          binding('mcp:detached', 'disabled'),
+        ] as never,
+      getServer: async (id) => (servers.get(id) ?? null) as never,
+    },
+  });
+  expect(toolServers).toEqual([
+    {
+      serverId: 'mcp:sum',
+      name: 'sum',
+      capability: {
+        id: capabilityIdForServer(servers.get('mcp:sum') as never),
+        version: '1',
+      },
+      tools: ['get-sum'],
+    },
+    { serverId: 'mcp:empty', name: 'empty', capability: null, tools: [] },
+  ]);
+  expect(source).toContain('toolServers,');
 });
