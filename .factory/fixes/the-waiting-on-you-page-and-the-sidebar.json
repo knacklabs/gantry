@@ -6,11 +6,16 @@
       "at": "2026-12-22T15:20:36.105302+00:00",
       "because": "Owner asked on 22 Dec 2026 for a filter dropdown, clear pills and a details drawer with the action button",
       "done_when": "One Waiting on you list shows questions first and stuck items second with the same row style and a type label, the header badge and sidebar show the same total, and each empty group shrinks to one quiet line."
+    },
+    {
+      "at": "2026-12-22T15:40:17.122498+00:00",
+      "because": "Owner asked on 22 Dec 2026: full viewport size, pagination, search, min height, vertical scroll inside",
+      "done_when": "One Waiting on you list shows questions first and stuck items second with the same row style and a type label, the header badge and sidebar show the same total, and each empty group shrinks to one quiet line. A Show filter (All, Questions, Stuck) narrows the list, each row has a clear Question or Stuck pill, and the arrow opens a drawer with the item's details and its action (answer form for a question; next step, fix button and Dismiss for a stuck item)."
     }
   ],
   "base": "ce26560794abe60575ecd52c46486dc3da5d131c",
   "branch": "fix/the-waiting-on-you-page-and-the-sidebar",
-  "done_when": "One Waiting on you list shows questions first and stuck items second with the same row style and a type label, the header badge and sidebar show the same total, and each empty group shrinks to one quiet line. A Show filter (All, Questions, Stuck) narrows the list, each row has a clear Question or Stuck pill, and the arrow opens a drawer with the item's details and its action (answer form for a question; next step, fix button and Dismiss for a stuck item).",
+  "done_when": "One Waiting on you list shows questions first and stuck items second with the same row style and a type label, the header badge and sidebar show the same total, and each empty group shrinks to one quiet line. A Show filter (All, Questions, Stuck) narrows the list, each row has a clear Question or Stuck pill, and the arrow opens a drawer with the item's details and its action (answer form for a question; next step, fix button and Dismiss for a stuck item). The list fills the rest of the screen height with a minimum height, scrolls inside itself while the page header stays in place, has a top-bar search over item text and employee, and pages through long lists.",
   "fix_kind": "ui",
   "fix_kind_explicit": true,
   "human_touches": 0,
