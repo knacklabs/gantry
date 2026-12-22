@@ -7,9 +7,34 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
+  "known": [],
   "land": {
     "rounds": 0,
     "stop": null
+  },
+  "review": {
+    "branch_diff": "74e4ce0a9a6f56e948a3718f4a3c646144589e5663468c5d909bf5ebc4d07a9c",
+    "changed": "a3d0c50f22b03cf8d8e6078e69634caa8c2a436eff1b4c16becfe5d5eec5acf5",
+    "commit": "0f3faacab2bc8cd6646d4c656be2e5b4323bcab3",
+    "dismissals": [],
+    "finding_numbers": {},
+    "findings": [],
+    "id": "54500408-8d8e-48fe-8174-c31700368543",
+    "last_finding_number": 0,
+    "mechanical": true,
+    "review_inputs": {
+      "cited": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "product": "2bac4a686a5c0cac647df9015f912395ffc4d55d28c505ce4fd35a23a584a696",
+      "proof": "c5ea9fe1a7211896c1d803ac45145ee38b218234730805f4a07a17ed71cc69a7",
+      "requirements": "2308db9d3157ea75d186a58617e43a3e0ca549f8afcc2f8748dc4fbdfff5aa75",
+      "review_level": "P1",
+      "tests_workflows": "457ed4fca681944fa7f56c159aab1ae9a260aec24a564bc96820d3af45f7c088"
+    },
+    "skipped": {
+      "by": "Ashirwad Shetye",
+      "reason": "Independent reader review found no P0 or P1. Ruling on its two test-strength P2s: the builder's real run showed the old layout fails the fill check by about 44px, which contradicts the reviewer's esti"
+    },
+    "status": "clean"
   },
   "round": 1,
   "scope": [
@@ -17,7 +42,7 @@
     "apps/web/src/features/operations/routes/conversations-route.tsx",
     "apps/web/src/ui/compositions/select-field.tsx"
   ],
-  "status": "working",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-22T15:58:46.137078+00:00",
@@ -27,6 +52,10 @@
       "at": "2026-12-22T15:59:18.540216+00:00",
       "round": 1,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-22T16:16:58.043958+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
