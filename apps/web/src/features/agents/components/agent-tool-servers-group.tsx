@@ -15,10 +15,7 @@ export function AgentToolServersGroup({
 }) {
   return (
     <section aria-labelledby="agent-tool-servers" className="grid gap-2">
-      <h3
-        className="m-0 text-xs font-medium text-text"
-        id="agent-tool-servers"
-      >
+      <h3 className="m-0 text-xs font-medium text-text" id="agent-tool-servers">
         Tool servers
       </h3>
       <ul className="m-0 grid list-none overflow-hidden rounded-lg border border-border p-0">

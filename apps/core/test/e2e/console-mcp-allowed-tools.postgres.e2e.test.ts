@@ -315,5 +315,47 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         await page.close();
       }
     }, 90_000);
+    it('a failed tool list followed by Save keeps the stored allowed tools', async () => {
+      const page = await browser.newPage({ storageState: session });
+      page.setDefaultTimeout(10_000);
+      try {
+        const server = await connectAttached(page.request, 'sum-kept');
+        await send(
+          page.request,
+          'PUT',
+          `/ui/api/mcp-servers/${encodeURIComponent(server.id)}/allowed-tools`,
+          { allowedToolPatterns: ['get-sum'] },
+        );
+        // The tool list fails to load; the stored tools must survive Save.
+        await page.route('**/ui/api/mcp-servers/*/tools', (route) =>
+          route.fulfill({
+            status: 400,
+            contentType: 'application/json',
+            body: JSON.stringify({
+              error: { message: 'Gantry could not reach this server.' },
+            }),
+          }),
+        );
+        await page.goto(
+          `${origin}/ui/mcp-servers?server=${encodeURIComponent(server.id)}&tab=overview`,
+        );
+        const detail = page.getByRole('dialog', { name: 'sum-kept' });
+        await detail.getByRole('button', { name: 'Edit' }).click();
+        await detail.getByText('Gantry could not reach this server.').waitFor();
+        expect(
+          await detail
+            .getByRole('textbox', { name: 'Type tool names' })
+            .inputValue(),
+        ).toBe('get-sum');
+        await detail.getByRole('button', { name: 'Save' }).click();
+        await detail.getByRole('status').filter({ hasText: 'saved' }).waitFor();
+        const stored = await runtime.repositories.mcpServers.getServer(
+          server.id as never,
+        );
+        expect(stored?.allowedToolPatterns).toEqual(['get-sum']);
+      } finally {
+        await page.close();
+      }
+    }, 60_000);
   },
 );

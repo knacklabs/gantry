@@ -73,12 +73,6 @@ export async function discoverMcpServerTools(
 ): Promise<McpToolDiscoveryResult> {
   const config = target.transportConfig;
   if (config.transport === 'stdio_template') return empty('local_process');
-  validateTransportConfig(config, {
-    sandboxProfileId: target.sandboxProfileId,
-  });
-  await assertRemoteMcpDestinationPublic(config, options.lookupHostname, {
-    cache: options.dnsValidationCache,
-  });
   let capability;
   try {
     capability = materializeMcpRecord(
@@ -92,6 +86,12 @@ export async function discoverMcpServerTools(
     throw error;
   }
   try {
+    validateTransportConfig(config, {
+      sandboxProfileId: target.sandboxProfileId,
+    });
+    await assertRemoteMcpDestinationPublic(config, options.lookupHostname, {
+      cache: options.dnsValidationCache,
+    });
     const client = await connectMcpToolProxyClient(
       capability,
       options,

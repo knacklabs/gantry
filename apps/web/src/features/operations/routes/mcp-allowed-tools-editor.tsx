@@ -193,11 +193,10 @@ function McpAllowedToolsEditor({
     server.allowedToolPatterns.filter((name) => listedNames.has(name));
   const typedValue =
     typed ??
-    (discovery.data
-      ? server.allowedToolPatterns
-          .filter((name) => !listedNames.has(name))
-          .join('\n')
-      : '');
+    // Without a tool list every saved name stays typed, so Save keeps them.
+    server.allowedToolPatterns
+      .filter((name) => !listedNames.has(name))
+      .join('\n');
   const save = useMutation({
     mutationFn: () =>
       saveMcpServerAllowedTools(server.id, [
