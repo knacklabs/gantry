@@ -1,6 +1,17 @@
 {
   "accounting_since": "2026-12-22T16:29:11.700346+00:00",
   "branch": "task/CONV-LIST-1-T1",
+  "chat": {
+    "approval": null,
+    "claude": {
+      "id": "de4587ed-7a2d-4acd-9d5e-352a04d386dd",
+      "rounds": 0,
+      "start": "bfe2550e56259de8c295858f51cbc6b6d908dde1"
+    },
+    "conversation": null,
+    "head": null,
+    "start": null
+  },
   "human_touches": 0,
   "round": 1,
   "status": "working",
