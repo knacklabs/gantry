@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "key": "edge\tapps/web/src/features/operations/routes/conversations-route.tsx\tConversations still wraps its header group in its own flex div instead of PageHeaderActions.",
+      "kind": "edge",
+      "path": "apps/web/src/features/operations/routes/conversations-route.tsx",
+      "line": 40,
+      "text": "Conversations still wraps its header group in its own flex div instead of PageHeaderActions.",
+      "from": "worker",
+      "item": "FILTERS-1/T1",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}
