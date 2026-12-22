@@ -24,6 +24,7 @@ import {
   reserveControlPort,
   startTestControlServer,
 } from '../harness/control-http-server.js';
+import { waitForToast } from '../harness/console-toasts.js';
 import {
   createPostgresIntegrationRuntime,
   hasPostgresIntegrationDatabase,
@@ -214,10 +215,17 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           .getByRole('button', { name: 'Delete server' })
           .click();
         await confirm.getByRole('button', { name: 'Delete server' }).click();
-        await page
-          .getByRole('status')
-          .filter({ hasText: 'ledger-tools deleted.' })
-          .waitFor();
+        await waitForToast(page, 'ledger-tools deleted', 'success');
+        expect(
+          await page.locator('main').getByText('ledger-tools deleted').count(),
+        ).toBe(0);
+        await vi.waitFor(async () =>
+          expect(
+            await page
+              .getByRole('button', { name: 'Connect MCP server' })
+              .evaluate((button) => button === document.activeElement),
+          ).toBe(true),
+        );
         await page.screenshot({
           path: path.join(screens, 'mcp-delete-notice.png'),
         });

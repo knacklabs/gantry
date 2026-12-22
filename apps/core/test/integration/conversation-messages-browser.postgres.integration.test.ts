@@ -35,6 +35,8 @@ type ListedMessage = {
   isApprover: boolean;
   agentName: string | null;
   text: string;
+  workingNotes: string | null;
+  workingSteps: { label: string; status: string }[];
 };
 
 maybeDescribe('Conversation messages for the browser (Postgres)', () => {
@@ -145,6 +147,53 @@ maybeDescribe('Conversation messages for the browser (Postgres)', () => {
       { senderKind: 'agent', isApprover: false, agentName: 'Donna Rolecheck' },
       // A one-to-one chat has no approver rows; its participants can approve.
       { senderKind: 'person', isApprover: true, agentName: null },
+    ]);
+  });
+
+  it("returns an AI employee reply's working notes and steps, and empty values for messages without them", async () => {
+    const at = (minutes: number) =>
+      new Date(Date.now() - minutes * 60_000).toISOString();
+    await saveMessages(runtime, [
+      {
+        id: 'notes-reply',
+        conversationId: roles.directId,
+        direction: 'outbound',
+        senderUserId: 'gantry',
+        senderDisplayName: 'Gantry',
+        text: 'I cannot do that yet, I have let the team know.',
+        createdAt: at(3),
+        workingNotes: 'Checked the tool list first.',
+        workingSteps: [{ label: 'Request access', status: 'refused' }],
+      },
+      {
+        id: 'plain-reply',
+        conversationId: roles.directId,
+        direction: 'outbound',
+        senderUserId: 'gantry',
+        senderDisplayName: 'Gantry',
+        text: 'Here is the summary.',
+        createdAt: at(2),
+      },
+      {
+        id: 'person-message',
+        conversationId: roles.directId,
+        direction: 'inbound',
+        senderUserId: 'U_ROLES_APPROVER',
+        senderDisplayName: roles.approver.name,
+        text: 'Thanks.',
+        createdAt: at(1),
+      },
+    ]);
+
+    const direct = await readMessages(roles.directId);
+    expect(direct.messages).toMatchObject([
+      {
+        text: 'I cannot do that yet, I have let the team know.',
+        workingNotes: 'Checked the tool list first.',
+        workingSteps: [{ label: 'Request access', status: 'refused' }],
+      },
+      { text: 'Here is the summary.', workingNotes: null, workingSteps: [] },
+      { text: 'Thanks.', workingNotes: null, workingSteps: [] },
     ]);
   });
 

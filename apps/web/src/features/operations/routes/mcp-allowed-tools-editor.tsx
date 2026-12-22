@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 
+import { isReportedRequestError } from '../../../lib/auth/request-errors';
+import { notify } from '../../../ui/compositions/notify';
 import { Button } from '../../../ui/primitives/button';
 import { invalidateAgentAccessViews } from '../../agents/agents-queries';
 import { allowedToolPatternsFor } from '../mcp-tool-selection';
@@ -34,7 +36,6 @@ export function McpAllowedToolsSection({
   server: McpServer;
 }) {
   const [editing, setEditing] = useState(false);
-  const [notice, setNotice] = useState<string>();
   const active = server.status === 'active';
   return (
     <section aria-labelledby="mcp-allowed-tools" className="grid gap-2">
@@ -48,10 +49,7 @@ export function McpAllowedToolsSection({
         {canEdit && active && !editing ? (
           <Button
             className="pointer-coarse:min-h-11"
-            onClick={() => {
-              setNotice(undefined);
-              setEditing(true);
-            }}
+            onClick={() => setEditing(true)}
             size="sm"
             variant="secondary"
           >
@@ -64,9 +62,10 @@ export function McpAllowedToolsSection({
           onDone={(saved) => {
             setEditing(false);
             if (saved)
-              setNotice(
-                'Allowed tools saved. Attached AI employees can use them on their next run.',
-              );
+              notify.success('Allowed tools saved', {
+                description:
+                  'Attached AI employees can use them on their next run.',
+              });
           }}
           server={server}
         />
@@ -89,11 +88,6 @@ export function McpAllowedToolsSection({
       {canEdit && !active ? (
         <p className="m-0 text-meta text-text-secondary">
           Turn the server back on to change its tools.
-        </p>
-      ) : null}
-      {notice ? (
-        <p className="m-0 text-meta text-text" role="status">
-          {notice}
         </p>
       ) : null}
     </section>
@@ -180,7 +174,7 @@ function McpAllowedToolsEditor({
         onChange={setTyped}
         value={typedValue}
       />
-      {save.isError ? (
+      {save.isError && !isReportedRequestError(save.error) ? (
         <p className="m-0 text-meta text-danger" role="alert">
           {save.error.message}
         </p>
