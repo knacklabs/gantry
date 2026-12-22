@@ -246,8 +246,10 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         const editor = page.getByRole('dialog', { name: 'Allow capabilities' });
         const row = editor
           .getByRole('listitem')
-          .filter({ hasText: 'sum-access' });
-        const toggle = row.getByRole('checkbox');
+          .filter({ has: page.getByRole('heading', { name: 'sum-access' }) });
+        const toggle = row.getByRole('switch', {
+          name: 'Allow sum-access for Records reader',
+        });
         const openEditor = async () => {
           await page.goto(
             `${origin}/ui/agents/${encodeURIComponent(first)}?tab=access`,
@@ -285,7 +287,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         await row
           .getByRole('link', { name: 'Choose tools on the server page' })
           .waitFor();
-        expect(await toggle.count()).toBe(0);
+        expect(await row.getByRole('switch').count()).toBe(0);
 
         await setTools(['get-sum']);
         await openEditor();

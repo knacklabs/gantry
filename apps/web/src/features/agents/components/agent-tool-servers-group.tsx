@@ -1,14 +1,16 @@
 import { Link } from '@tanstack/react-router';
 
-import { Checkbox } from '../../../ui/primitives/checkbox';
+import { Switch } from '../../../ui/primitives/switch';
 import type { AgentToolServer } from '../agents-queries';
 
-/** One row per attached tool server, granted or removed for this employee. */
+/** One header per attached tool server, with one switch for this employee. */
 export function AgentToolServersGroup({
+  agentName,
   onToggle,
   selected,
   servers,
 }: {
+  agentName: string;
   onToggle: (id: string) => void;
   selected: readonly string[];
   servers: readonly AgentToolServer[];
@@ -23,46 +25,38 @@ export function AgentToolServersGroup({
           const entry = server.capability
             ? `${server.capability.id}:${server.capability.version}`
             : undefined;
-          const tools = (
-            <span className="font-mono text-xs wrap-anywhere text-text-secondary">
-              {server.tools.join(', ')}
-            </span>
-          );
           return (
             <li
-              className="border-b border-border last:border-b-0"
+              className="grid min-h-12 gap-1 border-b border-border px-3 py-2.5 last:border-b-0"
               key={server.serverId}
             >
-              {entry ? (
-                <label className="grid min-h-12 cursor-pointer grid-cols-[16px_minmax(0,1fr)] items-start gap-3 px-3 py-2.5 hover:bg-surface-muted">
-                  <Checkbox
+              <div className="flex items-center justify-between gap-3">
+                <h4 className="m-0 min-w-0 text-sm font-medium wrap-anywhere">
+                  {server.name}
+                </h4>
+                {entry ? (
+                  <Switch
+                    aria-label={`Allow ${server.name} for ${agentName}`}
                     checked={selected.includes(entry)}
-                    className="mt-0.5"
                     onCheckedChange={() => onToggle(entry)}
                   />
-                  <span className="grid min-w-0 gap-0.5">
-                    <span className="text-sm font-medium wrap-anywhere">
-                      {server.name}
-                    </span>
-                    {tools}
-                  </span>
-                </label>
+                ) : null}
+              </div>
+              {entry ? (
+                <p className="m-0 font-mono text-xs wrap-anywhere text-text-secondary">
+                  {server.tools.join(', ')}
+                </p>
               ) : (
-                <div className="grid min-h-12 gap-0.5 px-3 py-2.5 pl-11">
-                  <span className="text-sm font-medium wrap-anywhere">
-                    {server.name}
-                  </span>
-                  <span className="text-xs text-text-secondary">
-                    No tools allowed yet.{' '}
-                    <Link
-                      className="rounded-sm text-text underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring"
-                      search={{ server: server.serverId, tab: 'overview' }}
-                      to="/mcp-servers"
-                    >
-                      Choose tools on the server page
-                    </Link>
-                  </span>
-                </div>
+                <p className="m-0 text-xs text-text-secondary">
+                  No tools allowed yet.{' '}
+                  <Link
+                    className="rounded-sm text-text underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring"
+                    search={{ server: server.serverId, tab: 'overview' }}
+                    to="/mcp-servers"
+                  >
+                    Choose tools on the server page
+                  </Link>
+                </p>
               )}
             </li>
           );
