@@ -21,6 +21,7 @@ import {
   startMcpTestServer,
   type McpTestServer,
 } from '../agent-e2e/fixtures/mcp-test-server.js';
+import { waitForToast } from '../harness/console-toasts.js';
 import {
   reserveControlPort,
   startTestControlServer,
@@ -264,7 +265,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         await copyPicker.waitFor();
         await page.keyboard.press('Escape');
         await copyPicker.waitFor({ state: 'hidden' });
-        await page.getByText('sum-picked-copy connected.').waitFor();
+        await waitForToast(page, 'sum-picked-copy connected', 'success');
 
         const copied = await storedTools('sum-picked-copy');
         expect(copied.allowedToolPatterns).toEqual(['echo', 'get-sum']);
