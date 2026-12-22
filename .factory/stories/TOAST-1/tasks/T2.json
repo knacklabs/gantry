@@ -7,7 +7,7 @@
   "review": {
     "branch_diff": "bd734c53f3faafb2d973474cb3e6f3d3dc7a8798f7c20e04cc6b63fa59b604e9",
     "changed": "82ec3c0fc2222ad0b4de57e8db4b8762a531ed88b0b620f795d4e6a1e1d39560",
-    "commit": "6fe6a9b9c27db5e392a5e90d5ef744e07972768b",
+    "commit": "7102684e7ef7e07db279372f0362840aaf72c072",
     "dismissals": [],
     "finding_numbers": {},
     "findings": [],
@@ -52,6 +52,14 @@
     {
       "at": "2026-12-22T19:29:58.847747+00:00",
       "step": "review"
+    },
+    {
+      "at": "2026-12-22T19:30:02.911578+00:00",
+      "dependency": "TOAST-1/T1",
+      "ended_at": "2026-12-22T19:49:00Z",
+      "phase": "stacked_merge",
+      "step": "dependency wait",
+      "wait_id": "1eadec26-1485-4444-8e25-71eb1d2d02aa"
     }
   ],
   "stuck": {
