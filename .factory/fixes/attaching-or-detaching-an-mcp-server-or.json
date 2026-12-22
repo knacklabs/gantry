@@ -1,5 +1,6 @@
 {
   "accounting_since": "2026-12-22T08:41:50.625651+00:00",
+  "allow_large": "The skill ZIP install path needs the same one-line workflow map refresh as the other attach paths; a sixth file keeps every attach path consistent.",
   "base": "5a001fe0b150769a4d7f8df03a55f0b449afa0e4",
   "branch": "fix/attaching-or-detaching-an-mcp-server-or",
   "done_when": "After attaching or detaching an MCP server or a skill, that employee workflow map shows the change without a page reload.",
