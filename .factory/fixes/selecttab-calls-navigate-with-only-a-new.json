@@ -1,0 +1,23 @@
+{
+  "accounting_since": "2026-12-22T18:32:02.951568+00:00",
+  "base": "e3ac5ac9aa6b30e2e9b3f3aa3ab86773223b7296",
+  "branch": "fix/selecttab-calls-navigate-with-only-a-new",
+  "done_when": "Scroll down on an employee page, switch tab, and the page stays at the same scroll position.",
+  "fix_kind": "ui",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "scope": [
+    "apps/core/test/e2e/console-employee-tabs.postgres.e2e.test.ts",
+    "apps/web/src/features/agents/routes/agent-detail-route.tsx"
+  ],
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-22T18:32:02.926481+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true,
+  "why": "selectTab calls navigate with only a new tab search value, and TanStack Router treats a missing resetScroll as true, so it scrolls the window to the top after render."
+}
