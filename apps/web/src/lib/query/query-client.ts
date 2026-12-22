@@ -8,5 +8,7 @@ export const queryClient = new QueryClient({
       retry: false,
       staleTime: Number.POSITIVE_INFINITY,
     },
+    // A change tried offline fails at once and shows its toast, not a silent pause.
+    mutations: { networkMode: 'always' },
   },
 });

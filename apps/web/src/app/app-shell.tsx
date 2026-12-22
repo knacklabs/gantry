@@ -13,6 +13,7 @@ import {
   useRuntimeConnection,
   type RuntimeConnectionState,
 } from '../ui/compositions/connection-state';
+import { notify, useConnectionToasts } from '../ui/compositions/notify';
 import { ConsoleSlots } from '../ui/compositions/page-header';
 import { Button } from '../ui/primitives/button';
 import {
@@ -21,7 +22,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '../ui/primitives/dialog';
-import { toast } from '../ui/primitives/toast';
+import { useConsoleSessionHandling } from '../lib/auth/session-store';
 import { AppNavigation } from './app-navigation';
 
 const sidebarPreference = 'gantry.console.sidebar-collapsed';
@@ -105,6 +106,8 @@ export function AppShell() {
   const [collapsed, setCollapsed] = useState(readSidebarPreference);
   const [online, setOnline] = useState(() => navigator.onLine);
   const { effectiveTheme, setTheme } = usePreferences();
+  useConsoleSessionHandling();
+  useConnectionToasts();
   const runtime = useRuntimeConnection();
   const nextTheme = effectiveTheme === 'dark' ? 'light' : 'dark';
   const runtimeState: RuntimeConnectionState =
@@ -229,14 +232,6 @@ export function AppShell() {
           </div>
         </header>
         <main id="main-content" tabIndex={-1} className="console-content">
-          {online ? null : (
-            <p
-              className="mb-4 rounded-md border border-border bg-surface p-3 text-text"
-              role="status"
-            >
-              You are offline. Reconnect to use the Console.
-            </p>
-          )}
           <ConsoleOnboardingReminder />
           <ConsoleSlots.Provider
             value={{ title, search, parent: parentFor(route) }}
@@ -271,9 +266,9 @@ function FullscreenButton() {
       if (!(error instanceof TypeError || error instanceof DOMException)) {
         throw error;
       }
-      toast.error(
-        'Full screen is unavailable. Check your browser settings or continue in this window.',
-      );
+      notify.error('Full screen is unavailable', {
+        description: 'Check your browser settings or stay in this window.',
+      });
     }
   }
 

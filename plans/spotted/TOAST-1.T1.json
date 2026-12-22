@@ -1,0 +1,37 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/core/test/e2e/console-shell.postgres.e2e.test.ts\tSeveral Console e2e files wait for /ui after sign-in and time out on main, because new admins land on onboarding.",
+      "kind": "bug",
+      "path": "apps/core/test/e2e/console-shell.postgres.e2e.test.ts",
+      "line": 1,
+      "text": "Several Console e2e files wait for /ui after sign-in and time out on main, because new admins land on onboarding.",
+      "from": "worker",
+      "item": "TOAST-1/T1",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "edge\tapps/web/src/features/agents/components/agent-settings.tsx\tA failed save also shows the connection error inline, so the user sees it twice until T4 skips reported errors.",
+      "kind": "edge",
+      "path": "apps/web/src/features/agents/components/agent-settings.tsx",
+      "line": 48,
+      "text": "A failed save also shows the connection error inline, so the user sees it twice until T4 skips reported errors.",
+      "from": "worker",
+      "item": "TOAST-1/T1",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "edge\tapps/web/src/ui/compositions/notify.tsx\tSonner drops a toast raised with the same id within about 200 ms of closing it.",
+      "kind": "edge",
+      "path": "apps/web/src/ui/compositions/notify.tsx",
+      "line": 1,
+      "text": "Sonner drops a toast raised with the same id within about 200 ms of closing it.",
+      "from": "worker",
+      "item": "TOAST-1/T1",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

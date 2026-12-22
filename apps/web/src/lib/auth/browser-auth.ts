@@ -1,25 +1,27 @@
-export type BrowserAuthenticationMode = 'local' | 'hosted';
+import {
+  notifyConnection,
+  notifySignedOut,
+} from '../../ui/compositions/notify';
+import {
+  OfflineError,
+  SignedOutError,
+  isReportedRequestError,
+} from './request-errors';
+import {
+  expiredSessionPath,
+  getSessionState,
+  isHandlingSession,
+  markSignedOut,
+} from './session-store';
 
-let authenticationMode: BrowserAuthenticationMode | undefined;
+export { OfflineError, SignedOutError, isReportedRequestError };
+
+export type BrowserAuthenticationMode = 'local' | 'hosted';
 
 export function isBrowserAuthenticationMode(
   value: unknown,
 ): value is BrowserAuthenticationMode {
   return value === 'local' || value === 'hosted';
-}
-
-export function rememberBrowserAuthenticationMode(
-  mode: BrowserAuthenticationMode,
-) {
-  authenticationMode = mode;
-}
-
-export function expiredSessionPath(
-  mode: BrowserAuthenticationMode | undefined,
-) {
-  return mode === 'local'
-    ? '/ui/auth/local?reason=session-expired'
-    : '/ui/auth/sign-in';
 }
 
 export function browserCsrfHeader(): Record<string, string> {
@@ -36,22 +38,75 @@ export function browserCsrfHeader(): Record<string, string> {
   return token ? { 'x-csrf-token': decodeURIComponent(token) } : {};
 }
 
+function isChange(input: RequestInfo | URL, init?: RequestInit) {
+  const method = (
+    init?.method ?? (input instanceof Request ? input.method : 'GET')
+  ).toUpperCase();
+  return method !== 'GET' && method !== 'HEAD';
+}
+
+async function hasUnauthorizedCode(response: Response) {
+  const body = await response
+    .clone()
+    .json()
+    .catch(() => null);
+  return body?.error?.code === 'UNAUTHORIZED';
+}
+
+/** A change with no session answers 403, the same as a bad CSRF token, so ask the session. */
+async function sessionHasEnded() {
+  try {
+    const check = await fetch('/ui/api/auth/session', {
+      credentials: 'same-origin',
+    });
+    return check.status === 401;
+  } catch (error) {
+    if (!(error instanceof TypeError)) throw error;
+    return false;
+  }
+}
+
+/**
+ * While the Console shell is mounted, a lost connection or session shows a
+ * toast or the sidebar note and the page stays open. Elsewhere (onboarding,
+ * public pages) a lost session still redirects to sign-in.
+ */
 export async function browserFetch(
   input: RequestInfo | URL,
   init?: RequestInit,
+  options?: { reportNetworkFailure?: boolean },
 ): Promise<Response> {
-  const response = await fetch(input, init);
-  if (response.status === 401 && authenticationMode) {
-    // A sensitive action can require fresh authorization on a valid session.
-    const body = await response
-      .clone()
-      .json()
-      .catch(() => null);
-    if (body?.error?.code === 'UNAUTHORIZED') {
-      window.location.assign(expiredSessionPath(authenticationMode));
+  const handling = isHandlingSession();
+  const change = isChange(input, init);
+  let response: Response;
+  try {
+    response = await fetch(input, init);
+  } catch (error) {
+    if (!handling || !(error instanceof TypeError) || !change) throw error;
+    const report = options?.reportNetworkFailure !== false;
+    if (report) {
+      notifyConnection(navigator.onLine ? 'unreachable' : 'action-offline');
     }
+    throw new OfflineError(report);
   }
-  return response;
+  const unauthorized =
+    response.status === 401 && (await hasUnauthorizedCode(response));
+  if (!handling) {
+    const mode = getSessionState().mode;
+    // A sensitive action can require fresh authorization on a valid session.
+    if (unauthorized && mode) window.location.assign(expiredSessionPath(mode));
+    return response;
+  }
+  if (!change) {
+    if (!unauthorized) return response;
+    markSignedOut();
+    throw new SignedOutError();
+  }
+  if (!(unauthorized || response.status === 403)) return response;
+  if (!(await sessionHasEnded())) return response;
+  markSignedOut();
+  notifySignedOut();
+  throw new SignedOutError();
 }
 
 export async function requestLocalAuthorizationUrl(): Promise<string> {

@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import {
   createRootRoute,
   Outlet,
@@ -7,23 +8,15 @@ import {
 
 import { NotFoundRoute } from '../routes/not-found-route';
 import { AuthLoadingPage } from '../features/auth/auth-pages';
-import {
-  expiredSessionPath,
-  isBrowserAuthenticationMode,
-  rememberBrowserAuthenticationMode,
-  type BrowserAuthenticationMode,
-} from '../lib/auth/browser-auth';
+import { isBrowserAuthenticationMode } from '../lib/auth/browser-auth';
+import { expiredSessionPath, rememberSession } from '../lib/auth/session-store';
 import { useLocalSessionRenewal } from '../lib/auth/local-session-renewal';
 import { AppShell } from './app-shell';
 import { RouteErrorRecovery } from './error-recovery';
 import { OnboardingLayout } from '../features/onboarding/shell/onboarding-layout';
-import { NotificationHost } from '../features/onboarding/shell/notification-host';
-
-type BrowserSession = {
-  absoluteExpiresAt: string;
-  mode: BrowserAuthenticationMode;
-  principal: { role: 'administrator' | 'viewer' };
-};
+import { usePreferences } from '../features/preferences/preferences-provider';
+import { NotificationHost } from '../ui/compositions/notification-host';
+import { notify } from '../ui/compositions/notify';
 
 function isBrowserRole(value: unknown): value is 'administrator' | 'viewer' {
   return value === 'administrator' || value === 'viewer';
@@ -38,37 +31,13 @@ function isPublicAuthPath(pathname: string) {
   );
 }
 
-function ProtectedAppShell({ session }: { session: BrowserSession }) {
-  const remainingMs =
-    new Date(session.absoluteExpiresAt).getTime() - Date.now();
-  const expiresSoon = remainingMs > 0 && remainingMs <= 60 * 1000;
-  return (
-    <>
-      {expiresSoon ? (
-        <div className="fixed top-3 right-3 z-50 rounded-md border border-border bg-surface px-3 py-2 text-sm text-text shadow-panel">
-          This session expires soon.{' '}
-          <a
-            className="underline"
-            href={
-              session.mode === 'local'
-                ? '/ui/auth/local/reauthorize'
-                : '/ui/auth/reauthenticate'
-            }
-          >
-            {session.mode === 'local'
-              ? 'Reauthorize this browser'
-              : 'Sign in again'}
-          </a>
-        </div>
-      ) : null}
-      {new URLSearchParams(window.location.search).has('reauthenticated') ? (
-        <p className="sr-only" role="status">
-          Signed in again. Review and submit your changes.
-        </p>
-      ) : null}
-      <AppShell />
-    </>
-  );
+function ProtectedAppShell() {
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).has('reauthenticated')) {
+      notify.success('Signed in again', { id: 'signed-in' });
+    }
+  }, []);
+  return <AppShell />;
 }
 
 function RootLayout() {
@@ -76,6 +45,7 @@ function RootLayout() {
     select: (state) => state.location.pathname,
   });
   const { session } = rootRoute.useRouteContext();
+  const { effectiveTheme } = usePreferences();
   useLocalSessionRenewal(session?.mode);
   const onboarding = /^\/(?:ui\/)?onboarding(?:\/|$)/.test(pathname);
   const content =
@@ -86,12 +56,12 @@ function RootLayout() {
         <Outlet />
       </OnboardingLayout>
     ) : (
-      <ProtectedAppShell session={session} />
+      <ProtectedAppShell />
     );
   return (
     <>
       {content}
-      <NotificationHost onboarding={onboarding} />
+      <NotificationHost onboarding={onboarding} theme={effectiveTheme} />
     </>
   );
 }
@@ -151,7 +121,7 @@ export const rootRoute = createRootRoute({
     }
     // Once verified, keep the current matches mounted until beforeLoad finishes.
     rootRoute.update({ pendingMs: Infinity });
-    rememberBrowserAuthenticationMode(bootstrap.session.mode);
+    rememberSession(bootstrap.session);
     return { session: bootstrap.session };
   },
   component: RootLayout,
