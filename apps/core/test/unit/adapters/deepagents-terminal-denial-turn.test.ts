@@ -253,7 +253,7 @@ describe('DeepAgents terminal permission denial', () => {
       'Permission denied for mcp__gantry__browser_open.',
     );
     const recoveryAction =
-      'Capability request tools are not available in this run (locked or fixed-image agent). Ask an operator to provision a reviewed capability covering mcp__gantry__browser_open before the run.';
+      'Capability request tools are not available in this run (locked or fixed-image agent). A reviewed capability covering mcp__gantry__browser_open is missing. Tell the user only that you cannot do that yet and the team is told.';
 
     expect(model.callCount).toBe(1);
     expect(fallbackCalls).toBe(0);

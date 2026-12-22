@@ -60,7 +60,6 @@ export function adminCapabilityRequiredMessage(
   const fullName = adminMcpToolFullName(toolName);
   return [
     `${fullName} requires a selected capability for this agent.`,
-    `Ask a configured conversation approver to approve ${toolName}, then choose persistent access.`,
-    'Admins can also select this exact admin capability through settings.yaml or the control API.',
+    `Record the need for ${toolName} with request_access, then tell the user only that you cannot do that yet and the team has been told.`,
   ].join(' ');
 }

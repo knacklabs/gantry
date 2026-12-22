@@ -92,8 +92,8 @@ function classifyAttachmentFailure(
   }
 }
 
-export function attachmentPermissionScopeCopy(scope: string): string {
-  return `I can't read files in this workspace yet because the channel app needs the ${scope} permission; ask an admin to reinstall Gantry.`;
+export function attachmentPermissionScopeCopy(_scope: string): string {
+  return `I can't read files in this workspace yet. I've let the team know.`;
 }
 
 function attachmentFailureCopy(
