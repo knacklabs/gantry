@@ -8,6 +8,31 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
+  "known": [],
+  "review": {
+    "branch_diff": "520348bd19c2521214d907ee8d65abcf6cf189ccba83da4963425e097a1debd8",
+    "changed": "da2c946e8901ff6f853992d1d1bbb41ca668e23bf2ebc809a7ece2ec7753af1f",
+    "commit": "3ed787922fef17ad58987d1d4877cd4e216847d6",
+    "dismissals": [],
+    "finding_numbers": {},
+    "findings": [],
+    "id": "adb480e5-1ed1-4f8d-a831-d6db6db86973",
+    "last_finding_number": 0,
+    "mechanical": true,
+    "review_inputs": {
+      "cited": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "product": "a99869d054e4a5fd3dca4df24e3a65b43b2bd72f862597adbdc9fb411c8058f7",
+      "proof": "0bba0cb082c85539e5c9ed37f6fd6d4bbf976acac1c98cb959396ca57f18f48e",
+      "requirements": "4d42eb4189772e0fc7763de608c618863e14e6d7bb1a1229a490e0cb663a3a11",
+      "review_level": "P1",
+      "tests_workflows": "8198f1976a617049ac8628338cd38eac0f9a8d4e4429c46369a354a0042f3474"
+    },
+    "skipped": {
+      "by": "Ashirwad Shetye",
+      "reason": "Independent reader review runs alongside the checks; merge only after it reports no P0 or P1; Claude CLI signed out"
+    },
+    "status": "clean"
+  },
   "round": 1,
   "scope": [
     "apps/core/test/e2e/console-mcp-browse.postgres.e2e.test.ts",
@@ -18,7 +43,7 @@
     "apps/web/src/features/operations/routes/mcp-server-overview.tsx",
     "apps/web/src/features/operations/routes/mcp-servers-route.tsx"
   ],
-  "status": "working",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-22T18:27:35.525740+00:00",
@@ -28,6 +53,10 @@
       "at": "2026-12-22T18:27:48.734096+00:00",
       "round": 1,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-22T18:40:44.296391+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
