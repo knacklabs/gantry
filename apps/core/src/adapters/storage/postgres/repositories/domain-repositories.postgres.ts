@@ -4,9 +4,11 @@ import {
   desc,
   eq,
   gt,
+  gte,
   inArray,
   isNotNull,
   isNull,
+  lt,
   or,
   sql,
   type SQL,
@@ -1480,6 +1482,8 @@ export class PostgresMessageRepository implements MessageRepository {
     conversationId: Conversation['id'];
     threadId?: ConversationThread['id'];
     after?: string;
+    from?: string;
+    to?: string;
     limit?: number;
   }): Promise<Message[]> {
     return this.listMessagePage(input, true);
@@ -1513,6 +1517,8 @@ export class PostgresMessageRepository implements MessageRepository {
           input.appId ? eq(m.appId, input.appId) : undefined,
           input.threadId ? eq(m.threadId, input.threadId) : undefined,
           afterFilter,
+          input.from ? gte(m.createdAt, input.from) : undefined,
+          input.to ? lt(m.createdAt, input.to) : undefined,
         ),
       )
       .orderBy(
