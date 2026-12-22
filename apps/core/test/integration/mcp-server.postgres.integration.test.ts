@@ -497,6 +497,30 @@ describe.runIf(hasPostgresIntegrationDatabase)('Deleting a tool server', () => {
     ).toBe(false);
   }, 30_000);
 
+  it('a delete and an allowed-tools save of the same server both finish without a deadlock', async () => {
+    const t = await setup();
+    for (let round = 0; round < 5; round += 1) {
+      const server = await t.connect(['get_record']);
+      await t.attach(first, server.id);
+      await t.attach(second, server.id);
+      const results = await Promise.allSettled([
+        t.repositories.mcpServers.updateAllowedTools({
+          appId,
+          serverId: server.id,
+          allowedToolPatterns: [],
+          autoApproveToolPatterns: [],
+          updatedAt: new Date().toISOString(),
+        }),
+        t.repositories.mcpServers.deleteServer(server),
+      ]);
+      expect(results.map((result) => result.status)).toEqual([
+        'fulfilled',
+        'fulfilled',
+      ]);
+      expect(await t.repositories.mcpServers.getServer(server.id)).toBeNull();
+    }
+  }, 60_000);
+
   it('deleting a server with an approved request capability keeps settings sync working', async () => {
     const t = await setup();
     const home = process.env.GANTRY_HOME!;

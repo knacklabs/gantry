@@ -74,11 +74,18 @@ const RULES: readonly Rule[] = [
     message: () => `This tool server changed while you were working. ${STALE}`,
   },
   {
-    test: /private, loopback|local or metadata hosts|resolve to a public address|resolve only to public/,
+    test: /private, loopback|local or metadata hosts|resolve only to public/,
     status: 400,
     code: 'INVALID_REQUEST',
     message: () =>
       'This server address is on a private network. Use a public address.',
+  },
+  {
+    test: /did not resolve to a public address/,
+    status: 400,
+    code: 'INVALID_REQUEST',
+    message: () =>
+      'Gantry could not find this server address. Check that it is spelled right and reachable from the internet.',
   },
   {
     test: /requires url|must use https|must not include credentials|Unsupported MCP server transport|^Invalid URL/,

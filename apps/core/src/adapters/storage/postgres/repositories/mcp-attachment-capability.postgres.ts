@@ -200,6 +200,19 @@ export async function deleteMcpServerWithAccess(
   db: CanonicalExecutor,
   server: McpServerCatalogScope,
 ): Promise<AgentId[] | null> {
+  // Server row first, then employees: the order allowed-tools saves and
+  // approvals use, so a delete cannot deadlock with them.
+  const [locked] = await db
+    .select({ id: pgSchema.mcpServersPostgres.id })
+    .from(pgSchema.mcpServersPostgres)
+    .where(
+      and(
+        eq(pgSchema.mcpServersPostgres.appId, server.appId),
+        eq(pgSchema.mcpServersPostgres.id, server.id),
+      ),
+    )
+    .for('no key update');
+  if (!locked) return null;
   const bindings = pgSchema.agentMcpServerBindingsPostgres;
   const forServer = and(
     eq(bindings.appId, server.appId),

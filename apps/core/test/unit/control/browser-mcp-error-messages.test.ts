@@ -66,10 +66,19 @@ const cases: Array<[string, unknown, number, RegExp]> = [
     /^This server address is on a private network\. Use a public address\.$/,
   ],
   [
-    'private address after lookup',
+    'address that does not resolve',
     new ApplicationError(
       'INVALID_REQUEST',
       'MCP server hostname did not resolve to a public address.',
+    ),
+    400,
+    /^Gantry could not find this server address\. Check that it is spelled right and reachable from the internet\.$/,
+  ],
+  [
+    'private address after lookup',
+    new ApplicationError(
+      'INVALID_REQUEST',
+      'MCP server hostname must resolve only to public routable addresses.',
     ),
     400,
     /private network/,
