@@ -5,6 +5,7 @@ import { Link } from '@tanstack/react-router';
 import { Bot, Plus, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 
+import { ConsoleSearch } from '../../../ui/compositions/console-search';
 import { GantryMark } from '../../../ui/compositions/gantry-logo';
 import { PageContainer } from '../../../ui/compositions/page-container';
 import { PageHeader } from '../../../ui/compositions/page-header';
@@ -41,14 +42,28 @@ export function AgentsRoute() {
     (query) => query.isError,
   );
   const hasError = failedQueries.length > 0;
+  const [search, setSearch] = useState('');
+  const workplaces = workplaceNames(
+    accounts.data?.accounts ?? [],
+    providers.data?.providers ?? [],
+  );
+  const term = search.trim().toLowerCase();
+  const matches =
+    accounts.data && providers.data
+      ? roster.data?.filter((employee) =>
+          [
+            employee.name,
+            employee.roleName,
+            workplaces.get(employee.id),
+            employee.modelAlias,
+          ].some((field) => field?.toLowerCase().includes(term)),
+        )
+      : undefined;
   const {
     rows: employees,
     frame,
     pager,
-  } = useLocalTablePage(
-    'Roster',
-    accounts.data && providers.data ? roster.data : undefined,
-  );
+  } = useLocalTablePage('Roster', matches);
 
   return (
     <PageContainer>
@@ -61,6 +76,13 @@ export function AgentsRoute() {
         }
         title="Roster"
         description="Your AI employees and their status."
+      />
+      <ConsoleSearch
+        id="roster-search"
+        label="Search AI employees"
+        placeholder="Name, role, channel or model"
+        value={search}
+        onChange={setSearch}
       />
       {hasError ? (
         <PageState
@@ -87,10 +109,13 @@ export function AgentsRoute() {
             {!employees ? (
               <PageState kind="loading" title="Loading roster" />
             ) : employees.length ? (
-              <RosterTable
-                accounts={accounts.data?.accounts ?? []}
-                employees={employees}
-                providers={providers.data?.providers ?? []}
+              <RosterTable employees={employees} workplaces={workplaces} />
+            ) : term ? (
+              <PageState
+                description="Try a different name, role, channel or model."
+                icon={<Bot size={18} aria-hidden="true" />}
+                kind="empty"
+                title="No AI employees match this search."
               />
             ) : (
               <PageState
@@ -120,15 +145,10 @@ const statusLabels: Record<AgentDirectoryItem['status'], string> = {
   offboarded: 'Offboarded',
 };
 
-function RosterTable({
-  accounts,
-  employees,
-  providers,
-}: {
-  accounts: ChannelAccount[];
-  employees: AgentDirectoryItem[];
-  providers: ChannelProvider[];
-}) {
+function workplaceNames(
+  accounts: ChannelAccount[],
+  providers: ChannelProvider[],
+) {
   const providerNames = new Map(
     providers.map(({ id, displayName }) => [id, displayName]),
   );
@@ -138,7 +158,16 @@ function RosterTable({
       workplaces.set(agentId, providerNames.get(providerId) ?? providerId);
     }
   }
+  return workplaces;
+}
 
+function RosterTable({
+  employees,
+  workplaces,
+}: {
+  employees: AgentDirectoryItem[];
+  workplaces: Map<string, string>;
+}) {
   return (
     <Table aria-label="Roster" className="min-w-[600px] table-fixed">
       <TableHeader className="bg-surface font-mono text-micro tracking-[0.1em] uppercase">

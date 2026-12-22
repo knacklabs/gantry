@@ -256,3 +256,37 @@ it.skipIf(!hasPostgresIntegrationDatabase)(
     }),
   90_000,
 );
+
+// reason: the Console reads its employee directory from Postgres.
+it.skipIf(!hasPostgresIntegrationDatabase)(
+  'Roster search narrows employees by name or channel',
+  () =>
+    withSignedInConsole(async ({ page, runtime, origin }) => {
+      const { lastAgent } = await seedRoster(runtime);
+      await page.goto(`${origin}/ui/agents`);
+      const table = page.getByRole('table', { name: 'Roster' });
+      await table.getByText('Roster employee 001').waitFor();
+      const search = page.getByRole('textbox', { name: 'Search AI employees' });
+      const names = () =>
+        table
+          .getByRole('link')
+          .allInnerTexts()
+          .then((texts) => texts.map((text) => text.split('\n')[0]));
+
+      await search.fill('zulu');
+      await expect.poll(names).toEqual([lastAgent.name]);
+
+      await search.fill('slack');
+      await expect.poll(names).toEqual(['Roster employee 001']);
+
+      await search.fill('no such employee');
+      await page.getByText('No AI employees match this search.').waitFor();
+      expect(await table.count()).toBe(0);
+      expect(await page.getByText('No AI employees yet.').count()).toBe(0);
+
+      await search.fill('');
+      await table.getByText('Roster employee 001').waitFor();
+      expect(await table.getByRole('link').count()).toBe(10);
+    }),
+  90_000,
+);
