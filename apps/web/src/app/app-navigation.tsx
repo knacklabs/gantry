@@ -19,6 +19,7 @@ import {
 import type { ReactNode } from 'react';
 
 import { Button } from '../ui/primitives/button';
+import { SessionNote } from './session-note';
 import { GantryMark } from '../ui/compositions/gantry-logo';
 import {
   navigationSummaryQuery,
@@ -161,6 +162,8 @@ export function AppNavigation({
           </nav>
         ))}
       </div>
+
+      <SessionNote collapsed={collapsed} />
 
       <nav aria-label="Account" className="console-account">
         {account.map((item) => (
