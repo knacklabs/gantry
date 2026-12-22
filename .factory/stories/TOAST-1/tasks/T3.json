@@ -1,0 +1,31 @@
+{
+  "accounting_since": "2026-12-22T19:13:45.639501+00:00",
+  "base": "94f19e33dddcfbaa9a5feae19148944dda8a947d",
+  "branch": "task/TOAST-1-T3",
+  "human_touches": 0,
+  "stacked_on": "TOAST-1/T1",
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-22T17:03:18.069207+00:00",
+      "dependency": "TOAST-1/T1",
+      "ended_at": "2026-12-22T19:02:19Z",
+      "phase": "pre_start",
+      "step": "dependency wait",
+      "wait_id": "e7d8144f-39f3-46de-8045-b353ba9340ba"
+    },
+    {
+      "at": "2026-12-22T18:46:25.190298+00:00",
+      "dependency": "FILTERS-1/T1",
+      "ended_at": "2026-12-22T19:02:19Z",
+      "phase": "pre_start",
+      "step": "dependency wait",
+      "wait_id": "8d3cd259-8c1c-4df5-9fd0-8a3d2e33f084"
+    },
+    {
+      "at": "2026-12-22T19:13:45.616859+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true
+}
