@@ -1,0 +1,29 @@
+{
+  "accounting_since": "2026-12-22T18:45:00.360622+00:00",
+  "branch": "task/CONV-VIEW-1-T2",
+  "human_touches": 0,
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-22T12:51:09.036457+00:00",
+      "dependency": "CONV-VIEW-1/T1",
+      "ended_at": "2026-12-22T18:33:44.228787+00:00",
+      "phase": "pre_start",
+      "step": "dependency wait",
+      "wait_id": "3a1c3bbc-94e2-4885-9e97-8f172f2b99cd"
+    },
+    {
+      "at": "2026-12-22T12:51:09.036457+00:00",
+      "dependency": "CONV-VIEW-1/T1",
+      "ended_at": "2026-12-22T18:33:44.228787+00:00",
+      "phase": "pre_start",
+      "step": "dependency wait",
+      "wait_id": "0b6d2a8b-7eca-4a73-8a56-4df856c793b9"
+    },
+    {
+      "at": "2026-12-22T18:45:00.336958+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true
+}
