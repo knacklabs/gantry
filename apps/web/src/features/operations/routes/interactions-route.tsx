@@ -5,7 +5,7 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CircleCheck, CircleHelp } from 'lucide-react';
 
 import { isReportedRequestError } from '../../../lib/auth/request-errors';
@@ -88,9 +88,12 @@ export function InteractionsRoute() {
   const drawerOpen = Boolean(openQuestion ?? openStuck);
 
   function openItem(selected: string | undefined) {
-    // A message about one item must not outlive its drawer or show in the next one.
-    answerMutation.reset();
-    dismiss.reset();
+    // A message about one item must not show in the next item's drawer.
+    // A save still running keeps its result, so a failure after the drawer closes is not lost.
+    if (selected) {
+      if (!answerMutation.isPending) answerMutation.reset();
+      if (!dismiss.isPending) dismiss.reset();
+    }
     void navigate({ search: { ...search, selected } });
   }
 
@@ -117,26 +120,27 @@ export function InteractionsRoute() {
       ]),
   });
 
-  // A failure shows in the open drawer. With no drawer open, it is a toast.
+  // A failure shows in the open drawer. One that arrives with no drawer open is a toast.
+  const seenErrors = useRef(new WeakSet<Error>());
   const answerError = answerMutation.error;
   const dismissError = dismiss.error;
   useEffect(() => {
-    if (answerError && !drawerOpen) {
-      notify.failed(
-        answerError,
-        "Couldn't save your answer",
-        'The question list was refreshed. Review your choices and try again.',
-      );
-    }
+    toastUnseen(
+      seenErrors.current,
+      answerError,
+      drawerOpen,
+      "Couldn't save your answer",
+      'The question list was refreshed. Review your choices and try again.',
+    );
   }, [answerError, drawerOpen]);
   useEffect(() => {
-    if (dismissError && !drawerOpen) {
-      notify.failed(
-        dismissError,
-        "Couldn't dismiss the item",
-        'Reload the page and try again.',
-      );
-    }
+    toastUnseen(
+      seenErrors.current,
+      dismissError,
+      drawerOpen,
+      "Couldn't dismiss the item",
+      'Reload the page and try again.',
+    );
   }, [dismissError, drawerOpen]);
 
   // The sidebar's count is the source for stuck items, so both totals agree
@@ -365,6 +369,19 @@ export function InteractionsRoute() {
       </SideDrawer>
     </PageContainer>
   );
+}
+
+/** Toasts an error once, and only if no open drawer already showed it. */
+function toastUnseen(
+  seen: WeakSet<Error>,
+  error: Error | null,
+  drawerOpen: boolean,
+  title: string,
+  description: string,
+) {
+  if (!error || seen.has(error)) return;
+  seen.add(error);
+  if (!drawerOpen) notify.failed(error, title, description);
 }
 
 /** A group's loading, error or empty line. Its rows render in the shared list. */

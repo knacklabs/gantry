@@ -299,4 +299,46 @@ describe.skipIf(!hasPostgresIntegrationDatabase)('Console toasts', () => {
       await staleDrawer.waitFor({ state: 'hidden' });
     }, configure);
   }, 180_000);
+
+  it('asks to sign in again, keeping the edit, when a hosted profile save needs a recent sign-in', async () => {
+    await withSignedInConsole(async ({ page, origin, runtime, settings }) => {
+      await seedEmployee(runtime, settings);
+      await page.route(
+        `${origin}/ui/api/agents/*/profile-files/soul`,
+        (route) =>
+          route.request().method() === 'PUT'
+            ? route.fulfill({
+                status: 401,
+                json: {
+                  error: {
+                    code: 'REAUTHENTICATION_REQUIRED',
+                    message: 'Sign in again to continue.',
+                  },
+                },
+              })
+            : route.continue(),
+      );
+      await page.goto(
+        `${origin}/ui/agents/${encodeURIComponent(employeeId)}?tab=settings`,
+      );
+      const persona = page.getByRole('region', { name: 'Persona · SOUL.md' });
+      await persona.getByRole('button', { name: 'Edit persona' }).click();
+      const field = persona.getByRole('textbox', {
+        name: 'Persona instructions',
+      });
+      await field.fill('Use a friendly voice.');
+      await persona.getByRole('button', { name: 'Save persona' }).click();
+      const toast = await waitForToast(
+        page,
+        'Sign in again to save this profile',
+        'error',
+      );
+      expect(await toasts(page).count()).toBe(1);
+      expect(await page.getByRole('main').getByRole('alert').count()).toBe(0);
+      expect(await field.inputValue()).toBe('Use a friendly voice.');
+      const popup = page.waitForEvent('popup');
+      await toast.getByRole('button', { name: 'Sign in again' }).click();
+      expect((await popup).url()).toContain('/ui/auth/reauthenticate');
+    }, configure);
+  }, 120_000);
 });
