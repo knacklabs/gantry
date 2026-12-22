@@ -6,7 +6,10 @@ import { useMemo } from 'react';
 
 import { DataTable } from '../../../ui/compositions/data-table';
 import { PageContainer } from '../../../ui/compositions/page-container';
-import { PageHeader } from '../../../ui/compositions/page-header';
+import {
+  PageHeader,
+  PageHeaderActions,
+} from '../../../ui/compositions/page-header';
 import { PageState } from '../../../ui/compositions/page-state';
 import { Panel } from '../../../ui/compositions/panel';
 import { SelectField } from '../../../ui/compositions/select-field';
@@ -161,10 +164,35 @@ export function PeopleRoute() {
   const draft = useSearchDraft(search.q);
 
   return (
-    <PageContainer className="[&_[data-variant=success]]:text-status-attention dark:[&_[data-variant=success]]:text-status-success">
+    <PageContainer className="max-md:[&_[role=combobox]]:min-h-11 [&_[data-variant=success]]:text-status-attention dark:[&_[data-variant=success]]:text-status-success">
       <PageHeader
         title="People"
         description="The people your AI employees work with, and what each one can do."
+        action={
+          <PageHeaderActions>
+            <SelectField
+              size="compact"
+              label="Role"
+              value={search.role}
+              onValueChange={(role) =>
+                void navigate({ search: { ...search, role, page: 1 } })
+              }
+              options={roleOptions}
+            />
+            <SelectField
+              size="compact"
+              label="Channel provider"
+              value={search.provider}
+              onValueChange={(provider) =>
+                void navigate({ search: { ...search, provider, page: 1 } })
+              }
+              options={Array.from(providers, ([value, label]) => ({
+                value,
+                label,
+              }))}
+            />
+          </PageHeaderActions>
+        }
       />
       <ConsoleSearch
         id="people-search"
@@ -173,27 +201,6 @@ export function PeopleRoute() {
         {...draft}
         onSubmit={(q) => void navigate({ search: { ...search, q, page: 1 } })}
       />
-      <div className="grid items-end gap-3 max-md:[&_[role=combobox]]:min-h-11 md:grid-cols-[180px_180px]">
-        <SelectField
-          label="Role"
-          value={search.role}
-          onValueChange={(role) =>
-            void navigate({ search: { ...search, role, page: 1 } })
-          }
-          options={roleOptions}
-        />
-        <SelectField
-          label="Channel provider"
-          value={search.provider}
-          onValueChange={(provider) =>
-            void navigate({ search: { ...search, provider, page: 1 } })
-          }
-          options={Array.from(providers, ([value, label]) => ({
-            value,
-            label,
-          }))}
-        />
-      </div>
       <Panel
         className="min-w-0"
         title="People directory"

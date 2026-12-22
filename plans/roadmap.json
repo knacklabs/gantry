@@ -2706,9 +2706,19 @@
       "order": 180
     },
     {
+      "key": "CHAT-NOTES-1",
+      "title": "Chat users see only an AI employee's final reply, never its working notes",
+      "order": 181
+    },
+    {
       "key": "ATTN-2",
       "title": "Owners see and fix what their AI employees get stuck on, and can manage tool servers fully",
       "order": 181
+    },
+    {
+      "key": "FILTERS-1",
+      "title": "Every page puts its filter dropdowns at the top right, beside the page's other action",
+      "order": 182
     },
     {
       "key": "CONV-LIST-1",
@@ -2716,8 +2726,8 @@
       "order": 182
     },
     {
-      "key": "CHAT-NOTES-1",
-      "title": "Chat users see only an AI employee's final reply, never its working notes",
+      "key": "CONV-VIEW-1",
+      "title": "Conversation messages fill the screen, can be searched, and show who sent each one",
       "order": 181
     }
   ],

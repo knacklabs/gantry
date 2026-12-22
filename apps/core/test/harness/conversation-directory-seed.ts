@@ -55,13 +55,13 @@ export async function seedConversationDirectory(
   } as never);
 
   const conversations = [
+    ['conversation:directory:deal-room', slackAccountId, 'group', 'deal-room'],
     [
-      'conversation:directory:deal-room',
-      slackAccountId,
-      'channel',
-      'deal-room',
+      'conversation:directory:lena-ops',
+      telegramAccountId,
+      'direct',
+      'Lena Ops',
     ],
-    ['conversation:directory:lena-ops', telegramAccountId, 'group', 'Lena Ops'],
     [
       'conversation:directory:old-imports',
       'channel-providerAccount:directory:removed',

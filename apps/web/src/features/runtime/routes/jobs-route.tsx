@@ -6,7 +6,10 @@ import { CalendarClock } from 'lucide-react';
 import { AgentDetailReadState } from '../../agents/detail/agent-detail-read-state';
 import { DataTable } from '../../../ui/compositions/data-table';
 import { PageContainer } from '../../../ui/compositions/page-container';
-import { PageHeader } from '../../../ui/compositions/page-header';
+import {
+  PageHeader,
+  PageHeaderActions,
+} from '../../../ui/compositions/page-header';
 import { Panel } from '../../../ui/compositions/panel';
 import { SelectField } from '../../../ui/compositions/select-field';
 import { StatusBadge } from '../../../ui/compositions/status-badge';
@@ -82,6 +85,27 @@ function JobsContent() {
       <PageHeader
         title="Jobs"
         description="Scheduled work and its recent runs."
+        action={
+          <PageHeaderActions>
+            <SelectField
+              size="compact"
+              label="Status"
+              value={search.status}
+              options={statuses.map((value) => ({
+                label:
+                  value === 'all'
+                    ? 'All statuses'
+                    : jobStatusLabel(value).replace(/^./, (letter) =>
+                        letter.toUpperCase(),
+                      ),
+                value,
+              }))}
+              onValueChange={(status) =>
+                void navigate({ search: { ...search, status, page: 1 } })
+              }
+            />
+          </PageHeaderActions>
+        }
       />
       <ConsoleSearch
         id="job-search"
@@ -90,24 +114,6 @@ function JobsContent() {
         {...draft}
         onSubmit={(q) => void navigate({ search: { ...search, q, page: 1 } })}
       />
-      <div className="grid items-end gap-3 sm:max-w-48">
-        <SelectField
-          label="Status"
-          value={search.status}
-          options={statuses.map((value) => ({
-            label:
-              value === 'all'
-                ? 'All statuses'
-                : jobStatusLabel(value).replace(/^./, (letter) =>
-                    letter.toUpperCase(),
-                  ),
-            value,
-          }))}
-          onValueChange={(status) =>
-            void navigate({ search: { ...search, status, page: 1 } })
-          }
-        />
-      </div>
       {jobs.isError || jobs.isPaused ? (
         <AgentDetailReadState label="jobs" query={jobs} />
       ) : null}

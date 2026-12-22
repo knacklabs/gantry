@@ -4,7 +4,10 @@ import { ArrowRight, PlugZap, SearchX, WifiOff } from 'lucide-react';
 import { useRef, useState } from 'react';
 
 import { PageContainer } from '../../../ui/compositions/page-container';
-import { PageHeader } from '../../../ui/compositions/page-header';
+import {
+  PageHeader,
+  PageHeaderActions,
+} from '../../../ui/compositions/page-header';
 import { PageState } from '../../../ui/compositions/page-state';
 import { SelectField } from '../../../ui/compositions/select-field';
 import { ConsoleSearch } from '../../../ui/compositions/console-search';
@@ -47,15 +50,33 @@ export function McpServersRoute() {
     <PageContainer>
       <PageHeader
         action={
-          canManage ? (
-            <Button
-              className="pointer-coarse:min-h-11"
-              onClick={() => setConnectOpen(true)}
-              ref={connectTrigger}
-            >
-              Connect MCP server
-            </Button>
-          ) : null
+          <PageHeaderActions>
+            <SelectField
+              size="compact"
+              label="Status"
+              onValueChange={(status) =>
+                void navigate({
+                  replace: true,
+                  search: (previous) => ({ ...previous, status }),
+                })
+              }
+              options={[
+                { value: 'all', label: 'All servers' },
+                { value: 'active', label: 'Active' },
+                { value: 'disabled', label: 'Disabled' },
+              ]}
+              value={status}
+            />
+            {canManage ? (
+              <Button
+                className="pointer-coarse:min-h-11"
+                onClick={() => setConnectOpen(true)}
+                ref={connectTrigger}
+              >
+                Connect MCP server
+              </Button>
+            ) : null}
+          </PageHeaderActions>
         }
         title="MCP servers"
         description="Outside tools your employees can connect to."
@@ -76,23 +97,6 @@ export function McpServersRoute() {
         placeholder="Name or transport"
         value={q}
       />
-      <div className="sm:max-w-48">
-        <SelectField
-          label="Status"
-          onValueChange={(status) =>
-            void navigate({
-              replace: true,
-              search: (previous) => ({ ...previous, status }),
-            })
-          }
-          options={[
-            { value: 'all', label: 'All servers' },
-            { value: 'active', label: 'Active' },
-            { value: 'disabled', label: 'Disabled' },
-          ]}
-          value={status}
-        />
-      </div>
 
       {!query.data ? (
         query.fetchStatus === 'paused' ? (

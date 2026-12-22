@@ -24,6 +24,7 @@ import type { WorkspaceSnapshotId } from '../../../domain/sandbox/sandbox.js';
 import type { AgentId } from '../../../domain/agent/agent.js';
 import type { ExternalRef } from '../../../shared/ids/branded-id.js';
 import { ApplicationError } from '../../../application/common/application-error.js';
+import type { MessageSenderDescription } from '../../../application/conversations/message-senders.js';
 import type { ConversationInstallPatch } from '../../../application/provider-conversations/provider-conversation-control-use-cases.js';
 
 export const includeInactiveSchema = z.enum(['true', 'false']);
@@ -33,6 +34,28 @@ export function parseIncludeInactive(url: string | undefined) {
   return includeInactiveSchema.safeParse(
     params.get('includeInactive') ?? 'false',
   );
+}
+
+const messageRangeSchema = z
+  .object({
+    from: z.iso.datetime({ offset: true }).optional(),
+    to: z.iso.datetime({ offset: true }).optional(),
+  })
+  .refine(({ from, to }) => !from || !to || Date.parse(from) < Date.parse(to));
+
+/** Reads the optional `from` and `to` bounds; both are exact instants. */
+export function parseMessageRange(url: string | undefined) {
+  const params = new URL(url || '/', 'http://localhost').searchParams;
+  const parsed = messageRangeSchema.safeParse({
+    from: params.get('from') ?? undefined,
+    to: params.get('to') ?? undefined,
+  });
+  if (!parsed.success) return null;
+  const { from, to } = parsed.data;
+  return {
+    ...(from ? { from: new Date(from).toISOString() } : {}),
+    ...(to ? { to: new Date(to).toISOString() } : {}),
+  };
 }
 
 export function parseLimit(raw: string | null): number | undefined {
@@ -222,10 +245,14 @@ function messagePartToResponse(part: MessagePart, ordinal: number) {
   }
 }
 
-export function browserMessageToResponse(message: Message) {
+export function browserMessageToResponse(
+  message: Message,
+  sender: MessageSenderDescription,
+) {
   return {
     id: message.id,
     sender: message.senderDisplayName?.trim() || message.direction,
+    ...sender,
     createdAt: message.createdAt,
     text: message.parts
       .flatMap((part) => {

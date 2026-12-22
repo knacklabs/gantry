@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "key": "edge\tapps/web/src/features/onboarding/channels/channel-pill.tsx\tIt still says \"Group conversation\" where the shared icon now says \"Group\".",
+      "kind": "edge",
+      "path": "apps/web/src/features/onboarding/channels/channel-pill.tsx",
+      "line": 33,
+      "text": "It still says \"Group conversation\" where the shared icon now says \"Group\".",
+      "from": "worker",
+      "item": "CONV-LIST-1/T2",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

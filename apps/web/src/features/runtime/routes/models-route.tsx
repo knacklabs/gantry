@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import type { ColumnDef } from '@tanstack/react-table';
 import { Boxes, Lock } from 'lucide-react';
@@ -8,7 +8,10 @@ import { ConsoleSearch } from '../../../ui/compositions/console-search';
 import { DataTable } from '../../../ui/compositions/data-table';
 
 import { PageContainer } from '../../../ui/compositions/page-container';
-import { PageHeader } from '../../../ui/compositions/page-header';
+import {
+  PageHeader,
+  PageHeaderActions,
+} from '../../../ui/compositions/page-header';
 import { PageState } from '../../../ui/compositions/page-state';
 import { Panel } from '../../../ui/compositions/panel';
 import { SelectField } from '../../../ui/compositions/select-field';
@@ -17,18 +20,53 @@ import { AgentDetailReadState } from '../../agents/detail/agent-detail-read-stat
 import { modelsQuery, type CatalogModel } from '../runtime-queries';
 
 export function ModelsRoute() {
+  const search = useSearch({ from: '/runtime/models' });
+  const navigate = useNavigate({ from: '/runtime/models' });
+  const query = useQuery(modelsQuery);
+  const models = query.data?.models ?? [];
+  const providers = [
+    ...new Set(models.map((model) => model.routeLabel)),
+  ].sort();
+  const provider = providers.includes(search.family) ? search.family : 'all';
+  // The options come from the loaded catalog, so the dropdown waits for it.
+  const ready = query.isSuccess && query.fetchStatus !== 'paused';
+
   return (
     <PageContainer>
-      <PageHeader title="Models" description="Models your employees can use." />
-      <ModelCatalog />
+      <PageHeader
+        title="Models"
+        description="Models your employees can use."
+        action={
+          ready && models.length ? (
+            <PageHeaderActions>
+              <SelectField
+                size="compact"
+                label="Provider"
+                value={provider}
+                options={[
+                  { label: 'All providers', value: 'all' },
+                  ...providers.map((label) => ({ label, value: label })),
+                ]}
+                onValueChange={(family) =>
+                  void navigate({ search: { family } })
+                }
+              />
+            </PageHeaderActions>
+          ) : null
+        }
+      />
+      <ModelCatalog query={query} provider={provider} />
     </PageContainer>
   );
 }
 
-function ModelCatalog() {
-  const search = useSearch({ from: '/runtime/models' });
-  const navigate = useNavigate({ from: '/runtime/models' });
-  const query = useQuery(modelsQuery);
+function ModelCatalog({
+  query,
+  provider,
+}: {
+  query: UseQueryResult<{ models: CatalogModel[] } | null>;
+  provider: string;
+}) {
   if (!query.isSuccess || query.fetchStatus === 'paused') {
     return <AgentDetailReadState label="models" query={query} />;
   }
@@ -42,8 +80,7 @@ function ModelCatalog() {
       />
     );
   }
-  const { models } = query.data;
-  if (!models.length) {
+  if (!query.data.models.length) {
     return (
       <PageState
         kind="empty"
@@ -53,19 +90,7 @@ function ModelCatalog() {
       />
     );
   }
-  const providers = [
-    ...new Set(models.map((model) => model.routeLabel)),
-  ].sort();
-  const provider = providers.includes(search.family) ? search.family : 'all';
-
-  return (
-    <ModelTable
-      models={models}
-      providers={providers}
-      provider={provider}
-      onProviderChange={(family) => void navigate({ search: { family } })}
-    />
-  );
+  return <ModelTable models={query.data.models} provider={provider} />;
 }
 
 const columns: ColumnDef<CatalogModel>[] = [
@@ -104,14 +129,10 @@ const columns: ColumnDef<CatalogModel>[] = [
 
 function ModelTable({
   models,
-  providers,
   provider,
-  onProviderChange,
 }: {
   models: CatalogModel[];
-  providers: string[];
   provider: string;
-  onProviderChange: (provider: string) => void;
 }) {
   const [q, setQ] = useState('');
   const term = q.trim().toLowerCase();
@@ -130,17 +151,6 @@ function ModelTable({
         value={q}
         onChange={setQ}
       />
-      <div className="w-full sm:w-56">
-        <SelectField
-          label="Provider"
-          value={provider}
-          options={[
-            { label: 'All providers', value: 'all' },
-            ...providers.map((label) => ({ label, value: label })),
-          ]}
-          onValueChange={onProviderChange}
-        />
-      </div>
       <Panel className="min-w-0">
         <DataTable
           label="Models"

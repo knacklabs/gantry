@@ -10,7 +10,10 @@ import { CircleCheck, CircleHelp } from 'lucide-react';
 
 import { ConsoleSearch } from '../../../ui/compositions/console-search';
 import { PageContainer } from '../../../ui/compositions/page-container';
-import { PageHeader } from '../../../ui/compositions/page-header';
+import {
+  PageHeader,
+  PageHeaderActions,
+} from '../../../ui/compositions/page-header';
 import { PageState } from '../../../ui/compositions/page-state';
 import { Panel } from '../../../ui/compositions/panel';
 import { SelectField } from '../../../ui/compositions/select-field';
@@ -174,15 +177,36 @@ export function InteractionsRoute() {
         title="Waiting on you"
         description="Questions your employees asked and work they are stuck on."
         action={
-          <Badge variant="attention">
-            {questionsResult.isPending ||
-            stuckResult.isPending ||
-            summary.isPending
-              ? 'Loading'
-              : questionsResult.isError || stuckResult.isError
-                ? 'Unavailable'
-                : `${total} waiting`}
-          </Badge>
+          <PageHeaderActions>
+            {seesStuck ? (
+              <SelectField
+                size="compact"
+                label="Show"
+                value={show}
+                options={[
+                  { label: `All (${total})`, value: 'all' },
+                  {
+                    label: `Questions (${questions.length})`,
+                    value: 'question',
+                  },
+                  { label: `Stuck (${stuck.length})`, value: 'stuck' },
+                ]}
+                onValueChange={(value) => {
+                  setShow(value);
+                  pager.onPageChange(1);
+                }}
+              />
+            ) : null}
+            <Badge variant="attention">
+              {questionsResult.isPending ||
+              stuckResult.isPending ||
+              summary.isPending
+                ? 'Loading'
+                : questionsResult.isError || stuckResult.isError
+                  ? 'Unavailable'
+                  : `${total} waiting`}
+            </Badge>
+          </PageHeaderActions>
         }
       />
 
@@ -201,24 +225,6 @@ export function InteractionsRoute() {
           pager.onPageChange(1);
         }}
       />
-
-      {seesStuck ? (
-        <div className="w-full sm:w-56">
-          <SelectField
-            label="Show"
-            value={show}
-            options={[
-              { label: `All (${total})`, value: 'all' },
-              { label: `Questions (${questions.length})`, value: 'question' },
-              { label: `Stuck (${stuck.length})`, value: 'stuck' },
-            ]}
-            onValueChange={(value) => {
-              setShow(value);
-              pager.onPageChange(1);
-            }}
-          />
-        </div>
-      ) : null}
 
       <Panel className="min-w-0" title={showTitles[show]}>
         {nothingWaiting ? (
