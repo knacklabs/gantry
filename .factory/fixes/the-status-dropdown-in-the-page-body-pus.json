@@ -1,5 +1,6 @@
 {
   "accounting_since": "2026-12-22T15:58:46.161888+00:00",
+  "allow_large": "Owner asked on 22 Dec 2026 to move the Conversations Status dropdown beside Refresh; the change is a page layout file under features/operations/routes, not an API interface",
   "base": "b4fbcc820c99c2ada471407744ecd25aad052fb2",
   "branch": "fix/the-status-dropdown-in-the-page-body-pus",
   "done_when": "The Status dropdown sits at the top right to the left of the Refresh button, the Conversation directory table fills the remaining viewport height with a minimum height and scrolls inside itself, and the page itself does not scroll.",
