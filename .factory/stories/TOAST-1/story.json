@@ -1,8 +1,20 @@
 {
   "accounting_since": "2026-12-22T16:30:16.882818+00:00",
+  "approval": {
+    "at": "2026-12-22T17:03:18.069207+00:00",
+    "by": "human-via-Claude",
+    "event": "toolu_018gCinXhMDJ39qWXNB1CrJu",
+    "hash": "6069d5be997c70e5299795168ba86a17bbc5304df923fdc80d3788c5fa9539af",
+    "login": "kl-ashirwad",
+    "plan_hash": "2f9fd76c478b06ddd6aa0dd3f86b9df99d42d349",
+    "read_at": "2026-12-22T17:01:59.162242+00:00",
+    "round": 2,
+    "runtime": "claude",
+    "session": "514f626f-fdd6-41b9-9194-09ada9d3bc5e"
+  },
   "doc": "plans/TOAST-1.md",
-  "human_touches": 0,
-  "status": "read",
+  "human_touches": 1,
+  "status": "approved",
   "steps": [
     {
       "at": "2026-12-22T16:30:16.858218+00:00",
@@ -15,9 +27,16 @@
     {
       "at": "2026-12-22T17:01:59.194536+00:00",
       "step": "read"
+    },
+    {
+      "at": "2026-12-22T17:03:18.739663+00:00",
+      "step": "approved"
     }
   ],
   "title": "Action results show as toasts at bottom right, and sign-in trouble shows as a note in the sidebar",
+  "touch_ids": [
+    "c47a7de3508f25f2531e639b"
+  ],
   "touch_tracking": true,
-  "touches": 0
+  "touches": 1
 }
