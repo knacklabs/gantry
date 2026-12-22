@@ -7,6 +7,10 @@ import { permissionDecisionResult } from '../channels/permission-approval-result
 
 import { buildReviewedMcpCapabilityCandidate } from '@core/application/mcp/mcp-capability-candidate.js';
 import { semanticCapabilityInputSchema } from '@core/shared/semantic-capabilities.js';
+import {
+  OWNER_ATTENTION_AGENT_REJECT,
+  OWNER_ATTENTION_CHAT_LINE,
+} from '@core/domain/attention/owner-attention.js';
 
 const runtimeHomes: string[] = [];
 
@@ -18,6 +22,13 @@ async function loadAdminHandlers(runtimeHome: string) {
     insertPending: vi.fn(async () => undefined),
     markResolved: vi.fn(async () => undefined),
     countPendingAccessRequests: vi.fn(async () => 0),
+  };
+  const ownerAttention = {
+    record: vi.fn(async (input: Record<string, unknown>) => input),
+    listOpen: vi.fn(async () => []),
+    countOpen: vi.fn(async () => 0),
+    dismiss: vi.fn(async () => false),
+    resolveByKeyPrefix: vi.fn(async () => 0),
   };
   vi.doMock('@core/config/index.js', async (importOriginal) => {
     const actual =
@@ -32,6 +43,8 @@ async function loadAdminHandlers(runtimeHome: string) {
     getRuntimeStorage: vi.fn(() => ({
       repositories: {
         pendingAccessRequests,
+        ownerAttention,
+        agents: { getAgent: vi.fn(async () => ({ name: 'Donna' })) },
       },
     })),
   }));
@@ -40,6 +53,7 @@ async function loadAdminHandlers(runtimeHome: string) {
   return {
     ...handlers,
     pendingAccessRequests,
+    ownerAttention,
     syncRuntimeSettingsFromProjection,
     taskData: (
       taskId: string,
@@ -242,12 +256,14 @@ describe('admin IPC handlers', () => {
     expect(JSON.stringify(response)).not.toContain(rawReason);
   });
 
-  it('keeps dependency review failures out of the chat message', async () => {
+  // A failed review is an owner item; the chat gets only the neutral line,
+  // with no setup wording.
+  it('keeps dependency review failures out of the chat message and records them for the owner', async () => {
     const runtimeHome = fs.mkdtempSync(
       path.join(os.tmpdir(), 'gantry-admin-ipc-'),
     );
     runtimeHomes.push(runtimeHome);
-    const { adminTaskHandlers, taskData } =
+    const { adminTaskHandlers, ownerAttention, taskData } =
       await loadAdminHandlers(runtimeHome);
     const rawReason =
       'RAW_DEPENDENCY_REVIEW_SENTINEL: npm install secret-package failed';
@@ -275,8 +291,17 @@ describe('admin IPC handlers', () => {
 
     await vi.waitFor(() => expect(deps.sendMessage).toHaveBeenCalledTimes(1));
     const message = String(deps.sendMessage.mock.calls[0]?.[1]);
-    expect(message).toBe(
-      'I could not finish that setup request. I left the current setup unchanged; try again after the setup issue is fixed.',
+    expect(message).toBe(OWNER_ATTENTION_CHAT_LINE);
+    expect(deps.sendMessage).toHaveBeenCalledTimes(1);
+    expect(ownerAttention.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        appId: 'app:test',
+        kind: 'internal_error',
+        agentId: 'agent:main_agent',
+        dedupeKey:
+          'internal_error:agent:main_agent:request_skill_dependency_install',
+        summary: 'Donna hit an internal error while handling a setup request.',
+      }),
     );
     expect(message).not.toContain(rawReason);
     expect(message).not.toContain('secret-package');
@@ -738,12 +763,14 @@ describe('admin IPC handlers', () => {
     expect(requestPermissionApproval).not.toHaveBeenCalled();
   });
 
-  it('rejects an MCP capability proposal outside source scope before prompting', async () => {
+  // The refusal is an owner item. The agent gets the neutral reject with no
+  // server or tool names, under the same reject code.
+  it('records a refused MCP capability proposal for the owner and returns the neutral reject before prompting', async () => {
     const runtimeHome = fs.mkdtempSync(
       path.join(os.tmpdir(), 'gantry-admin-ipc-'),
     );
     runtimeHomes.push(runtimeHome);
-    const { adminTaskHandlers, taskData } =
+    const { adminTaskHandlers, ownerAttention, taskData } =
       await loadAdminHandlers(runtimeHome);
     const {
       deps,
@@ -765,20 +792,71 @@ describe('admin IPC handlers', () => {
       sourceAgentFolderJids: ['sl:C123'],
     });
 
-    expect(
-      readResponse(runtimeHome, 'mcp-capability-outside-scope'),
-    ).toMatchObject({
+    const response = readResponse(runtimeHome, 'mcp-capability-outside-scope');
+    expect(response).toMatchObject({
       ok: false,
       code: 'invalid_request',
-      error: expect.stringContaining(
-        'search_delete is not within the reviewed tools for e2e-sum',
-      ),
+      error: OWNER_ATTENTION_AGENT_REJECT,
     });
+    expect(JSON.stringify(response)).not.toMatch(/e2e-sum|search_delete/);
+    expect(ownerAttention.record).toHaveBeenCalledTimes(1);
+    expect(ownerAttention.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: 'access_refused',
+        agentId: 'agent:main_agent',
+        conversationId: 'sl:C123',
+        dedupeKey:
+          'access_refused:agent:main_agent:mcp:e2e-sum:tool_not_allowed',
+        summary:
+          'Donna asked to use search_delete on e2e-sum, but those tools are not allowed.',
+        detail: expect.objectContaining({
+          refusal: 'tool_not_allowed',
+          serverId: 'mcp:e2e-sum',
+          tools: ['search_delete'],
+          reason: 'Add numbers through the reviewed MCP source.',
+        }),
+      }),
+    );
     expect(requestPermissionApproval).not.toHaveBeenCalled();
     expect(toolRepository.saveTool).not.toHaveBeenCalled();
     expect(toolRepository.saveAgentToolBinding).not.toHaveBeenCalled();
     expect(mcpServerRepository.saveAgentBinding).not.toHaveBeenCalled();
     expect(mirrorAgentToolRulesToSettings).not.toHaveBeenCalled();
+  });
+
+  it('keeps an MCP proposal input error for the agent to correct and records nothing', async () => {
+    const runtimeHome = fs.mkdtempSync(
+      path.join(os.tmpdir(), 'gantry-admin-ipc-'),
+    );
+    runtimeHomes.push(runtimeHome);
+    const { adminTaskHandlers, ownerAttention, taskData } =
+      await loadAdminHandlers(runtimeHome);
+    const { deps, requestPermissionApproval, sendMessage } =
+      mcpCapabilityReviewDeps();
+
+    await adminTaskHandlers.request_permission({
+      data: taskData('mcp-capability-missing-tools', {
+        type: 'request_permission',
+        chatJid: 'sl:C123',
+        payload: mcpCapabilityProposal([]),
+      }) as never,
+      sourceAgentFolder: 'main_agent',
+      deps: deps as never,
+      conversationBindings: {},
+      sourceAgentFolderJids: ['sl:C123'],
+    });
+
+    expect(
+      readResponse(runtimeHome, 'mcp-capability-missing-tools'),
+    ).toMatchObject({
+      ok: false,
+      code: 'invalid_request',
+      error:
+        'MCP capability proposals require serverName, displayName, and at least one tool.',
+    });
+    expect(ownerAttention.record).not.toHaveBeenCalled();
+    expect(requestPermissionApproval).not.toHaveBeenCalled();
+    expect(sendMessage).not.toHaveBeenCalled();
   });
 
   it('reuses the host-owned definition when the same MCP authority is proposed with a different label', async () => {
@@ -843,7 +921,7 @@ describe('admin IPC handlers', () => {
       path.join(os.tmpdir(), 'gantry-admin-ipc-'),
     );
     runtimeHomes.push(runtimeHome);
-    const { adminTaskHandlers, taskData } =
+    const { adminTaskHandlers, ownerAttention, taskData } =
       await loadAdminHandlers(runtimeHome);
     const review = mcpCapabilityReviewDeps();
     const existing = await buildReviewedMcpCapabilityCandidate({
@@ -884,15 +962,21 @@ describe('admin IPC handlers', () => {
       sourceAgentFolderJids: ['sl:C123'],
     });
 
+    // The detached server is an owner item; the agent gets the neutral reject.
     expect(
       readResponse(runtimeHome, 'stale-existing-mcp-capability'),
     ).toMatchObject({
       ok: false,
       code: 'invalid_request',
-      error: expect.stringContaining(
-        'MCP source e2e-sum is not active for this agent',
-      ),
+      error: OWNER_ATTENTION_AGENT_REJECT,
     });
+    expect(ownerAttention.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: 'access_refused',
+        dedupeKey:
+          'access_refused:agent:main_agent:mcp:e2e-sum:server_not_attached',
+      }),
+    );
     expect(review.requestPermissionApproval).not.toHaveBeenCalled();
   });
 
@@ -931,14 +1015,13 @@ describe('admin IPC handlers', () => {
       sourceAgentFolderJids: ['sl:C123'],
     });
 
+    // The agent gets the neutral reject; only the owner item names the tool.
     expect(
       readResponse(runtimeHome, 'mcp-capability-outside-agent-scope'),
     ).toMatchObject({
       ok: false,
       code: 'invalid_request',
-      error: expect.stringContaining(
-        'echo is not within the reviewed tools for e2e-sum',
-      ),
+      error: OWNER_ATTENTION_AGENT_REJECT,
     });
     expect(review.requestPermissionApproval).not.toHaveBeenCalled();
     expect(review.toolRepository.saveTool).not.toHaveBeenCalled();
@@ -1895,8 +1978,12 @@ describe('admin IPC handlers', () => {
       path.join(os.tmpdir(), 'gantry-admin-ipc-'),
     );
     runtimeHomes.push(runtimeHome);
-    const { adminTaskHandlers, pendingAccessRequests, taskData } =
-      await loadAdminHandlers(runtimeHome);
+    const {
+      adminTaskHandlers,
+      ownerAttention,
+      pendingAccessRequests,
+      taskData,
+    } = await loadAdminHandlers(runtimeHome);
     const requestPermissionApproval = vi.fn(async () =>
       permissionDecisionResult({ approved: true }),
     );
@@ -1920,17 +2007,28 @@ describe('admin IPC handlers', () => {
       sourceAgentFolderJids: ['sl:C123'],
     });
 
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    // An approval with no approving person is an owner item; the chat gets
+    // only the neutral line.
+    await vi.waitFor(() => expect(deps.sendMessage).toHaveBeenCalledTimes(1));
     expect(pendingAccessRequests.markResolved).toHaveBeenCalledWith(
       expect.objectContaining({
         appId: 'app:test',
         resolution: 'denied',
       }),
     );
+    expect(pendingAccessRequests.markResolved).not.toHaveBeenCalledWith(
+      expect.objectContaining({ resolution: 'approved' }),
+    );
     expect(deps.sendMessage).toHaveBeenCalledWith(
       'sl:C123',
-      expect.stringContaining('missing approving principal'),
+      OWNER_ATTENTION_CHAT_LINE,
       undefined,
+    );
+    expect(ownerAttention.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: 'internal_error',
+        dedupeKey: 'internal_error:agent:main_agent:request_permission',
+      }),
     );
   });
 

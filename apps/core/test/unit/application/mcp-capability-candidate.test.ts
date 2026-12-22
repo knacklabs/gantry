@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildReviewedMcpCapabilityCandidate } from '@core/application/mcp/mcp-capability-candidate.js';
+import {
+  buildReviewedMcpCapabilityCandidate,
+  McpCapabilityRefusal,
+} from '@core/application/mcp/mcp-capability-candidate.js';
 import type { McpServerRepository } from '@core/domain/ports/repositories.js';
 
 function repositoryFor(input: {
@@ -240,6 +243,62 @@ describe('reviewed MCP capability candidates', () => {
           displayName,
         }),
       ).rejects.toThrow(error);
+    },
+  );
+  it.each([
+    {
+      name: 'a server that is not attached to the employee',
+      serverName: 'other',
+      allowedToolPatterns: ['get-sum'],
+      tools: ['get-sum'],
+      expected: {
+        reason: 'server_not_attached',
+        serverId: undefined,
+        serverName: 'other',
+        tools: ['get-sum'],
+      },
+    },
+    {
+      name: 'a server with no allowed tools',
+      serverName: 'sum',
+      allowedToolPatterns: [],
+      tools: ['get-sum'],
+      expected: {
+        reason: 'no_allowed_tools',
+        serverId: 'mcp:app:refusal:sum',
+        serverName: 'sum',
+        tools: ['get-sum'],
+      },
+    },
+    {
+      name: 'tools the server does not allow',
+      serverName: 'sum',
+      allowedToolPatterns: ['get-*'],
+      tools: ['get-sum', 'delete-sum'],
+      expected: {
+        reason: 'tool_not_allowed',
+        serverId: 'mcp:app:refusal:sum',
+        serverName: 'sum',
+        tools: ['delete-sum'],
+      },
+    },
+  ])(
+    'refuses $name with a typed refusal the owner can fix',
+    async ({ serverName, allowedToolPatterns, tools, expected }) => {
+      const refusal = await buildReviewedMcpCapabilityCandidate({
+        mcpServers: repositoryFor({
+          appId: 'app:refusal',
+          allowedToolPatterns,
+        }),
+        appId: 'app:refusal' as never,
+        agentId: 'agent:test' as never,
+        serverName,
+        tools,
+        displayName: 'Sums',
+      }).catch((err: unknown) => err);
+
+      expect(refusal).toBeInstanceOf(McpCapabilityRefusal);
+      expect(refusal).toMatchObject(expected);
     },
   );
 });

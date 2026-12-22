@@ -1,5 +1,6 @@
 import type { AgentId } from '../../domain/agent/agent.js';
 import type { AppId } from '../../domain/app/app.js';
+import type { McpAccessRefusalReason } from '../../domain/attention/owner-attention.js';
 import type { McpServerRepository } from '../../domain/ports/repositories.js';
 import {
   mcpToolPatternCovers,
@@ -15,6 +16,32 @@ import { stableSha256Json } from '../../shared/stable-hash.js';
 import { assertMcpCapabilityScopeReviewable } from './mcp-capability-review-scope.js';
 import { mcpServerDefinitionFingerprint } from './mcp-server-definition-fingerprint.js';
 import { mcpBindingMatchesRouteScope } from './mcp-authorized-servers.js';
+
+/**
+ * A refusal the owner can fix in the Console (attach the server, allow its
+ * tools). Raised before the shared scope check so the caller can record it.
+ */
+export class McpCapabilityRefusal extends Error {
+  readonly reason: McpAccessRefusalReason;
+  readonly serverId?: string;
+  readonly serverName: string;
+  readonly tools: string[];
+
+  constructor(input: {
+    reason: McpAccessRefusalReason;
+    serverId?: string;
+    serverName: string;
+    tools: readonly string[];
+    message: string;
+  }) {
+    super(input.message);
+    this.name = 'McpCapabilityRefusal';
+    this.reason = input.reason;
+    this.serverId = input.serverId;
+    this.serverName = input.serverName;
+    this.tools = [...input.tools];
+  }
+}
 
 export interface ReviewedMcpCapabilityCandidate {
   definition: SemanticCapabilityDefinition;
@@ -50,13 +77,29 @@ export async function buildReviewedMcpCapabilityCandidate(input: {
           mcpBindingMatchesRouteScope(binding, input),
       )
     : undefined;
+  const requestedTools = [
+    ...new Set(input.tools.map((tool) => tool.trim()).filter(Boolean)),
+  ];
   if (!server || server.status !== 'active' || !activeBinding) {
-    throw new Error(
-      `MCP source ${serverName || '(missing)'} is not active for this agent.`,
-    );
+    throw new McpCapabilityRefusal({
+      reason: 'server_not_attached',
+      serverId: server?.id,
+      serverName,
+      tools: requestedTools,
+      message: `MCP source ${serverName || '(missing)'} is not active for this agent.`,
+    });
   }
 
   const definitionPatterns = reviewedMcpToolPatterns(server);
+  if (definitionPatterns.length === 0) {
+    throw new McpCapabilityRefusal({
+      reason: 'no_allowed_tools',
+      serverId: server.id,
+      serverName: server.name,
+      tools: requestedTools,
+      message: `MCP tool scope cannot be narrowed for ${server.name} because the server definition has no reviewed tools.`,
+    });
+  }
   const effectiveSourcePatterns =
     activeBinding.allowedToolPatterns.length > 0
       ? normalizeMcpToolScope({
@@ -65,6 +108,25 @@ export async function buildReviewedMcpCapabilityCandidate(input: {
           definitionPatterns,
         })
       : definitionPatterns;
+  // Same cover rule as normalizeMcpToolScope, checked first so the refusal
+  // keeps the server id and the tools the owner would need to allow.
+  const notAllowed = requestedTools.filter(
+    (tool) =>
+      !effectiveSourcePatterns.some(
+        (allowed) =>
+          allowed === tool ||
+          (allowed.endsWith('*') && tool.startsWith(allowed.slice(0, -1))),
+      ),
+  );
+  if (notAllowed.length > 0) {
+    throw new McpCapabilityRefusal({
+      reason: 'tool_not_allowed',
+      serverId: server.id,
+      serverName: server.name,
+      tools: notAllowed,
+      message: `MCP tool scope ${notAllowed[0]} is not within the reviewed tools for ${server.name}.`,
+    });
+  }
   const patterns = normalizeMcpToolScope({
     serverName: server.name,
     requested: input.tools,

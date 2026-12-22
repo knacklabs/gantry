@@ -1,6 +1,7 @@
 import { skillActionDefinitionsForAgent } from '../application/agents/agent-capability-skill-actions.js';
 import {
   buildReviewedMcpCapabilityCandidate,
+  McpCapabilityRefusal,
   type ReviewedMcpCapabilityCandidate,
 } from '../application/mcp/mcp-capability-candidate.js';
 import type { AgentId } from '../domain/agent/agent.js';
@@ -98,6 +99,13 @@ export async function attachReviewedMcpCapabilityCandidate(input: {
   };
 }
 
+/** Why a capability request cannot be reviewed. A conflict needs the owner. */
+export interface ReviewedCapabilityCatalogProblem {
+  message: string;
+  conflict?: { capabilityId: string; capabilityName: string };
+}
+
+/** Throws McpCapabilityRefusal when the reviewed MCP source no longer allows it. */
 export async function missingReviewedCapabilityCatalogEntry(input: {
   deps: TaskContext['deps'];
   appId: string;
@@ -105,7 +113,7 @@ export async function missingReviewedCapabilityCatalogEntry(input: {
   conversationId?: string;
   threadId?: string;
   review: RequestOnlyCapabilityReview;
-}): Promise<string | undefined> {
+}): Promise<ReviewedCapabilityCatalogProblem | undefined> {
   if (input.review.toolName !== 'request_permission') return undefined;
   const capabilityId = toTrimmedString(input.review.toolInput.capabilityId, {
     maxLen: 160,
@@ -143,7 +151,10 @@ export async function missingReviewedCapabilityCatalogEntry(input: {
           !existing ||
           !sameMcpCapabilityProposalAuthority(existing, candidate)
         ) {
-          return `MCP capability ${capabilityId} conflicts with an active reviewed catalog definition.`;
+          return {
+            message: `MCP capability ${capabilityId} conflicts with an active reviewed catalog definition.`,
+            conflict: { capabilityId, capabilityName: candidate.displayName },
+          };
         }
         input.review.mcpCapabilityCandidate = {
           ...input.review.mcpCapabilityCandidate!,
@@ -170,11 +181,16 @@ export async function missingReviewedCapabilityCatalogEntry(input: {
         !binding.mcpToolPatterns?.length ||
         (existing.risk !== 'read' && existing.risk !== 'write')
       ) {
-        return `MCP capability ${capabilityId} has invalid reviewed source authority.`;
+        return {
+          message: `MCP capability ${capabilityId} has invalid reviewed source authority.`,
+          conflict: { capabilityId, capabilityName: existing.displayName },
+        };
       }
       const mcpServers = input.deps.getMcpServerRepository?.();
       if (!mcpServers) {
-        return 'MCP server repository unavailable for capability review.';
+        return {
+          message: 'MCP server repository unavailable for capability review.',
+        };
       }
       try {
         const reviewed = await buildReviewedMcpCapabilityCandidate({
@@ -190,7 +206,9 @@ export async function missingReviewedCapabilityCatalogEntry(input: {
         if (
           !sameMcpCapabilityProposalAuthority(existing, reviewed.definition)
         ) {
-          return `MCP capability ${capabilityId} no longer matches its reviewed MCP source. Request the capability again.`;
+          return {
+            message: `MCP capability ${capabilityId} no longer matches its reviewed MCP source. Request the capability again.`,
+          };
         }
         input.review.mcpCapabilityCandidate = {
           ...reviewed,
@@ -211,9 +229,13 @@ export async function missingReviewedCapabilityCatalogEntry(input: {
         };
         return undefined;
       } catch (err) {
-        return err instanceof Error
-          ? err.message
-          : `MCP capability ${capabilityId} could not be revalidated.`;
+        if (err instanceof McpCapabilityRefusal) throw err;
+        return {
+          message:
+            err instanceof Error
+              ? err.message
+              : `MCP capability ${capabilityId} could not be revalidated.`,
+        };
       }
     }
   }
@@ -227,5 +249,8 @@ export async function missingReviewedCapabilityCatalogEntry(input: {
     });
     if (skillCapabilities[capabilityId]) return undefined;
   }
-  return 'Capability access requires an active reviewed capability catalog entry. Request the reviewed capability with request_access target.kind=capability.';
+  return {
+    message:
+      'Capability access requires an active reviewed capability catalog entry. Request the reviewed capability with request_access target.kind=capability.',
+  };
 }
