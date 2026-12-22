@@ -20,12 +20,14 @@ type SetupKind = 'sources' | 'capabilities';
 
 export function AgentSetupManager({
   agentId,
+  agentName,
   kind,
   onSaved,
   formId,
   onSavingChange,
 }: {
   agentId: string;
+  agentName: string;
   kind: SetupKind;
   onSaved: () => void;
   formId: string;
@@ -58,7 +60,7 @@ export function AgentSetupManager({
   });
   const sourceCurrent = sources.data?.sources.sources;
   const toolServers = capabilities.data?.toolServers ?? [];
-  // Tool server capabilities are shown in their own group, one row per server.
+  // Tool server capabilities show only under their server's header.
   const serverCapabilityIds = new Set(
     toolServers.flatMap((server) =>
       server.capability ? [server.capability.id] : [],
@@ -196,6 +198,7 @@ export function AgentSetupManager({
     <>
       {kind === 'capabilities' && toolServers.length ? (
         <AgentToolServersGroup
+          agentName={agentName}
           selected={selected}
           servers={toolServers}
           onToggle={toggle}

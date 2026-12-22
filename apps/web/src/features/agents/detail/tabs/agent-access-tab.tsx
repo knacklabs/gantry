@@ -195,6 +195,7 @@ function AgentAccessEditorDialog({
           {kind ? (
             <AgentSetupManager
               agentId={agent.id}
+              agentName={agent.name}
               formId={formId}
               kind={kind}
               onSaved={() => void onSaved()}
