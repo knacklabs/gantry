@@ -1,21 +1,21 @@
 ---
 reader: claude (opus), a subagent of this Claude Code session because forge.toml's tools is claude
-read_at: 2026-12-22T16:58:57.237793+00:00
+read_at: 2026-12-22T17:01:59.162242+00:00
 seconds:
-read_hash: 06aff763fecd973f313724e8af054e1d5faf4c85
-round: 1
-passed: no
-doc_seen: 06aff763fecd973f313724e8af054e1d5faf4c85
+read_hash: 2f9fd76c478b06ddd6aa0dd3f86b9df99d42d349
+round: 2
+passed: yes
+doc_seen: 2f9fd76c478b06ddd6aa0dd3f86b9df99d42d349
 spec_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
-notes_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+notes_seen: cffd5dd3676211204c29c1ca85f2580ad6dd5b10
 answers_seen: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
 conversation:
 session:
 loop_choice:
 loop_reason:
 read_bar: narrow
-run_started_at: 2026-12-22T16:52:31.334320+00:00
-run_ended_at: 2026-12-22T16:58:57.143383+00:00
+run_started_at: 2026-12-22T17:01:05.873222+00:00
+run_ended_at: 2026-12-22T17:01:59.085735+00:00
 ---
 # Cold read notes
 
@@ -48,3 +48,7 @@ Only a genuine trade-off goes to the human, as a question with options.
    Case: normal use - every signed-out recovery and every MCP replacement goes through the changed flows.
    Gain 4, Work 2, Harm 2
    Disposition: keep - answered in the plan: the Design line under What changes for you names the three flow changes, two What changes bullets name the new-tab sign-in and the moved Disable old source action, and a Notes Ruling quotes the owner's words for each flow.
+
+## Round 2
+
+No findings.
