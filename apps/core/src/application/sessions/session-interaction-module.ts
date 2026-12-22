@@ -257,7 +257,11 @@ export class SessionInteractionModule {
     const messages = lists
       .flat()
       .sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1))
-      .slice(-input.limit);
+      .slice(-input.limit)
+      // Working notes and steps are for Gantry's own pages, never this API.
+      .map(
+        ({ workingNotes: _notes, workingSteps: _steps, ...message }) => message,
+      );
     return { messages };
   }
 

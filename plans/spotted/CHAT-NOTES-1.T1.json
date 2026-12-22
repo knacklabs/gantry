@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/core/test/e2e/claim-protocol-two-process.postgres.e2e.test.ts\tThe mid-work correction case fails on the base commit too: registerGroup writes a prompt profile for agent:visible_reply before that agent row exists (file_artifacts_agent_id_fkey).",
+      "kind": "bug",
+      "path": "apps/core/test/e2e/claim-protocol-two-process.postgres.e2e.test.ts",
+      "line": 723,
+      "text": "The mid-work correction case fails on the base commit too: registerGroup writes a prompt profile for agent:visible_reply before that agent row exists (file_artifacts_agent_id_fkey).",
+      "from": "worker",
+      "item": "CHAT-NOTES-1/T1",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

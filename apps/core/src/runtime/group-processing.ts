@@ -409,11 +409,9 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
         let hadError = false;
         let lastAgentError: string | undefined;
         const undeliveredGenerations: string[] = [];
-        // A turn must leave exactly one durable assistant record. Per-generation
-        // persistence is the primary path; this flag drives the finalization
-        // safety net below so a turn whose output never reached a `done` flush
-        // (transport-specific streaming paths do exist) is not left with the
-        // reply visible to the user but absent from GET /messages.
+        // A turn must leave exactly one durable assistant record. This flag
+        // drives the safety net below for output that never reached a `done`
+        // flush, so a visible reply is never absent from GET /messages.
         let persistedAnyGeneration = false;
         let streamedTranscriptDeliveryStatus:
           | 'none'
@@ -527,6 +525,7 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
             deliveryStatus,
             receipts,
             generationId,
+            record,
           ) => {
             persistedAnyGeneration = true;
             const timestamp = nowIso();
@@ -545,6 +544,7 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
               delivery_status: deliveryStatus,
               // Only claim a delivery time when something was actually delivered.
               delivered_at: deliveryStatus === 'failed' ? undefined : timestamp,
+              ...record,
             };
             await persistBotMessage(ops(), message, receipts).catch(
               (err: unknown) =>
@@ -556,12 +556,12 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
           },
           log: logger,
         });
-        const finalizeStreamingOutput = outputBuffer.flushBufferedOutput;
         let output: GroupAgentRunResult = 'error';
         const handleAgentOutput = async (result: AgentOutput) => {
           const isTurnCompleteMarker =
             agentOutputCallbacks.isAgentTurnCompleteMarker(result);
           const wasAwaitingResponseReceipt = awaitingResponseReceipt;
+          outputBuffer.observeFrame(result);
           if (result.status === 'error') endInteractionWaitForError();
           if (
             result.status !== 'error' &&
@@ -588,17 +588,16 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
                 : JSON.stringify(result.result);
             sawRawOutput = true;
             pendingIdleBoundary = true;
-            await outputBuffer.appendRawOutput(raw, {
+            const held = outputBuffer.appendRawOutput(raw, {
               newTextSegment: !preserveStream && result.newTextSegment === true,
             });
+            liveness.noteHeldOutput(held && result.status !== 'error');
             resetIdleTimer();
           }
           if (result.interactionBoundary) {
             pendingIdleBoundary = true;
-            await finalizeStreamingOutput('interaction-boundary', {
-              done: true,
-              terminal: false,
-            });
+            outputBuffer.setHeldTextAside();
+            sawRawOutput = false;
             await pauseTurnProgress();
             awaitingResponseReceipt = true;
             resetIdleTimer();
@@ -609,7 +608,7 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
             const markerActiveGenerationHasOutput = activeGenerationHasOutput;
             const markerSentAnyTurnDoneProgress = sentAnyTurnDoneProgress;
             const markerDoneGeneration = sentTurnDoneProgressGeneration;
-            await finalizeStreamingOutput('success-marker');
+            await outputBuffer.flushBufferedOutput('success-marker');
             outputBuffer.setReplyTarget(result.followupReplyTarget);
             if (
               !result.continuedByFollowup &&
@@ -652,7 +651,7 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
           if (result.status === 'error') {
             hadError = true;
             lastAgentError = result.error;
-            await finalizeStreamingOutput('error-marker');
+            await outputBuffer.settleErrorOutput(result.failure?.partialResult);
             if (!outputSentToUser && isModelAccessAuthFailure(result.error)) {
               applyDeliverySettlement(
                 await sendModelAccessAuthFailureNotice({
@@ -714,7 +713,7 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
             groupName: group.name,
             logger,
           });
-          await finalizeStreamingOutput('turn-complete');
+          await outputBuffer.finishRun({ failed: output === 'error' });
           if (output === 'success' && pendingIdleBoundary) {
             notifyTurnIdle();
           }
@@ -742,7 +741,8 @@ export function createGroupProcessor(deps: GroupProcessingDeps) {
               failoverExhausted,
               groupName: group.name,
               chatJid,
-              buildMessageOptions,
+              buildMessageOptions:
+                outputBuffer.withWorkingRecord(buildMessageOptions),
               sendMessage: sendMessageToChannel,
               log: logger,
             });

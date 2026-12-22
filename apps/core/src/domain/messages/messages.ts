@@ -17,6 +17,19 @@ export type MessageDeliveryStatus =
   | 'failed'
   | 'partially_sent';
 
+export type WorkingStepStatus =
+  | 'done'
+  | 'failed'
+  | 'refused'
+  | 'waiting'
+  | 'unfinished';
+
+/** One tool an employee used for a reply, as a plain label and status. */
+export interface WorkingStep {
+  label: string;
+  status: WorkingStepStatus;
+}
+
 export interface Message {
   id: MessageId;
   appId: AppId;
@@ -34,6 +47,10 @@ export interface Message {
   deliveryError?: string;
   parts: MessagePart[];
   attachments: MessageAttachment[];
+  /** Text the employee wrote before its final reply; shown only in Gantry. */
+  workingNotes?: string;
+  /** Tools the employee used for this reply; shown only in Gantry. */
+  workingSteps?: WorkingStep[];
 }
 
 export type MessagePart =
