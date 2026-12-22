@@ -8,6 +8,11 @@
   "fix_kind_explicit": true,
   "human_touches": 1,
   "kind": "fix",
+  "land": {
+    "rounds": 0,
+    "stop": null
+  },
+  "round": 1,
   "scope": [
     "apps/core/src/application/agents/prompt-profile-service.ts",
     "apps/core/src/jobs/ipc-admin-authorization.ts",
@@ -20,17 +25,29 @@
     "apps/core/test/unit/jobs/ipc-runtime-admin-handlers.test.ts",
     "apps/core/test/unit/runner/ipc-mcp-stdio.test.ts"
   ],
-  "status": "started",
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-22T09:14:37.385950+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-22T09:14:56.378988+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
+  "stuck": {
+    "close": null,
+    "head": "04966f0ab1457ad5661a126950c169a0a052ecca",
+    "keys": {},
+    "round": null
+  },
   "touch_ids": [
     "54d20a682eb39d5dd796887e"
   ],
   "touch_tracking": true,
   "touches": 1,
-  "why": "When an AI employee hits an access or setup gap, its prompt and tool errors tell it to ask a configured approver or admin, so it passes that instruction on to the chat user."
+  "why": "When an AI employee hits an access or setup gap, its prompt and tool errors tell it to ask a configured approver or admin, so it passes that instruction on to the chat user.",
+  "worker": "claude"
 }
