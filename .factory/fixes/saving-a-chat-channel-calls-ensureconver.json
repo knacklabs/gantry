@@ -7,16 +7,41 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
+  "known": [],
   "land": {
     "rounds": 0,
     "stop": null
+  },
+  "review": {
+    "branch_diff": "0586ef720cc385e68cf9108596b7338ff22abb4323dcc5c5d27264d2bf23e380",
+    "changed": "ae7ec4f1b64228b4573a2b9b079dc3864c06afc5adf696efcaddd9932464cd59",
+    "commit": "d75b666a2ee9518a2a23e4748f323db81d96ccde",
+    "dismissals": [],
+    "finding_numbers": {},
+    "findings": [],
+    "id": "d3319177-196a-492a-8380-eea584a32ca6",
+    "last_finding_number": 0,
+    "mechanical": true,
+    "review_inputs": {
+      "cited": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "product": "38d87224ca375691346424da396bf3bc2d86b6311f97367abb06a3617dc36c29",
+      "proof": "7943234ac442f7fdf5f17aab5c5b32a050dc542d03922e316ebc145221977524",
+      "requirements": "89aef75e28292ea6bf3dd1423470a176c5b61bc82714f576946b9040f63e838b",
+      "review_level": "P1",
+      "tests_workflows": "df8c09ff5cd3e64fc8c4b72d0c0f9146c40ead202c3c48dae258bd52f27f8c10"
+    },
+    "skipped": {
+      "by": "Ashirwad Shetye",
+      "reason": "Owner asked to fix. Independent review subagent found the change correct; its one blocker (statement-count baseline test) is fixed with measured counts in d75b666a2. Autoreview cannot start because th"
+    },
+    "status": "clean"
   },
   "round": 1,
   "scope": [
     "apps/core/src/adapters/storage/postgres/repositories/canonical-graph-repository.postgres.ts",
     "apps/core/test/integration/canonical-conversation-save-agents.postgres.integration.test.ts"
   ],
-  "status": "working",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-22T08:28:58.324551+00:00",
@@ -26,6 +51,10 @@
       "at": "2026-12-22T08:29:06.461432+00:00",
       "round": 1,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-22T08:46:09.736351+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
