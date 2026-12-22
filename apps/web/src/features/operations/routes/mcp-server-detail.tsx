@@ -43,6 +43,7 @@ type BrowserResponse = { error?: { message?: string }; message?: string };
 export function McpServerDetail({
   canManage,
   onCloseAutoFocus,
+  onDeleted,
   onOpenChange,
   onReplace,
   onTabChange,
@@ -52,6 +53,7 @@ export function McpServerDetail({
 }: {
   canManage: boolean;
   onCloseAutoFocus: (event: Event) => void;
+  onDeleted: (name: string) => void;
   onOpenChange: (open: boolean) => void;
   onReplace: () => void;
   onTabChange: (tab: McpTab) => void;
@@ -212,6 +214,12 @@ export function McpServerDetail({
             feedback={feedback}
             error={error}
             onClearError={() => setError(undefined)}
+            onDeleted={() => {
+              for (const binding of server.bindings) {
+                void invalidateAgentAccessViews(client, binding.agentId);
+              }
+              onDeleted(name);
+            }}
             onNotice={setNotice}
             onReplace={onReplace}
             onRequest={request}

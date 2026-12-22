@@ -180,6 +180,16 @@ export function McpServersRoute() {
               });
             }
           }}
+          onDeleted={(name) => {
+            setReceipt({ message: `${name} deleted.` });
+            void navigate({
+              search: (previous) => ({
+                ...previous,
+                server: undefined,
+                tab: undefined,
+              }),
+            });
+          }}
           onReplace={() => {
             setReplacement(selected);
             setConnectOpen(true);

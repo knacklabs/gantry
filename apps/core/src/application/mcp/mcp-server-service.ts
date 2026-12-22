@@ -30,6 +30,7 @@ import {
   validateCredentialRefs,
   normalizeAllowedToolsUpdate,
   validateToolPatternPolicy,
+  validateStoredMcpDefinition,
   validateTransportConfig,
 } from './mcp-server-policy.js';
 import type { HostnameLookup } from '../../domain/network/public-address-policy.js';
@@ -225,7 +226,7 @@ export class McpServerService {
         `Only disabled MCP servers can be reconnected: ${server.id}`,
       );
     }
-    await this.validateStoredDefinition(server);
+    await validateStoredMcpDefinition(server, this.options);
     if (!this.agents) {
       throw new ApplicationError(
         'INVALID_REQUEST',
@@ -335,6 +336,30 @@ export class McpServerService {
     return updated;
   }
 
+  /** Deletes an active or disabled server and takes it from every employee. */
+  async deleteServer(input: {
+    appId: AppId;
+    serverId: McpServerId;
+    deletedBy?: string;
+  }): Promise<{ server: McpServerDefinition; agentIds: AgentId[] }> {
+    const server = await this.requireServer(input.appId, input.serverId);
+    const agentIds = await this.mcpServers.deleteServer(server);
+    if (!agentIds) {
+      throw new ApplicationError(
+        'NOT_FOUND',
+        `MCP server not found: ${server.id}`,
+      );
+    }
+    // The row is gone, so the event keeps the server id in its metadata.
+    await this.audit({
+      appId: input.appId,
+      eventType: 'delete',
+      actorId: auditActor(input.deletedBy),
+      metadata: { serverId: server.id, name: server.name, agentIds },
+    });
+    return { server, agentIds };
+  }
+
   async testServer(input: {
     appId: AppId;
     serverId: McpServerId;
@@ -347,7 +372,7 @@ export class McpServerService {
         `MCP server must be active before testing: ${server.id}`,
       );
     }
-    await this.validateStoredDefinition(server);
+    await validateStoredMcpDefinition(server, this.options);
     await this.audit({
       appId: input.appId,
       serverId: server.id,
@@ -363,31 +388,6 @@ export class McpServerService {
           ? 'Configuration is valid. Local-process execution is not available yet.'
           : 'Configuration is valid. It did not contact the server or discover tools.',
     };
-  }
-
-  private async validateStoredDefinition(server: McpServerDefinition) {
-    validateTransportConfig(server.config, {
-      sandboxProfileId: server.sandboxProfileId,
-    });
-    normalizeMcpNetworkHosts({
-      serverName: server.name,
-      networkHosts: server.networkHosts,
-      config: server.config,
-    });
-    assertNoRawSecretsInMcpConfig(server.config);
-    validateCredentialRefs(server.credentialRefs);
-    validateToolPatternPolicy({
-      allowedToolPatterns: server.allowedToolPatterns,
-      autoApproveToolPatterns: server.autoApproveToolPatterns,
-    });
-    await assertRemoteMcpDestinationPublic(
-      server.config,
-      this.options.lookupHostname,
-      {
-        cache: this.options.dnsValidationCache,
-        lookupTimeoutMs: this.options.dnsLookupTimeoutMs,
-      },
-    );
   }
 
   async bindToAgent(input: {
