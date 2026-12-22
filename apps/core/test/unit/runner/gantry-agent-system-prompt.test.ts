@@ -5,6 +5,7 @@ import type { AgentRunnerInput } from '@core/adapters/llm/anthropic-claude-agent
 import { composeDeepAgentSystemPrompt } from '@core/adapters/llm/deepagents-langchain/runner/system-prompt.js';
 import type { DeepAgentRunnerInput } from '@core/adapters/llm/deepagents-langchain/runner/types.js';
 import { buildGantryAgentSystemPrompt } from '@core/runner/gantry-agent-system-prompt.js';
+import { FINAL_REPLY_ONLY_GUIDANCE } from '@core/shared/capability-guidance.js';
 
 const FULL_SECTIONS = [
   '## Identity',
@@ -99,12 +100,8 @@ describe('buildGantryAgentSystemPrompt', () => {
     expect(prompt.dynamicPrompt).toContain('## Current Date & Time');
     expect(prompt.prompt).toContain('Gantry Durable Memory Boundary');
     expect(prompt.prompt).toContain('compiled profile');
-    expect(prompt.prompt).toContain(
-      'first send one short natural acknowledgement with send_message',
-    );
-    expect(prompt.prompt).toContain(
-      'For multi-step work, then use todo_update',
-    );
+    expect(prompt.prompt).toContain(FINAL_REPLY_ONLY_GUIDANCE);
+    expect(prompt.prompt).toContain('For multi-step work, use todo_update');
     expect(prompt.prompt).toContain('Use render_* rich UI tools');
     expect(prompt.prompt).toContain(
       'Use only the Gantry tools mounted in the current run',

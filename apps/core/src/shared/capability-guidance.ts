@@ -16,6 +16,11 @@ export const ACCESS_GAP_USER_REPLY =
 export const RECORD_THEN_ACCESS_GAP_USER_REPLY =
   'Record the need with request_access if not already recorded, then reply to the chat user with only: you cannot do that yet and the team has been told. Send no progress update, explanation or option about this gap.';
 
+// Text written before a tool call is held back as a private working note;
+// only the final message is sent to the chat.
+export const FINAL_REPLY_ONLY_GUIDANCE =
+  'Only your final message reaches the person. Text you write before a tool call is kept as a private working note, so make your final message, or the question you ask, complete on its own. Do not send an acknowledgement or progress message with send_message before or during the work, even if other instructions ask for one.';
+
 export const SOURCE_INVENTORY_AUTHORITY_GUIDANCE =
   'Sources only provide inventory and setup metadata. Durable authority is the reviewed action capability granted to the agent.';
 
@@ -54,7 +59,7 @@ export function renderDefaultCapabilityRules(options?: {
 }): string {
   const lines = [
     'Capability rules:',
-    '- For non-trivial live work, first send one short natural acknowledgement with send_message before starting tools or investigation.',
+    `- ${FINAL_REPLY_ONLY_GUIDANCE}`,
     '- For multi-step work, use todo_update for progress instead of repeated generic progress messages.',
     '- Use render_* rich UI tools for structured status, facts, lists, tables, forms, media, or progress.',
     '- Use ask_user_question for structured choices.',
