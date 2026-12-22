@@ -72,6 +72,7 @@ const discoveryMocks = vi.hoisted(() => ({
     status: 'active',
     runtimeSecretRefs: { bot_token: 'env:SLACK_BOT_TOKEN' },
   },
+  agent: { id: 'agent:mara', appId: 'app', name: 'Mara Support' },
   save: vi.fn(),
 }));
 vi.mock('@core/control/server/routes/browser-auth.js', () => ({
@@ -81,6 +82,7 @@ vi.mock('@core/control/server/routes/browser-auth.js', () => ({
 vi.mock('@core/adapters/storage/postgres/runtime-store.js', () => ({
   getRuntimeStorage: () => ({
     repositories: {
+      agents: { getAgent: vi.fn(async () => discoveryMocks.agent) },
       providerAccounts: {
         getProviderAccount: vi.fn(async () => discoveryMocks.account),
       },
@@ -115,7 +117,13 @@ afterEach(() => {
   discoveryMocks.save.mockClear();
 });
 
-async function browserDiscovery(body: unknown, method = 'POST') {
+async function browserDiscovery(
+  body: unknown,
+  method = 'POST',
+  pathname = method === 'GET'
+    ? '/ui/api/conversations'
+    : '/ui/api/channel-accounts/account%2Fone/discover-conversations',
+) {
   const req = Readable.from([
     Buffer.from(JSON.stringify(body)),
   ]) as IncomingMessage;
@@ -129,15 +137,9 @@ async function browserDiscovery(body: unknown, method = 'POST') {
     },
     setHeader: vi.fn(),
   } as unknown as ServerResponse;
-  await handleBrowserChannelAccountRoutes(
-    req,
-    res,
-    {} as never,
-    method === 'GET'
-      ? '/ui/api/conversations'
-      : '/ui/api/channel-accounts/account%2Fone/discover-conversations',
-    { authentication: { mode: 'local', canonicalOrigin: 'http://localhost' } },
-  );
+  await handleBrowserChannelAccountRoutes(req, res, {} as never, pathname, {
+    authentication: { mode: 'local', canonicalOrigin: 'http://localhost' },
+  });
   return { status: res.statusCode, body: payload ? JSON.parse(payload) : null };
 }
 
@@ -230,4 +232,26 @@ it('keeps the existing browser conversation listing shape', async () => {
       ],
     },
   });
+});
+
+it('refuses the Slack app link for viewers and for another app employee', async () => {
+  const manifestPath = '/ui/api/agents/agent%3Amara/slack-app-manifest';
+  discoveryMocks.session.mockResolvedValueOnce({
+    appId: 'app',
+    userId: 'viewer',
+    role: 'viewer',
+  });
+  expect(await browserDiscovery(null, 'GET', manifestPath)).toMatchObject({
+    status: 403,
+    body: { error: { code: 'FORBIDDEN' } },
+  });
+  discoveryMocks.agent.appId = 'other';
+  try {
+    expect(await browserDiscovery(null, 'GET', manifestPath)).toMatchObject({
+      status: 404,
+      body: { error: { code: 'NOT_FOUND', message: 'Agent not found.' } },
+    });
+  } finally {
+    discoveryMocks.agent.appId = 'app';
+  }
 });

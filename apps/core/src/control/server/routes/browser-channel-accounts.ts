@@ -11,7 +11,11 @@ import {
 } from '../../../application/provider-conversations/provider-conversation-control-use-cases.js';
 import type { ConsoleRole } from '../../../application/auth/auth-foundations.js';
 import { isRecentlyReauthenticated } from '../../../application/auth/auth-foundations.js';
-import { BuiltInControlChannelProviderCatalog } from '../../../channels/control-provider-catalog.js';
+import {
+  BuiltInControlChannelProviderCatalog,
+  slackCreateManifestUrl,
+  slackManifestPermissionGroups,
+} from '../../../channels/control-provider-catalog.js';
 import type { AgentId } from '../../../domain/agent/agent.js';
 import type { AppId } from '../../../domain/app/app.js';
 import type { ConversationId } from '../../../domain/conversation/conversation.js';
@@ -63,6 +67,8 @@ const CONVERSATION_MESSAGES_PATH =
 const CONVERSATIONS_PATH = '/ui/api/conversations';
 const AGENT_INSTALLS_PATH =
   /^\/ui\/api\/agents\/([^/]+)\/conversation-installs$/;
+const AGENT_SLACK_MANIFEST_PATH =
+  /^\/ui\/api\/agents\/([^/]+)\/slack-app-manifest$/;
 const ACCOUNT_DISCOVERY_PATH =
   /^\/ui\/api\/channel-accounts\/([^/]+)\/discover-conversations$/;
 const ACCOUNT_CONVERSATION_JOIN_PATH =
@@ -93,6 +99,7 @@ export function isBrowserChannelAccountsPath(pathname: string): boolean {
     pathname === CONVERSATIONS_PATH ||
     CONVERSATION_MESSAGES_PATH.test(pathname) ||
     AGENT_INSTALLS_PATH.test(pathname) ||
+    AGENT_SLACK_MANIFEST_PATH.test(pathname) ||
     ACCOUNT_DISCOVERY_PATH.test(pathname) ||
     ACCOUNT_CONVERSATION_JOIN_PATH.test(pathname) ||
     AGENT_INSTALL_PATH.test(pathname) ||
@@ -182,6 +189,7 @@ export async function handleBrowserChannelAccountRoutes(
   const role = session.role as ConsoleRole;
   const needsAgentAdministration =
     AGENT_INSTALLS_PATH.test(pathname) ||
+    AGENT_SLACK_MANIFEST_PATH.test(pathname) ||
     AGENT_INSTALL_PATH.test(pathname) ||
     CONVERSATION_MEMBERS_PATH.test(pathname);
   const messagesMatch = pathname.match(CONVERSATION_MESSAGES_PATH);
@@ -293,7 +301,8 @@ export async function handleBrowserChannelAccountRoutes(
     await sendBrowserConversationMembers(req, res, appId, conversationId);
     return true;
   }
-  const match = pathname.match(AGENT_INSTALLS_PATH);
+  const manifestMatch = pathname.match(AGENT_SLACK_MANIFEST_PATH);
+  const match = manifestMatch ?? pathname.match(AGENT_INSTALLS_PATH);
   if (!match) {
     sendError(
       res,
@@ -307,6 +316,13 @@ export async function handleBrowserChannelAccountRoutes(
   const agent = await storage.repositories.agents.getAgent(agentId);
   if (!agent || agent.appId !== appId) {
     sendError(res, 404, 'NOT_FOUND', 'Agent not found.');
+    return true;
+  }
+  if (manifestMatch) {
+    sendJson(res, 200, {
+      createUrl: slackCreateManifestUrl(agent.name),
+      permissionGroups: slackManifestPermissionGroups(),
+    });
     return true;
   }
   const installs =

@@ -49,8 +49,10 @@ import {
   installAgentConversation,
   loadSlackConversationMembers,
   replaceConversationApprovers,
+  slackAppManifestQuery,
   verifyConversationApprovers,
 } from '../../channel-accounts/channel-account-queries';
+import { SlackAppSetup } from '../../channel-accounts/slack-setup/slack-app-setup';
 import { AgentConversationPicker } from '../components/agent-conversation-picker';
 import { AgentRoleSelector } from '../components/agent-role-selector';
 import { AgentModelSelect } from '../components/agent-model-select';
@@ -111,7 +113,8 @@ export function AgentCreateDialog({
     Set<'sources' | 'capabilities'>
   >(() => new Set());
   const [providerAccountId, setProviderAccountId] = useState('');
-  const [providerId, setProviderId] = useState('');
+  // Null until someone picks a provider, so the default can follow the loaded accounts.
+  const [providerId, setProviderId] = useState<string | null>(null);
   const [accountLabel, setAccountLabel] = useState('');
   const [credentials, setCredentials] = useState<Record<string, string>>({});
   const [conversationId, setConversationId] = useState('');
@@ -171,6 +174,9 @@ export function AgentCreateDialog({
       void queryClient.invalidateQueries({
         queryKey: navigationSummaryQuery.queryKey,
       });
+      void queryClient.invalidateQueries({
+        queryKey: slackAppManifestQuery(agent.id).queryKey,
+      });
       setAgentId(agent.id);
       setStep('sources');
     },
@@ -179,7 +185,7 @@ export function AgentCreateDialog({
     mutationFn: () =>
       createChannelAccount({
         agentId: agentId!,
-        providerId,
+        providerId: chosenProviderId,
         label: accountLabel,
         credentials,
       }),
@@ -269,9 +275,25 @@ export function AgentCreateDialog({
   const selectedAccount = ownedAccounts.find(
     (account) => account.id === providerAccountId,
   );
-  const selectedProvider = (providers.data?.providers ?? []).find(
-    (provider) => provider.id === providerId,
+  const providerList = providers.data?.providers ?? [];
+  // Slack has the guided setup, so it is chosen when the employee has no account yet.
+  const chosenProviderId =
+    providerId ??
+    (accounts.isSuccess &&
+    !ownedAccounts.length &&
+    providerList.some(
+      (provider) => provider.id === 'slack' && provider.status === 'available',
+    )
+      ? 'slack'
+      : '');
+  const selectedProvider = providerList.find(
+    (provider) => provider.id === chosenProviderId,
   );
+  const slackManifest = useQuery({
+    ...slackAppManifestQuery(agentId ?? ''),
+    enabled:
+      step === 'account' && chosenProviderId === 'slack' && Boolean(agentId),
+  });
   const selectedAccountProvider = (providers.data?.providers ?? []).find(
     (provider) => provider.id === selectedAccount?.providerId,
   );
@@ -293,6 +315,33 @@ export function AgentCreateDialog({
       verifyApprovers.data?.verification.validUserIds ?? [],
       currentApproverIds(),
     );
+  const credentialFields = (
+    <>
+      <TextField
+        id="channel-account-label"
+        label="Account label"
+        placeholder="Acme Slack · Support bot"
+        value={accountLabel}
+        onChange={(event) => setAccountLabel(event.target.value)}
+      />
+      {selectedProvider?.credentialKeys.map((key) => (
+        <TextField
+          id={`channel-credential-${key}`}
+          key={key}
+          label={formatCredentialLabel(key)}
+          placeholder="Enter value"
+          type="password"
+          value={credentials[key] ?? ''}
+          onChange={(event) =>
+            setCredentials((current) => ({
+              ...current,
+              [key]: event.target.value,
+            }))
+          }
+        />
+      ))}
+    </>
+  );
   const stepOrder = [
     'base',
     'sources',
@@ -541,7 +590,7 @@ export function AgentCreateDialog({
                     Provider
                     <select
                       className="h-9 rounded-md border border-border bg-surface px-3 text-[13px] text-text"
-                      value={providerId}
+                      value={chosenProviderId}
                       onChange={(event) => {
                         setProviderId(event.target.value);
                         setCredentials({});
@@ -562,29 +611,37 @@ export function AgentCreateDialog({
                       ))}
                     </select>
                   </label>
-                  <TextField
-                    id="channel-account-label"
-                    label="Account label"
-                    placeholder="Acme Slack · Support bot"
-                    value={accountLabel}
-                    onChange={(event) => setAccountLabel(event.target.value)}
-                  />
-                  {selectedProvider?.credentialKeys.map((key) => (
-                    <TextField
-                      id={`channel-credential-${key}`}
-                      key={key}
-                      label={formatCredentialLabel(key)}
-                      placeholder="Enter value"
-                      type="password"
-                      value={credentials[key] ?? ''}
-                      onChange={(event) =>
-                        setCredentials((current) => ({
-                          ...current,
-                          [key]: event.target.value,
-                        }))
+                  {chosenProviderId === 'slack' ? (
+                    <SlackAppSetup
+                      createUrl={slackManifest.data?.createUrl ?? null}
+                      missingLinkMessage={
+                        slackManifest.isError ? (
+                          <div className="grid justify-items-start gap-2">
+                            <p role="alert">{slackManifest.error.message}</p>
+                            <Button
+                              size="sm"
+                              type="button"
+                              variant="outline"
+                              disabled={slackManifest.isFetching}
+                              onClick={() => void slackManifest.refetch()}
+                            >
+                              Try again
+                            </Button>
+                          </div>
+                        ) : undefined
                       }
-                    />
-                  ))}
+                      permissionGroups={
+                        slackManifest.data?.permissionGroups ?? []
+                      }
+                      employeeName={name}
+                      botName={name}
+                      connected={false}
+                    >
+                      {credentialFields}
+                    </SlackAppSetup>
+                  ) : (
+                    credentialFields
+                  )}
                   {selectedProvider?.status === 'setup_only' ? (
                     <p className="m-0 rounded-md border border-status-attention/40 bg-status-attention-soft p-3 text-xs text-status-attention">
                       This provider supports setup and discovery only. It cannot
@@ -594,7 +651,7 @@ export function AgentCreateDialog({
                   <Button
                     disabled={
                       saveAccount.isPending ||
-                      !providerId ||
+                      !chosenProviderId ||
                       !accountLabel.trim() ||
                       (selectedProvider?.credentialKeys ?? []).some(
                         (key) => !credentials[key]?.trim(),
