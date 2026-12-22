@@ -392,6 +392,108 @@
   padding-top: 12px;
 }
 
+.console-session-note {
+  display: grid;
+  gap: 6px;
+  margin-top: auto;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface-muted);
+  padding: 10px;
+}
+
+.console-session-note + .console-account {
+  margin-top: 12px;
+}
+
+.console-session-note[data-state='signed-out'] {
+  border-color: color-mix(in srgb, var(--danger) 40%, var(--border));
+  background: var(--danger-soft);
+}
+
+.console-session-note[data-state='ends-soon'] {
+  border-color: color-mix(in srgb, var(--status-attention) 40%, var(--border));
+  background: var(--status-attention-soft);
+}
+
+.console-session-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--text);
+  font-size: var(--text-ui);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.console-session-title svg {
+  flex: none;
+}
+
+.console-session-note[data-state='signed-out'] svg {
+  color: var(--danger);
+}
+
+.console-session-note[data-state='ends-soon'] svg {
+  color: var(--status-attention);
+}
+
+.console-session-text {
+  color: var(--text-secondary);
+  font-size: var(--text-meta);
+  line-height: 1.45;
+}
+
+.console-session-link {
+  display: inline-flex;
+  min-height: 28px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--text-meta);
+  font-weight: 600;
+  transition: background-color 150ms var(--ease-gantry);
+}
+
+.console-session-link:hover {
+  background: var(--surface-strong);
+}
+
+.console-session-link:active,
+.console-session-icon:active {
+  translate: 0 1px;
+}
+
+.console-session-icon {
+  display: flex;
+  width: 100%;
+  height: 38px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-muted);
+}
+
+.console-session-note[data-state='signed-out'] .console-session-icon {
+  border-color: color-mix(in srgb, var(--danger) 40%, var(--border));
+  background: var(--danger-soft);
+}
+
+.console-session-note[data-state='ends-soon'] .console-session-icon {
+  border-color: color-mix(in srgb, var(--status-attention) 40%, var(--border));
+  background: var(--status-attention-soft);
+}
+
+.console-navigation[data-collapsed] .console-session-note {
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+
 .console-navigation[data-collapsed] .console-brand {
   flex-direction: column;
   gap: 14px;
