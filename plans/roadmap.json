@@ -2714,6 +2714,11 @@
       "key": "ATTN-2",
       "title": "Owners see and fix what their AI employees get stuck on, and can manage tool servers fully",
       "order": 181
+    },
+    {
+      "key": "FILTERS-1",
+      "title": "Every page puts its filter dropdowns at the top right, beside the page's other action",
+      "order": 182
     }
   ],
   "epics": [
