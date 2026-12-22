@@ -296,8 +296,6 @@
 
 .console-content {
   min-width: 0;
-  max-width: 1284px;
-  margin-inline: auto;
   overflow-x: auto;
   padding: 1.25rem 1rem;
   scroll-margin-top: 52px;

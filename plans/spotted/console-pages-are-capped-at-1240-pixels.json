@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/core/test/harness/signed-in-console.ts\tSigned-in console browser tests stop at onboarding and wait for /ui while the console now lands on /ui/overview.",
+      "kind": "bug",
+      "path": "apps/core/test/harness/signed-in-console.ts",
+      "line": 113,
+      "text": "Signed-in console browser tests stop at onboarding and wait for /ui while the console now lands on /ui/overview.",
+      "from": "worker",
+      "item": "console-pages-are-capped-at-1240-pixels",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

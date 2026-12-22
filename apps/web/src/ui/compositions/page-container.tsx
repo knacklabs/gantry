@@ -7,10 +7,7 @@ export function PageContainer({ className, ...props }: ComponentProps<'div'>) {
     <div
       {...props}
       data-slot="page-container"
-      className={cn(
-        'mx-auto grid w-full min-w-0 max-w-[1240px] grid-cols-1 gap-6',
-        className,
-      )}
+      className={cn('grid w-full min-w-0 grid-cols-1 gap-6', className)}
     />
   );
 }
