@@ -19,9 +19,34 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
+  "known": [],
   "land": {
     "rounds": 0,
     "stop": null
+  },
+  "review": {
+    "branch_diff": "462b91e042bce80f34434819e3a971ff29395fc387f0a50a34fddbbb95e35ec4",
+    "changed": "e2cc1e37bdcda6c458b158f7fbb7a6c063a776f97e0ddb64a6af29ce1de30466",
+    "commit": "f1532d7a2738032194118309e037e1996400a828",
+    "dismissals": [],
+    "finding_numbers": {},
+    "findings": [],
+    "id": "84f32fc6-54bc-46a0-aaa3-f9f199b89651",
+    "last_finding_number": 0,
+    "mechanical": true,
+    "review_inputs": {
+      "cited": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "product": "ffabea46792797ee53faba5a4f558b5f12c761af3f776f568bed8f3725353dde",
+      "proof": "c270b4eaa444ded45e0085c1c309d663b9b7b5122daed521f0e5000c7a9362db",
+      "requirements": "e5b3ac1c7202211bcd352537a758418f6129998511240ee55b43460d046a9ed4",
+      "review_level": "P1",
+      "tests_workflows": "8460b4cf50e1ccb5f3c18a06f88285a2d405a8ad7800043e02cef6c6fcb05826"
+    },
+    "skipped": {
+      "by": "Ashirwad Shetye",
+      "reason": "Owner asked for it. Independent review subagent found one blocker (conversation kind lost) plus a reuse note; both fixed in follow-up commits (kind in subtext, Models on shared DataTable). Autoreview "
+    },
+    "status": "clean"
   },
   "round": 2,
   "scope": [
@@ -32,7 +57,7 @@
     "apps/web/src/features/runtime/routes/models-route.tsx",
     "apps/web/src/ui/compositions/page-header.tsx"
   ],
-  "status": "working",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-22T08:47:15.741118+00:00",
@@ -47,6 +72,10 @@
       "at": "2026-12-22T08:54:44.418689+00:00",
       "round": 2,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-22T08:55:55.923400+00:00",
+      "step": "review"
     }
   ],
   "stuck": {

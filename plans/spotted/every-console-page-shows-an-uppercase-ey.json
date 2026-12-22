@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "key": "edge\tapps/web/src/features/chat/routes/chat-detail-route.tsx\tThe chat detail and conversation detail pages lost their agent and kind label with the eyebrow; add them to the subtext if wanted.",
+      "kind": "edge",
+      "path": "apps/web/src/features/chat/routes/chat-detail-route.tsx",
+      "line": 80,
+      "text": "The chat detail and conversation detail pages lost their agent and kind label with the eyebrow; add them to the subtext if wanted.",
+      "from": "worker",
+      "item": "every-console-page-shows-an-uppercase-ey",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}
