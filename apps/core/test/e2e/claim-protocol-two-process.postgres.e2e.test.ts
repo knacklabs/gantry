@@ -763,6 +763,10 @@ maybeDescribe(
         },
       );
       let typingBeforeSecondReply: boolean | undefined;
+      // Replies are sent only when a turn completes, so the test waits on
+      // what the runner emitted rather than on live chunks.
+      let emittedFirstPart = false;
+      let emittedSecondAnswer = false;
       const proc = { pid: 0, kill: () => true } as unknown as ChildProcess;
       const app = createRuntimeApp({
         queue,
@@ -771,6 +775,7 @@ maybeDescribe(
         runAgent: async (_group, _input, onProcess, onOutput) => {
           onProcess(proc, 'interactive');
           await onOutput?.({ status: 'success', result: 'Checked build.' });
+          emittedFirstPart = true;
           await waitForLiveE2e(() => inputs.length === 1, 'mid-work input');
           await onOutput?.({
             status: 'success',
@@ -781,6 +786,7 @@ maybeDescribe(
           await waitForLiveE2e(() => inputs.length === 2, 'idle input');
           typingBeforeSecondReply = channel.typing.at(-1)?.isTyping;
           await onOutput?.({ status: 'success', result: inputs[1] ?? null });
+          emittedSecondAnswer = true;
           await waitForLiveE2e(() => inputs.length === 3, 'late correction');
           await onOutput?.({
             status: 'success',
@@ -814,7 +820,7 @@ maybeDescribe(
         expect(accepted).toBe(false);
         expect(queue.enqueueMessageCheck(queueJid)).toBe(true);
         await waitForLiveE2e(
-          () => channel.streaming.some((c) => c.text === 'Checked build.'),
+          () => emittedFirstPart,
           'the first part of the answer',
         );
         expect(queue.sendMessage(queueJid, 'Check staging too.')).toBe(true);
@@ -825,7 +831,7 @@ maybeDescribe(
         expect(channel.typing.at(-1)?.isTyping).toBe(false);
         expect(queue.sendMessage(queueJid, 'Show the logs.')).toBe(true);
         await waitForLiveE2e(
-          () => channel.streaming.some((c) => c.text === 'Show the logs.'),
+          () => emittedSecondAnswer,
           'second answer in progress',
         );
         expect(queue.sendMessage(queueJid, 'Use staging logs.')).toBe(true);
@@ -858,17 +864,17 @@ maybeDescribe(
             .filter((p) => p.text === 'Done.')
             .map((p) => p.options?.generation),
         ).toEqual([first, second, third]);
-        expect(channel.streaming.some((c) => c.options?.replace)).toBe(false);
+        // One whole chunk per turn; the mid-work answer joins the first part.
         expect(
-          channel.streaming.map((c) => [c.text, c.options?.generation]),
+          channel.streaming.map((c) => [
+            c.text,
+            c.options?.generation,
+            c.options?.done,
+          ]),
         ).toEqual([
-          ['Checked build.', first],
-          ['Check staging too.', first],
-          ['', first],
-          ['Show the logs.', second],
-          ['', second],
-          ['Corrected logs.', third],
-          ['', third],
+          ['Checked build.Check staging too.', first, true],
+          ['Show the logs.', second, true],
+          ['Corrected logs.', third, true],
         ]);
       } finally {
         await queue.shutdown(500);

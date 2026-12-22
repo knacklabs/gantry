@@ -398,6 +398,9 @@ maybeDescribe('live admission work items (Postgres)', () => {
           status: 'success',
           result: 'The reply reached the user.',
         });
+        // A reply is posted when its turn completes; a failed run posts none.
+        if (mode === 'delivered')
+          await onOutput?.({ status: 'success', result: null });
         return mode === 'delivered'
           ? { status: 'error', error: 'runner failed after output' }
           : { status: 'success', result: 'The reply reached the user.' };

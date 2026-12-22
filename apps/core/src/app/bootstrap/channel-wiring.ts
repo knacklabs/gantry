@@ -62,6 +62,7 @@ import {
   sanitizeDeliveryError,
 } from './channel-wiring-delivery-guards.js';
 import { createConversationOutboundProjection } from './conversation-outbound-projection.js';
+import { withoutWorkingRecord } from './conversation-outbound-projection.js';
 import { sanitizeRetryTailForCanonicalDestination } from './runtime-services-destination-hints.js';
 import { nowIso } from '../../shared/time/datetime.js';
 import type { RuntimeLease } from '../../domain/ports/runtime-lease.js';
@@ -416,8 +417,9 @@ export function createChannelWiring(
 
     let result: MessageDeliveryResult | undefined;
     try {
-      const delivery = options.messageOptions
-        ? await channel.sendMessage(jid, formatted, options.messageOptions)
+      const adapterOptions = withoutWorkingRecord(options.messageOptions);
+      const delivery = adapterOptions
+        ? await channel.sendMessage(jid, formatted, adapterOptions)
         : await channel.sendMessage(jid, formatted);
       result = delivery as MessageDeliveryResult | undefined;
       if (requireProviderReceipt && !result?.externalMessageId?.trim())

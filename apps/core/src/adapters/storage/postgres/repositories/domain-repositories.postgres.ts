@@ -35,6 +35,7 @@ import type {
   Message,
   MessageAttachment,
   MessagePart,
+  WorkingStep,
 } from '../../../../domain/messages/messages.js';
 import type {
   PermissionDecision,
@@ -220,6 +221,27 @@ function encodeJsonOrNull(value: unknown | undefined): string | null {
 }
 function jsonbOrNull(value: unknown | undefined): unknown | null {
   return value === undefined ? null : value;
+}
+const WORKING_STEP_STATUSES: ReadonlySet<string> = new Set([
+  'done',
+  'failed',
+  'refused',
+  'waiting',
+  'unfinished',
+]);
+function workingStepsFromJson(value: unknown): WorkingStep[] | undefined {
+  const steps = parseJson<unknown>(value, []);
+  if (!Array.isArray(steps)) return undefined;
+  const kept = steps.flatMap((step: unknown): WorkingStep[] => {
+    if (!step || typeof step !== 'object') return [];
+    const { label, status } = step as Record<string, unknown>;
+    return typeof label === 'string' &&
+      typeof status === 'string' &&
+      WORKING_STEP_STATUSES.has(status)
+      ? [{ label, status: status as WorkingStep['status'] }]
+      : [];
+  });
+  return kept.length > 0 ? kept : undefined;
 }
 function parseJson<T>(value: unknown, fallback: T): T {
   if (value === null || value === undefined) return fallback;
@@ -1301,6 +1323,10 @@ export class PostgresMessageRepository implements MessageRepository {
           deliveryStatus: message.deliveryStatus ?? null,
           deliveredAt: message.deliveredAt ?? null,
           deliveryError: message.deliveryError ?? null,
+          workingNotes: message.workingNotes ?? null,
+          workingSteps: message.workingSteps?.length
+            ? message.workingSteps
+            : null,
         })
         .onConflictDoUpdate({
           target: pgSchema.messagesPostgres.id,
@@ -1315,6 +1341,8 @@ export class PostgresMessageRepository implements MessageRepository {
             deliveryStatus: message.deliveryStatus ?? null,
             deliveredAt: message.deliveredAt ?? null,
             deliveryError: message.deliveryError ?? null,
+            workingNotes: sql`COALESCE(excluded.working_notes, ${pgSchema.messagesPostgres.workingNotes})`,
+            workingSteps: sql`COALESCE(excluded.working_steps, ${pgSchema.messagesPostgres.workingSteps})`,
           },
         })
         .returning({
@@ -1563,6 +1591,8 @@ export class PostgresMessageRepository implements MessageRepository {
         ? toIsoTimestamp(row.deliveredAt)
         : undefined,
       deliveryError: row.deliveryError ?? undefined,
+      workingNotes: row.workingNotes ?? undefined,
+      workingSteps: workingStepsFromJson(row.workingSteps),
       parts: parts.map((part) =>
         payloadToMessagePart(part.kind, part.payloadJson),
       ),
