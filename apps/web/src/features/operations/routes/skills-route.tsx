@@ -124,6 +124,7 @@ export function SkillsRoute() {
 
       <ConsoleSearchSlot>
         <SearchField
+          size="top-bar"
           disabled={!inventoryQuery.data}
           id="skills-search"
           label="Search skills"

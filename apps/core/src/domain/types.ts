@@ -1,4 +1,5 @@
 import type { PermissionMode } from '../shared/permission-mode.js';
+import type { WorkingStep } from './messages/messages.js';
 import type {
   PermissionApprovalRuleValue,
   PermissionApprovalUpdate,
@@ -163,6 +164,9 @@ export interface NewMessage {
   responseSchema?: Record<string, unknown>;
   agentControls?: AgentControlOverrides;
   attachments?: NewMessageAttachment[];
+  /** Saved with the reply for Gantry only; never sent to the chat. */
+  working_notes?: string;
+  working_steps?: WorkingStep[];
 }
 
 export interface NewMessageAttachment {
@@ -436,8 +440,6 @@ export interface StreamingChunkOptions {
   providerAccountId?: string;
   done?: boolean;
   generation?: number;
-  /** Drop text streamed so far; this chunk starts the final answer segment. */
-  replace?: boolean;
 }
 
 export interface ProgressUpdateOptions {
@@ -497,6 +499,10 @@ export interface MessageSendOptions {
   requireProviderReceipt?: boolean;
   runId?: string;
   hostNotice?: boolean;
+  /** Saved with the reply for Gantry only; never sent to the chat. */
+  workingNotes?: string;
+  /** Saved with the reply for Gantry only; never sent to the chat. */
+  workingSteps?: WorkingStep[];
   threadId?: string;
   providerAccountId?: string;
   agentId?: string;

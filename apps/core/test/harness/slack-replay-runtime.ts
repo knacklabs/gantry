@@ -28,6 +28,7 @@ import { logger } from '@core/infrastructure/logging/logger.js';
 import { createQueueReactionLifecycle } from '@core/app/bootstrap/live-reaction-lifecycle.js';
 import { createChannelWiringLiveUx } from '@core/app/bootstrap/channel-wiring-live-ux.js';
 import { findProviderAccountBinding } from '@core/app/bootstrap/channel-wiring-route-provider-account.js';
+import type { AgentOutput } from '@core/runtime/agent-spawn-types.js';
 import { createInboundPersistence } from '@core/runtime/inbound-persistence.js';
 import { processLiveAdmissionWorkItem } from '@core/runtime/message-loop.js';
 import { makeAgentThreadQueueKey } from '@core/shared/thread-queue-key.js';
@@ -96,6 +97,10 @@ export interface SlackReplayRuntimeOptions {
   beforeReply?: () => Promise<void>;
   /** Hold every agent turn for this long (real time) before it replies. */
   turnHoldMs?: number;
+  /** Emits the turn's frames in place of the default 'Delivered' reply. */
+  agentTurn?: (emit: (output: AgentOutput) => Promise<void>) => Promise<void>;
+  /** Replies stream, and each chunk gets a provider receipt. */
+  streamReplies?: boolean;
 }
 
 export type SlackReactionCall = {
@@ -134,13 +139,34 @@ export async function createSlackReplayRuntime(
       if (options.turnHoldMs)
         await new Promise((resolve) => setTimeout(resolve, options.turnHoldMs));
       await options.beforeReply?.();
+      if (options.agentTurn) {
+        await options.agentTurn(async (frame) => {
+          await onOutput?.(frame);
+        });
+        return { status: 'success' as const, result: null };
+      }
       const output = { status: 'success' as const, result: 'Delivered' };
       await onOutput?.(output);
       return output;
     },
   });
   const recordReactions = Boolean(options.recordReactions || options.liveUx);
-  const { runtime: fakeRuntime } = createFakeChannelRuntime(() => true);
+  let replyCount = 0;
+  const {
+    runtime: fakeRuntime,
+    streaming,
+    outbound,
+  } = createFakeChannelRuntime(
+    () => true,
+    options.streamReplies
+      ? {
+          supportsStreaming: true,
+          sendStreamingChunk: () => ({
+            externalMessageIds: [`slack-reply-${(replyCount += 1)}`],
+          }),
+        }
+      : {},
+  );
   const connectedChannels: BoundProviderAccountChannel[] = [];
   const reactions: SlackReactionCall[] = [];
   const arrivals: Promise<void>[] = [];
@@ -353,6 +379,9 @@ agents:
       stop,
       socket,
       reactions,
+      /** Reply chunks and messages the runtime sent to the chat. */
+      streaming,
+      outbound,
       /** Every generic Slack Web API call the app made, in order. */
       apiCalls: slackApiCalls,
       /** Answer generic Slack Web API calls; a throw reaches the adapter. */

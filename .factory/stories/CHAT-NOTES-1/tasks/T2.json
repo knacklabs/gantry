@@ -1,0 +1,75 @@
+{
+  "accounting_since": "2026-12-22T15:53:26.262145+00:00",
+  "branch": "task/CHAT-NOTES-1-T2",
+  "chat": {
+    "approval": null,
+    "claude": {
+      "id": "cb232b0c-e551-4224-b140-4ed24cd7de52",
+      "rounds": 0,
+      "start": "72ae1d046a1d84f74e612c0fea5e9b58137937d3"
+    },
+    "conversation": null,
+    "head": null,
+    "start": null
+  },
+  "human_touches": 0,
+  "known": [],
+  "land": {
+    "rounds": 0,
+    "stop": null
+  },
+  "review": {
+    "branch_diff": "a241342258b08bc62177c293c86907130f3db75e739cfe058dc0224ce45fb415",
+    "changed": "607587385dc5b5910348b6879d4aa51dd3f4245fcb546c125c8a41214e144653",
+    "commit": "8cf215da6ce676c9886e1d156716937b2aedbd1f",
+    "dismissals": [],
+    "finding_numbers": {},
+    "findings": [],
+    "id": "f0578c4d-0316-4138-8c98-513377764e87",
+    "last_finding_number": 0,
+    "mechanical": true,
+    "review_inputs": {
+      "cited": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "product": "4987eb9f077bdb0cded6629313f1f8b2c81d080e284b3ae1a62105194cbc4f45",
+      "proof": "6d9c2d21cd3c7f000e5c5060e6ca30a0e01255f304700ab734f00712a6200404",
+      "requirements": "1303523e4d8ad66e0b73974ff6015d6c1e995cb3f08f3b8b88a8e9927dfd9380",
+      "review_level": "P1",
+      "tests_workflows": "1a86ab47fded516b89156baad25d2b88b111ea398442014803b81450bbb16f1c"
+    },
+    "skipped": {
+      "by": "Ashirwad Shetye",
+      "reason": "Independent reader review found no findings; Claude CLI signed out"
+    },
+    "status": "clean"
+  },
+  "round": 2,
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-22T15:53:26.237762+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-22T15:53:40.673152+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-22T15:57:33.829000+00:00",
+      "round": 2,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-22T16:05:02.496656+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": null,
+    "head": "57f326740a7fccf41b02949993aa706cb631bd79",
+    "keys": {},
+    "round": null
+  },
+  "touch_tracking": true,
+  "worker": "claude"
+}

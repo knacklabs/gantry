@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { checkTableScroll } from '../harness/console-table-scroll.js';
 import { checkScreen } from '../../../../.forge/design/render-check.mjs';
 import { pendingInteractionsPostgres } from '@core/adapters/storage/postgres/schema/worker-coordination.js';
+import { OwnerAttentionService } from '@core/application/attention/owner-attention-service.js';
 import { beginDurableQuestionInteraction } from '@core/application/interactions/durable-interaction-handler.js';
 import { recordDurableQuestionAnswerProgress } from '@core/application/interactions/pending-interaction-durability.js';
 import type { ConversationId } from '@core/domain/conversation/conversation.js';
@@ -163,19 +164,64 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       () =>
         withSignedInConsole(async ({ page, runtime, origin }) => {
           await seedWaitingQuestions();
+          const seededAt = new Date().toISOString();
+          await runtime.repositories.agents.saveAgent({
+            id: 'agent:cedar' as never,
+            appId,
+            name: 'Cedar',
+            status: 'active',
+            createdAt: seededAt as never,
+            updatedAt: seededAt as never,
+          });
+          await new OwnerAttentionService(() => runtime.repositories).record({
+            appId,
+            agentId: 'agent:cedar',
+            event: { kind: 'internal_error', toolName: 'request_access' },
+          });
           await page.goto(`${origin}/ui/overview`);
           await page
             .getByText('2 questions need an answer', { exact: true })
             .waitFor();
 
-          const path = `${origin}/ui/interactions?kind=question`;
+          const path = `${origin}/ui/interactions`;
+          const list = (tab: typeof page) =>
+            tab.getByRole('list', { name: 'Waiting on you' });
+          const listRow = (tab: typeof page, title: string) =>
+            list(tab).getByRole('listitem').filter({ hasText: title });
           const stalePage = await page.context().newPage();
           for (const tab of [page, stalePage]) {
             await tab.goto(path);
-            await tab.getByText('2 pending', { exact: true }).waitFor();
-            await tab.getByRole('button', { name: unansweredQuestion }).click();
-            await tab.getByText('Canary', { exact: true }).waitFor();
+            // Questions and stuck items share one total.
+            await tab.getByText('3 waiting', { exact: true }).waitFor();
+            await listRow(tab, unansweredQuestion).waitFor();
+            await listRow(tab, unansweredQuestion)
+              .getByRole('button', { name: 'Open details' })
+              .click();
+            await tab
+              .getByRole('dialog', { name: unansweredQuestion })
+              .getByText('Canary', { exact: true })
+              .waitFor();
           }
+          await page.keyboard.press('Escape');
+          await page.getByRole('dialog').waitFor({ state: 'hidden' });
+          // Questions come first because the employee is paused on them.
+          const rows = await list(page).getByRole('listitem').allInnerTexts();
+          expect(rows).toEqual([
+            expect.stringMatching(/^Question/),
+            expect.stringMatching(/^Question/),
+            expect.stringMatching(/^Stuck\s+Cedar hit an internal error/),
+          ]);
+          await page
+            .getByRole('navigation')
+            .getByRole('link', { name: /^Waiting on you/ })
+            .getByLabel('2 questions need an answer, 1 stuck item needs you', {
+              exact: true,
+            })
+            .waitFor();
+          await listRow(page, unansweredQuestion)
+            .getByRole('button', { name: 'Open details' })
+            .click();
+
           await stalePage
             .getByRole('checkbox', { name: 'Migration check' })
             .check();
@@ -184,14 +230,25 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           await page.getByRole('button', { name: 'Send answer' }).click();
           const success = 'Your answer was saved.';
           await page.getByText(success, { exact: true }).waitFor();
+          // A saved answer closes the drawer.
+          await page.getByRole('dialog').waitFor({ state: 'hidden' });
+          // The saved message belongs to that answer, not the next drawer.
+          await listRow(page, otherQuestion)
+            .getByRole('button', { name: 'Open details' })
+            .click();
+          await page
+            .getByRole('dialog', { name: otherQuestion })
+            .getByText('Today', { exact: true })
+            .waitFor();
+          expect(await page.getByText(success, { exact: true }).count()).toBe(
+            0,
+          );
+          await page.keyboard.press('Escape');
+          await page.getByRole('dialog').waitFor({ state: 'hidden' });
           await page.reload();
-          await page.getByText('1 pending', { exact: true }).waitFor();
-          await page.getByRole('button', { name: otherQuestion }).waitFor();
-          expect(
-            await page
-              .getByRole('button', { name: unansweredQuestion })
-              .count(),
-          ).toBe(0);
+          await page.getByText('2 waiting', { exact: true }).waitFor();
+          await listRow(page, otherQuestion).waitFor();
+          expect(await listRow(page, unansweredQuestion).count()).toBe(0);
           await page.goto(`${origin}/ui/overview`);
           await page
             .getByText('1 question needs an answer', { exact: true })
@@ -206,18 +263,23 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
                 'Your answer could not be saved. The question list has been refreshed. Review your choices and try again.',
             })
             .waitFor();
-          await stalePage.getByText('1 pending', { exact: true }).waitFor();
-          await stalePage
-            .getByRole('button', { name: otherQuestion })
-            .waitFor();
-          expect(
-            await stalePage
-              .getByRole('button', { name: unansweredQuestion })
-              .count(),
-          ).toBe(0);
+          await stalePage.getByText('2 waiting', { exact: true }).waitFor();
+          await listRow(stalePage, otherQuestion).waitFor();
+          expect(await listRow(stalePage, unansweredQuestion).count()).toBe(0);
           expect(
             await stalePage.getByText(success, { exact: true }).count(),
           ).toBe(0);
+
+          // With the stuck item gone, its group shrinks to one quiet line.
+          await page.goto(path);
+          await listRow(page, 'Cedar hit an internal error')
+            .getByRole('button', { name: 'Dismiss' })
+            .click();
+          await page.getByText('1 waiting', { exact: true }).waitFor();
+          await page
+            .getByText('Nothing is stuck right now', { exact: true })
+            .waitFor();
+          await listRow(page, otherQuestion).waitFor();
 
           const [row] = await runtime.service.db
             .select()

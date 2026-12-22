@@ -1,0 +1,42 @@
+{
+  "accounting_since": "2026-12-22T16:06:29.738772+00:00",
+  "approval": {
+    "at": "2026-12-22T16:28:27.529371+00:00",
+    "by": "human-via-Claude",
+    "event": "toolu_011QdFgpp2BfEJitSY5ryu8m",
+    "hash": "98e48029769b19279a0fb1039803316b75ce1d793d612859cbd6c914da9ed172",
+    "login": "kl-ashirwad",
+    "plan_hash": "11d82968ed0c6857603ea13bc67ec0b16bcf686e",
+    "read_at": "2026-12-22T16:27:51.982585+00:00",
+    "round": 2,
+    "runtime": "claude",
+    "session": "514f626f-fdd6-41b9-9194-09ada9d3bc5e"
+  },
+  "doc": "plans/CONV-LIST-1.md",
+  "human_touches": 1,
+  "status": "approved",
+  "steps": [
+    {
+      "at": "2026-12-22T16:06:29.716031+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-22T16:25:31.867186+00:00",
+      "step": "read"
+    },
+    {
+      "at": "2026-12-22T16:27:52.051070+00:00",
+      "step": "read"
+    },
+    {
+      "at": "2026-12-22T16:28:28.210563+00:00",
+      "step": "approved"
+    }
+  ],
+  "title": "The Conversations list shows the chat app, workspace and AI employees for each conversation",
+  "touch_ids": [
+    "31e347fc0f632ac26fcb4a63"
+  ],
+  "touch_tracking": true,
+  "touches": 1
+}

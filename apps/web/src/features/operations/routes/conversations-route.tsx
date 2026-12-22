@@ -1,8 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import { Link, useNavigate, useSearch } from '@tanstack/react-router';
-import type { ColumnDef } from '@tanstack/react-table';
+import { useNavigate, useSearch } from '@tanstack/react-router';
 import { MessagesSquare, RefreshCw } from 'lucide-react';
-import { useMemo } from 'react';
 
 import { PageState } from '../../../ui/compositions/page-state';
 import { DataTable } from '../../../ui/compositions/data-table';
@@ -10,14 +8,13 @@ import { PageContainer } from '../../../ui/compositions/page-container';
 import { PageHeader } from '../../../ui/compositions/page-header';
 import { Panel } from '../../../ui/compositions/panel';
 import { SelectField } from '../../../ui/compositions/select-field';
-import { StatusBadge } from '../../../ui/compositions/status-badge';
 import {
   ConsoleSearch,
   useSearchDraft,
 } from '../../../ui/compositions/console-search';
 import { Button } from '../../../ui/primitives/button';
-import type { ChannelConversation } from '../../channel-accounts/channel-account-queries';
 import { conversationsQuery } from '../operations-queries';
+import { conversationColumns } from './conversation-columns';
 
 export function ConversationsRoute() {
   const search = useSearch({ from: '/conversations' });
@@ -33,57 +30,36 @@ export function ConversationsRoute() {
 
   const draft = useSearchDraft(search.q);
 
-  const columns = useMemo<ColumnDef<ChannelConversation>[]>(
-    () => [
-      {
-        id: 'title',
-        accessorFn: (item) => item.title || 'Untitled conversation',
-        header: 'Conversation',
-        cell: ({ row, getValue }) => (
-          <Link
-            className="grid min-h-9 content-center text-text no-underline hover:underline"
-            params={{ conversationId: row.original.id }}
-            to="/conversations/$conversationId"
-          >
-            <span className="font-medium wrap-anywhere">
-              {String(getValue())}
-            </span>
-          </Link>
-        ),
-      },
-      {
-        accessorKey: 'status',
-        header: 'Status',
-        cell: ({ getValue }) => <StatusBadge status={String(getValue())} />,
-      },
-      {
-        id: 'updated',
-        accessorFn: (item) => Date.parse(item.updatedAt),
-        header: 'Updated',
-        cell: ({ row }) => (
-          <time dateTime={row.original.updatedAt}>
-            {new Date(row.original.updatedAt).toLocaleString()}
-          </time>
-        ),
-      },
-    ],
-    [],
-  );
-
   return (
     <PageContainer>
       <PageHeader
         title="Conversations"
         description="Channels and chats Gantry can see."
         action={
-          <Button
-            variant="secondary"
-            disabled={conversations.isFetching}
-            onClick={() => void conversations.refetch()}
-          >
-            <RefreshCw size={16} aria-hidden="true" />
-            Refresh
-          </Button>
+          <div className="flex items-center gap-2">
+            <SelectField
+              size="compact"
+              label="Status"
+              value={search.status}
+              options={[
+                { label: 'All statuses', value: 'all' },
+                { label: 'Active', value: 'active' },
+                { label: 'Archived', value: 'archived' },
+                { label: 'Disabled', value: 'disabled' },
+              ]}
+              onValueChange={(status) =>
+                void navigate({ search: { ...search, status, page: 1 } })
+              }
+            />
+            <Button
+              variant="secondary"
+              disabled={conversations.isFetching}
+              onClick={() => void conversations.refetch()}
+            >
+              <RefreshCw size={16} aria-hidden="true" />
+              Refresh
+            </Button>
+          </div>
         }
       />
 
@@ -94,21 +70,6 @@ export function ConversationsRoute() {
         {...draft}
         onSubmit={(q) => void navigate({ search: { ...search, q, page: 1 } })}
       />
-      <div className="grid items-end gap-3 sm:max-w-52">
-        <SelectField
-          label="Status"
-          value={search.status}
-          options={[
-            { label: 'All statuses', value: 'all' },
-            { label: 'Active', value: 'active' },
-            { label: 'Archived', value: 'archived' },
-            { label: 'Disabled', value: 'disabled' },
-          ]}
-          onValueChange={(status) =>
-            void navigate({ search: { ...search, status, page: 1 } })
-          }
-        />
-      </div>
 
       {conversations.isPaused || conversations.isError ? (
         <PageState
@@ -138,7 +99,7 @@ export function ConversationsRoute() {
               conversations.isPending ? 'Loading conversations' : undefined
             }
             isBusy={conversations.isFetching}
-            columns={columns}
+            columns={conversationColumns}
             data={visible}
             emptyMessage={
               data.length

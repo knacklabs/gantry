@@ -564,6 +564,31 @@ describe('normalizeDeepAgentStream', () => {
     expect(visibleTextCount).toBe(1);
   });
 
+  it('marks the first text after a tool starts as a new text segment', async () => {
+    const frames: RunnerOutputFrame[] = [];
+    await normalizeDeepAgentStream({
+      events: asStream([
+        streamEvent('Let me look that up.'),
+        { event: 'on_tool_start', name: 'WebSearch', run_id: 'tool-run-1' },
+        { event: 'on_tool_end', name: 'WebSearch', run_id: 'tool-run-1' },
+        streamEvent('Here is the answer.'),
+      ]),
+      newSessionId: 'session-segments',
+      modelProfile: { maxInputTokens: 1000 },
+      emit: (frame) => frames.push(frame),
+    });
+
+    const textFrames = frames.filter(
+      (frame) => typeof frame.result === 'string',
+    );
+    expect(textFrames[0]).toMatchObject({ result: 'Let me look that up.' });
+    expect(textFrames[0]).not.toHaveProperty('newTextSegment');
+    expect(textFrames[1]).toMatchObject({
+      result: 'Here is the answer.',
+      newTextSegment: true,
+    });
+  });
+
   it('marks tool activity by name on each on_tool_start event', async () => {
     const toolStarts: string[] = [];
     await normalizeDeepAgentStream({

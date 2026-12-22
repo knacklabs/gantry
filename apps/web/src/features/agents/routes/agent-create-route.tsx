@@ -477,6 +477,7 @@ export function AgentCreateDialog({
               </div>
               <AgentSetupManager
                 agentId={agentId}
+                agentName={name}
                 formId="agent-sources-form"
                 kind="sources"
                 onSaved={() => continueFromStep('sources', 'capabilities')}
@@ -508,6 +509,7 @@ export function AgentCreateDialog({
               </div>
               <AgentSetupManager
                 agentId={agentId}
+                agentName={name}
                 formId="agent-capabilities-form"
                 kind="capabilities"
                 onSaved={() => continueFromStep('capabilities', 'account')}

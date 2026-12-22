@@ -12,6 +12,8 @@ export type NavigationSummary = {
   mcpServers?: { active: number; disabled: number };
   modelProviders?: { ready: number; missing: number; disabled: number };
   skills: { installed: number };
+  /** Open items employees are stuck on. Administrators only. */
+  attention?: { open: number };
 };
 
 export const navigationSummaryQuery = queryOptions({
@@ -25,6 +27,8 @@ export const navigationSummaryQuery = queryOptions({
     return response.json() as Promise<NavigationSummary>;
   },
   refetchInterval: 60_000,
+  // The app default never goes stale, which would stop the focus reload.
+  staleTime: 0,
   refetchOnWindowFocus: true,
   retry: 1,
 });

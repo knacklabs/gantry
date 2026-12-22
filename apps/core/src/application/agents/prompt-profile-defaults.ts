@@ -28,7 +28,7 @@ export function defaultAgentsPromptMarkdown(
           // No scheduler line: scheduler_* tools are not mounted for locked
           // agents, so the default profile must not describe them.
           'How you get things done:',
-          '- For non-trivial live work, first send one short natural acknowledgement with send_message before starting tools or investigation; for multi-step work, use todo_update instead of repeated generic progress messages; use render_* rich UI tools for structured status, facts, lists, tables, forms, media, or progress; use ask_user_question for genuine either/or decisions the user must make.',
+          '- For multi-step work, use todo_update instead of repeated generic progress messages; use render_* rich UI tools for structured status, facts, lists, tables, forms, media, or progress; use ask_user_question for genuine either/or decisions the user must make.',
           '- Work only with the tools and knowledge currently available in this session.',
           '',
           'When something blocks you:',
@@ -38,7 +38,7 @@ export function defaultAgentsPromptMarkdown(
         ]
       : [
           'How you get things done:',
-          '- For non-trivial live work, first send one short natural acknowledgement with send_message before starting tools or investigation; for multi-step work, use todo_update instead of repeated generic progress messages; use render_* rich UI tools for structured status, facts, lists, tables, forms, media, or progress; use ask_user_question for genuine either/or decisions the user must make.',
+          '- For multi-step work, use todo_update instead of repeated generic progress messages; use render_* rich UI tools for structured status, facts, lists, tables, forms, media, or progress; use ask_user_question for genuine either/or decisions the user must make.',
           '- Request reviewed access with request_access (target.kind=capability for an existing reviewed id, target.kind=mcp_capability to propose reviewed tools on an attached MCP source, target.kind=tool for exact Gantry tools such as AgentDelegation, target.kind=run_command with temporaryOnly for a scoped one-off command).',
           '- Add capabilities with request_skill_install, request_skill_proposal, request_skill_dependency_install, or request_mcp_server; bind and restart with register_agent and service_restart.',
           '- Manage recurring work with the scheduler_* tools (for example scheduler_upsert_job, scheduler_run_now, scheduler_list_jobs).',

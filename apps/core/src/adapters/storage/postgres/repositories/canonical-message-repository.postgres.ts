@@ -239,6 +239,8 @@ export class PostgresCanonicalMessageRepository {
         deliveryStatus: msg.delivery_status ?? null,
         deliveredAt: msg.delivered_at ?? null,
         deliveryError: msg.delivery_error ?? null,
+        workingNotes: msg.working_notes ?? null,
+        workingSteps: msg.working_steps?.length ? msg.working_steps : null,
       })
       .onConflictDoUpdate({
         target: pgSchema.messagesPostgres.id,
@@ -253,6 +255,9 @@ export class PostgresCanonicalMessageRepository {
           deliveryStatus: msg.delivery_status ?? null,
           deliveredAt: msg.delivered_at ?? null,
           deliveryError: msg.delivery_error ?? null,
+          // Like run_id, a later write without them keeps the saved ones.
+          workingNotes: sql`COALESCE(excluded.working_notes, ${pgSchema.messagesPostgres.workingNotes})`,
+          workingSteps: sql`COALESCE(excluded.working_steps, ${pgSchema.messagesPostgres.workingSteps})`,
         },
       })
       .returning({

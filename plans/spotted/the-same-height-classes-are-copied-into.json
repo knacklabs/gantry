@@ -1,0 +1,26 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/core/test/e2e/console-shell.postgres.e2e.test.ts\tThe Console shell test times out on waitForURL on the default branch too.",
+      "kind": "bug",
+      "path": "apps/core/test/e2e/console-shell.postgres.e2e.test.ts",
+      "line": 1,
+      "text": "The Console shell test times out on waitForURL on the default branch too.",
+      "from": "worker",
+      "item": "the-same-height-classes-are-copied-into",
+      "status": "open",
+      "closed_by": null
+    },
+    {
+      "key": "improve\tapps/web/src/app/app-shell.tsx\tThe theme and full-screen buttons still use md:size-[30px]; they can use md:size-(--top-bar-control).",
+      "kind": "improve",
+      "path": "apps/web/src/app/app-shell.tsx",
+      "line": 217,
+      "text": "The theme and full-screen buttons still use md:size-[30px]; they can use md:size-(--top-bar-control).",
+      "from": "worker",
+      "item": "the-same-height-classes-are-copied-into",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}

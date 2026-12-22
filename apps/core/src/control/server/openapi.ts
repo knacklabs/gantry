@@ -19,7 +19,6 @@ import { extensionOpenApiSchemas } from './openapi-schemas-extensions.js';
 import { llmOpenApiSchemas } from './openapi-schemas-llm.js';
 import { controlOpenApiSchemas } from './openapi-schemas-control.js';
 import { openApiSchemas } from './openapi-schemas.js';
-import { includeInactiveSchema } from './routes/provider-conversation-mappers.js';
 import {
   auditPageParameter,
   auditPageResponseSchema,
@@ -33,6 +32,8 @@ import {
 import { capacityOperation, capacityPath } from './routes/browser-capacity.js';
 import { guardrailsSchema } from './routes/browser-guardrails.js';
 import { questionAnswerSchema } from './routes/browser-questions.js';
+import { attentionOpenApiPaths } from './routes/browser-attention.js';
+import { conversationDirectoryOpenApiPaths } from './routes/browser-conversation-directory.js';
 import { onboardingOpenApiPaths } from './openapi-onboarding-routes.js';
 
 const routeDocs: RouteDoc[] = [
@@ -386,6 +387,8 @@ function buildPaths(): Record<string, Record<string, Record<string, unknown>>> {
         },
       },
     },
+    ...attentionOpenApiPaths,
+    ...conversationDirectoryOpenApiPaths,
     ...employeeDeletionOpenApiPaths,
     ...archiveOpenApiPaths,
     '/ui/api/agents/{agentId}/workflow-map': {
@@ -435,34 +438,6 @@ function buildPaths(): Record<string, Record<string, Record<string, unknown>>> {
           '404': response('Employee not found in this app.', {
             type: 'object',
           }),
-        },
-      },
-    },
-    '/ui/api/conversations': {
-      get: {
-        operationId: 'listBrowserConversations',
-        summary:
-          'List active conversations for the signed-in app. Include archived and disabled conversations on request.',
-        security: [{ browserSession: [] }, { hostedBrowserSession: [] }],
-        'x-gantry-required-scopes': ['conversations:read'],
-        parameters: [
-          {
-            name: 'includeInactive',
-            in: 'query',
-            schema: includeInactiveSchema.toJSONSchema(),
-          },
-        ],
-        responses: {
-          '200': response('Conversations in this app.', {
-            type: 'object',
-            required: ['conversations'],
-            properties: {
-              conversations: { type: 'array', items: { type: 'object' } },
-            },
-          }),
-          '400': response('Invalid filter.', { type: 'object' }),
-          '401': response('Sign in is required.', { type: 'object' }),
-          '403': response('Viewer access is required.', { type: 'object' }),
         },
       },
     },

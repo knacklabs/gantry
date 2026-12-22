@@ -26,7 +26,10 @@ import type {
   ToolCatalogItem,
   ToolId,
 } from '../../domain/tools/tools.js';
-import { ensureAgentToolCatalogItem } from '../../domain/tools/agent-tool-catalog-references.js';
+import {
+  activeBindingsToInactiveCapabilities,
+  ensureAgentToolCatalogItem,
+} from '../../domain/tools/agent-tool-catalog-references.js';
 import { isGantryFacadeExactToolRule } from '../../shared/agent-tool-references.js';
 import { validateDurableAccessRule } from '../../shared/durable-access-policy.js';
 import { isAdminMcpToolFullName } from '../../shared/admin-mcp-tools.js';
@@ -127,8 +130,18 @@ export async function replaceAgentAccessDocument(input: {
       skillRepository: input.repositories.skills,
       toolRepository: input.repositories.tools,
     });
+  const keptBindings = await activeBindingsToInactiveCapabilities({
+    repository: input.repositories.tools,
+    appId: input.appId,
+    bindings: toolBindings,
+  });
+  const keptToolIds = new Set<string>(
+    keptBindings.map((binding) => binding.toolId),
+  );
   const selectedToolReferences = resolveSelectedToolReferences(
-    input.capabilities,
+    input.capabilities.filter(
+      (capability) => !keptToolIds.has(`tool:capability:${capability.id}`),
+    ),
     semanticCapabilityDefinitions,
   );
   const capabilityToolIds = await Promise.all(
@@ -153,6 +166,7 @@ export async function replaceAgentAccessDocument(input: {
       agentId: input.agentId,
       toolIds: capabilityToolIds,
       existingBindings: toolBindings,
+      keptBindings,
       now: input.now,
     }),
     skillBindings: nextSkillBindings,
@@ -168,8 +182,11 @@ function nextCapabilityToolBindings(input: {
   agentId: AgentId;
   toolIds: ToolId[];
   existingBindings: AgentToolBinding[];
+  /** Bindings to switched-off catalog items: passed on as stored. */
+  keptBindings: AgentToolBinding[];
   now: string;
 }): AgentToolBinding[] {
+  const kept = new Set(input.keptBindings.map((binding) => binding.toolId));
   const existingByToolId = new Map(
     input.existingBindings.map((binding) => [binding.toolId, binding]),
   );
@@ -178,13 +195,16 @@ function nextCapabilityToolBindings(input: {
     ...input.existingBindings
       .filter(
         (binding) =>
-          binding.status === 'active' && !selected.has(binding.toolId),
+          binding.status === 'active' &&
+          !selected.has(binding.toolId) &&
+          !kept.has(binding.toolId),
       )
       .map((binding) => ({
         ...binding,
         status: 'disabled' as const,
         updatedAt: input.now,
       })),
+    ...input.keptBindings,
     ...input.toolIds.map((toolId) => {
       const existing = existingByToolId.get(toolId);
       return {

@@ -12,13 +12,17 @@ const headers = [
   [
     'interactions',
     'Waiting on you',
-    'Questions your employees need you to answer.',
+    'Questions your employees asked and work they are stuck on.',
   ],
   ['conversations', 'Conversations', 'Channels and chats Gantry can see.'],
   ['agents', 'Roster', 'Your AI employees and their status.'],
   ['skills', 'Skills', 'Skill packs your employees can use.'],
   ['roles', 'Role library', 'Reusable instructions for new employees.'],
-  ['people', 'People', 'People your employees talk to.'],
+  [
+    'people',
+    'People',
+    'The people your AI employees work with, and what each one can do.',
+  ],
   ['providers', 'Model providers', 'Model keys and which ones are ready.'],
   [
     'mcp-servers',
