@@ -16,6 +16,7 @@ import {
   startMcpTestServer,
   type McpTestServer,
 } from '../agent-e2e/fixtures/mcp-test-server.js';
+import { toasts, waitForToast } from '../harness/console-toasts.js';
 import {
   reserveControlPort,
   startTestControlServer,
@@ -347,27 +348,30 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
               await row.getByText('Eligible', { exact: true }).waitFor();
               await retry.click();
             }
-            if (scenario === 'lost') {
-              await picker
-                .getByRole('status')
-                .filter({ hasText: 'The selected AI employees are attached.' })
-                .waitFor();
-              await row.getByText('Attached', { exact: true }).waitFor();
-              expect(await retry.isVisible()).toBe(false);
-              await page.keyboard.press('Escape');
-            }
           }
           await picker.waitFor({ state: 'hidden' });
           await page
             .getByRole('link', { name: `Manage ${sourceName}` })
             .waitFor();
-          const receipt = page.getByRole('status').filter({
-            hasText: `${sourceName} connected.`,
-          });
-          await receipt.waitFor();
+          if (scenario !== 'skip') {
+            // The picker raises the attach toast itself, once, and a lost
+            // reply is confirmed by its recheck with no connection toast.
+            await waitForToast(page, 'Added to 1 employee', 'success');
+            expect(await toasts(page, 'Added to').count()).toBe(1);
+            expect(await toasts(page, "Can't reach Gantry").count()).toBe(0);
+          }
+          await waitForToast(page, `${sourceName} connected`, 'success');
+          expect(
+            await page
+              .locator('main')
+              .getByText(`${sourceName} connected`)
+              .count(),
+          ).toBe(0);
           await expect
             .poll(() =>
-              receipt.evaluate((status) => status === document.activeElement),
+              page
+                .getByRole('button', { name: 'Connect MCP server' })
+                .evaluate((button) => button === document.activeElement),
             )
             .toBe(true);
           const inventory = await page.request.get(`${origin}${inventoryPath}`);

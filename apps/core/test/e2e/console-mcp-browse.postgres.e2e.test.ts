@@ -10,6 +10,7 @@ import {
   startMcpTestServer,
   type McpTestServer,
 } from '../agent-e2e/fixtures/mcp-test-server.js';
+import { waitForToast } from '../harness/console-toasts.js';
 import {
   reserveControlPort,
   startTestControlServer,
@@ -182,7 +183,7 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
       await detail
         .getByRole('button', { name: 'Validate configuration' })
         .click();
-      await detail.getByText(/Configuration is valid/).waitFor();
+      await waitForToast(page, /Configuration is valid/, 'success');
 
       await detail.getByRole('button', { name: 'Disable server' }).click();
       await page
@@ -214,7 +215,10 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         .fill(fixture.url);
       await replacement.getByRole('checkbox', { name: 'get-sum' }).waitFor();
       await replacement.getByRole('button', { name: 'Connect server' }).click();
-      await page.getByText(/Replacement connected/).waitFor();
+      await waitForToast(page, 'Replacement connected', 'success');
+      expect(
+        await page.locator('main').getByText('Replacement connected').count(),
+      ).toBe(0);
       await page.getByRole('link', { name: 'Manage maple' }).waitFor();
       await cedarLink.click();
       await detail.getByText('Active', { exact: true }).waitFor();

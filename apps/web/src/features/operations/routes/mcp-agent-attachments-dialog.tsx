@@ -5,6 +5,8 @@ import {
   browserCsrfHeader,
   browserFetch,
 } from '../../../lib/auth/browser-auth';
+import { isReportedRequestError } from '../../../lib/auth/request-errors';
+import { notify } from '../../../ui/compositions/notify';
 import { Button } from '../../../ui/primitives/button';
 import {
   Dialog,
@@ -24,7 +26,7 @@ import {
 
 type AttachFeedback =
   | { kind: 'check'; message: string; failure: string }
-  | { kind: 'retry' | 'confirmed'; message: string };
+  | { kind: 'retry'; message: string };
 
 export function McpAgentAttachmentsDialog({
   children,
@@ -70,7 +72,14 @@ export function McpAgentAttachmentsDialog({
     ]);
   }
 
+  async function attached(count: number) {
+    notify.success(`Added to ${count} employee${count === 1 ? '' : 's'}`);
+    await onAttached(count);
+    close();
+  }
+
   async function checkAttachments(ids: string[], failure: string) {
+    let remaining: string[];
     try {
       await client.cancelQueries({ queryKey: mcpServerQuery.queryKey });
       const inventory = await client.fetchQuery({
@@ -81,18 +90,9 @@ export function McpAgentAttachmentsDialog({
       });
       const server = inventory.servers.find(({ id }) => id === serverId);
       if (!server) throw new Error('MCP server could not be loaded.');
-      const attached = new Set(server.bindings.map(({ agentId }) => agentId));
-      const remaining = ids.filter((id) => !attached.has(id));
-      await refreshEmployees(ids.filter((id) => attached.has(id)));
-      setSelected(new Set(remaining));
-      setFeedback(
-        remaining.length
-          ? { kind: 'retry', message: failure }
-          : {
-              kind: 'confirmed',
-              message: 'The selected AI employees are attached.',
-            },
-      );
+      const present = new Set(server.bindings.map(({ agentId }) => agentId));
+      remaining = ids.filter((id) => !present.has(id));
+      await refreshEmployees(ids.filter((id) => present.has(id)));
     } catch (error) {
       if (!(error instanceof Error)) throw error;
       setFeedback({
@@ -101,7 +101,14 @@ export function McpAgentAttachmentsDialog({
         message:
           'Attachment status could not be checked. Check your connection, then check attachments again.',
       });
+      return;
     }
+    if (remaining.length) {
+      setSelected(new Set(remaining));
+      setFeedback({ kind: 'retry', message: failure });
+      return;
+    }
+    await attached(ids.length);
   }
 
   async function attach() {
@@ -129,6 +136,8 @@ export function McpAgentAttachmentsDialog({
             },
             body: JSON.stringify({ agentIds: ids }),
           },
+          // A lost reply is rechecked below, so no "Can't reach Gantry" toast.
+          { reportNetworkFailure: false },
         );
         const result = (await response.json()) as {
           attached?: number;
@@ -146,6 +155,8 @@ export function McpAgentAttachmentsDialog({
         }
       } catch (error) {
         if (!(error instanceof Error)) throw error;
+        // The sign-in note or toast already told the user; nothing to recheck.
+        if (isReportedRequestError(error)) return;
       }
       if (gone) {
         setFeedback({ kind: 'retry', message: failure });
@@ -156,8 +167,7 @@ export function McpAgentAttachmentsDialog({
         return;
       }
       await refreshEmployees(ids);
-      await onAttached(count);
-      close();
+      await attached(count);
     } finally {
       setSaving(false);
     }
@@ -201,10 +211,7 @@ export function McpAgentAttachmentsDialog({
           {open ? (
             <McpEligibleAgentsPicker
               disabled={saving || needsCheck}
-              onToggle={(id) => {
-                if (feedback?.kind === 'confirmed') setFeedback(undefined);
-                toggle(id);
-              }}
+              onToggle={toggle}
               selected={selected}
               serverId={serverId}
             />
@@ -212,37 +219,28 @@ export function McpAgentAttachmentsDialog({
         </div>
         <DialogFooter layout="full">
           {feedback ? (
-            <p
-              className={
-                feedback.kind === 'confirmed'
-                  ? 'm-0 text-meta text-text'
-                  : 'm-0 text-meta text-danger'
-              }
-              role={feedback.kind === 'confirmed' ? 'status' : 'alert'}
-            >
+            <p className="m-0 text-meta text-danger" role="alert">
               {feedback.message}
             </p>
           ) : null}
           <div>
             <DialogClose asChild>
               <Button disabled={saving} variant="secondary">
-                {feedback?.kind === 'confirmed' ? 'Close' : 'Cancel'}
+                Cancel
               </Button>
             </DialogClose>
-            {feedback?.kind !== 'confirmed' ? (
-              <Button
-                disabled={saving || selected.size === 0}
-                onClick={() => void attach()}
-              >
-                {saving
-                  ? 'Saving…'
-                  : needsCheck
-                    ? 'Check attachments'
-                    : feedback?.kind === 'retry'
-                      ? 'Retry'
-                      : `Attach ${selected.size} AI employee${selected.size === 1 ? '' : 's'}`}
-              </Button>
-            ) : null}
+            <Button
+              disabled={saving || selected.size === 0}
+              onClick={() => void attach()}
+            >
+              {saving
+                ? 'Saving…'
+                : needsCheck
+                  ? 'Check attachments'
+                  : feedback?.kind === 'retry'
+                    ? 'Retry'
+                    : `Attach ${selected.size} AI employee${selected.size === 1 ? '' : 's'}`}
+            </Button>
           </div>
         </DialogFooter>
       </DialogContent>

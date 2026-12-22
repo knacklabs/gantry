@@ -10,6 +10,7 @@ import {
   AlertDialogTitle,
 } from '../../../ui/primitives/alert-dialog';
 import { ConfirmDialog } from '../../../ui/compositions/confirm-dialog';
+import { notify } from '../../../ui/compositions/notify';
 import { Badge } from '../../../ui/primitives/badge';
 import { Button } from '../../../ui/primitives/button';
 import { TabsContent } from '../../../ui/primitives/tabs';
@@ -22,7 +23,6 @@ export function McpServerOverview({
   feedback,
   onClearError,
   onDeleted,
-  onNotice,
   onReplace,
   onRequest,
   server,
@@ -32,7 +32,6 @@ export function McpServerOverview({
   feedback: ReactNode;
   onClearError: () => void;
   onDeleted: () => void;
-  onNotice: (notice: string) => void;
   onReplace: () => void;
   onRequest: (
     path: string,
@@ -58,13 +57,17 @@ export function McpServerOverview({
       );
       if (result === false) return;
       setConfirmation(undefined);
-      onNotice(
-        action === 'test'
-          ? result || 'Validation completed.'
-          : action === 'disable'
-            ? 'Server disabled.'
-            : 'Server reconnected. You can attach AI employees again.',
-      );
+      if (action === 'reconnect') {
+        notify.success(`${name} reconnected`, {
+          description: 'You can attach AI employees again.',
+        });
+      } else {
+        notify.success(
+          action === 'disable'
+            ? `${name} disabled`
+            : result || 'Validation completed',
+        );
+      }
     } finally {
       setPending(false);
     }

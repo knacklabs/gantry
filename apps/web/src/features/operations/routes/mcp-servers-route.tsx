@@ -8,6 +8,7 @@ import {
   PageHeader,
   PageHeaderActions,
 } from '../../../ui/compositions/page-header';
+import { notify } from '../../../ui/compositions/notify';
 import { PageState } from '../../../ui/compositions/page-state';
 import { SelectField } from '../../../ui/compositions/select-field';
 import { ConsoleSearch } from '../../../ui/compositions/console-search';
@@ -19,7 +20,6 @@ import {
   CardTitle,
 } from '../../../ui/primitives/card';
 import { mcpServerQuery, type McpServer } from '../operations-queries';
-import { McpConnectionReceipt } from './mcp-connection-receipt';
 import { ConnectMcpServerDialog } from './mcp-connect-server-dialog';
 import { McpServerDetail } from './mcp-server-detail';
 import { McpServerStatus, transportLabel } from './mcp-server-overview';
@@ -31,10 +31,6 @@ export function McpServersRoute() {
   const connectTrigger = useRef<HTMLButtonElement>(null);
   const [connectOpen, setConnectOpen] = useState(false);
   const [replacement, setReplacement] = useState<McpServer>();
-  const [receipt, setReceipt] = useState<{
-    message: string;
-    replacement?: McpServer;
-  }>();
 
   const servers = query.data?.servers ?? [];
   const canManage = query.data?.role === 'administrator';
@@ -48,6 +44,8 @@ export function McpServersRoute() {
         .includes(term),
   );
   const selected = servers.find((server) => server.id === search.server);
+  const focusConnect = () =>
+    window.requestAnimationFrame(() => connectTrigger.current?.focus());
 
   return (
     <PageContainer>
@@ -84,21 +82,6 @@ export function McpServersRoute() {
         title="MCP servers"
         description="Outside tools your employees can connect to."
       />
-      {receipt ? (
-        <McpConnectionReceipt
-          key={receipt.message}
-          message={receipt.message}
-          replacement={servers.find(
-            (server) => server.id === receipt.replacement?.id,
-          )}
-          onDisabled={() =>
-            setReceipt({
-              message:
-                'Old source disabled. The replacement remains connected.',
-            })
-          }
-        />
-      ) : null}
 
       <ConsoleSearch
         id="mcp-search"
@@ -185,7 +168,8 @@ export function McpServersRoute() {
             }
           }}
           onDeleted={(name) => {
-            setReceipt({ message: `${name} deleted.` });
+            notify.success(`${name} deleted`);
+            focusConnect();
             void navigate({
               search: (previous) => ({
                 ...previous,
@@ -213,22 +197,19 @@ export function McpServersRoute() {
         onConnected={(server) => {
           setConnectOpen(false);
           setReplacement(undefined);
-          setReceipt({
-            message: replacement
-              ? `Replacement connected. ${replacement.displayName ?? replacement.name} remains ${replacement.status} and keeps its attachments.`
-              : `${server.displayName ?? server.name} connected.`,
-            replacement,
-          });
+          notify.success(
+            replacement
+              ? 'Replacement connected'
+              : `${server.displayName ?? server.name} connected`,
+          );
+          focusConnect();
           void navigate({ search: {} });
         }}
         onOpenChange={(open) => {
           setConnectOpen(open);
           if (!open) {
             setReplacement(undefined);
-            if (!replacement)
-              window.requestAnimationFrame(() =>
-                connectTrigger.current?.focus(),
-              );
+            if (!replacement) focusConnect();
           }
         }}
       />

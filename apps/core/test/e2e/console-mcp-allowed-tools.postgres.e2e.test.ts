@@ -14,6 +14,7 @@ import {
 import { createServer, type ViteDevServer } from 'vite';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { waitForToast } from '../harness/console-toasts.js';
 import {
   startMcpTestServer,
   type McpTestServer,
@@ -194,7 +195,8 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         });
         await getSum.click();
         await detail.getByRole('button', { name: 'Save' }).click();
-        await detail.getByRole('status').filter({ hasText: 'saved' }).waitFor();
+        await waitForToast(page, 'Allowed tools saved', 'success');
+        expect(await detail.getByText('Allowed tools saved').count()).toBe(0);
 
         await page.reload();
         await page
@@ -350,7 +352,8 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
             .inputValue(),
         ).toBe('get-sum');
         await detail.getByRole('button', { name: 'Save' }).click();
-        await detail.getByRole('status').filter({ hasText: 'saved' }).waitFor();
+        await waitForToast(page, 'Allowed tools saved', 'success');
+        expect(await detail.getByText('Allowed tools saved').count()).toBe(0);
         const stored = await runtime.repositories.mcpServers.getServer(
           server.id as never,
         );
