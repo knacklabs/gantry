@@ -2,11 +2,15 @@
   "accounting_since": "2026-12-22T09:20:14.212333+00:00",
   "doc": "plans/SLACK-CREATE-GUIDE-1.md",
   "human_touches": 0,
-  "status": "planning",
+  "status": "read",
   "steps": [
     {
       "at": "2026-12-22T09:20:14.181042+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-22T09:38:10.725476+00:00",
+      "step": "read"
     }
   ],
   "title": "Connect Slack from Create AI employee with the same guided steps as onboarding",
