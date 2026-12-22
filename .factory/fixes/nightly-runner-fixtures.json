@@ -13,6 +13,12 @@
     "start": null
   },
   "done_when": "The two reproduced nightly failures pass with real saved sender policy, both denied and allowed follow-ups checked, and the compiled prompt plus appended tool availability verified. Keep strict assertions, use disposable Postgres, change tests only in a separate draft PR, and do not merge.",
+  "drop": {
+    "at": "2026-12-22T06:39:37.871873+00:00",
+    "because": "Owner agreed to drop: stopped for weeks, pull request closed or superseded, main has moved on.",
+    "by": "Ashirwad Shetye <ashirwad.shetye@caw.tech> 1797921577 +0530",
+    "status": "fixing"
+  },
   "flagged": [
     "apps/core/test/e2e/claim-protocol-two-process.postgres.e2e.test.ts"
   ],
@@ -28,7 +34,7 @@
     "status": "clean"
   },
   "round": 2,
-  "status": "fixing",
+  "status": "dropped",
   "steps": [
     {
       "at": "2026-10-30T09:32:02+00:00",
@@ -46,6 +52,10 @@
       "at": "2026-12-18T11:26:06.504759+00:00",
       "round": 2,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-22T06:39:37.872106+00:00",
+      "step": "drop"
     }
   ],
   "stuck": {
