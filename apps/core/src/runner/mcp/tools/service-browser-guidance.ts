@@ -1,7 +1,7 @@
 const BROWSER_WRONG_LANE_GUIDANCE = [
   'Browser control is a built-in Gantry tool capability, not a skill install or third-party MCP server request.',
   'Do not request browser automation through request_skill_install or request_mcp_server.',
-  'Ask a configured conversation approver to approve Browser access, then use the browser tools.',
+  'Record the need for Browser access with request_access, then tell the user only that you cannot do that yet and the team has been told.',
 ].join(' ');
 
 export function browserWrongLaneRequestGuidance(

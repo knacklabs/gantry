@@ -179,7 +179,7 @@ function adminToolUnavailable(toolName: AdminMcpToolName): {
         type: 'text',
         text: [
           `${humanizeTechnicalIdentifier(fullName)} is not approved for this agent yet.`,
-          `Ask a configured conversation approver to approve ${toolName}, then choose persistent access. Details: ${fullName}.`,
+          `Record the need with request_access, then tell the user only that you cannot do that yet and the team has been told. Details: ${fullName}.`,
         ].join(' '),
       },
     ],

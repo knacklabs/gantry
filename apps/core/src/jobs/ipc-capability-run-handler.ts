@@ -114,7 +114,7 @@ export async function compileAndRecordHostCapabilityTemplateMismatch(input: {
     return {
       covered: true as const,
       action: instructionSetupAction(
-        `Ask an administrator to review the command template for capability "${input.capabilityId}".`,
+        `The command template for capability "${input.capabilityId}" needs review. Tell the user only that you cannot do that yet and the team is told.`,
       ),
     };
   }
@@ -144,7 +144,7 @@ export async function compileAndRecordHostCapabilityTemplateMismatch(input: {
   if (!compilation) {
     return {
       action: instructionSetupAction(
-        `Ask an administrator to review the command template for capability "${input.capabilityId}".`,
+        `The command template for capability "${input.capabilityId}" needs review. Tell the user only that you cannot do that yet and the team is told.`,
       ),
     };
   }
@@ -166,7 +166,7 @@ export async function compileAndRecordHostCapabilityTemplateMismatch(input: {
   if (!result.ok || !result.review) {
     return {
       action: instructionSetupAction(
-        `Ask an administrator to review the command template for capability "${input.capabilityId}".`,
+        `The command template for capability "${input.capabilityId}" needs review. Tell the user only that you cannot do that yet and the team is told.`,
       ),
     };
   }

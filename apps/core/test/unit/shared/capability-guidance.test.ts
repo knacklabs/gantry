@@ -66,8 +66,10 @@ describe('capability guidance', () => {
   });
 
   it('keeps secrets out of chat in the proactive ladder', () => {
-    expect(PROACTIVE_RECOMMENDATION_GUIDANCE).toContain('Credential Center');
-    expect(PROACTIVE_RECOMMENDATION_GUIDANCE).toContain('never in chat');
+    expect(PROACTIVE_RECOMMENDATION_GUIDANCE).toContain('the team is told');
+    expect(PROACTIVE_RECOMMENDATION_GUIDANCE).toContain(
+      'secret value in the conversation',
+    );
     expect(PROACTIVE_RECOMMENDATION_GUIDANCE).toContain(
       'Never ask for or accept a secret value',
     );
