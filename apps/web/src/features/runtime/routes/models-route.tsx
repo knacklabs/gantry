@@ -141,7 +141,7 @@ function ModelTable({
                   key={model.id}
                 >
                   <TableCell
-                    className={`${modelCell} text-entity font-semibold text-text`}
+                    className={`${modelCell} text-entity font-medium text-text`}
                   >
                     {model.displayName}
                   </TableCell>
