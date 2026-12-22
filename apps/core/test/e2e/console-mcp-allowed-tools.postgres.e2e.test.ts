@@ -225,6 +225,14 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           /not approved/,
         );
         expect(await openItems()).toEqual([]);
+        // Save updated this server in place: no second server was created.
+        const stored = await runtime.repositories.mcpServers.listServers({
+          appId: appId as never,
+          limit: 500,
+        });
+        expect(
+          stored.filter((row) => row.name.startsWith('sum-tools')),
+        ).toHaveLength(1);
       } finally {
         await page.close();
       }
