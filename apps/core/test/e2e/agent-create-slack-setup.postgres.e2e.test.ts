@@ -32,13 +32,13 @@ function stubSlackApi() {
   );
 }
 
-type ConsoleRun = (input: {
-  page: Page;
-  origin: string;
-  runtime: PostgresIntegrationRuntime;
-}) => Promise<void>;
-
-function signedInConsole(run: ConsoleRun) {
+function signedInConsole(
+  run: (input: {
+    page: Page;
+    origin: string;
+    runtime: PostgresIntegrationRuntime;
+  }) => Promise<void>,
+) {
   vi.stubEnv('GANTRY_DATABASE_URL', process.env.GANTRY_TEST_DATABASE_URL!);
   vi.stubEnv('SECRET_ENCRYPTION_KEY', randomBytes(32).toString('base64'));
   vi.stubEnv('SECRET_ENCRYPTION_KEYRING_JSON', '');
@@ -91,8 +91,8 @@ function tokenAlert(page: Page, text: string) {
   return addAccountCard(page).getByRole('alert').filter({ hasText: text });
 }
 
-// Radix moves Escape from the create dialog to a new drawer a frame after the drawer
-// opens. No person presses Escape that fast, so wait two frames as a person would.
+// The create dialog keeps its Escape listener until it re-renders after the drawer
+// opens, about a frame. No person presses Escape that fast, so wait two frames.
 async function openDrawer(page: Page, trigger: string, title: string) {
   await page.getByRole('button', { name: trigger }).click();
   const drawer = page.getByRole('dialog', { name: title });

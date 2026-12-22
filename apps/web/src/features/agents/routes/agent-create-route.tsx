@@ -332,26 +332,6 @@ export function AgentCreateDialog({
       verifyApprovers.data?.verification.validUserIds ?? [],
       currentApproverIds(),
     );
-  const credentialFields = (
-    <>
-      {selectedProvider?.credentialKeys.map((key) => (
-        <TextField
-          id={`channel-credential-${key}`}
-          key={key}
-          label={formatCredentialLabel(key)}
-          placeholder="Enter value"
-          type="password"
-          value={credentials[key] ?? ''}
-          onChange={(event) =>
-            setCredentials((current) => ({
-              ...current,
-              [key]: event.target.value,
-            }))
-          }
-        />
-      ))}
-    </>
-  );
   const submitAccount = isSlack
     ? slackForm.handleSubmit(({ appToken, botToken }) =>
         saveAccount.mutate({
@@ -667,7 +647,22 @@ export function AgentCreateDialog({
                       />
                     </SlackAppSetup>
                   ) : (
-                    credentialFields
+                    selectedProvider?.credentialKeys.map((key) => (
+                      <TextField
+                        id={`channel-credential-${key}`}
+                        key={key}
+                        label={formatCredentialLabel(key)}
+                        placeholder="Enter value"
+                        type="password"
+                        value={credentials[key] ?? ''}
+                        onChange={(event) =>
+                          setCredentials((current) => ({
+                            ...current,
+                            [key]: event.target.value,
+                          }))
+                        }
+                      />
+                    ))
                   )}
                   {selectedProvider?.status === 'setup_only' ? (
                     <p className="m-0 rounded-md border border-status-attention/40 bg-status-attention-soft p-3 text-xs text-status-attention">
@@ -678,10 +673,10 @@ export function AgentCreateDialog({
                   <Button
                     disabled={
                       saveAccount.isPending ||
+                      !chosenProviderId ||
                       (isSlack
                         ? !slackForm.formState.isValid
-                        : !chosenProviderId ||
-                          (selectedProvider?.credentialKeys ?? []).some(
+                        : (selectedProvider?.credentialKeys ?? []).some(
                             (key) => !credentials[key]?.trim(),
                           ))
                     }
