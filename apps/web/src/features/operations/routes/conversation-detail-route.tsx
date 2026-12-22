@@ -9,13 +9,9 @@ import {
   PendingTitle,
 } from '../../../ui/compositions/page-header';
 import { PageState } from '../../../ui/compositions/page-state';
-import { Panel } from '../../../ui/compositions/panel';
 import { StatusBadge } from '../../../ui/compositions/status-badge';
-import { MessageSender } from '../components/message-sender';
-import {
-  conversationMessagesQuery,
-  conversationsQuery,
-} from '../operations-queries';
+import { ConversationMessages } from '../components/conversation-messages';
+import { conversationsQuery } from '../operations-queries';
 
 export function ConversationDetailRoute() {
   const { conversationId } = useParams({
@@ -25,10 +21,8 @@ export function ConversationDetailRoute() {
   const conversation = conversations.data?.find(
     (item) => item.id === conversationId,
   );
-  const messages = useQuery(conversationMessagesQuery(conversationId));
-  const loading = conversations.isPending || messages.isPending;
-  const unavailable =
-    conversations.isError || messages.isError || !conversation;
+  const loading = conversations.isPending;
+  const unavailable = conversations.isError || !conversation;
 
   return (
     <PageContainer className="wrap-anywhere">
@@ -63,46 +57,10 @@ export function ConversationDetailRoute() {
             description={`${conversation.kind} · Updated ${new Date(conversation.updatedAt).toLocaleString()}`}
             action={<StatusBadge status={conversation.status} />}
           />
-          <Panel
-            title="Recent messages"
-            description="Up to 50 messages, oldest first."
-          >
-            {messages.data.messages.length ? (
-              <div className="divide-y divide-border">
-                {messages.data.messages.map((message) => (
-                  <article className="grid gap-2 px-5 py-4" key={message.id}>
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <MessageSender
-                        kind={message.senderKind}
-                        name={
-                          message.senderKind === 'agent'
-                            ? (message.agentName ?? 'AI employee')
-                            : message.sender
-                        }
-                        approver={message.isApprover}
-                      />
-                      <time
-                        className="text-meta text-text-secondary tabular-nums"
-                        dateTime={message.createdAt}
-                      >
-                        {new Date(message.createdAt).toLocaleString()}
-                      </time>
-                    </div>
-                    <p className="m-0 max-w-prose text-sm leading-6 whitespace-pre-wrap text-text-secondary">
-                      {message.text || 'No displayable text'}
-                    </p>
-                  </article>
-                ))}
-              </div>
-            ) : (
-              <PageState
-                kind="empty"
-                icon={<MessagesSquare aria-hidden="true" />}
-                title="No messages yet"
-                description="New messages in this conversation will appear here."
-              />
-            )}
-          </Panel>
+          <ConversationMessages
+            key={conversationId}
+            conversationId={conversationId}
+          />
         </>
       )}
     </PageContainer>
