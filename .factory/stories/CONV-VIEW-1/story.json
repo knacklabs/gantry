@@ -1,0 +1,38 @@
+{
+  "accounting_since": "2026-12-22T12:26:55.406930+00:00",
+  "approval": {
+    "at": "2026-12-22T12:51:09.036457+00:00",
+    "by": "human-via-Claude",
+    "event": "toolu_01HSb6ENZgDdrK3jir7Rhist",
+    "hash": "8d82501c48a90d9e9e9e09622cc83f9de28b726e611d7b78388a8dfdf70f86d8",
+    "login": "kl-ashirwad",
+    "plan_hash": "ef57e8bd41babcd3e5d697266d42deb8f54e5b26",
+    "read_at": "2026-12-22T12:45:00.340310+00:00",
+    "round": 1,
+    "runtime": "claude",
+    "session": "514f626f-fdd6-41b9-9194-09ada9d3bc5e"
+  },
+  "doc": "plans/CONV-VIEW-1.md",
+  "human_touches": 1,
+  "status": "approved",
+  "steps": [
+    {
+      "at": "2026-12-22T12:26:55.382300+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-22T12:45:00.369011+00:00",
+      "step": "read"
+    },
+    {
+      "at": "2026-12-22T12:51:09.724062+00:00",
+      "step": "approved"
+    }
+  ],
+  "title": "Conversation messages fill the screen, can be searched, and show who sent each one",
+  "touch_ids": [
+    "de90d425a542627ebb9db199"
+  ],
+  "touch_tracking": true,
+  "touches": 1
+}

@@ -2763,7 +2763,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read the latest 50 messages in the selected conversation, oldest first. */
+        /**
+         * Read the latest 50 messages in the selected conversation, optionally within a date range, oldest first.
+         * @description Each message says whether the AI employee or a person sent it, and whether that person can approve in this conversation. Chat-app user ids are never returned. hasMore is true when the range holds more than the 50 messages returned.
+         */
         get: operations["listBrowserConversationMessages"];
         put?: never;
         post?: never;
@@ -11616,7 +11619,12 @@ export interface operations {
     };
     listBrowserConversationMessages: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only messages created at or after this ISO date-time. */
+                from?: string;
+                /** @description Only messages created before this ISO date-time. Must be after from. */
+                to?: string;
+            };
             header?: never;
             path: {
                 conversationId: string;
@@ -11635,13 +11643,19 @@ export interface operations {
                         messages: {
                             id: string;
                             sender: string;
+                            /** @enum {string} */
+                            senderKind: "agent" | "person";
+                            isApprover: boolean;
+                            agentName: string | null;
                             /** Format: date-time */
                             createdAt: string;
                             text: string;
                         }[];
+                        hasMore: boolean;
                     };
                 };
             };
+            400: components["responses"]["BadRequest"];
             /** @description Sign in is required. */
             401: {
                 headers: {

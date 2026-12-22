@@ -20,6 +20,8 @@ export type PeopleRolesFixture = {
   deletedEmployee: { id: string; name: string };
   workspaceName: string;
   channelName: string;
+  channelId: string;
+  directId: string;
   approver: { id: string; name: string };
   member: { id: string; name: string };
   hosted: { id: string; name: string };
@@ -227,6 +229,8 @@ export async function seedPeopleRoles(
     deletedEmployee: leaver,
     workspaceName,
     channelName,
+    channelId,
+    directId,
     approver,
     member,
     hosted,

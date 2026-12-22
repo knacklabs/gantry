@@ -63,17 +63,30 @@ export class ConversationControlService {
     return await this.deps.conversations.listThreads(conversation.id);
   }
 
+  /**
+   * The newest `limit` messages in the range, oldest first. Reads one extra
+   * so the caller can tell when the range holds more than it returns.
+   */
   async listRecentMessages(input: {
     appId: AppId;
     conversationId: ConversationId;
+    from?: string;
+    to?: string;
     limit: number;
-  }): Promise<Message[]> {
+  }): Promise<{ messages: Message[]; hasMore: boolean }> {
     const conversation = await this.get(input);
-    return await this.deps.messages.listRecentMessages({
+    const page = await this.deps.messages.listRecentMessages({
       appId: input.appId,
       conversationId: conversation.id,
-      limit: input.limit,
+      from: input.from,
+      to: input.to,
+      limit: input.limit + 1,
     });
+    const hasMore = page.length > input.limit;
+    return {
+      messages: hasMore ? page.slice(page.length - input.limit) : page,
+      hasMore,
+    };
   }
 
   async listMessages(input: {
