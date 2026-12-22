@@ -1,0 +1,21 @@
+{
+  "accounting_since": "2026-12-22T10:48:06.173248+00:00",
+  "branch": "task/SLACK-CREATE-GUIDE-1-T2",
+  "human_touches": 0,
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-22T09:44:14.561456+00:00",
+      "dependency": "SLACK-CREATE-GUIDE-1/T1",
+      "ended_at": "2026-12-22T10:17:08.180519+00:00",
+      "phase": "pre_start",
+      "step": "dependency wait",
+      "wait_id": "21e03f1c-104c-48b2-bb14-af3f6db056a0"
+    },
+    {
+      "at": "2026-12-22T10:48:06.149433+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true
+}
