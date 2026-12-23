@@ -1,0 +1,23 @@
+{
+  "accounting_since": "2026-12-23T05:33:54.115336+00:00",
+  "base": "89fdfa4dd61483346ca05d5096150b8800ed9b0f",
+  "branch": "fix/switching-tabs-while-scrolled-down-jumps",
+  "done_when": "On desktop and iPad widths, switching from a long tab to a short tab while scrolled down keeps the tab bar on screen and the page scroll stays where it was.",
+  "fix_kind": "ui",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "scope": [
+    "apps/core/test/e2e/console-employee-tabs.postgres.e2e.test.ts",
+    "apps/web/src/features/agents/detail/agent-detail-tabs.tsx"
+  ],
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-23T05:33:54.092319+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true,
+  "why": "Switching tabs while scrolled down jumps the page to the top because the new tab panel renders shorter for a moment, so the browser clamps the window scroll to 0."
+}
