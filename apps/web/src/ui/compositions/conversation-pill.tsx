@@ -56,6 +56,7 @@ export function ConversationPill({
         type="button"
         variant="outline"
         className="conversation-pill"
+        data-slot="conversation-pill"
         data-state={state}
         aria-pressed={selected}
         aria-describedby={

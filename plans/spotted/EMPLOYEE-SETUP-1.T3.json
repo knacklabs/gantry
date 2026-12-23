@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "key": "bug\tapps/core/src/config/settings/runtime-settings-parser.ts\tTwo accounts that discover and install the same Slack channel in one workspace leave settings that fail validation on every later write.",
+      "kind": "bug",
+      "path": "apps/core/src/config/settings/runtime-settings-parser.ts",
+      "line": 327,
+      "text": "Two accounts that discover and install the same Slack channel in one workspace leave settings that fail validation on every later write.",
+      "from": "worker",
+      "item": "EMPLOYEE-SETUP-1/T3",
+      "status": "open",
+      "closed_by": null
+    }
+  ]
+}
