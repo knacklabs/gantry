@@ -13,7 +13,7 @@
     "start": null
   },
   "human_touches": 0,
-  "round": 1,
+  "round": 2,
   "status": "working",
   "steps": [
     {
@@ -31,6 +31,11 @@
     {
       "at": "2026-12-23T04:52:36.095024+00:00",
       "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-23T07:21:32.670921+00:00",
+      "round": 2,
       "step": "resume"
     }
   ],
