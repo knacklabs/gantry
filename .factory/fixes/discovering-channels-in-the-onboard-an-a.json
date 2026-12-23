@@ -20,13 +20,13 @@
   "kind": "fix",
   "known": [],
   "review": {
-    "branch_diff": "3c7e86623e4c14e6071518db63d00b8e072ccf05b6a9a4691c37f03ece2c3f06",
-    "changed": "6aa4fd74cec5dbdf7cf2a8a25ecef7bbcfae6a23d68f2b7a05e9b7c9b5a0ed7b",
-    "commit": "0c25baaed0013e3e4aa377c249137e320be3cde6",
+    "branch_diff": "ef9b5adf244dfa401dd8dd607ff572a3d079a6bfe07a2fe0e08f9bf8e378af41",
+    "changed": "5329eb179930332659496e87b57d9c4735e776ae8d0ebe5b583345567b1a4425",
+    "commit": "0d3ea175d4e71b0f2b652fbf5f99d10bc240ae00",
     "dismissals": [],
     "finding_numbers": {},
     "findings": [],
-    "id": "08a51956-52de-4074-ae75-7f3dddad7032",
+    "id": "f0f5643a-0416-49c1-a747-9bffd58ce596",
     "last_finding_number": 0,
     "mechanical": true,
     "review_inputs": {
@@ -35,7 +35,7 @@
       "proof": "579458ae528780c0652d4128dd881ac867da5e97d5f878346e0cbc412f0ea517",
       "requirements": "78cc9a57d9cedeb3b3a4716e7ba358a51ef469ee0279e957ebb2921fa39884f5",
       "review_level": "P1",
-      "tests_workflows": "77e3d9d8c8b46d289e3ba4752f51c95e97a85da97d0bcd7dfd9d0fc88f71d860"
+      "tests_workflows": "45a50e709567e53a8b9920a24d25fdd65d2fa1a6917c6f436706e479c7d6a5fa"
     },
     "skipped": {
       "by": "Ashirwad Shetye",
@@ -51,7 +51,7 @@
     "apps/core/src/domain/ports/repositories.ts",
     "apps/core/test/integration/conversation-directory-browser.postgres.integration.test.ts"
   ],
-  "status": "fixing",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-23T05:42:15.180287+00:00",
@@ -80,6 +80,10 @@
       "at": "2026-12-23T06:09:32.289415+00:00",
       "round": 4,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-23T06:10:30.553475+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
