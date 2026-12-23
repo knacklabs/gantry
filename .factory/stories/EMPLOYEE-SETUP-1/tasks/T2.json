@@ -1,6 +1,17 @@
 {
   "accounting_since": "2026-12-23T04:52:25.114148+00:00",
   "branch": "task/EMPLOYEE-SETUP-1-T2",
+  "chat": {
+    "approval": null,
+    "claude": {
+      "id": "519f2b66-2b76-4375-9d34-dcdd7a5e2f3c",
+      "rounds": 0,
+      "start": "4083a50c122a15acd1e6468724a52b981d6c28b0"
+    },
+    "conversation": null,
+    "head": null,
+    "start": null
+  },
   "human_touches": 0,
   "round": 1,
   "status": "working",
