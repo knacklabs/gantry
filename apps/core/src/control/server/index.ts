@@ -41,8 +41,8 @@ import {
   getTriggerPattern,
   patchRuntimeModelDefaults,
   syncRuntimeSettingsFromProjection,
-  applySettingsRevisionWithMcpFenceRecovery,
   allowsOnboardingVerificationReply,
+  applySettingsRevisionWithMcpFenceRecovery,
 } from '../../config/index.js';
 import {
   resolveRuntimeSecurityPosture,
@@ -59,7 +59,7 @@ import {
 import { preflightModelProvider } from '../../adapters/llm/model-provider-preflight.js';
 import type { AppId } from '../../domain/app/app.js';
 import type { RuntimeLeasePort } from '../../domain/ports/runtime-lease.js';
-import { withSettingsProjectorLease } from '../../domain/ports/settings-projector-lease.js';
+import { createOnboardingSettingsApplier } from './onboarding-settings-applier.js';
 import { canAccessApp, makeAppGroup } from './app-identity.js';
 import {
   isValidControlId,
@@ -256,6 +256,11 @@ function unavailableControlSettingsImportPort(): ControlRouteContext['settingsIm
 
 export function startControlServer(input: {
   app: RuntimeApp;
+  /** Runs after onboarding saves settings, so new channels connect at once. */
+  onSettingsApplied?: (
+    previous: ReturnType<typeof getRuntimeSettingsForConfig>,
+    next: ReturnType<typeof getRuntimeSettingsForConfig>,
+  ) => Promise<void> | void;
   getBrowserStatus?: JobManagementServiceDeps['getBrowserStatus'];
   /** Built SPA directory. Defaults to the package's bundled `dist/ui`. */
   uiDistDir?: string;
@@ -395,6 +400,25 @@ export function startControlServer(input: {
     createId: randomUUID,
     stableHash: (input) => createHash('sha256').update(input).digest('hex'),
   });
+  const {
+    applyOnboardingSettings,
+    applyAfterOnboardingWrite,
+    wrapWorkspaceService,
+  } = createOnboardingSettingsApplier({
+    leases,
+    currentSettings: getRuntimeSettingsForConfig,
+    onSettingsApplied: input.onSettingsApplied,
+    runtimeHome: GANTRY_HOME,
+    storage: () => ({
+      ops: getRuntimeRepositories(),
+      repositories: getRuntimeStorage().repositories,
+      pool: getRuntimeStorage().service.pool,
+    }),
+    applyRevision: (
+      ...args: Parameters<typeof applySettingsRevisionWithMcpFenceRecovery>
+    ) => applySettingsRevisionWithMcpFenceRecovery(...args),
+    reloadRuntimeState: () => input.app.loadState(),
+  });
   const ctx: ControlRouteContext = {
     processTeamsActivity: input.processTeamsActivity,
     app: input.app,
@@ -448,7 +472,9 @@ export function startControlServer(input: {
     getModelDefaults: getRuntimeModelDefaults,
     patchModelDefaults: patchRuntimeModelDefaults,
     createOnboardingWorkspaceService: () =>
-      createOnboardingWorkspaceService(editOnboardingWorkspaceSettings),
+      wrapWorkspaceService(
+        createOnboardingWorkspaceService(editOnboardingWorkspaceSettings),
+      ),
     saveOnboardingAssignment: (context, choices) => {
       const storage = getRuntimeStorage();
       const secrets = createRepositoryRuntimeSecretProvider({
@@ -462,7 +488,9 @@ export function startControlServer(input: {
           editOnboardingAssignmentSettings,
           new RuntimeSecretConversationDiscovery(secrets),
         ),
-      ).save(context, choices);
+      )
+        .save(context, choices)
+        .then((result) => applyAfterOnboardingWrite(context.appId, result));
     },
     createOnboardingSetup: async (context, choices) =>
       new OnboardingSetupService(
@@ -539,41 +567,7 @@ export function startControlServer(input: {
           allowsOnboardingVerificationReply,
           ONBOARDING_CHANNEL_PROVIDER,
         ),
-        async (app) => {
-          const appId = app as AppId;
-          const storage = getRuntimeStorage();
-          const settingsRevisions = storage.repositories.settingsRevisions;
-          await withSettingsProjectorLease(leases, appId, async () => {
-            for (let attempt = 0; attempt < 4; attempt += 1) {
-              const revision =
-                await settingsRevisions.getLatestSettingsRevision(appId);
-              if (!revision) {
-                throw new Error(
-                  'No saved settings revision is available for onboarding.',
-                );
-              }
-              const applied = await applySettingsRevisionWithMcpFenceRecovery({
-                runtimeHome: GANTRY_HOME,
-                ops: getRuntimeRepositories(),
-                repositories: storage.repositories,
-                appId,
-                revision,
-                reloadRuntimeState: () => input.app.loadState(),
-                revisionMirror: {
-                  settingsRevisions,
-                  pool: storage.service.pool,
-                  createdBy: 'control-api:onboarding-projection',
-                },
-              });
-              const latest =
-                await settingsRevisions.getLatestSettingsRevision(appId);
-              if (latest && latest.revision <= applied.revision) return;
-            }
-            throw new Error(
-              'Settings kept changing while applying onboarding.',
-            );
-          });
-        },
+        (app) => applyOnboardingSettings(app as AppId),
       ),
     getSelectedAgentHarness: (agentFolder?: string) =>
       getSelectedAgentHarness(agentFolder),

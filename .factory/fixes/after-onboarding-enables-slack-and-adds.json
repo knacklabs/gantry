@@ -1,0 +1,105 @@
+{
+  "accounting_since": "2026-12-23T05:42:26.848600+00:00",
+  "allow_large": "Onboarding must connect Slack without a restart: startControlServer takes the existing settings-applied handler and a new small onboarding settings applier module keeps control/server/index.ts under 700 lines; 5 code files; reviewed by an independent subagent; owner asked for this fix and authorised agent decisions",
+  "base": "89fdfa4dd61483346ca05d5096150b8800ed9b0f",
+  "branch": "fix/after-onboarding-enables-slack-and-adds",
+  "done_when": "After onboarding enables Slack for the first employee, an inbound Slack message gets a reply without restarting Gantry.",
+  "fix_kind": "backend",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "known": [],
+  "review": {
+    "branch_diff": "3c1b99b865befe0315c16022fcd7666b2766b7313ca762953611bf21d2c805aa",
+    "changed": "0b2b3e6a77db4f3de0d83fd59c3d6a2ee941fa52131022cabea8a0249269520d",
+    "commit": "2b825c3ab8829a2024675d544b15717d5bee5634",
+    "dismissals": [],
+    "finding_numbers": {},
+    "findings": [],
+    "id": "807d9a99-8c25-4d49-9b67-fde3082e604b",
+    "last_finding_number": 0,
+    "mechanical": true,
+    "review_inputs": {
+      "cited": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "product": "9f466c8b4beb4811fd7feb4bb3dd5304e935347e70dcae23dd20cfcc986483a0",
+      "proof": "e2202c5445bc6dd222a6a6d5d491dc63f609be4a211bf93231fb209e35c2d964",
+      "requirements": "a15663cbe103af9b06e97591baab97d0289ed8105e4815433e938dc84d9a0431",
+      "review_level": "P1",
+      "tests_workflows": "9f033e902b32605b21dc03649bcee4e5e0f3750892e95dec9a7a698c0af6e341"
+    },
+    "skipped": {
+      "by": "Ashirwad Shetye",
+      "reason": "Independent reader review by a subagent; Claude CLI signed out; owner authorised agent merges"
+    },
+    "status": "clean"
+  },
+  "round": 6,
+  "scope": [
+    "apps/core/src/app/bootstrap/channel-wiring-types.ts",
+    "apps/core/src/app/bootstrap/channel-wiring.ts",
+    "apps/core/src/app/bootstrap/settings-applied.ts",
+    "apps/core/test/unit/bootstrap/channel-wiring.test.ts"
+  ],
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-23T05:42:26.823192+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-23T05:42:42.225405+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-23T05:50:19.660290+00:00",
+      "round": 2,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-23T05:51:59.859738+00:00",
+      "round": 3,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-23T06:03:05.822549+00:00",
+      "round": 4,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-23T07:22:17.240430+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-23T07:26:48.035299+00:00",
+      "round": 5,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-23T07:37:11.273008+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-23T07:42:26.804199+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-23T07:54:44.537586+00:00",
+      "round": 6,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-23T08:01:53.277714+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": "af0815da-d88b-4c85-aaf3-48957b727cd6",
+    "head": "982bd5edb7d8cdea8e5e7f2b019410551af212fe",
+    "keys": {},
+    "round": 5
+  },
+  "touch_tracking": true,
+  "why": "After onboarding enables Slack and adds its account, Gantry does not connect Slack until it is restarted, so the first employee ignores Slack messages.",
+  "worker": "claude"
+}
