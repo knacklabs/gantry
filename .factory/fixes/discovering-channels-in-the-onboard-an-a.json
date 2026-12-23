@@ -43,7 +43,7 @@
     },
     "status": "clean"
   },
-  "round": 3,
+  "round": 4,
   "scope": [
     "apps/core/src/adapters/storage/postgres/repositories/domain-repositories.postgres.ts",
     "apps/core/src/application/conversations/conversation-control-use-cases.ts",
@@ -51,7 +51,7 @@
     "apps/core/src/domain/ports/repositories.ts",
     "apps/core/test/integration/conversation-directory-browser.postgres.integration.test.ts"
   ],
-  "status": "waiting for checks",
+  "status": "fixing",
   "steps": [
     {
       "at": "2026-12-23T05:42:15.180287+00:00",
@@ -75,13 +75,18 @@
     {
       "at": "2026-12-23T06:04:20.731744+00:00",
       "step": "review"
+    },
+    {
+      "at": "2026-12-23T06:09:32.289415+00:00",
+      "round": 4,
+      "step": "resume"
     }
   ],
   "stuck": {
-    "close": null,
-    "head": "618cba184c3f6d12822e358cbd94262132d4ec1d",
+    "close": "f3f1fae4-21f3-478a-9569-ac2c9d0f0392",
+    "head": "6cb145436da883626b55b70c522c325648c42d60",
     "keys": {},
-    "round": null
+    "round": 3
   },
   "touch_tracking": true,
   "why": "Discovering channels in the Onboard an AI employee picker saves every channel as a conversation, so the Conversations page lists channels that no AI employee works in.",
