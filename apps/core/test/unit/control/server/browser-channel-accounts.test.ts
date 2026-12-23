@@ -133,31 +133,49 @@ async function browserDiscovery(
 }
 
 it('passes an explicit browser page through to Slack and returns joined markers and the cursor', async () => {
-  const fetch = vi.fn(
-    async (_url: string, _init?: RequestInit) =>
-      new Response(
-        JSON.stringify({
-          ok: true,
-          channels: [{ id: 'C12345678', name: 'general', is_member: false }],
-          response_metadata: { next_cursor: 'more' },
-        }),
+  const page = (channel: object, next: string) =>
+    new Response(
+      JSON.stringify({
+        ok: true,
+        channels: [channel],
+        response_metadata: { next_cursor: next },
+      }),
+    );
+  const fetch = vi
+    .fn(async (_url: string, _init?: RequestInit) =>
+      page({ id: 'C12345678', name: 'general', is_member: false }, 'more'),
+    )
+    .mockResolvedValueOnce(
+      page({ id: 'C12345678', name: 'general', is_member: false }, 'more'),
+    )
+    .mockResolvedValueOnce(
+      page(
+        { id: 'G12345678', name: 'ops', is_member: true, is_private: true },
+        'later',
       ),
-  );
+    );
   vi.stubGlobal('fetch', fetch);
   const result = await browserDiscovery({ cursor: 'page/one', limit: 2 });
   expect(result).toMatchObject({
     status: 200,
     body: {
-      nextCursor: 'more',
+      nextCursor: 'later',
       conversations: [
-        { providerAccountId: 'account/one', joined: false, title: 'general' },
+        {
+          providerAccountId: 'account/one',
+          joined: false,
+          isPrivate: false,
+          title: 'general',
+        },
+        { joined: true, isPrivate: true, title: 'ops' },
       ],
     },
   });
-  expect(fetch).toHaveBeenCalledOnce();
   expect(
-    new URL(String(fetch.mock.calls[0]?.[0])).searchParams.get('cursor'),
-  ).toBe('page/one');
+    fetch.mock.calls.map(([url]) =>
+      new URL(String(url)).searchParams.get('cursor'),
+    ),
+  ).toEqual(['page/one', 'more']);
 });
 
 it('rejects invalid browser pages before Slack and preserves typed empty and scope errors', async () => {
@@ -166,10 +184,11 @@ it('rejects invalid browser pages before Slack and preserves typed empty and sco
       new Response(JSON.stringify({ ok: true, channels: [] })),
   );
   vi.stubGlobal('fetch', fetch);
-  expect(await browserDiscovery({ limit: 0 })).toMatchObject({
-    status: 400,
-    body: { error: { code: 'INVALID_REQUEST' } },
-  });
+  for (const limit of [0, 101])
+    expect(await browserDiscovery({ limit })).toMatchObject({
+      status: 400,
+      body: { error: { code: 'INVALID_REQUEST' } },
+    });
   expect(fetch).not.toHaveBeenCalled();
   expect(await browserDiscovery({})).toMatchObject({
     status: 400,

@@ -6,6 +6,7 @@ import {
   OnboardingMembershipError,
   type OnboardingWorkspaceStore,
 } from '../../../../../application/onboarding/workspace-service.js';
+import { discoverConversationPages } from '../../../../../application/provider-conversations/discover-conversation-pages.js';
 import type {
   ProviderConversationDiscoveryPort,
   DiscoveredConversation,
@@ -206,7 +207,7 @@ export class PostgresOnboardingWorkspaceStore implements OnboardingWorkspaceStor
         });
       await accounts.saveProviderAccount(account);
       const discovery = this.createDiscovery(appId, secretRepository);
-      const page = await discoverPages(
+      const page = await discoverConversationPages(
         discovery,
         { providerAccount: account, limit: 100 },
         1,
@@ -269,7 +270,7 @@ export class PostgresOnboardingWorkspaceStore implements OnboardingWorkspaceStor
       account.appId,
       new PostgresCapabilitySecretRepository(this.db),
     );
-    const page = await discoverPages(
+    const page = await discoverConversationPages(
       discovery,
       {
         providerAccount: account,
@@ -338,29 +339,6 @@ export class PostgresOnboardingWorkspaceStore implements OnboardingWorkspaceStor
     });
   }
 }
-async function discoverPages(
-  discovery: ProviderConversationDiscoveryPort,
-  input: Parameters<ProviderConversationDiscoveryPort['discover']>[0],
-  minimumMatches: number,
-) {
-  const maxDiscoveryPages = 5;
-  const cursors = new Set<string>();
-  const items: DiscoveredConversation[] = [];
-  let nextCursor: string | null = input.cursor ?? null;
-  for (let pages = 0; pages < maxDiscoveryPages; pages++) {
-    if (nextCursor) cursors.add(nextCursor);
-    const page = await discovery.discover({
-      ...input,
-      cursor: nextCursor ?? undefined,
-    });
-    items.push(...page.items);
-    nextCursor = page.nextCursor;
-    if (nextCursor && cursors.has(nextCursor)) nextCursor = null;
-    if (items.length >= minimumMatches || !nextCursor) break;
-  }
-  return { items, nextCursor };
-}
-
 async function lockSetup(
   db: CanonicalDb,
   input: { setupId: string; appId: string },

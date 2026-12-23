@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { DiscoverProviderAccountRequestSchema } from '@gantry/contracts';
+import { z } from 'zod';
 import { getRuntimeStorage } from '../../../adapters/storage/postgres/runtime-store.js';
 import { createRepositoryRuntimeSecretProvider } from '../../../adapters/credentials/repository-runtime-secret-provider.js';
 import { DiscoverProviderConversationsService } from '../../../application/provider-conversations/provider-conversation-control-use-cases.js';
@@ -17,6 +17,17 @@ import {
   sendJson,
 } from '../http.js';
 import { browserConversationToResponse } from './provider-conversation-mappers.js';
+
+// The search box sends at most 80 characters, and the pill list asks for up to 100.
+const BrowserDiscoverRequestSchema = z.strictObject({
+  query: z
+    .string()
+    .max(80)
+    .transform((value) => value.trim().replace(/^#/, '').trimStart())
+    .optional(),
+  cursor: z.string().trim().min(1).max(2000).optional(),
+  limit: z.number().int().min(1).max(100).optional(),
+});
 
 function discoveryService(appId: AppId) {
   const { repositories } = getRuntimeStorage();
@@ -42,9 +53,7 @@ export async function discoverBrowserConversations(
   providerAccountId: ProviderAccountId,
 ): Promise<void> {
   try {
-    const parsed = DiscoverProviderAccountRequestSchema.safeParse(
-      await readJson(req),
-    );
+    const parsed = BrowserDiscoverRequestSchema.safeParse(await readJson(req));
     if (!parsed.success) {
       sendError(res, 400, 'INVALID_REQUEST', 'Invalid discovery request');
       return;
@@ -52,13 +61,16 @@ export async function discoverBrowserConversations(
     const page = await discoveryService(appId).execute({
       appId,
       providerAccountId,
-      ...parsed.data,
+      query: parsed.data.query || undefined,
+      cursor: parsed.data.cursor,
+      minimumMatches: parsed.data.limit ?? 100,
     });
     sendJson(res, 200, {
       nextCursor: page.nextCursor,
       conversations: page.items.map((item) => ({
         ...browserConversationToResponse(item),
         joined: item.joined,
+        isPrivate: item.isPrivate === true,
       })),
     });
   } catch (error) {

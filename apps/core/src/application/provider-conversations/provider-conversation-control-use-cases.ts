@@ -28,6 +28,7 @@ import type { Clock } from '../common/clock.js';
 import { ApplicationError } from '../common/application-error.js';
 import type { IdGenerator } from '../common/id-generator.js';
 import type { ProviderCatalogPort } from './provider-catalog-ports.js';
+import { discoverConversationPage } from './discover-conversation-pages.js';
 import {
   isForbiddenRuntimeSecretEnvName,
   normalizeRuntimeSecretRefString,
@@ -387,6 +388,7 @@ export class DiscoverProviderConversationsService {
     includeArchived?: boolean;
     limit?: number;
     cursor?: string;
+    minimumMatches?: number;
     providerMetadata?: Record<string, unknown>;
   }) {
     const providerAccount = await this.deps.providerAccounts.getProviderAccount(
@@ -399,20 +401,11 @@ export class DiscoverProviderConversationsService {
     if (providerAccount.status !== 'active') {
       throw new ApplicationError('CONFLICT', 'provider account is disabled');
     }
-    const discovered = await this.deps.discovery.discover({
+    const discovered = await discoverConversationPage(
+      this.deps.discovery,
       providerAccount,
-      query: input.query,
-      includeArchived: input.includeArchived,
-      limit: input.limit ?? 100,
-      cursor: input.cursor,
-      providerMetadata: input.providerMetadata,
-    });
-    if (discovered.items.length === 0 && !discovered.nextCursor) {
-      throw new ApplicationError(
-        'CONVERSATION_DISCOVERY_EMPTY',
-        'No conversations found. Invite the bot to a channel, then retry.',
-      );
-    }
+      input,
+    );
     const now = this.deps.clock.now();
     const conversations = [];
     for (const item of discovered.items) {
@@ -454,7 +447,11 @@ export class DiscoverProviderConversationsService {
         updatedAt: now,
       };
       await this.deps.conversations.saveConversation(conversation);
-      conversations.push({ ...conversation, joined: item.joined });
+      conversations.push({
+        ...conversation,
+        joined: item.joined,
+        isPrivate: item.isPrivate,
+      });
     }
     return { items: conversations, nextCursor: discovered.nextCursor };
   }

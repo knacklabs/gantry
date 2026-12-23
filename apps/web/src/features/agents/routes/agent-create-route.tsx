@@ -732,6 +732,8 @@ export function AgentCreateDialog({
                   <AgentConversationPicker
                     key={providerAccountId}
                     providerAccountId={providerAccountId}
+                    providerId={selectedAccount.providerId}
+                    employee={name.trim() || 'your employee'}
                     conversations={accountConversations}
                     selectedId={conversationId}
                     onSelect={(id) => {
