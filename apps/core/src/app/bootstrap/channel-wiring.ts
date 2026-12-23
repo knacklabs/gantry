@@ -763,6 +763,8 @@ export function createChannelWiring(
       durableInbound.clear();
       userQuestionResponder.clear();
     },
+    connectNewProviderAccounts: (settings) =>
+      connectEnabledChannels(settings, { providerInbound }),
     disconnectProviderAccounts: (ids) =>
       disconnectProviderAccountChannels({
         ids,
