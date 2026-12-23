@@ -3,6 +3,17 @@
   "allow_large": "Owner asked for the back button to be the same throughout the UI; one shared component used on 6 detail pages, each a one-line swap, plus the conversation header cleanup",
   "base": "31170d696f6836eca924b01076e8f270b97619b7",
   "branch": "fix/the-conversation-page-repeats-a-channel",
+  "chat": {
+    "approval": null,
+    "claude": {
+      "id": "2072ee85-c8c3-42d0-be4b-851b813477e8",
+      "rounds": 0,
+      "start": "177f558c49ce543ab86ac060114ce3644ea2f530"
+    },
+    "conversation": null,
+    "head": null,
+    "start": null
+  },
   "done_when": "On the conversation page at desktop and iPad width, only one outline back button to Conversations shows, with no updated line or Active pill, and the message panel starts higher because Date range sits above the search, while the other detail pages use the same shared back button.",
   "fix_kind": "ui",
   "fix_kind_explicit": true,
