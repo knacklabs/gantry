@@ -7,17 +7,30 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
+  "round": 1,
   "scope": [
     "apps/core/test/e2e/console-employee-tabs.postgres.e2e.test.ts",
     "apps/web/src/features/agents/detail/agent-detail-tabs.tsx"
   ],
-  "status": "started",
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-23T05:33:54.092319+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-23T05:34:04.783718+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
+  "stuck": {
+    "close": null,
+    "head": "881dc7170362875ea4412bdddd9f1ad3ae6a1860",
+    "keys": {},
+    "round": null
+  },
   "touch_tracking": true,
-  "why": "Switching tabs while scrolled down jumps the page to the top because the new tab panel renders shorter for a moment, so the browser clamps the window scroll to 0."
+  "why": "Switching tabs while scrolled down jumps the page to the top because the new tab panel renders shorter for a moment, so the browser clamps the window scroll to 0.",
+  "worker": "claude"
 }
