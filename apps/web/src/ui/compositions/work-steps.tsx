@@ -15,12 +15,6 @@ const statusLabel: Record<WorkStep['status'], string> = {
   unfinished: 'Not finished',
 };
 
-/** Saved labels carry the tool's internal prefixes ("Gantry Mcp list tools"); show the plain name. */
-function friendlyLabel(label: string) {
-  const plain = label.replace(/^Gantry\s+/i, '').replace(/^Mcp\s+/i, '');
-  return plain.charAt(0).toUpperCase() + plain.slice(1) || label;
-}
-
 /** The tools an AI employee used for a reply, one per line with a short status. */
 export function WorkSteps({ steps }: { steps: WorkStep[] }) {
   return (
@@ -35,7 +29,7 @@ export function WorkSteps({ steps }: { steps: WorkStep[] }) {
         <ul className="m-0 grid list-none gap-1 p-0">
           {steps.map((step, index) => (
             <li className="flex flex-wrap gap-x-2" key={index}>
-              <span>{friendlyLabel(step.label)}</span>
+              <span>{step.label}</span>
               <span className="font-medium text-text">
                 {statusLabel[step.status]}
               </span>
