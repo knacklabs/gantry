@@ -7,16 +7,29 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
+  "round": 1,
   "scope": [
     "package.json"
   ],
-  "status": "started",
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-23T03:14:54.611345+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-23T03:15:03.822927+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
+  "stuck": {
+    "close": null,
+    "head": "82a2eacc19e97ed8c0bf4d6bce9327e9532aa87c",
+    "keys": {},
+    "round": null
+  },
   "touch_tracking": true,
-  "why": "Trivy flags axios 1.20.0 with a high prototype pollution finding fixed in 1.21.0, and npm ls shows four packages pulling that version in, so every pull request's image check fails."
+  "why": "Trivy flags axios 1.20.0 with a high prototype pollution finding fixed in 1.21.0, and npm ls shows four packages pulling that version in, so every pull request's image check fails.",
+  "worker": "claude"
 }
