@@ -241,6 +241,9 @@ async function errorMessage(response: Response, fallback: string) {
 export const conversationsQuery = queryOptions({
   queryKey: operationsQueryKeys.conversations(),
   staleTime: 0,
+  // New chats show up while the page is open, so nobody has to reload.
+  refetchInterval: 15_000,
+  refetchOnWindowFocus: true,
   queryFn: async ({ signal }): Promise<ChannelConversation[]> => {
     const response = await browserFetch(
       '/ui/api/conversations?includeInactive=true',

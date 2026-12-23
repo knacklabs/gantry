@@ -62,12 +62,23 @@ export function ConversationsRoute() {
                 void navigate({ search: { ...search, status, page: 1 } })
               }
             />
+            {/* Stays enabled while the list reloads by itself, so keyboard focus is not lost. */}
             <Button
               variant="secondary"
-              disabled={conversations.isFetching}
-              onClick={() => void conversations.refetch()}
+              aria-busy={conversations.isFetching || undefined}
+              onClick={() =>
+                void conversations.refetch({ cancelRefetch: false })
+              }
             >
-              <RefreshCw size={16} aria-hidden="true" />
+              <RefreshCw
+                size={16}
+                aria-hidden="true"
+                className={
+                  conversations.isFetching
+                    ? 'motion-safe:animate-spin'
+                    : undefined
+                }
+              />
               Refresh
             </Button>
           </div>
