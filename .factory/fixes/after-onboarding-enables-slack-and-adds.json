@@ -7,19 +7,32 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
+  "round": 1,
   "scope": [
     "apps/core/src/app/bootstrap/channel-wiring-types.ts",
     "apps/core/src/app/bootstrap/channel-wiring.ts",
     "apps/core/src/app/bootstrap/settings-applied.ts",
     "apps/core/test/unit/bootstrap/channel-wiring.test.ts"
   ],
-  "status": "started",
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-23T05:42:26.823192+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-23T05:42:42.225405+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
+  "stuck": {
+    "close": null,
+    "head": "b300d8cee9d7781f0fcab704f92c37f45a74f857",
+    "keys": {},
+    "round": null
+  },
   "touch_tracking": true,
-  "why": "After onboarding enables Slack and adds its account, Gantry does not connect Slack until it is restarted, so the first employee ignores Slack messages."
+  "why": "After onboarding enables Slack and adds its account, Gantry does not connect Slack until it is restarted, so the first employee ignores Slack messages.",
+  "worker": "claude"
 }
