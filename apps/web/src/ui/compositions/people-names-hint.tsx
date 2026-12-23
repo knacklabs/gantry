@@ -1,13 +1,14 @@
 import { ExternalLink, Info, RefreshCw } from 'lucide-react';
-import { Button, buttonVariants } from '../../../../ui/primitives/button';
-import type { OnboardingNamesStatus } from '../../api';
+import { Button, buttonVariants } from '../primitives/button';
+import type { NamesStatus } from './person-label';
+import './person-picker.css';
 
 export function PeopleNamesHint({
   namesStatus,
   checkAgain,
   checking,
 }: {
-  namesStatus: OnboardingNamesStatus;
+  namesStatus: NamesStatus;
   checkAgain: () => void;
   checking: boolean;
 }) {
@@ -20,7 +21,7 @@ export function PeopleNamesHint({
   );
   if (namesStatus === 'unavailable')
     return (
-      <div className="assignment-join assignment-help" role="note">
+      <div className="people-note" role="note">
         Slack did not send names just now. {retry}
       </div>
     );
@@ -45,7 +46,7 @@ export function PeopleNamesHint({
           Click Reinstall to Workspace, then come back and press Check again.
         </li>
       </ol>
-      <div className="assignment-join">
+      <div className="people-hint-actions">
         <a
           className={buttonVariants({ variant: 'outline' })}
           target="_blank"

@@ -1,6 +1,7 @@
 import { queryOptions } from '@tanstack/react-query';
 
 import { browserCsrfHeader, browserFetch } from '../../lib/auth/browser-auth';
+import type { NamesStatus, Person } from '../../ui/compositions/person-label';
 
 export const channelAccountQueryKeys = {
   all: ['channel-accounts'] as const,
@@ -159,6 +160,19 @@ export function slackAppManifestQuery(agentId: string) {
   });
 }
 
+export async function loadConversationApprovers(
+  conversationId: string,
+  refresh = false,
+): Promise<{ approvers: Person[]; namesStatus: NamesStatus }> {
+  const response = await browserFetch(
+    `/ui/api/conversations/${encodeURIComponent(conversationId)}/approvers${refresh ? '?refresh=1' : ''}`,
+    { credentials: 'same-origin' },
+  );
+  if (!response.ok)
+    throw new Error('Conversation approvers could not be loaded.');
+  return response.json();
+}
+
 export function conversationApproversQuery(conversationId: string) {
   return queryOptions({
     queryKey: [
@@ -167,15 +181,7 @@ export function conversationApproversQuery(conversationId: string) {
       conversationId,
     ] as const,
     enabled: Boolean(conversationId),
-    queryFn: async (): Promise<{ approvers: string[] }> => {
-      const response = await browserFetch(
-        `/ui/api/conversations/${encodeURIComponent(conversationId)}/approvers`,
-        { credentials: 'same-origin' },
-      );
-      if (!response.ok)
-        throw new Error('Conversation approvers could not be loaded.');
-      return response.json() as Promise<{ approvers: string[] }>;
-    },
+    queryFn: () => loadConversationApprovers(conversationId),
   });
 }
 
@@ -202,17 +208,42 @@ export async function verifyConversationApprovers(
   return response.json();
 }
 
-export async function loadSlackConversationMembers(
+/** Carries the HTTP status so a caller can tell an unsupported provider from a failed one. */
+export class ConversationMembersError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+export async function loadConversationMembers(
   conversationId: string,
   cursor?: string | null,
-): Promise<{ members: string[]; nextCursor: string | null }> {
-  const params = new URLSearchParams({ limit: '100' });
+  signal?: AbortSignal,
+): Promise<{
+  members: Person[];
+  namesStatus: NamesStatus;
+  nextCursor: string | null;
+}> {
+  const params = new URLSearchParams({ limit: '50' });
   if (cursor) params.set('cursor', cursor);
-  const response = await browserFetch(
-    `/ui/api/conversations/${encodeURIComponent(conversationId)}/members?${params}`,
-    { credentials: 'same-origin' },
-  );
-  if (!response.ok) throw new Error('Slack members could not be loaded.');
+  let response: Response;
+  try {
+    response = await browserFetch(
+      `/ui/api/conversations/${encodeURIComponent(conversationId)}/members?${params}`,
+      { credentials: 'same-origin', signal },
+    );
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    throw new ConversationMembersError('Members could not be loaded.', 0);
+  }
+  if (!response.ok)
+    throw new ConversationMembersError(
+      'Members could not be loaded.',
+      response.status,
+    );
   return response.json();
 }
 

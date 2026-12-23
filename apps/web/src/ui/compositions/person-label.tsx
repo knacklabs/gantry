@@ -1,12 +1,21 @@
 import { UserRound } from 'lucide-react';
-import type { OnboardingPerson } from '@/features/onboarding/api';
 import { Avatar, AvatarFallback, AvatarImage } from '../primitives/avatar';
+import './person-picker.css';
 
-export function memberCode(id: string): OnboardingPerson {
+export interface Person {
+  externalUserId: string;
+  displayName: string;
+  handle?: string;
+  avatarUrl?: string;
+}
+
+export type NamesStatus = 'shown' | 'needs_permission' | 'unavailable';
+
+export function memberCode(id: string): Person {
   return { externalUserId: id, displayName: id };
 }
 
-export function matchesPerson(person: OnboardingPerson, search: string) {
+export function matchesPerson(person: Person, search: string) {
   const query = search.trim().toLowerCase();
   return (
     person.displayName.toLowerCase().includes(query) ||
@@ -16,13 +25,13 @@ export function matchesPerson(person: OnboardingPerson, search: string) {
   );
 }
 
-export function personName(person: OnboardingPerson) {
+export function personName(person: Person) {
   return person.displayName === person.externalUserId
     ? 'Slack member'
     : person.displayName;
 }
 
-export function personDetail(person: OnboardingPerson) {
+export function personDetail(person: Person) {
   if (person.displayName === person.externalUserId)
     return person.externalUserId;
   return person.handle && '@' + person.handle;
@@ -39,7 +48,7 @@ export function PersonAvatar({
   person,
   size = 'normal',
 }: {
-  person: OnboardingPerson;
+  person: Person;
   size?: 'normal' | 'small' | 'tiny';
 }) {
   const { displayName, externalUserId, avatarUrl } = person;
@@ -74,7 +83,7 @@ export function PersonLabel({
   detailId,
   id,
 }: {
-  person: OnboardingPerson;
+  person: Person;
   variant: 'stacked' | 'inline';
   detailId?: string;
   id?: string;

@@ -327,6 +327,25 @@ export class ConversationAdministrationService {
     return { members: people, namesStatus, nextCursor: page.nextCursor };
   }
 
+  async describeApprovers(input: {
+    appId: AppId;
+    conversationId: ConversationId;
+    refresh?: boolean;
+  }) {
+    const { conversation, providerAccount } =
+      await this.requireConversation(input);
+    const saved =
+      await this.repositories.conversations.listConversationApprovers(
+        conversation.id,
+      );
+    const { people, namesStatus } = await this.describeMembers({
+      providerAccount,
+      externalUserIds: saved.map((approver) => approver.externalUserId),
+      refresh: input.refresh,
+    });
+    return { approvers: people, namesStatus };
+  }
+
   async isControlApproverAllowed(input: {
     appId: AppId;
     providerId: ProviderId;

@@ -8,7 +8,6 @@ import {
   describeMessageSenders,
   loadMessageSenderContext,
 } from '../../../application/conversations/message-senders.js';
-import { ConversationAdministrationService } from '../../../application/provider-conversations/conversation-administration-service.js';
 import {
   ConversationInstallControlService,
   ProviderAccountControlService,
@@ -54,6 +53,7 @@ import {
 } from './browser-agent-channel-reads.js';
 import {
   createBrowserConversationAdministrationService,
+  sendBrowserConversationApprovers,
   sendBrowserConversationMembers,
 } from './browser-conversation-members.js';
 
@@ -290,18 +290,12 @@ export async function handleBrowserChannelAccountRoutes(
   }
   const approverSummaryMatch = pathname.match(CONVERSATION_APPROVERS_PATH);
   if (approverSummaryMatch && !approverSummaryMatch[2]) {
-    const conversationId = decodeURIComponent(
-      approverSummaryMatch[1]!,
-    ) as ConversationId;
-    try {
-      const summary = await new ConversationAdministrationService({
-        providerAccounts: storage.repositories.providerAccounts,
-        conversations: storage.repositories.conversations,
-      }).getAdminSummary({ appId, conversationId });
-      sendJson(res, 200, { approvers: summary.controlAllowlist.userIds });
-    } catch (error) {
-      if (!sendApplicationError(res, error)) throw error;
-    }
+    await sendBrowserConversationApprovers(
+      req,
+      res,
+      appId,
+      decodeURIComponent(approverSummaryMatch[1]!) as ConversationId,
+    );
     return true;
   }
   const membersMatch = pathname.match(CONVERSATION_MEMBERS_PATH);

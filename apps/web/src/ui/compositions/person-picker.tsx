@@ -1,6 +1,5 @@
-import { Check, ChevronDown, Search } from 'lucide-react';
+import { Check, ChevronDown, Search, UserPlus } from 'lucide-react';
 import { useEffect, useId, useState, type KeyboardEvent } from 'react';
-import type { OnboardingPerson } from '@/features/onboarding/api';
 import { Button } from '../primitives/button';
 import { Input } from '../primitives/input';
 import { Popover, PopoverContent, PopoverTrigger } from '../primitives/popover';
@@ -10,23 +9,12 @@ import {
   PersonLabel,
   personDetail,
   personName,
+  type Person,
 } from './person-label';
+import './person-picker.css';
 
-export function PersonPicker({
-  members,
-  value,
-  onChange,
-  more,
-  loadingMore,
-  loadMore,
-  pageCount,
-  error,
-  footer,
-  describedBy,
-}: {
-  members: OnboardingPerson[];
-  value?: OnboardingPerson;
-  onChange: (id: string) => void;
+type PickerProps = {
+  members: Person[];
   more: boolean;
   loadingMore: boolean;
   loadMore: () => void;
@@ -34,11 +22,35 @@ export function PersonPicker({
   error: string | null;
   footer?: string;
   describedBy: string;
-}) {
+} & (
+  | { mode: 'single'; value?: Person; onChange: (id: string) => void }
+  | {
+      mode: 'multiple';
+      /** People already in the row: shown ticked and cannot be picked again. */
+      taken: string[];
+      onAdd: (people: Person[]) => void;
+    }
+);
+
+export function PersonPicker(props: PickerProps) {
+  const {
+    members,
+    more,
+    loadingMore,
+    loadMore,
+    pageCount,
+    error,
+    footer,
+    describedBy,
+  } = props;
+  const multiple = props.mode === 'multiple';
+  const value = props.mode === 'single' ? props.value : undefined;
   const list = useId();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [index, setIndex] = useState(-1);
+  const [ticked, setTicked] = useState<string[]>([]);
+  const taken = props.mode === 'multiple' ? props.taken : [];
   const matches = members.filter((person) => matchesPerson(person, search));
   const active = matches[index] && list + '-' + index;
   const prompt = footer ? 'Search by member code' : 'Search by name or @name';
@@ -60,8 +72,27 @@ export function PersonPicker({
       document.getElementById(active)?.scrollIntoView({ block: 'nearest' });
   }, [open, active]);
 
-  function select(person: OnboardingPerson) {
-    onChange(person.externalUserId);
+  function select(person: Person) {
+    if (props.mode === 'single') {
+      props.onChange(person.externalUserId);
+      setOpen(false);
+      return;
+    }
+    const id = person.externalUserId;
+    if (taken.includes(id)) return;
+    setTicked((current) =>
+      current.includes(id)
+        ? current.filter((item) => item !== id)
+        : [...current, id],
+    );
+  }
+
+  function add() {
+    if (props.mode !== 'multiple' || !ticked.length) return;
+    const chosen = new Map(
+      members.map((person) => [person.externalUserId, person]),
+    );
+    props.onAdd(ticked.flatMap((id) => chosen.get(id) ?? []));
     setOpen(false);
   }
 
@@ -96,6 +127,7 @@ export function PersonPicker({
       onOpenChange={(next) => {
         setSearch('');
         setIndex(-1);
+        setTicked([]);
         setOpen(next);
       }}
     >
@@ -104,7 +136,8 @@ export function PersonPicker({
           type="button"
           variant="outline"
           role="combobox"
-          aria-label="Approver"
+          data-slot="person-picker"
+          aria-label={multiple ? 'Add approvers' : 'Approver'}
           aria-describedby={
             value ? list + '-value ' + describedBy : describedBy
           }
@@ -119,7 +152,12 @@ export function PersonPicker({
             }
           }}
         >
-          {value ? (
+          {multiple ? (
+            <>
+              <UserPlus size={16} aria-hidden="true" />
+              Add approvers
+            </>
+          ) : value ? (
             <>
               <PersonAvatar person={value} />
               <PersonLabel
@@ -135,7 +173,7 @@ export function PersonPicker({
         </Button>
       </PopoverTrigger>
       <PopoverContent
-        aria-label="Choose an approver"
+        aria-label={multiple ? 'Choose approvers' : 'Choose an approver'}
         className="person-picker"
         align="start"
       >
@@ -157,10 +195,18 @@ export function PersonPicker({
             }}
           />
         </div>
-        <div role="listbox" id={list} aria-label="Approvers">
+        <div
+          role="listbox"
+          id={list}
+          aria-label="Approvers"
+          aria-multiselectable={multiple || undefined}
+        >
           {matches.map((person, i) => {
-            const selected = person.externalUserId === value?.externalUserId;
             const id = list + '-' + i;
+            const state = multiple
+              ? taken.includes(person.externalUserId) ||
+                ticked.includes(person.externalUserId)
+              : person.externalUserId === value?.externalUserId;
             return (
               <button
                 type="button"
@@ -168,7 +214,12 @@ export function PersonPicker({
                 key={person.externalUserId}
                 id={id}
                 tabIndex={-1}
-                aria-selected={selected}
+                {...(multiple
+                  ? {
+                      'aria-checked': state,
+                      'aria-disabled': taken.includes(person.externalUserId),
+                    }
+                  : { 'aria-selected': state })}
                 aria-label={personName(person)}
                 aria-describedby={
                   personDetail(person) ? id + '-detail' : undefined
@@ -176,13 +227,18 @@ export function PersonPicker({
                 data-active={i === index}
                 onClick={() => select(person)}
               >
+                {multiple && (
+                  <span className="person-check" aria-hidden="true">
+                    {state && <Check size={12} />}
+                  </span>
+                )}
                 <PersonAvatar person={person} />
                 <PersonLabel
                   person={person}
                   variant="stacked"
                   detailId={id + '-detail'}
                 />
-                {selected && (
+                {!multiple && state && (
                   <Check size={14} aria-hidden="true" className="ml-auto" />
                 )}
               </button>
@@ -203,16 +259,28 @@ export function PersonPicker({
             {footer ??
               `${members.length} people · bots and apps are not listed`}
           </span>
-          {more && (
-            <Button
-              type="button"
-              variant="link"
-              disabled={loadingMore}
-              onClick={loadMore}
-            >
-              Show more
-            </Button>
-          )}
+          <span className="person-footer-actions">
+            {more && (
+              <Button
+                type="button"
+                variant="link"
+                disabled={loadingMore}
+                onClick={loadMore}
+              >
+                Show more
+              </Button>
+            )}
+            {multiple && (
+              <Button
+                type="button"
+                className="person-add"
+                disabled={!ticked.length}
+                onClick={add}
+              >
+                Add ({ticked.length})
+              </Button>
+            )}
+          </span>
         </div>
       </PopoverContent>
     </Popover>
