@@ -30,7 +30,13 @@ function matchesQuery(conversation: ChannelConversation, query: string) {
 export function ConversationsRoute() {
   const search = useSearch({ from: '/conversations' });
   const navigate = useNavigate({ from: '/conversations' });
-  const conversations = useQuery(conversationsQuery);
+  // Only this page reloads on a timer. The detail page and Overview share the
+  // query, and one failed background fetch there would unmount what is open.
+  const conversations = useQuery({
+    ...conversationsQuery,
+    refetchInterval: 15_000,
+    refetchOnWindowFocus: true,
+  });
   const { data = [] } = conversations;
   const query = search.q.toLowerCase();
   const visible = data.filter(
@@ -62,12 +68,23 @@ export function ConversationsRoute() {
                 void navigate({ search: { ...search, status, page: 1 } })
               }
             />
+            {/* Stays enabled while the list reloads by itself, so keyboard focus is not lost. */}
             <Button
               variant="secondary"
-              disabled={conversations.isFetching}
-              onClick={() => void conversations.refetch()}
+              aria-busy={conversations.isFetching || undefined}
+              onClick={() =>
+                void conversations.refetch({ cancelRefetch: false })
+              }
             >
-              <RefreshCw size={16} aria-hidden="true" />
+              <RefreshCw
+                size={16}
+                aria-hidden="true"
+                className={
+                  conversations.isFetching
+                    ? 'motion-safe:animate-spin'
+                    : undefined
+                }
+              />
               Refresh
             </Button>
           </div>
