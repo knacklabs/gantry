@@ -13,6 +13,8 @@
 - Where a provider cannot list its members, the Approvals step still accepts typed member IDs and checks them against the conversation, as decision 0156 requires.
 - Workspace onboarding and the dialog use the same shared pill list, search and person picker components.
 
+Design: none (no new screens; the owner asked for the dialog to reuse the existing workspace onboarding Assign Work pills and approver picker exactly, so those onboarding screens are the design, in the Roster, Tools and Onboarding design language)
+
 ## Why
 
 The dialog's conversation and approver controls differ from workspace onboarding and cannot reuse its endpoints as they are, because those endpoints require the onboarding setup of the workspace.
