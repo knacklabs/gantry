@@ -1,4 +1,4 @@
-import { and, asc, eq, ne } from 'drizzle-orm';
+import { and, asc, eq, exists, ne, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import * as pgSchema from '../schema/schema.js';
@@ -46,15 +46,30 @@ export async function listConversationEmployees(
   return byConversation;
 }
 
-/** Ids of the conversations that have at least one stored message. */
+/**
+ * Ids of the app's conversations that have at least one stored message.
+ * Probes each conversation through the conversation_id-led message indexes
+ * instead of scanning the whole messages table.
+ */
 export async function listConversationIdsWithMessages(
   db: Db,
   appId: string,
 ): Promise<Set<string>> {
+  const conversation = pgSchema.conversationsPostgres;
   const message = pgSchema.messagesPostgres;
   const rows = await db
-    .selectDistinct({ conversationId: message.conversationId })
-    .from(message)
-    .where(eq(message.appId, appId));
-  return new Set(rows.map((row) => row.conversationId));
+    .select({ id: conversation.id })
+    .from(conversation)
+    .where(
+      and(
+        eq(conversation.appId, appId),
+        exists(
+          db
+            .select({ one: sql`1` })
+            .from(message)
+            .where(eq(message.conversationId, conversation.id)),
+        ),
+      ),
+    );
+  return new Set(rows.map((row) => row.id));
 }
