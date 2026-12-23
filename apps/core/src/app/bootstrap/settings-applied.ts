@@ -6,7 +6,7 @@ import { sweepDeletedEmployeeBrowserProfiles } from '../../runtime/browser-profi
 export function createSettingsAppliedHandler(
   channelWiring: Pick<
     ChannelWiring,
-    'disconnectProviderAccounts' | 'connectNewProviderAccounts'
+    'disconnectProviderAccounts' | 'connectEnabledChannels'
   >,
   profileCleanup: Omit<
     Parameters<typeof sweepDeletedEmployeeBrowserProfiles>[0],
@@ -22,7 +22,7 @@ export function createSettingsAppliedHandler(
     // now so the first employee answers without a restart. A failed connect
     // (for example a bad token) is logged and retried on the next settings change.
     try {
-      await channelWiring.connectNewProviderAccounts(next);
+      await channelWiring.connectEnabledChannels(next);
     } catch (err) {
       logger.warn({ err }, 'Connecting newly enabled channels failed');
     }
