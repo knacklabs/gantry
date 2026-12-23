@@ -1,5 +1,6 @@
 {
   "accounting_since": "2026-12-23T05:42:03.055473+00:00",
+  "allow_large": "Conversations page auto refresh: conversations-route.tsx adds a 15 second refetch and keeps the existing Refresh button working; 2 code files; reviewed by an independent subagent; owner asked for this and authorised agent decisions",
   "base": "89fdfa4dd61483346ca05d5096150b8800ed9b0f",
   "branch": "fix/new-conversations-and-new-activity-only",
   "chat": {
