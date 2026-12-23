@@ -1,5 +1,6 @@
 import { CircleAlert, CircleCheck, Info, TriangleAlert } from 'lucide-react';
 
+import { cn } from '@/lib/utils';
 import { Toaster } from '../primitives/toast';
 
 const icon = 'size-4';
@@ -13,7 +14,11 @@ export function NotificationHost({
 }) {
   return (
     <Toaster
-      className={onboarding ? 'onboarding-notifications' : undefined}
+      // An open modal dialog sets pointer-events: none on the page. Toasts stay clickable above it.
+      className={cn(
+        'pointer-events-auto',
+        onboarding && 'onboarding-notifications',
+      )}
       theme={theme}
       position="bottom-right"
       closeButton
