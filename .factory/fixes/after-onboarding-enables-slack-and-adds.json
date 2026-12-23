@@ -1,0 +1,25 @@
+{
+  "accounting_since": "2026-12-23T05:42:26.848600+00:00",
+  "base": "89fdfa4dd61483346ca05d5096150b8800ed9b0f",
+  "branch": "fix/after-onboarding-enables-slack-and-adds",
+  "done_when": "After onboarding enables Slack for the first employee, an inbound Slack message gets a reply without restarting Gantry.",
+  "fix_kind": "backend",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "scope": [
+    "apps/core/src/app/bootstrap/channel-wiring-types.ts",
+    "apps/core/src/app/bootstrap/channel-wiring.ts",
+    "apps/core/src/app/bootstrap/settings-applied.ts",
+    "apps/core/test/unit/bootstrap/channel-wiring.test.ts"
+  ],
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-23T05:42:26.823192+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true,
+  "why": "After onboarding enables Slack and adds its account, Gantry does not connect Slack until it is restarted, so the first employee ignores Slack messages."
+}
