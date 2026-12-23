@@ -7,11 +7,36 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
+  "known": [],
+  "review": {
+    "branch_diff": "12238062ade42d24fe271b83a256ee7712ecd887b88ddebacb98d01a28ffa83b",
+    "changed": "18c1235903098baaedfc41654058ef7b73157209460ed433d4bd071ec5f5976f",
+    "commit": "24ed8d9118bed0197ff3d7a17bfbd6257a5f0a04",
+    "dismissals": [],
+    "finding_numbers": {},
+    "findings": [],
+    "id": "c063e685-3ac1-42a2-88b1-3bec580329b8",
+    "last_finding_number": 0,
+    "mechanical": true,
+    "review_inputs": {
+      "cited": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "product": "4fa871297134901e065fce73807d540db5282294027df33985b794bd3ab1158e",
+      "proof": "91ff9ff185cdd0b9ef060399d350a763ea1f64914a27e4c6cf8238f8398c4001",
+      "requirements": "ad0c270c38dbd83a7dcc6f59e3d991fb8b923896effb160642962869793f2af5",
+      "review_level": "P1",
+      "tests_workflows": "3eec2b166b40aa3448ab124803f38e9e8bbf82fb3cbd867518257a1e3e5adecb"
+    },
+    "skipped": {
+      "by": "Ashirwad Shetye",
+      "reason": "Independent reader review by a subagent; Claude CLI signed out; owner authorised agent merges"
+    },
+    "status": "clean"
+  },
   "round": 1,
   "scope": [
     "apps/web/src/styles.css"
   ],
-  "status": "working",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-23T11:10:05.618464+00:00",
@@ -21,6 +46,10 @@
       "at": "2026-12-23T11:10:17.148309+00:00",
       "round": 1,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-23T11:30:01.032621+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
