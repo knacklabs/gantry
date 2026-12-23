@@ -269,13 +269,14 @@ export function createChannelWiring(
     options?: { providerInbound?: boolean },
   ): Promise<void> {
     currentRuntimeSettings = runtimeSettings;
-    providerInbound = options?.providerInbound;
+    // Later calls (settings applied) keep the provider-inbound choice made at boot.
+    if (options) providerInbound = options.providerInbound;
     await connectEnabledProviderAccountChannels({
       providers: resolved.providerIds,
       appId: resolved.appId,
       runtimeSettings,
       channelOpts,
-      providerInbound: options?.providerInbound,
+      providerInbound,
       connectedChannels,
       connectedChannelLeases,
       inboundLeasePrefix: PROVIDER_INBOUND_LEASE_PREFIX,
