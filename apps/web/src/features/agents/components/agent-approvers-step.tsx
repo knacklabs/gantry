@@ -40,7 +40,7 @@ export function AgentApproversStep({
   return (
     <section className="grid gap-4">
       <div>
-        <h2 className="m-0 text-lg font-semibold">Approvals</h2>
+        <h2 className="m-0 text-lg font-medium">Approvals</h2>
         <p className="mt-1 mb-0 text-sm text-text-secondary">
           Choose the people who can approve risky actions in each conversation.
           Each conversation needs at least one approver.
@@ -98,7 +98,7 @@ function ApproverRow({
     >
       <h3
         id={`approver-row-${id}`}
-        className="m-0 flex min-w-0 items-center gap-2 text-sm font-semibold"
+        className="m-0 flex min-w-0 items-center gap-2 text-sm font-medium"
       >
         <ConversationKindIcon kind={conversation.kind} />
         <span className="truncate">{conversation.name}</span>
@@ -133,7 +133,7 @@ function ApproverRow({
           ))}
         </ul>
       ) : (
-        <p className="m-0 text-xs font-semibold text-danger" role="status">
+        <p className="m-0 text-xs font-medium text-danger" role="status">
           Needs an approver
         </p>
       )}
