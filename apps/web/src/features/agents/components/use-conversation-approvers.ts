@@ -3,7 +3,7 @@ import {
   useQueries,
   useQueryClient,
 } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import {
   channelAccountQueryKeys,
@@ -126,13 +126,22 @@ export function useConversationMembers(conversationId: string) {
     staleTime: Infinity,
     retry: false,
   });
-  const people: Person[] = [
-    ...new Map(
-      members.data?.pages
-        .flatMap((page) => page.members)
-        .map((person) => [person.externalUserId, person]),
-    ).values(),
-  ];
+  const pages = members.data?.pages;
+  const people = useMemo<Person[]>(
+    () => [
+      ...new Map(
+        pages
+          ?.flatMap((page) => page.members)
+          .map((person) => [person.externalUserId, person]),
+      ).values(),
+    ],
+    [pages],
+  );
+  const { fetchNextPage } = members;
+  const loadMore = useCallback(
+    () => void fetchNextPage({ cancelRefetch: false }),
+    [fetchNextPage],
+  );
   // A page can hold only apps, which are not listed, so keep reading.
   const emptyWithNextPage =
     !people.length && members.hasNextPage && !members.isError;
@@ -157,7 +166,7 @@ export function useConversationMembers(conversationId: string) {
     retry: () => void members.refetch(),
     more: members.hasNextPage,
     loadingMore: members.isFetchingNextPage,
-    loadMore: () => void members.fetchNextPage({ cancelRefetch: false }),
+    loadMore,
     pageCount: members.data?.pages.length ?? 0,
   };
 }

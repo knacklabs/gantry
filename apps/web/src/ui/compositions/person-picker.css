@@ -248,7 +248,7 @@
   max-width: 100%;
   min-width: 0;
   gap: 6px;
-  padding: 3px 4px 3px 4px;
+  padding: 3px 4px;
   background: var(--surface-muted);
   border: 1px solid var(--border-strong);
   border-radius: 9px;

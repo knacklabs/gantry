@@ -28,7 +28,7 @@ type PickerProps = {
       mode: 'multiple';
       /** People already in the row: shown ticked and cannot be picked again. */
       taken: string[];
-      onAdd: (people: Person[]) => void;
+      onAdd: (ids: string[]) => void;
     }
 );
 
@@ -89,10 +89,7 @@ export function PersonPicker(props: PickerProps) {
 
   function add() {
     if (props.mode !== 'multiple' || !ticked.length) return;
-    const chosen = new Map(
-      members.map((person) => [person.externalUserId, person]),
-    );
-    props.onAdd(ticked.flatMap((id) => chosen.get(id) ?? []));
+    props.onAdd(ticked);
     setOpen(false);
   }
 

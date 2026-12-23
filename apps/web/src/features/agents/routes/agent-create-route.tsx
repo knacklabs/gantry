@@ -135,8 +135,11 @@ export function AgentCreateDialog({
   const accounts = useQuery(channelAccountsQuery());
   const providers = useQuery(channelProvidersQuery());
   const conversations = useQuery(channelConversationsQuery());
+  // Reading approvers asks the chat app for names, so wait until the step needs them.
   const approvers = useConversationApprovers(
-    conversationId ? [conversationId] : [],
+    conversationId && (step === 'approvals' || step === 'review')
+      ? [conversationId]
+      : [],
   );
   const savedAgent = useQuery({
     ...agentDetailQuery(agentId ?? ''),

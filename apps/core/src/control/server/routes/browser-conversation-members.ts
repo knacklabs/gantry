@@ -26,6 +26,16 @@ function readPageFields(req: IncomingMessage, allowed: string[]) {
   return params;
 }
 
+export function readMemberPageLimit(params: URLSearchParams): number {
+  const limit = Number(params.get('limit') ?? 100);
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100)
+    throw new ApplicationError(
+      'INVALID_REQUEST',
+      'Choose a member page size between 1 and 100.',
+    );
+  return limit;
+}
+
 export async function sendBrowserConversationMembers(
   req: IncomingMessage,
   res: ServerResponse,
@@ -34,12 +44,7 @@ export async function sendBrowserConversationMembers(
 ): Promise<void> {
   try {
     const params = readPageFields(req, ['cursor', 'limit', 'refresh']);
-    const limit = Number(params.get('limit') ?? 100);
-    if (!Number.isInteger(limit) || limit < 1 || limit > 100)
-      throw new ApplicationError(
-        'INVALID_REQUEST',
-        'Choose a member page size between 1 and 100.',
-      );
+    const limit = readMemberPageLimit(params);
     const page = await createBrowserConversationAdministrationService(
       appId,
     ).listConversationMembers({

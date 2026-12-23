@@ -152,12 +152,7 @@ function ApproverRow({
           mode="multiple"
           members={members.people}
           taken={approvers.idsOf(id)}
-          onAdd={(people) =>
-            approvers.add(
-              id,
-              people.map((person) => person.externalUserId),
-            )
-          }
+          onAdd={(ids) => approvers.add(id, ids)}
           describedBy={helpId}
           more={members.more}
           loadingMore={members.loadingMore}
