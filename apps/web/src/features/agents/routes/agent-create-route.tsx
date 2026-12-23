@@ -17,6 +17,7 @@ import {
   browserCsrfHeader,
   browserFetch,
 } from '../../../lib/auth/browser-auth';
+import { notify } from '../../../ui/compositions/notify';
 import { ConsoleTitle } from '../../../ui/compositions/page-header';
 import { TextField } from '../../../ui/compositions/text-field';
 import { Button } from '../../../ui/primitives/button';
@@ -1149,11 +1150,9 @@ export function AgentCreateDialog({
                 disabled={finishSetup.isPending}
                 onClick={() => {
                   if (channelDeferred) {
-                    void navigate({
-                      to: '/agents/$agentId',
-                      params: { agentId },
-                      search: { tab: 'overview' },
-                    });
+                    // The employee is already saved; close wherever the dialog was opened.
+                    notify.success('Draft saved');
+                    onClose();
                     return;
                   }
                   finishSetup.mutate();
@@ -1162,9 +1161,11 @@ export function AgentCreateDialog({
                 {finishSetup.isPending
                   ? 'Saving installation…'
                   : channelDeferred
-                    ? 'Finish setup'
+                    ? 'Save draft'
                     : 'Save installation'}{' '}
-                <ArrowRight size={16} aria-hidden="true" />
+                {channelDeferred ? null : (
+                  <ArrowRight size={16} aria-hidden="true" />
+                )}
               </Button>
               {finishSetup.isError ? (
                 <span className="text-xs text-danger" role="alert">
