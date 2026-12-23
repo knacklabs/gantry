@@ -1,5 +1,6 @@
 {
   "accounting_since": "2026-12-23T05:42:15.203642+00:00",
+  "allow_large": "Adds one opt-in inUseOnly query flag to the browser conversations route so the Conversations page hides discovered channels with no employee; other callers unchanged; reviewed by an independent subagent; owner authorised agent decisions",
   "base": "89fdfa4dd61483346ca05d5096150b8800ed9b0f",
   "branch": "fix/discovering-channels-in-the-onboard-an-a",
   "chat": {
