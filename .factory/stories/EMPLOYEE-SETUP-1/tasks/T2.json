@@ -2,7 +2,8 @@
   "accounting_since": "2026-12-23T04:52:25.114148+00:00",
   "branch": "task/EMPLOYEE-SETUP-1-T2",
   "human_touches": 0,
-  "status": "started",
+  "round": 1,
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-23T03:31:13.954303+00:00",
@@ -15,7 +16,19 @@
     {
       "at": "2026-12-23T04:52:25.091593+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-23T04:52:36.095024+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
-  "touch_tracking": true
+  "stuck": {
+    "close": null,
+    "head": "e094e96a79918ac465a448bf5a64bebc7bccb61f",
+    "keys": {},
+    "round": null
+  },
+  "touch_tracking": true,
+  "worker": "claude"
 }
