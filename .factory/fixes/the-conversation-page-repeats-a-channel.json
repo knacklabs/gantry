@@ -1,11 +1,12 @@
 {
   "accounting_since": "2026-12-23T02:57:31.957289+00:00",
+  "allow_large": "Owner asked for the back button to be the same throughout the UI; one shared component used on 6 detail pages, each a one-line swap, plus the conversation header cleanup",
   "base": "31170d696f6836eca924b01076e8f270b97619b7",
   "branch": "fix/the-conversation-page-repeats-a-channel",
   "done_when": "On the conversation page at desktop and iPad width, only one outline back button to Conversations shows, with no updated line or Active pill, and the message panel starts higher because Date range sits above the search, while the other detail pages use the same shared back button.",
   "fix_kind": "ui",
   "fix_kind_explicit": true,
-  "human_touches": 0,
+  "human_touches": 1,
   "kind": "fix",
   "scope": [
     "apps/core/test/e2e/console-conversation-messages.postgres.e2e.test.ts",
@@ -25,21 +26,10 @@
       "step": "start"
     }
   ],
-  "stop": {
-    "at": "2026-12-23T02:57:31.019494+00:00",
-    "predicted_files": [
-      "apps/web/src/features/agents/detail/agent-detail-header.tsx",
-      "apps/web/src/features/channel-accounts/routes/channel-account-detail-route.tsx",
-      "apps/web/src/features/chat/routes/chat-detail-route.tsx",
-      "apps/web/src/features/operations/components/conversation-messages.tsx",
-      "apps/web/src/features/operations/routes/conversation-detail-route.tsx",
-      "apps/web/src/features/people/routes/person-detail-route.tsx",
-      "apps/web/src/features/runtime/routes/job-detail-route.tsx",
-      "apps/web/src/ui/compositions/back-link.tsx"
-    ],
-    "question": "Allow this fix to change 8 code files: apps/web/src/features/agents/detail/agent-detail-header.tsx, apps/web/src/features/channel-accounts/routes/channel-account-detail-route.tsx, apps/web/src/features/chat/routes/chat-detail-route.tsx, apps/web/src/features/operations/components/conversation-messages.tsx, apps/web/src/features/operations/routes/conversation-detail-route.tsx, apps/web/src/features/people/routes/person-detail-route.tsx, apps/web/src/features/runtime/routes/job-detail-route.tsx, apps/web/src/ui/compositions/back-link.tsx?",
-    "wait_id": "9db2de00-cdb6-42b7-9a11-2fc778b974e5"
-  },
+  "touch_ids": [
+    "74c1f3319784653b49347163"
+  ],
   "touch_tracking": true,
+  "touches": 1,
   "why": "The conversation page repeats a \"channel \u00b7 Updated <date>\" line and an Active status pill that add nothing, the Date range control sits below the search and pushes messages down, and each detail page builds its own back link in a different style instead of the Roster outline button in agent-detail-header.tsx."
 }
