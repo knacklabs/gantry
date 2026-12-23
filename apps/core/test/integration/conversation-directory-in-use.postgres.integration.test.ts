@@ -26,13 +26,6 @@ import { seedPeopleRoles } from '../harness/people-roles-seed.js';
 const maybeDescribe = hasPostgresIntegrationDatabase ? describe : describe.skip;
 const APP_ID = 'default' as AppId;
 
-type ListedConversation = {
-  id: string;
-  chatApp: { id: string; label: string } | null;
-  workspace: string | null;
-  employees: { name: string }[];
-};
-
 maybeDescribe('Conversation directory (Postgres)', () => {
   let runtime: PostgresIntegrationRuntime;
   let server: Server;
