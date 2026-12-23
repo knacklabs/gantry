@@ -276,7 +276,7 @@ export function createChannelWiring(
       appId: resolved.appId,
       runtimeSettings,
       channelOpts,
-      providerInbound: options?.providerInbound,
+      providerInbound,
       connectedChannels,
       connectedChannelLeases,
       inboundLeasePrefix: PROVIDER_INBOUND_LEASE_PREFIX,
