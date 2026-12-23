@@ -1,0 +1,99 @@
+{
+  "accounting_since": "2026-12-23T05:42:15.203642+00:00",
+  "allow_large": "Adds one opt-in inUseOnly query flag to the browser conversations route so the Conversations page hides discovered channels with no employee; other callers unchanged; reviewed by an independent subagent; owner authorised agent decisions",
+  "base": "89fdfa4dd61483346ca05d5096150b8800ed9b0f",
+  "branch": "fix/discovering-channels-in-the-onboard-an-a",
+  "chat": {
+    "approval": null,
+    "claude": {
+      "id": "df2d7078-e525-4044-ac13-68126f3527b8",
+      "rounds": 0,
+      "start": "c4349b61cda95c88fb3ed8ca0e38e2c2574978df"
+    },
+    "conversation": null,
+    "head": null,
+    "start": null
+  },
+  "done_when": "The Conversations page lists only conversations with an installed AI employee or stored message history, proven by a Postgres integration test that hides a discovered channel with no employee.",
+  "fix_kind": "backend",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "known": [],
+  "review": {
+    "branch_diff": "ef9b5adf244dfa401dd8dd607ff572a3d079a6bfe07a2fe0e08f9bf8e378af41",
+    "changed": "5329eb179930332659496e87b57d9c4735e776ae8d0ebe5b583345567b1a4425",
+    "commit": "0d3ea175d4e71b0f2b652fbf5f99d10bc240ae00",
+    "dismissals": [],
+    "finding_numbers": {},
+    "findings": [],
+    "id": "f0f5643a-0416-49c1-a747-9bffd58ce596",
+    "last_finding_number": 0,
+    "mechanical": true,
+    "review_inputs": {
+      "cited": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "product": "a7b8a2c5478272e402c2ee883555f9937e69321f27ddc539a296b688d478b586",
+      "proof": "579458ae528780c0652d4128dd881ac867da5e97d5f878346e0cbc412f0ea517",
+      "requirements": "78cc9a57d9cedeb3b3a4716e7ba358a51ef469ee0279e957ebb2921fa39884f5",
+      "review_level": "P1",
+      "tests_workflows": "45a50e709567e53a8b9920a24d25fdd65d2fa1a6917c6f436706e479c7d6a5fa"
+    },
+    "skipped": {
+      "by": "Ashirwad Shetye",
+      "reason": "Independent reader review by a subagent; Claude CLI signed out; owner authorised agent merges"
+    },
+    "status": "clean"
+  },
+  "round": 4,
+  "scope": [
+    "apps/core/src/adapters/storage/postgres/repositories/domain-repositories.postgres.ts",
+    "apps/core/src/application/conversations/conversation-control-use-cases.ts",
+    "apps/core/src/control/server/routes/browser-conversation-directory.ts",
+    "apps/core/src/domain/ports/repositories.ts",
+    "apps/core/test/integration/conversation-directory-browser.postgres.integration.test.ts"
+  ],
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-23T05:42:15.180287+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-23T05:42:27.452230+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-23T05:42:39.586746+00:00",
+      "round": 2,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-23T05:48:25.144626+00:00",
+      "round": 3,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-23T06:04:20.731744+00:00",
+      "step": "review"
+    },
+    {
+      "at": "2026-12-23T06:09:32.289415+00:00",
+      "round": 4,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-23T06:10:30.553475+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": "f3f1fae4-21f3-478a-9569-ac2c9d0f0392",
+    "head": "6cb145436da883626b55b70c522c325648c42d60",
+    "keys": {},
+    "round": 3
+  },
+  "touch_tracking": true,
+  "why": "Discovering channels in the Onboard an AI employee picker saves every channel as a conversation, so the Conversations page lists channels that no AI employee works in.",
+  "worker": "claude"
+}
