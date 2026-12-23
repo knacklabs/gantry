@@ -372,6 +372,8 @@ export interface ChannelWiring {
   }) => Promise<PrincipalRef | null>;
   disconnectChannels: () => Promise<void>;
   disconnectProviderAccounts: (ids: readonly string[]) => Promise<void>;
+  /** Connect providers/accounts newly enabled in applied settings; connected ones stay. */
+  connectNewProviderAccounts: (settings: RuntimeSettings) => Promise<void>;
 }
 
 export type {
