@@ -1,9 +1,17 @@
 import { Hash, LoaderCircle, LockKeyhole, MessageCircle } from 'lucide-react';
 import { useId, type ComponentProps } from 'react';
 
-import { Button } from '../../../ui/primitives/button';
-import { Skeleton } from '../../../ui/primitives/skeleton';
-import type { Selection } from './use-join-channels';
+import { Button } from '../primitives/button';
+import { Skeleton } from '../primitives/skeleton';
+
+/** A conversation a person can pick, from any chat provider. */
+export type ConversationChoice = {
+  id: string;
+  name: string;
+  joined: boolean;
+  kind: 'direct' | 'group' | 'channel';
+  isPrivate?: boolean;
+};
 
 const labels = {
   idle: '',
@@ -13,27 +21,32 @@ const labels = {
   failed: 'Failed',
 };
 
-export function ChannelPill({
-  channel,
+export type ConversationPillState = keyof typeof labels;
+
+/** The id of the invite tip a waiting pill points to. */
+export const INVITE_TIP_ID = 'invite-tip';
+
+export function ConversationPill({
+  choice,
   state,
   selected,
   failure,
   ...props
 }: ComponentProps<typeof Button> & {
-  channel: Selection;
+  choice: ConversationChoice;
   failure?: string;
-  state: keyof typeof labels;
+  state: ConversationPillState;
   selected: boolean;
 }) {
   const description = useId();
   const [Icon, typeLabel] =
-    channel.kind === 'direct'
+    choice.kind === 'direct'
       ? ([MessageCircle, 'Direct message'] as const)
-      : channel.kind === 'group'
+      : choice.kind === 'group'
         ? ([LockKeyhole, 'Group conversation'] as const)
-        : channel.isPrivate === undefined
+        : choice.isPrivate === undefined
           ? ([Hash, 'Channel'] as const)
-          : channel.isPrivate
+          : choice.isPrivate
             ? ([LockKeyhole, 'Private channel'] as const)
             : ([Hash, 'Public channel'] as const);
   return (
@@ -42,30 +55,32 @@ export function ChannelPill({
         {...props}
         type="button"
         variant="outline"
-        className="channel-pill"
+        className="conversation-pill"
         data-state={state}
         aria-pressed={selected}
         aria-describedby={
           failure
             ? description
             : state === 'needs-invite'
-              ? 'invite-tip'
+              ? INVITE_TIP_ID
               : undefined
         }
       >
         <Icon aria-hidden="true" />
         <span className="sr-only">{typeLabel}</span>
-        <span>{channel.name}</span>
+        <span>{choice.name}</span>
         {state === 'joining' && (
           <LoaderCircle
             aria-hidden="true"
             className="motion-safe:animate-spin"
           />
         )}
-        {labels[state] && <span className="channel-tag">{labels[state]}</span>}
+        {labels[state] && (
+          <span className="conversation-pill-tag">{labels[state]}</span>
+        )}
       </Button>
       {failure && (
-        <span className="assignment-help channel-failure" id={description}>
+        <span className="conversation-pill-failure" id={description}>
           {failure}
         </span>
       )}
@@ -73,6 +88,8 @@ export function ChannelPill({
   );
 }
 
-export function ChannelPillSkeleton() {
-  return <Skeleton className="channel-skeleton motion-reduce:animate-none" />;
+export function ConversationPillSkeleton() {
+  return (
+    <Skeleton className="conversation-pill-skeleton motion-reduce:animate-none" />
+  );
 }

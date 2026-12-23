@@ -1,0 +1,141 @@
+.conversation-pill-list {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.conversation-pill-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.conversation-pill-list [data-slot='button']:active {
+  transform: translateY(1px);
+}
+.conversation-pill-list [data-slot='button']:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 3px;
+}
+.conversation-pills,
+.conversation-pill-loading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.conversation-pills {
+  max-height: clamp(132px, 22dvh, 184px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+  background: var(--surface-muted);
+}
+.conversation-pills:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.conversation-pill-end {
+  flex-basis: 100%;
+  height: 1px;
+}
+.conversation-pill-loading {
+  position: sticky;
+  bottom: 0;
+  width: 100%;
+  background: var(--surface-muted);
+}
+.conversation-pill-skeleton {
+  width: 26%;
+  height: 32px;
+  background: var(--surface-strong);
+  border-radius: 999px;
+}
+.conversation-pill-skeleton:nth-child(3n + 1) {
+  width: 36%;
+}
+.conversation-pill {
+  max-width: 100%;
+  min-height: 32px;
+  height: auto;
+  border-radius: 999px;
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  white-space: normal;
+  text-align: left;
+}
+.conversation-pill:disabled {
+  color: var(--text-secondary);
+  opacity: 1;
+}
+.conversation-pill > span {
+  overflow-wrap: anywhere;
+}
+.conversation-pill[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--ink-on);
+  border-color: var(--ink);
+}
+.conversation-pill-tag {
+  font-family: var(--font-mono);
+  border-radius: 999px;
+  padding: 1px 6px;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.conversation-pill[data-state='needs-invite'] {
+  background: var(--status-attention-soft);
+  color: var(--text);
+  border-color: var(--status-attention);
+}
+.conversation-pill[data-state='failed'] {
+  background: var(--danger-soft);
+  color: var(--text);
+  border-color: var(--danger);
+}
+.conversation-pill[data-state='joining'] {
+  border-style: dashed;
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+.conversation-pill-failure {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.conversation-pill-label {
+  flex-basis: 100%;
+  font: 12px/1.5 var(--font-mono);
+  color: var(--text-secondary);
+}
+.conversation-pill-help {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.conversation-pill-tip {
+  display: flex;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface-muted);
+  overflow-wrap: anywhere;
+}
+.conversation-pill-tip svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+}
+.conversation-pill-tip code {
+  color: var(--text);
+}
+.conversation-pill-heading > [data-slot='button']:last-child {
+  margin-left: auto;
+}

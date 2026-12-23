@@ -233,13 +233,16 @@ export async function createChannelAccount(input: {
 }
 
 export type ChannelConversationPage = {
-  conversations: Array<ConversationSummary & { joined: boolean }>;
+  conversations: Array<
+    ConversationSummary & { joined: boolean; isPrivate: boolean }
+  >;
   nextCursor: string | null;
 };
 
 export async function discoverChannelConversations(
   accountId: string,
-  cursor?: string,
+  request: { query?: string; cursor?: string; limit: number },
+  signal?: AbortSignal,
 ): Promise<ChannelConversationPage> {
   const response = await browserFetch(
     `/ui/api/channel-accounts/${encodeURIComponent(accountId)}/discover-conversations`,
@@ -247,7 +250,8 @@ export async function discoverChannelConversations(
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'content-type': 'application/json', ...browserCsrfHeader() },
-      body: JSON.stringify({ cursor, limit: 100 }),
+      body: JSON.stringify(request),
+      signal,
     },
   );
   if (!response.ok) {

@@ -25,9 +25,39 @@ describe.skipIf(!process.env.GANTRY_TEST_DATABASE_URL)(
     let origin: string;
     let joined = false;
     let allowJoin = false;
-    let allowNextPage = false;
+    let failSecondPage = false;
+    let firstPageGate: Promise<void> | undefined;
     const cursors: (string | null)[] = [];
     const joins: string[] = [];
+    const room = (number: number) => ({
+      id: `C${String(number).padStart(8, '0')}`,
+      name: `engineering-room-${String(number).padStart(2, '0')}`,
+      is_member: true,
+    });
+    const rooms = (from: number, to: number) =>
+      Array.from({ length: to - from + 1 }, (_, index) => room(from + index));
+    // Slack's pages. A search for "project" is only matched on the third.
+    const slackPages = (): Record<
+      string,
+      { channels: object[]; next: string }
+    > => ({
+      first: {
+        channels: [
+          room(1),
+          { id: 'C00000099', name: 'unjoined-room', is_member: joined },
+          ...rooms(3, 25),
+        ],
+        next: 'later-2',
+      },
+      'later-2': { channels: rooms(26, 40), next: 'later-3' },
+      'later-3': {
+        channels: [
+          { id: 'C00000050', name: 'project-roadmap', is_member: true },
+          ...rooms(41, 44),
+        ],
+        next: '',
+      },
+    });
 
     beforeAll(async () => {
       home = fs.mkdtempSync(
@@ -79,20 +109,18 @@ describe.skipIf(!process.env.GANTRY_TEST_DATABASE_URL)(
         if (url.pathname.endsWith('/conversations.list')) {
           const cursor = url.searchParams.get('cursor');
           cursors.push(cursor);
-          if (cursor && !allowNextPage)
+          if (!cursor) await firstPageGate;
+          if (cursor === 'later-2' && failSecondPage) {
+            failSecondPage = false;
             return new Response(
               JSON.stringify({ ok: false, error: 'token_revoked' }),
             );
+          }
+          const page = slackPages()[cursor ?? 'first']!;
           payload = {
             ok: true,
-            channels: [
-              {
-                id: cursor ? 'C87654321' : 'C12345678',
-                name: cursor ? 'joined-later' : 'unjoined-room',
-                is_member: cursor ? true : joined,
-              },
-            ],
-            response_metadata: { next_cursor: cursor ? '' : 'later/page==' },
+            channels: page.channels,
+            response_metadata: { next_cursor: page.next },
           };
         } else if (url.pathname.endsWith('/conversations.info')) {
           const id = url.searchParams.get('channel')!;
@@ -101,7 +129,7 @@ describe.skipIf(!process.env.GANTRY_TEST_DATABASE_URL)(
             channel: {
               id,
               name: 'unjoined-room',
-              is_member: id === 'C12345678' ? joined : true,
+              is_member: id === 'C00000099' ? joined : true,
               is_private: false,
             },
           };
@@ -150,9 +178,9 @@ describe.skipIf(!process.env.GANTRY_TEST_DATABASE_URL)(
       if (home) fs.rmSync(home, { recursive: true, force: true });
     }, 60_000);
 
-    it('shows Slack recovery guidance, preserves later-page choices, and requires a successful join', async () => {
+    it('item 1 searches conversations as pills and loads more as the pill area scrolls', async () => {
       const page = await browser.newPage({
-        viewport: { width: 1280, height: 900 },
+        viewport: { width: 1280, height: 700 },
       });
       page.setDefaultTimeout(10_000);
       try {
@@ -199,83 +227,103 @@ describe.skipIf(!process.env.GANTRY_TEST_DATABASE_URL)(
           .click();
         const dialog = page.getByRole('dialog');
         await dialog.getByRole('button', { name: /Paged workspace/ }).click();
-        await dialog
-          .getByRole('button', { name: 'Continue', exact: true })
-          .click();
-        await dialog
-          .getByRole('button', { name: 'Discover conversations', exact: true })
-          .click();
-        const unjoined = dialog.getByRole('button', { name: /unjoined-room/ });
-        await unjoined.click();
-        await expect
-          .poll(() =>
-            dialog
-              .getByRole('button', { name: 'Continue', exact: true })
-              .isDisabled(),
-          )
-          .toBe(true);
-        await dialog
-          .getByRole('alert')
-          .filter({ hasText: 'channels:join' })
+        const firstGate = Promise.withResolvers<void>();
+        firstPageGate = firstGate.promise;
+        const next = dialog.getByRole('button', {
+          name: 'Continue',
+          exact: true,
+        });
+        await next.click();
+
+        // The list opens as skeletons, then 20 pills, with no Discover button.
+        const region = dialog.getByRole('region', {
+          name: 'Conversation list',
+        });
+        const pills = region.locator('button[aria-pressed]');
+        await region
+          .getByRole('status', { name: 'Loading conversations' })
           .waitFor();
-        expect(joins).toEqual(['C12345678']);
-        await dialog
-          .getByRole('button', { name: 'Load more conversations' })
-          .click();
+        expect(await region.locator('[data-slot="skeleton"]').count()).toBe(8);
+        firstGate.resolve();
+        await expect.poll(() => pills.count()).toBe(20);
+        expect(
+          await dialog
+            .getByRole('button', { name: /Discover conversations|Load more/ })
+            .count(),
+        ).toBe(0);
+        expect(cursors).toEqual([null]);
+
+        // Scrolling the pill area loads the next 10 with no button pressed.
+        await region.evaluate((el) => {
+          el.scrollTop = el.scrollHeight;
+        });
+        await expect.poll(() => pills.count()).toBe(30);
+        expect(cursors).toEqual([null, 'later-2']);
+
+        // A search reads on through Slack until it finds the match.
+        const search = dialog.getByRole('searchbox', {
+          name: 'Search conversations',
+        });
+        await search.fill('project');
+        await expect.poll(() => pills.count()).toBe(1);
+        await region.getByRole('button', { name: /project-roadmap/ }).waitFor();
+        expect(cursors.slice(2)).toEqual([null, 'later-2', 'later-3']);
+        await search.fill('zzz');
+        await region
+          .getByText('No matching conversations. Try another name.')
+          .waitFor();
+        expect(await pills.count()).toBe(0);
+        await search.fill('');
+        await expect.poll(() => pills.count()).toBe(20);
+
+        // A failed later page offers Retry and keeps the chosen pill.
+        const chosen = region.getByRole('button', { name: /room-03/ });
+        await chosen.click();
+        expect(await chosen.getAttribute('aria-pressed')).toBe('true');
+        failSecondPage = true;
+        await region.evaluate((el) => {
+          el.scrollTop = el.scrollHeight;
+        });
         await dialog
           .getByRole('alert')
           .filter({ hasText: 'Reconnect Slack with a current bot token' })
           .waitFor();
-        allowNextPage = true;
         await dialog
-          .getByRole('button', { name: 'Load more conversations' })
+          .getByRole('button', { name: 'Retry conversation page' })
           .click();
-        await dialog.getByRole('button', { name: /joined-later/ }).waitFor();
-        expect(cursors).toEqual([null, 'later/page==', 'later/page==']);
-        expect(await unjoined.isVisible()).toBe(true);
-        const before = await page.request.get(
-          `${origin}/ui/api/agents/${encodeURIComponent(agent.id)}/conversation-installs`,
-        );
-        expect((await before.json()).installs).toEqual([]);
-        const joinedChoice = dialog.getByRole('button', {
-          name: /joined-later/,
-        });
-        await joinedChoice.click();
-        expect(await joinedChoice.getAttribute('aria-pressed')).toBe('true');
-        expect(joins).toHaveLength(1);
+        await expect.poll(() => pills.count()).toBe(30);
+        expect(await chosen.getAttribute('aria-pressed')).toBe('true');
+        expect(await next.isEnabled()).toBe(true);
+
+        // An unjoined public channel is joined when pressed. A refused join
+        // shows Slack's reason under the pill and leaves nothing chosen.
+        const unjoined = region.getByRole('button', { name: /unjoined-room/ });
+        await unjoined.click();
+        await unjoined.getByText('Failed').waitFor();
+        await region.getByText(/channels:join/).waitFor();
+        expect(await unjoined.getAttribute('aria-pressed')).toBe('false');
+        expect(await next.isDisabled()).toBe(true);
+        expect(joins).toEqual(['C00000099']);
+
+        // After the join is allowed, pressing it again joins and chooses it.
         allowJoin = true;
         await unjoined.click();
+        await unjoined.getByText('Joined').waitFor();
         await expect
           .poll(() => unjoined.getAttribute('aria-pressed'))
           .toBe('true');
-        expect(joins).toEqual(['C12345678', 'C12345678']);
-        await page.keyboard.press('Escape');
-        await dialog.waitFor({ state: 'hidden' });
-        await page.goto(
-          `${origin}/ui/agents/${encodeURIComponent(agent.id)}?tab=conversations`,
-        );
-        await page
-          .getByRole('button', {
-            name: 'Connect a channel account',
-            exact: true,
-          })
-          .click();
-        await dialog.getByRole('button', { name: /Paged workspace/ }).click();
-        await dialog
-          .getByRole('button', { name: 'Continue', exact: true })
-          .click();
-        const stored = dialog.getByRole('button', { name: /unjoined-room/ });
-        await stored.click();
-        expect(await stored.getAttribute('aria-pressed')).toBe('true');
+        await expect.poll(() => next.isEnabled()).toBe(true);
+        expect(joins).toEqual(['C00000099', 'C00000099']);
+
+        // Discovery saved the conversation, so it is stored for the account.
+        const stored = await page.request.get(`${origin}/ui/api/conversations`);
         expect(
-          await dialog
-            .getByRole('button', { name: 'Continue', exact: true })
-            .isEnabled(),
-        ).toBe(true);
-        expect(joins).toHaveLength(2);
-        await dialog
-          .getByRole('button', { name: 'Continue', exact: true })
-          .click();
+          (await stored.json()).conversations.map(
+            (item: { title: string }) => item.title,
+          ),
+        ).toContain('unjoined-room');
+
+        await next.click();
         await dialog
           .getByLabel('Provider member IDs', { exact: true })
           .fill('U12345678');
@@ -283,9 +331,7 @@ describe.skipIf(!process.env.GANTRY_TEST_DATABASE_URL)(
         await dialog
           .getByText('All member IDs are verified.', { exact: true })
           .waitFor();
-        await dialog
-          .getByRole('button', { name: 'Continue', exact: true })
-          .click();
+        await next.click();
         await dialog.getByRole('button', { name: 'Save installation' }).click();
         await dialog.waitFor({ state: 'hidden' });
         const after = await page.request.get(
@@ -296,6 +342,6 @@ describe.skipIf(!process.env.GANTRY_TEST_DATABASE_URL)(
       } finally {
         await page.close();
       }
-    }, 60_000);
+    }, 90_000);
   },
 );

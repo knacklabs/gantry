@@ -2734,6 +2734,11 @@
       "key": "FILTERS-1",
       "title": "Every page puts its filter dropdowns at the top right, beside the page's other action",
       "order": 182
+    },
+    {
+      "key": "EMPLOYEE-SETUP-1",
+      "title": "Make the Onboard an AI employee steps match workspace onboarding",
+      "order": 183
     }
   ],
   "epics": [

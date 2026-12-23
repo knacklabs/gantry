@@ -1,10 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { onboardingApi, OnboardingApiError } from '../api';
-import type { ConversationChoice } from './use-slack-channels';
+import type { ConversationChoice } from '../../../ui/compositions/conversation-pill';
 
-export type Selection = Omit<ConversationChoice, 'isPrivate'> & {
-  isPrivate?: boolean;
-};
+export type Selection = ConversationChoice;
 type Result =
   | { state: 'joined'; publicRow?: Selection }
   | { state: 'joining' }

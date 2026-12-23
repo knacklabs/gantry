@@ -94,87 +94,8 @@
   flex-wrap: wrap;
   gap: 8px;
 }
-.assignment-conversations,
-.channel-loading {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.assignment-conversations {
+.assignment .assignment-conversations {
   max-height: clamp(132px, 22dvh, 184px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 10px;
-  background: var(--surface-muted);
-}
-.assignment-conversations:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-.channel-end {
-  flex-basis: 100%;
-  height: 1px;
-}
-.channel-loading {
-  position: sticky;
-  bottom: 0;
-  width: 100%;
-  background: var(--surface-muted);
-}
-.channel-skeleton {
-  width: 26%;
-  height: 32px;
-  background: var(--surface-strong);
-  border-radius: 999px;
-}
-.channel-skeleton:nth-child(3n + 1) {
-  width: 36%;
-}
-.channel-pill {
-  max-width: 100%;
-  min-height: 32px;
-  height: auto;
-  border-radius: 999px;
-  border-color: var(--border);
-  background: var(--surface);
-  color: var(--text);
-  font-size: 12px;
-  white-space: normal;
-  text-align: left;
-}
-.channel-pill:disabled {
-  color: var(--text-secondary);
-  opacity: 1;
-}
-.channel-pill > span {
-  overflow-wrap: anywhere;
-}
-.channel-pill[aria-pressed='true'] {
-  background: var(--ink);
-  color: var(--ink-on);
-  border-color: var(--ink);
-}
-.channel-tag {
-  font-family: var(--font-mono);
-  border-radius: 999px;
-  padding: 1px 6px;
-  background: color-mix(in srgb, currentColor 12%, transparent);
-}
-.channel-pill[data-state='needs-invite'] {
-  background: var(--status-attention-soft);
-  color: var(--text);
-  border-color: var(--status-attention);
-}
-.channel-pill[data-state='failed'] {
-  background: var(--danger-soft);
-  color: var(--text);
-  border-color: var(--danger);
-}
-.channel-failure {
-  flex-basis: 100%;
-  overflow-wrap: anywhere;
 }
 .assignment-reply-mode {
   display: flex;
@@ -248,44 +169,14 @@
   outline: 2px solid var(--text);
   outline-offset: 3px;
 }
-.assignment-tip,
 .assignment-join {
   display: flex;
   gap: 8px;
-}
-.assignment-tip {
-  padding: 8px;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  background: var(--surface-muted);
-  overflow-wrap: anywhere;
-}
-.assignment-tip svg {
-  flex: none;
-  width: 14px;
-  height: 14px;
-  margin-top: 2px;
-}
-.assignment-tip code {
-  color: var(--text);
-}
-.assignment-join {
   align-items: center;
   flex-wrap: wrap;
 }
 .assignment-join [data-slot='button'] {
   font-size: 12px;
-}
-.channel-label {
-  flex-basis: 100%;
-  font: 12px/1.5 var(--font-mono);
-  color: var(--text-secondary);
-}
-.channel-pill[data-state='joining'] {
-  border-style: dashed;
-  background: var(--surface);
-  color: var(--text);
-  border-color: var(--border-strong);
 }
 .assignment-navigation p {
   align-self: center;
