@@ -33,7 +33,7 @@
     },
     "status": "clean"
   },
-  "round": 2,
+  "round": 3,
   "scope": [
     "apps/core/test/e2e/console-conversation-messages.postgres.e2e.test.ts",
     "apps/web/src/features/agents/detail/agent-detail-header.tsx",
@@ -45,7 +45,7 @@
     "apps/web/src/features/runtime/routes/job-detail-route.tsx",
     "apps/web/src/ui/compositions/back-link.tsx"
   ],
-  "status": "waiting for checks",
+  "status": "fixing",
   "steps": [
     {
       "at": "2026-12-23T02:57:31.934645+00:00",
@@ -64,13 +64,18 @@
     {
       "at": "2026-12-23T03:08:53.938474+00:00",
       "step": "review"
+    },
+    {
+      "at": "2026-12-23T03:15:58.391235+00:00",
+      "round": 3,
+      "step": "resume"
     }
   ],
   "stuck": {
-    "close": null,
-    "head": "05d6442fa1f7565252fdce29cad06aaae5ee962f",
+    "close": "b8baef6b-1908-4197-9260-7a27ac3a8957",
+    "head": "ad80d43134216dd84ab86d5704ed797c1a1f338b",
     "keys": {},
-    "round": null
+    "round": 2
   },
   "touch_ids": [
     "74c1f3319784653b49347163"
