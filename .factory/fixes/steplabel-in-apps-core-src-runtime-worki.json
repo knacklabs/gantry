@@ -1,0 +1,23 @@
+{
+  "accounting_since": "2026-12-23T11:09:39.258639+00:00",
+  "base": "911f03e09cc4908a0b66ad9e24c2ac9a03b402c1",
+  "branch": "fix/steplabel-in-apps-core-src-runtime-worki",
+  "done_when": "A saved working step for a Gantry tool reads \"List tasks\" instead of \"Gantry List tasks\", and an MCP server tool step is saved with only its tool name, with no Gantry or MCP prefix.",
+  "fix_kind": "backend",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "scope": [
+    "apps/core/src/runtime/working-steps.ts",
+    "apps/core/test/unit/runtime/working-steps.test.ts"
+  ],
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-23T11:09:39.236166+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true,
+  "why": "stepLabel in apps/core/src/runtime/working-steps.ts humanizes the full tool name, so saved working_steps labels keep the prefix (for example \"Gantry List tasks\"), and only the web display in apps/web/src/ui/compositions/work-steps.tsx strips it."
+}
