@@ -21,3 +21,45 @@ export function pageScrollAfterRender(page: Page): Promise<number> {
       ),
   );
 }
+
+function pageHeight(page: Page): Promise<number> {
+  return page.evaluate(() => document.documentElement.scrollHeight);
+}
+
+/**
+ * At each viewport, `open` shows a long page with a tab bar. With the tab bar
+ * in the middle of the screen, `switchTab` swaps in a short panel. The page
+ * keeps its scroll, the tab bar stays in view, and scrolling back to the top
+ * gives the held space back.
+ */
+export async function expectSwitchKeepsScroll(
+  page: Page,
+  options: {
+    viewports: { width: number; height: number }[];
+    open: () => Promise<void>;
+    switchTab: () => Promise<void>;
+  },
+): Promise<void> {
+  const tabBar = page.getByRole('tablist');
+  for (const viewport of options.viewports) {
+    await page.setViewportSize(viewport);
+    await options.open();
+    const top = await tabBar.evaluate(
+      (node) =>
+        Math.round(node.getBoundingClientRect().top + window.scrollY) -
+        Math.round(window.innerHeight / 2),
+    );
+    await scrollPageTo(page, top);
+    await options.switchTab();
+    expect(await pageScrollAfterRender(page)).toBe(top);
+    expect(
+      await tabBar.evaluate((node) => {
+        const rect = node.getBoundingClientRect();
+        return rect.top >= 0 && rect.bottom <= window.innerHeight;
+      }),
+    ).toBe(true);
+    const held = await pageHeight(page);
+    await scrollPageTo(page, 0);
+    await expect.poll(() => pageHeight(page)).toBeLessThan(held);
+  }
+}
