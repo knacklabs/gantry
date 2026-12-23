@@ -2,7 +2,7 @@
   "accounting_since": "2026-12-23T03:31:43.139156+00:00",
   "branch": "task/EMPLOYEE-SETUP-1-T1",
   "human_touches": 0,
-  "round": 1,
+  "round": 2,
   "status": "working",
   "steps": [
     {
@@ -12,6 +12,11 @@
     {
       "at": "2026-12-23T03:31:53.970532+00:00",
       "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-23T03:57:24.651925+00:00",
+      "round": 2,
       "step": "resume"
     }
   ],
