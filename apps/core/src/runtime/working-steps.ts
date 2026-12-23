@@ -27,7 +27,7 @@ function stepLabel(tool: string): string {
   const full = tool.split('(')[0] ?? '';
   // Every Gantry browser tool shows as one "Browser" step label.
   if (/^mcp__gantry__browser_/.test(full)) return 'Browser';
-  const name = full.replace(/^mcp__[^_]+__/, '');
+  const name = full.replace(/^mcp__.+?__/, '');
   const [head = '', ...words] = name.split(/(?<!_)_(?!_)/);
   return [humanizeTechnicalIdentifier(head), ...words]
     .join(' ')
