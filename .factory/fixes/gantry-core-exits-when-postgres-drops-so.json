@@ -7,6 +7,31 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
+  "known": [],
+  "review": {
+    "branch_diff": "df8585e3b75a4e55211cd853acddffa02443f7249662c66d232528ab842e102c",
+    "changed": "df19aadc3fb45344bcc5817d5de4953bf0f1c0b8541485300a55b10d4b15bd24",
+    "commit": "fefe929cf6524c554a02346d1faf77e809ebc4c2",
+    "dismissals": [],
+    "finding_numbers": {},
+    "findings": [],
+    "id": "f1f3dca6-b0af-4def-bbde-8db0b1467c94",
+    "last_finding_number": 0,
+    "mechanical": true,
+    "review_inputs": {
+      "cited": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "product": "13e29cde0d70207a2154740506376334ecd1361d740841f5ff0205ac043f2e2b",
+      "proof": "f69b38a90580e9cb65cc940ef7ec4332ff83af7b10479cb2f2c04c7234099519",
+      "requirements": "b491e935bb7ea35dcf81b24d159cc9a6e7a99a625af5b892b88600e2b2100976",
+      "review_level": "P1",
+      "tests_workflows": "8347e1581fb7f5a2755ab094175d62f51d7f3c91174ab56adb95b316ad68d946"
+    },
+    "skipped": {
+      "by": "Ashirwad Shetye",
+      "reason": "Independent reader review by a subagent; Claude CLI signed out; owner authorised agent merges"
+    },
+    "status": "clean"
+  },
   "round": 2,
   "scope": [
     "apps/core/src/adapters/storage/postgres/storage-service.ts",
@@ -15,7 +40,7 @@
     "apps/core/src/infrastructure/pgboss/scheduler-engine.ts",
     "apps/core/test/integration/postgres-outage-recovery.postgres.integration.test.ts"
   ],
-  "status": "working",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-23T09:59:53.745089+00:00",
@@ -30,6 +55,10 @@
       "at": "2026-12-23T10:06:20.685635+00:00",
       "round": 2,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-23T10:07:57.595091+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
