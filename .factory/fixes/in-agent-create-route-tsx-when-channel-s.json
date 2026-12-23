@@ -1,0 +1,23 @@
+{
+  "accounting_since": "2026-12-23T03:10:42.040516+00:00",
+  "base": "31170d696f6836eca924b01076e8f270b97619b7",
+  "branch": "fix/in-agent-create-route-tsx-when-channel-s",
+  "done_when": "With channel setup deferred, the review button reads Save draft, and clicking it closes the dialog and leaves the employee saved, with no dead click whether the dialog was opened from the roster or from the employee page.",
+  "fix_kind": "ui",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "scope": [
+    "apps/core/test/e2e/agent-create-slack-setup.postgres.e2e.test.ts",
+    "apps/web/src/features/agents/routes/agent-create-route.tsx"
+  ],
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-23T03:10:42.017363+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true,
+  "why": "In agent-create-route.tsx, when channel setup is deferred the review button only navigates to the employee page and never closes the dialog, so when the dialog was opened from the employee page itself the navigation is a no-op and the click does nothing."
+}
