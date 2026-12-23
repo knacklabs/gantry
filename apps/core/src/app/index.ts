@@ -5,6 +5,7 @@ import {
 } from '../infrastructure/logging/logger.js';
 import { createRuntimeInboundWorker } from './bootstrap/runtime-live-stop-message-action.js';
 import { createChannelWiring } from './bootstrap/channel-wiring.js';
+import { SettingsRevisionListener } from '../runtime/settings-revision-listener.js';
 import { createSettingsAppliedHandler } from './bootstrap/settings-applied.js';
 import { createRuntimeBrainChannelHarvestTap } from '../brain/brain-runtime.js';
 import { getDefaultRuntimeApp } from './bootstrap/runtime-app.js';
@@ -259,6 +260,10 @@ export async function startGantryRuntime(
         leases: runtimeLease,
       });
   let fleetSubsystems: FleetSubsystems | undefined;
+  // Local mode: the console appends settings revisions (onboarding connects the
+  // first workspace) with no wakeup and no yaml write. Poll them and apply
+  // through the same path fleet workers use, so new channels connect live.
+  let localRevisionListener: SettingsRevisionListener | undefined;
   const browserToolModulePath = [
     '..',
     'adapters',
@@ -306,7 +311,10 @@ export async function startGantryRuntime(
       stopAsyncTaskRecoveryLoop();
     },
     closeLiveTurnAuthority: shutdownLiveTurnAuthority,
-    closeSettingsWatcher: settingsWatcher.close,
+    closeSettingsWatcher: () => {
+      settingsWatcher.close();
+      return localRevisionListener?.stop();
+    },
     closeTracing,
     closeLiveRecoveryCoordinatorLease: async () => {
       await liveRecoveryCoordinatorLeaseManager.stop();
@@ -428,6 +436,25 @@ export async function startGantryRuntime(
     // holding on reader-version skew). Stopped in the drain sequence. On a
     // first boot with no revision, the bake queue/reconciler are held and the
     // scheduler start above is released by the first applied revision.
+    if (!isFleet) {
+      localRevisionListener = new SettingsRevisionListener({
+        initialSettings: runtimeSettings,
+        onSettingsApplied,
+        appId: 'default' as AppId,
+        runtimeHome: GANTRY_HOME,
+        settingsRevisions: storage.repositories.settingsRevisions,
+        revisionPool: storage.service.pool,
+        leases: runtimeLease,
+        ops: storage.ops,
+        repositories: storage.repositories,
+        wakeupSource: { subscribe: () => () => {}, close: async () => {} },
+        pollIntervalMs: 5_000,
+        reloadRuntimeState: () => app.loadState(),
+        logWarn: (context, message) => logger.warn(context, message),
+        logInfo: (context, message) => logger.info(context, message),
+      });
+      localRevisionListener.start();
+    }
     if (isFleet) {
       fleetSubsystems = await startFleetSubsystems({
         initialSettings: runtimeSettings,
