@@ -1,0 +1,22 @@
+{
+  "accounting_since": "2026-12-23T11:10:05.656887+00:00",
+  "base": "911f03e09cc4908a0b66ad9e24c2ac9a03b402c1",
+  "branch": "fix/while-a-dialog-is-open-in-the-console-to",
+  "done_when": "With a dialog open, a toast's action and close buttons can be clicked and respond.",
+  "fix_kind": "ui",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "scope": [
+    "apps/web/src/styles.css"
+  ],
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-23T11:10:05.618464+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true,
+  "why": "While a dialog is open in the console, toasts show above it but their action and close buttons cannot be clicked or dismissed."
+}
