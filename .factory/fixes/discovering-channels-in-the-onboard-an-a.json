@@ -7,6 +7,7 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
+  "round": 1,
   "scope": [
     "apps/core/src/adapters/storage/postgres/repositories/domain-repositories.postgres.ts",
     "apps/core/src/application/conversations/conversation-control-use-cases.ts",
@@ -14,13 +15,25 @@
     "apps/core/src/domain/ports/repositories.ts",
     "apps/core/test/integration/conversation-directory-browser.postgres.integration.test.ts"
   ],
-  "status": "started",
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-23T05:42:15.180287+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-23T05:42:27.452230+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
+  "stuck": {
+    "close": null,
+    "head": "618cba184c3f6d12822e358cbd94262132d4ec1d",
+    "keys": {},
+    "round": null
+  },
   "touch_tracking": true,
-  "why": "Discovering channels in the Onboard an AI employee picker saves every channel as a conversation, so the Conversations page lists channels that no AI employee works in."
+  "why": "Discovering channels in the Onboard an AI employee picker saves every channel as a conversation, so the Conversations page lists channels that no AI employee works in.",
+  "worker": "claude"
 }
