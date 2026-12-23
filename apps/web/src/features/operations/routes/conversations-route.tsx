@@ -30,7 +30,13 @@ function matchesQuery(conversation: ChannelConversation, query: string) {
 export function ConversationsRoute() {
   const search = useSearch({ from: '/conversations' });
   const navigate = useNavigate({ from: '/conversations' });
-  const conversations = useQuery(conversationsQuery);
+  // Only this page reloads on a timer. The detail page and Overview share the
+  // query, and one failed background fetch there would unmount what is open.
+  const conversations = useQuery({
+    ...conversationsQuery,
+    refetchInterval: 15_000,
+    refetchOnWindowFocus: true,
+  });
   const { data = [] } = conversations;
   const query = search.q.toLowerCase();
   const visible = data.filter(
