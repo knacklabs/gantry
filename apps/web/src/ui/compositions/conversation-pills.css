@@ -10,10 +10,11 @@
   flex-wrap: wrap;
   gap: 8px;
 }
-.conversation-pill-list [data-slot='button']:active {
+.conversation-pill-list :is([data-slot='button'], .conversation-pill):active {
   transform: translateY(1px);
 }
-.conversation-pill-list [data-slot='button']:focus-visible {
+.conversation-pill-list
+  :is([data-slot='button'], .conversation-pill):focus-visible {
   outline: 2px solid var(--text);
   outline-offset: 3px;
 }
@@ -66,6 +67,7 @@
   font-size: 12px;
   white-space: normal;
   text-align: left;
+  transition-timing-function: var(--ease-gantry);
 }
 .conversation-pill:disabled {
   color: var(--text-secondary);

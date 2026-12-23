@@ -270,6 +270,15 @@ export type ChannelConversationPage = {
   nextCursor: string | null;
 };
 
+/** The server's own reason for a refused call, or the fallback when it gave none. */
+async function serverReason(response: Response, fallback: string) {
+  const body: { error?: { message?: unknown } } | null = await response
+    .json()
+    .catch(() => null);
+  const reason = body?.error?.message;
+  return typeof reason === 'string' && reason.trim() ? reason : fallback;
+}
+
 export async function discoverChannelConversations(
   accountId: string,
   request: { query?: string; cursor?: string; limit: number },
@@ -285,17 +294,13 @@ export async function discoverChannelConversations(
       signal,
     },
   );
-  if (!response.ok) {
-    const body: { error?: { message?: unknown } } | null = await response
-      .json()
-      .catch(() => null);
-    const guidance = body?.error?.message;
+  if (!response.ok)
     throw new Error(
-      typeof guidance === 'string' && guidance.trim()
-        ? guidance
-        : 'Gantry could not discover conversations for this account. Retry discovery.',
+      await serverReason(
+        response,
+        'Gantry could not discover conversations for this account. Retry discovery.',
+      ),
     );
-  }
   return response.json() as Promise<ChannelConversationPage>;
 }
 
@@ -339,7 +344,12 @@ export async function installAgentConversation(input: {
     },
   );
   if (!response.ok)
-    throw new Error('Conversation installation could not be saved.');
+    throw new Error(
+      await serverReason(
+        response,
+        'Conversation installation could not be saved.',
+      ),
+    );
   return response.json();
 }
 
@@ -357,6 +367,11 @@ export async function replaceConversationApprovers(
     },
   );
   if (!response.ok)
-    throw new Error('Gantry could not verify those conversation members.');
+    throw new Error(
+      await serverReason(
+        response,
+        'Gantry could not verify those conversation members.',
+      ),
+    );
   return response.json() as Promise<{ approvers: string[] }>;
 }

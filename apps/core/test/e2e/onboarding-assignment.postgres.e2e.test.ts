@@ -825,6 +825,16 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         name: 'Approver',
         exact: true,
       });
+      // The pills and the approver picker are the shared components the dialog uses.
+      expect(
+        await page.locator('[data-slot="conversation-pill-list"]').count(),
+      ).toBe(1);
+      expect(
+        await box
+          .getByRole('button', { name: /team-support/ })
+          .getAttribute('data-slot'),
+      ).toBe('conversation-pill');
+      expect(await approver.getAttribute('data-slot')).toBe('person-picker');
       await approver.click();
       const alex = page.getByRole('option', {
         name: 'Alex Morgan',

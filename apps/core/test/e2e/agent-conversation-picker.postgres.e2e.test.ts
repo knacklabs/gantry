@@ -1,11 +1,13 @@
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
+import { mkdir } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { chromium, type Browser } from 'playwright-core';
+import { chromium, type Browser, type Locator } from 'playwright-core';
 import { createServer, type ViteDevServer } from 'vite';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { PostgresIntegrationRuntime } from '../harness/postgres-integration-runtime.js';
+import { expectFullyVisible } from './support/fully-visible.js';
 
 describe.skipIf(!process.env.GANTRY_TEST_DATABASE_URL)(
   'existing agent conversation picker (Postgres)',
@@ -28,6 +30,8 @@ describe.skipIf(!process.env.GANTRY_TEST_DATABASE_URL)(
     let failSecondPage = false;
     let usersListAllowed = true;
     let failMemberPages = false;
+    // People Slack no longer lists as members of one conversation, by channel ID.
+    let leftConversation: Record<string, string[]> = {};
     let firstPageGate: Promise<void> | undefined;
     // Who Slack lists. Robin and Robert both match a search for "rob".
     const slackPeople: Record<string, { name: string; image?: string }> = {
@@ -45,8 +49,13 @@ describe.skipIf(!process.env.GANTRY_TEST_DATABASE_URL)(
     );
     const cursors: (string | null)[] = [];
     const joins: string[] = [];
+    // A test that installs conversations works in its own set of Slack channel
+    // IDs, because two accounts cannot install the same Slack channel.
+    let channelSet = '0';
+    const channelId = (number: number) =>
+      `C${channelSet}${String(number).padStart(7, '0')}`;
     const room = (number: number) => ({
-      id: `C${String(number).padStart(8, '0')}`,
+      id: channelId(number),
       name: `engineering-room-${String(number).padStart(2, '0')}`,
       is_member: true,
     });
@@ -170,7 +179,12 @@ describe.skipIf(!process.env.GANTRY_TEST_DATABASE_URL)(
               ? { ok: false, error: 'missing_scope' }
               : {
                   ok: true,
-                  members: [...Object.keys(slackPeople), 'UBOTSELF1'],
+                  members: [...Object.keys(slackPeople), 'UBOTSELF1'].filter(
+                    (id) =>
+                      !leftConversation[
+                        url.searchParams.get('channel') ?? ''
+                      ]?.includes(id),
+                  ),
                   response_metadata: { next_cursor: '' },
                 };
         } else if (url.pathname.endsWith('/auth.test'))
@@ -305,7 +319,7 @@ describe.skipIf(!process.env.GANTRY_TEST_DATABASE_URL)(
         await expect.poll(() => pills.count()).toBe(20);
 
         // A failed later page offers Retry and keeps the chosen pill.
-        const chosen = region.getByRole('button', { name: /room-03/ });
+        const chosen = region.getByRole('button', { name: /room-06/ });
         await chosen.click();
         expect(await chosen.getAttribute('aria-pressed')).toBe('true');
         failSecondPage = true;
@@ -324,22 +338,25 @@ describe.skipIf(!process.env.GANTRY_TEST_DATABASE_URL)(
         expect(await next.isEnabled()).toBe(true);
 
         // An unjoined public channel is joined when pressed. A refused join
-        // shows Slack's reason under the pill and leaves nothing chosen.
+        // shows Slack's reason under the pill and leaves earlier picks alone.
         const unjoined = region.getByRole('button', { name: /unjoined-room/ });
         await unjoined.click();
         await unjoined.getByText('Failed').waitFor();
         await region.getByText(/channels:join/).waitFor();
         expect(await unjoined.getAttribute('aria-pressed')).toBe('false');
-        expect(await next.isDisabled()).toBe(true);
+        expect(await chosen.getAttribute('aria-pressed')).toBe('true');
         expect(joins).toEqual(['C00000099']);
 
-        // After the join is allowed, pressing it again joins and chooses it.
+        // After the join is allowed, pressing it again joins and adds it to the
+        // pick, and the earlier pick stays chosen.
         allowJoin = true;
         await unjoined.click();
         await unjoined.getByText('Joined').waitFor();
         await expect
           .poll(() => unjoined.getAttribute('aria-pressed'))
           .toBe('true');
+        expect(await chosen.getAttribute('aria-pressed')).toBe('true');
+        await region.getByText('Selected · 2 of 10').waitFor();
         await expect.poll(() => next.isEnabled()).toBe(true);
         expect(joins).toEqual(['C00000099', 'C00000099']);
 
@@ -352,19 +369,22 @@ describe.skipIf(!process.env.GANTRY_TEST_DATABASE_URL)(
         ).toContain('unjoined-room');
 
         await next.click();
-        await dialog.getByRole('combobox', { name: 'Add approvers' }).click();
-        await page.getByRole('option', { name: 'Alex Morgan' }).click();
-        await page.getByRole('button', { name: 'Add (1)' }).click();
-        await dialog
-          .getByRole('button', { name: 'Remove Alex Morgan' })
-          .waitFor();
+        for (const room of ['engineering-room-06', 'unjoined-room']) {
+          const row = dialog.getByRole('region', { name: room });
+          await row.getByRole('combobox', { name: 'Add approvers' }).click();
+          await page.getByRole('option', { name: 'Alex Morgan' }).click();
+          await page.getByRole('button', { name: 'Add (1)' }).click();
+          await row
+            .getByRole('button', { name: 'Remove Alex Morgan' })
+            .waitFor();
+        }
         await next.click();
         await dialog.getByRole('button', { name: 'Save installation' }).click();
         await dialog.waitFor({ state: 'hidden' });
         const after = await page.request.get(
           `${origin}/ui/api/agents/${encodeURIComponent(agent.id)}/conversation-installs`,
         );
-        expect((await after.json()).installs).toHaveLength(1);
+        expect((await after.json()).installs).toHaveLength(2);
         expect(joins).toHaveLength(2);
       } finally {
         await page.close();
@@ -413,9 +433,8 @@ describe.skipIf(!process.env.GANTRY_TEST_DATABASE_URL)(
       return { page, headers, agent, account, label };
     }
 
-    async function startDialog(
+    async function openConversationStep(
       opened: Awaited<ReturnType<typeof openDialog>>,
-      room: RegExp,
     ) {
       const { page, agent, label } = opened;
       await page.goto(
@@ -433,10 +452,18 @@ describe.skipIf(!process.env.GANTRY_TEST_DATABASE_URL)(
         exact: true,
       });
       await next.click();
-      await dialog
-        .getByRole('region', { name: 'Conversation list' })
-        .getByRole('button', { name: room })
-        .click();
+      const region = dialog.getByRole('region', { name: 'Conversation list' });
+      await region.getByRole('button', { name: /room-03/ }).waitFor();
+      return { dialog, next, region };
+    }
+
+    async function startDialog(
+      opened: Awaited<ReturnType<typeof openDialog>>,
+      rooms: RegExp | RegExp[],
+    ) {
+      const { dialog, next, region } = await openConversationStep(opened);
+      for (const room of [rooms].flat())
+        await region.getByRole('button', { name: room }).click();
       await next.click();
       await dialog.getByRole('heading', { name: 'Approvals' }).waitFor();
       return { dialog, next };
@@ -500,6 +527,7 @@ describe.skipIf(!process.env.GANTRY_TEST_DATABASE_URL)(
       const opened = await openDialog('Picked approvers');
       const { page, agent, account } = opened;
       let second: Awaited<ReturnType<typeof openDialog>> | undefined;
+      channelSet = '8';
       try {
         const { dialog, next } = await startDialog(opened, /room-03/);
         const row = dialog.getByRole('region', {
@@ -591,8 +619,280 @@ describe.skipIf(!process.env.GANTRY_TEST_DATABASE_URL)(
         expect(await typed.next.isEnabled()).toBe(true);
       } finally {
         failMemberPages = false;
+        channelSet = '0';
         await page.close();
         await second?.page.close();
+      }
+    }, 120_000);
+
+    async function addApprover(
+      page: Awaited<ReturnType<typeof openDialog>>['page'],
+      row: Locator,
+      person: string,
+    ) {
+      await row.getByRole('combobox', { name: 'Add approvers' }).click();
+      await page.getByRole('option', { name: person }).click();
+      await page.getByRole('button', { name: 'Add (1)' }).click();
+      await row.getByRole('button', { name: `Remove ${person}` }).waitFor();
+    }
+
+    it('item 2 installs every selected conversation and retries only the one that failed', async () => {
+      const opened = await openDialog('Several installs');
+      const { page, agent, account } = opened;
+      channelSet = '7';
+      try {
+        // Pick three conversations and give every row an approver, by name.
+        const { dialog, next } = await startDialog(opened, [
+          /room-07/,
+          /room-08/,
+          /room-09/,
+        ]);
+        const rooms = [
+          'engineering-room-07',
+          'engineering-room-08',
+          'engineering-room-09',
+        ];
+        for (const room of rooms) {
+          const row = dialog.getByRole('region', { name: room });
+          await addApprover(page, row, 'Alex Morgan');
+        }
+        await next.click();
+        // Review lists every selected conversation.
+        for (const [index, room] of rooms.entries())
+          await dialog
+            .getByText(`Conversation ${index + 1}`)
+            .locator('xpath=..')
+            .getByText(room)
+            .waitFor();
+
+        // Slack stops listing Alex in the middle conversation, so only it fails.
+        const stored = await (
+          await page.request.get(`${origin}/ui/api/conversations`)
+        ).json();
+        const idOf = (title: string) =>
+          stored.conversations.find(
+            (item: { title: string; providerAccountId: string }) =>
+              item.title === title && item.providerAccountId === account.id,
+          ).id as string;
+        leftConversation = { [channelId(8)]: ['U12345678'] };
+        const save = dialog.getByRole('button', { name: 'Save installation' });
+        await save.click();
+        const alert = dialog
+          .getByRole('alert')
+          .filter({ hasText: 'engineering-room-08' });
+        await alert
+          .getByText('Control approvers must be members of the conversation.')
+          .waitFor();
+        const installed = async () =>
+          (
+            await (
+              await page.request.get(
+                `${origin}/ui/api/agents/${encodeURIComponent(agent.id)}/conversation-installs`,
+              )
+            ).json()
+          ).installs.map(
+            (item: { conversationId: string }) => item.conversationId,
+          );
+        expect((await installed()).sort()).toEqual(
+          [idOf(rooms[0]!), idOf(rooms[2]!)].sort(),
+        );
+
+        // Back on Approvals, swap Alex for a current member of that conversation.
+        await dialog.getByRole('button', { name: 'Back' }).click();
+        const row = dialog.getByRole('region', { name: rooms[1]! });
+        await row.getByRole('button', { name: /^Remove / }).click();
+        await addApprover(page, row, 'Sam Rivera');
+        await next.click();
+
+        // Saving again touches only the conversation that was not installed.
+        const writes: string[] = [];
+        page.on('request', (request) => {
+          if (request.method() !== 'GET' && request.url().includes('/ui/api/'))
+            writes.push(
+              `${request.method()} ${new URL(request.url()).pathname}`,
+            );
+        });
+        await save.click();
+        await dialog.waitFor({ state: 'hidden' });
+        const room04 = encodeURIComponent(idOf(rooms[1]!));
+        expect(writes.length).toBeGreaterThan(0);
+        for (const write of writes) expect(write).toContain(room04);
+        expect((await installed()).sort()).toEqual(rooms.map(idOf).sort());
+        const approvers = await page.request.get(
+          `${origin}/ui/api/conversations/${room04}/approvers`,
+        );
+        expect(
+          (await approvers.json()).approvers.map(
+            (person: { externalUserId: string }) => person.externalUserId,
+          ),
+        ).toEqual(['U44444444']);
+
+        // After a reload the employee's Conversations tab lists all three.
+        await page.goto(
+          `${origin}/ui/agents/${encodeURIComponent(agent.id)}?tab=conversations`,
+        );
+        for (const room of rooms) await page.getByText(room).first().waitFor();
+      } finally {
+        leftConversation = {};
+        channelSet = '0';
+        await page.close();
+      }
+    }, 120_000);
+
+    // The computed styles of one element against the first rule that names it.
+    function declaredStyle(selector: string) {
+      const find = (rules: CSSRuleList): CSSStyleRule | undefined => {
+        for (const rule of Array.from(rules)) {
+          if (rule instanceof CSSStyleRule && rule.selectorText === selector)
+            return rule;
+          if ('cssRules' in rule) {
+            const inner = find((rule as CSSGroupingRule).cssRules);
+            if (inner) return inner;
+          }
+        }
+      };
+      for (const sheet of Array.from(document.styleSheets)) {
+        const rule = find(sheet.cssRules);
+        if (rule)
+          return {
+            minHeight: rule.style.minHeight,
+            borderRadius: rule.style.borderRadius,
+          };
+      }
+    }
+
+    it('item 5 shows the shared pill list and person picker in the dialog', async () => {
+      const opened = await openDialog('Shared parts');
+      const { page } = opened;
+      try {
+        const { dialog, region } = await openConversationStep(opened);
+        expect(
+          await dialog.locator('[data-slot="conversation-pill-list"]').count(),
+        ).toBe(1);
+        const pill = region.locator('[data-slot="conversation-pill"]').first();
+        await pill.waitFor();
+        // The pill carries the height, radius and border the shared stylesheet sets.
+        const declared = await page.evaluate(
+          declaredStyle,
+          '.conversation-pill',
+        );
+        expect(declared?.minHeight).toBe('32px');
+        expect(declared?.borderRadius).toBe('999px');
+        const look = await pill.evaluate((el) => {
+          const style = getComputedStyle(el);
+          const probe = document.createElement('span');
+          probe.style.color = 'var(--border)';
+          document.body.append(probe);
+          const border = getComputedStyle(probe).color;
+          probe.remove();
+          return {
+            height: el.getBoundingClientRect().height,
+            radius: style.borderTopLeftRadius,
+            width: style.borderTopWidth,
+            style: style.borderTopStyle,
+            color: style.borderTopColor,
+            border,
+          };
+        });
+        expect(look.height).toBe(32);
+        expect(look.radius).toBe('999px');
+        expect(look.width).toBe('1px');
+        expect(look.style).toBe('solid');
+        expect(look.color).toBe(look.border);
+
+        await region.getByRole('button', { name: /room-03/ }).click();
+        await dialog
+          .getByRole('button', { name: 'Continue', exact: true })
+          .click();
+        await dialog.getByRole('heading', { name: 'Approvals' }).waitFor();
+        const picker = dialog.locator('[data-slot="person-picker"]');
+        await picker.waitFor();
+        expect(await picker.count()).toBe(1);
+        expect(
+          await picker.evaluate((el) => getComputedStyle(el).minHeight),
+        ).toBe('44px');
+      } finally {
+        await page.close();
+      }
+    }, 90_000);
+
+    it('item 6 fits the Conversation and Approvals steps at desktop and iPad widths', async () => {
+      const opened = await openDialog('Fits every width');
+      const { page } = opened;
+      const sizes = [
+        { width: 1440, height: 900 },
+        { width: 1024, height: 768 },
+        { width: 768, height: 1024 },
+      ];
+      async function expectFits(step: string) {
+        const dialog = page.getByRole('dialog');
+        for (const name of ['Back', 'Set up channels later', 'Continue'])
+          await expectFullyVisible(
+            dialog.getByRole('button', { name, exact: true }),
+          );
+        const overflow = await page.evaluate(() => {
+          const panel = document.querySelector('[role="dialog"]')!;
+          const steps = panel.querySelector('ol')!;
+          return {
+            page: document.documentElement.scrollWidth - window.innerWidth,
+            dialog: panel.scrollWidth - panel.clientWidth,
+            steps: steps.scrollWidth - steps.clientWidth,
+          };
+        });
+        expect(overflow, step).toEqual({ page: 0, dialog: 0, steps: 0 });
+      }
+      async function capture(step: string, width: number) {
+        await mkdir('.forge/screens', { recursive: true });
+        await page.screenshot({
+          path: `.forge/screens/employee-dialog-${step}-${width}.png`,
+        });
+      }
+      try {
+        const { dialog, region, next } = await openConversationStep(opened);
+        await region.getByRole('button', { name: /room-03/ }).click();
+        await region.getByRole('button', { name: /room-04/ }).click();
+        for (const size of sizes) {
+          await page.setViewportSize(size);
+          await expectFits(`conversation ${size.width}`);
+          // The pill area scrolls inside the step and stays on screen.
+          await expectFullyVisible(region);
+          expect(
+            await region.evaluate((el) => el.scrollHeight > el.clientHeight),
+          ).toBe(true);
+          if ([1440, 768].includes(size.width))
+            await capture('conversation', size.width);
+        }
+        await next.click();
+        await dialog.getByRole('heading', { name: 'Approvals' }).waitFor();
+        const rows = dialog.getByRole('region', { name: /engineering-room-0/ });
+        // Both picked conversations get an approver row to fit.
+        await expect.poll(() => rows.count()).toBe(2);
+        await rows
+          .first()
+          .getByRole('combobox', { name: 'Add approvers' })
+          .waitFor();
+        for (const size of sizes) {
+          await page.setViewportSize(size);
+          await expectFits(`approvals ${size.width}`);
+          // The Add approvers list opens inside the window.
+          await rows
+            .first()
+            .getByRole('combobox', { name: 'Add approvers' })
+            .click();
+          const popover = page.locator('.person-picker');
+          await popover.waitFor();
+          const box = (await popover.boundingBox())!;
+          expect(box.x).toBeGreaterThanOrEqual(0);
+          expect(box.y).toBeGreaterThanOrEqual(0);
+          expect(box.x + box.width).toBeLessThanOrEqual(size.width);
+          expect(box.y + box.height).toBeLessThanOrEqual(size.height);
+          if ([1440, 768].includes(size.width))
+            await capture('approvals', size.width);
+          await page.keyboard.press('Escape');
+          await popover.waitFor({ state: 'hidden' });
+        }
+      } finally {
+        await page.close();
       }
     }, 120_000);
   },

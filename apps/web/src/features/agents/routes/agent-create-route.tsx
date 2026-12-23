@@ -12,6 +12,7 @@ import {
   browserCsrfHeader,
   browserFetch,
 } from '../../../lib/auth/browser-auth';
+import type { ConversationChoice } from '../../../ui/compositions/conversation-pill';
 import { notify } from '../../../ui/compositions/notify';
 import { ConsoleTitle } from '../../../ui/compositions/page-header';
 import { TextField } from '../../../ui/compositions/text-field';
@@ -39,12 +40,8 @@ import { navigationSummaryQuery } from '../../navigation/navigation-summary-quer
 import {
   channelAccountQueryKeys,
   channelAccountsQuery,
-  channelConversationsQuery,
   channelProvidersQuery,
   createChannelAccount,
-  joinChannelConversation,
-  installAgentConversation,
-  replaceConversationApprovers,
   slackAppManifestQuery,
 } from '../../channel-accounts/channel-account-queries';
 import {
@@ -56,11 +53,15 @@ import {
   type SlackCredentials,
 } from '../../channel-accounts/slack-setup/slack-tokens';
 import { AgentApproversStep } from '../components/agent-approvers-step';
-import { AgentConversationPicker } from '../components/agent-conversation-picker';
+import {
+  AgentConversationPicker,
+  CONVERSATION_LIMIT,
+} from '../components/agent-conversation-picker';
 import { AgentRoleSelector } from '../components/agent-role-selector';
 import { AgentModelSelect } from '../components/agent-model-select';
 import { AgentSetupManager } from '../components/agent-setup-manager';
 import { useConversationApprovers } from '../components/use-conversation-approvers';
+import { useInstallConversations } from '../components/use-install-conversations';
 import {
   RoleEditorDialog,
   type RoleEditorTarget,
@@ -128,17 +129,16 @@ export function AgentCreateDialog({
     resolver: zodResolver(slackCredentials),
     defaultValues: { appToken: '', botToken: '' },
   });
-  const [conversationId, setConversationId] = useState('');
+  const [picked, setPicked] = useState<ConversationChoice[]>([]);
   const [memoryScope, setMemoryScope] = useState<
     'conversation' | 'agent' | 'app'
   >('conversation');
   const accounts = useQuery(channelAccountsQuery());
   const providers = useQuery(channelProvidersQuery());
-  const conversations = useQuery(channelConversationsQuery());
   // Reading approvers asks the chat app for names, so wait until the step needs them.
   const approvers = useConversationApprovers(
-    conversationId && (step === 'approvals' || step === 'review')
-      ? [conversationId]
+    step === 'approvals' || step === 'review'
+      ? picked.map((conversation) => conversation.id)
       : [],
   );
   const savedAgent = useQuery({
@@ -212,48 +212,10 @@ export function AgentCreateDialog({
       setCredentials({});
       slackForm.reset();
       setProviderAccountId(account.id);
-      setConversationId('');
+      setPicked([]);
       setStep('conversation');
     },
   });
-  const finishSetup = useMutation({
-    mutationFn: async () => {
-      if (!agentId || !providerAccountId || !conversationId) {
-        throw new Error('Choose an account and conversation before finishing.');
-      }
-      const userIds = approvers.idsOf(conversationId);
-      if (!userIds.length) throw new Error('Choose at least one approver.');
-      if (selectedAccount?.providerId === 'slack')
-        await joinChannelConversation(providerAccountId, conversationId);
-      await replaceConversationApprovers(conversationId, userIds);
-      return await installAgentConversation({
-        agentId,
-        conversationId,
-        providerAccountId,
-        memoryScope,
-      });
-    },
-    onSuccess: () => {
-      void Promise.all([
-        queryClient.invalidateQueries({ queryKey: agentQueryKeys.all }),
-        queryClient.invalidateQueries({
-          queryKey: channelAccountQueryKeys.all,
-        }),
-        queryClient.invalidateQueries({
-          queryKey: navigationSummaryQuery.queryKey,
-        }),
-      ]);
-      if (agentId) {
-        void navigate({
-          to: '/agents/$agentId',
-          params: { agentId },
-          search: { tab: 'overview' },
-        });
-      }
-      if (existingAgent) onClose();
-    },
-  });
-
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const errors = {
@@ -291,16 +253,24 @@ export function AgentCreateDialog({
   const selectedAccountProvider = (providers.data?.providers ?? []).find(
     (provider) => provider.id === selectedAccount?.providerId,
   );
-  const accountConversations = (conversations.data?.conversations ?? []).filter(
-    (conversation) => conversation.providerAccountId === providerAccountId,
-  );
-  const approverConversations = accountConversations
-    .filter((conversation) => conversation.id === conversationId)
-    .map((conversation) => ({
-      id: conversation.id,
-      name: conversation.title ?? conversation.id,
-      kind: conversation.kind,
-    }));
+  const finishSetup = useInstallConversations({
+    agentId,
+    providerAccountId,
+    joinFirst: selectedAccount?.providerId === 'slack',
+    memoryScope,
+    conversations: picked,
+    approvers,
+    onInstalled: () => {
+      if (agentId) {
+        void navigate({
+          to: '/agents/$agentId',
+          params: { agentId },
+          search: { tab: 'overview' },
+        });
+      }
+      if (existingAgent) onClose();
+    },
+  });
   const submitAccount = isSlack
     ? slackForm.handleSubmit(({ appToken, botToken }) =>
         saveAccount.mutate({
@@ -507,7 +477,7 @@ export function AgentCreateDialog({
                       variant="ghost"
                       onClick={() => {
                         setProviderAccountId('');
-                        setConversationId('');
+                        setPicked([]);
                         setProviderId(slackAvailable ? 'slack' : '');
                         setCredentials({});
                         slackForm.reset();
@@ -527,7 +497,7 @@ export function AgentCreateDialog({
                       type="button"
                       onClick={() => {
                         setProviderAccountId(account.id);
-                        setConversationId('');
+                        setPicked([]);
                       }}
                     >
                       <span className="grid size-8 place-items-center rounded-md bg-surface-strong font-mono text-[10px] font-semibold text-text-secondary">
@@ -682,8 +652,8 @@ export function AgentCreateDialog({
               <div>
                 <h2 className="m-0 text-lg font-semibold">Conversation</h2>
                 <p className="mt-1 mb-0 text-sm text-text-secondary">
-                  Select a discovered conversation for this account. An AI
-                  employee can be installed in more than one conversation.
+                  Select up to {CONVERSATION_LIMIT} conversations for this
+                  account. The AI employee is installed in each one.
                 </p>
               </div>
               {!selectedAccount ? (
@@ -703,9 +673,8 @@ export function AgentCreateDialog({
                     providerAccountId={providerAccountId}
                     providerId={selectedAccount.providerId}
                     employee={name.trim() || 'your employee'}
-                    conversations={accountConversations}
-                    selectedId={conversationId}
-                    onSelect={setConversationId}
+                    selected={picked}
+                    onChange={setPicked}
                   />
                   <label className="grid content-start gap-1.5 text-xs font-semibold text-text">
                     Memory scope
@@ -732,7 +701,7 @@ export function AgentCreateDialog({
           ) : null}
           {step === 'approvals' ? (
             <AgentApproversStep
-              conversations={approverConversations}
+              conversations={picked}
               approvers={approvers}
               namesHint={selectedAccount?.providerId === 'slack'}
             />
@@ -754,9 +723,7 @@ export function AgentCreateDialog({
                   capabilities={savedCapabilities.data}
                   sources={savedSources.data}
                   channelDeferred={channelDeferred}
-                  conversation={accountConversations.find(
-                    (conversation) => conversation.id === conversationId,
-                  )}
+                  conversations={picked}
                   providerAccount={selectedAccount}
                 />
               ) : (
@@ -938,7 +905,7 @@ export function AgentCreateDialog({
                 Set up channels later
               </Button>
               <Button
-                disabled={!conversationId}
+                disabled={!picked.length}
                 type="button"
                 onClick={() => setStep('approvals')}
               >
@@ -1016,14 +983,14 @@ function ReviewSummary({
   agent,
   capabilities,
   channelDeferred,
-  conversation,
+  conversations,
   providerAccount,
   sources,
 }: {
   agent: AgentDirectoryItem;
   capabilities: { capabilities: AgentCapabilities; catalog: CapabilityCatalog };
   channelDeferred: boolean;
-  conversation?: { title: string | null; kind: string };
+  conversations: { name: string; kind: string }[];
   providerAccount?: { label: string; providerId: string };
   sources: { sources: { sources: AgentSource } };
 }) {
@@ -1036,6 +1003,12 @@ function ReviewSummary({
         [`${capability.id}:${capability.version}`, capability.label] as const,
     ),
   );
+  const conversationLines: [string, string][] = conversations.length
+    ? conversations.map(({ name, kind }, index) => [
+        `Conversation ${index + 1}`,
+        `${name} · ${kind}`,
+      ])
+    : [['Conversation', 'Not selected']];
   return (
     <div className="grid gap-3 md:grid-cols-2">
       <ReviewCard
@@ -1084,12 +1057,7 @@ function ReviewSummary({
             ? [['Channel setup', 'Deferred · add from this AI employee later']]
             : [
                 ['Channel account', providerAccount?.label ?? 'Not selected'],
-                [
-                  'Conversation',
-                  conversation
-                    ? `${conversation.title ?? 'Untitled'} · ${conversation.kind}`
-                    : 'Not selected',
-                ],
+                ...conversationLines,
               ]
         }
       />
@@ -1104,7 +1072,7 @@ function ReviewSummary({
             </>
           ) : (
             <>
-              Saving installs this AI employee in the selected conversation.
+              Saving installs this AI employee in each selected conversation.
               Send a real message afterward to verify a reply.
             </>
           )}

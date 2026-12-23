@@ -1,10 +1,7 @@
-import { useQueryClient } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import {
-  channelConversationsQuery,
   discoverChannelConversations,
   joinChannelConversation,
-  type ConversationSummary,
 } from '../../channel-accounts/channel-account-queries';
 import type { ConversationChoice } from '../../../ui/compositions/conversation-pill';
 import {
@@ -12,6 +9,9 @@ import {
   type ConversationPillLabels,
 } from '../../../ui/compositions/conversation-pill-list';
 import { usePagedConversations } from '../../../ui/compositions/use-paged-conversations';
+
+/** The most conversations one setup can install, as in workspace onboarding. */
+export const CONVERSATION_LIMIT = 10;
 
 const labels: ConversationPillLabels = {
   search: 'Search conversations',
@@ -41,23 +41,21 @@ export function AgentConversationPicker({
   providerAccountId,
   providerId,
   employee,
-  conversations,
-  selectedId,
-  onSelect,
+  selected,
+  onChange,
 }: {
   providerAccountId: string;
   providerId: string;
   employee: string;
-  /** Conversations already stored for this account, to name a choice made earlier. */
-  conversations: ConversationSummary[];
-  selectedId: string;
-  onSelect(id: string): void;
+  selected: ConversationChoice[];
+  /** Takes an updater, because a join finishes after other picks were made. */
+  onChange(
+    update: (current: ConversationChoice[]) => ConversationChoice[],
+  ): void;
 }) {
-  const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
-  const [picked, setPicked] = useState<ConversationChoice>();
+  const [notice, setNotice] = useState('');
   const [joins, setJoins] = useState<Record<string, Join>>({});
-  const attempt = useRef(0);
   // Pages are not cached under the channel account keys, so saving the
   // installation never reloads and re-saves the whole list.
   const list = usePagedConversations({
@@ -82,38 +80,31 @@ export function AgentConversationPicker({
     search,
     enabled: true,
   });
-  const stored = conversations.find((item) => item.id === selectedId);
-  const chosen = selectedId
-    ? (list.byId.get(selectedId) ??
-      (picked?.id === selectedId ? picked : undefined) ??
-      (stored && {
-        id: stored.id,
-        name: stored.title ?? stored.id,
-        kind: choiceKind(stored.kind),
-        joined: true,
-      }))
-    : undefined;
 
-  function select(choice: ConversationChoice | undefined) {
-    setPicked(choice);
-    onSelect(choice?.id ?? '');
-    if (choice)
-      void queryClient.invalidateQueries({
-        queryKey: channelConversationsQuery().queryKey,
-      });
+  function add(choice: ConversationChoice) {
+    onChange((current) =>
+      current.some((item) => item.id === choice.id) ||
+      current.length >= CONVERSATION_LIMIT
+        ? current
+        : [...current, choice],
+    );
   }
   async function choose(choice: ConversationChoice) {
+    setNotice('');
     const state = joins[choice.id]?.state;
     if (state === 'joining') return;
-    const mine = ++attempt.current;
-    if (selectedId === choice.id) return select(undefined);
-    if (choice.joined || state === 'joined') return select(choice);
-    select(undefined);
+    if (selected.some((item) => item.id === choice.id))
+      return onChange((current) =>
+        current.filter((item) => item.id !== choice.id),
+      );
+    if (selected.length >= CONVERSATION_LIMIT)
+      return setNotice(`Choose up to ${CONVERSATION_LIMIT} conversations.`);
+    if (choice.joined || state === 'joined') return add(choice);
     setJoins((current) => ({ ...current, [choice.id]: { state: 'joining' } }));
     try {
       await joinChannelConversation(providerAccountId, choice.id);
       setJoins((current) => ({ ...current, [choice.id]: { state: 'joined' } }));
-      if (attempt.current === mine) select(choice);
+      add({ ...choice, joined: true });
     } catch (error) {
       setJoins((current) => ({
         ...current,
@@ -133,8 +124,8 @@ export function AgentConversationPicker({
       list={list}
       search={search}
       setSearch={setSearch}
-      selected={chosen ? [chosen] : []}
-      selectionLimit={1}
+      selected={selected}
+      selectionLimit={CONVERSATION_LIMIT}
       stateOf={(choice) =>
         choice.joined ? 'joined' : (joins[choice.id]?.state ?? 'idle')
       }
@@ -157,6 +148,12 @@ export function AgentConversationPicker({
           </>
         ) : undefined
       }
-    />
+    >
+      {notice && (
+        <p className="conversation-pill-help" role="status">
+          {notice}
+        </p>
+      )}
+    </ConversationPillList>
   );
 }

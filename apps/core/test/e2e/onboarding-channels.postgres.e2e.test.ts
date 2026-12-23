@@ -1,9 +1,10 @@
 import { mkdir } from 'node:fs/promises';
-import type { Locator, Page } from 'playwright-core';
+import type { Page } from 'playwright-core';
 import { describe, expect, it } from 'vitest';
 import { checkScreen } from '../../../../.forge/design/render-check.mjs';
 import { PostgresOnboardingSetupRepository } from '@core/adapters/storage/postgres/repositories/onboarding/setup-repository.postgres.js';
 import { hasPostgresIntegrationDatabase } from '../harness/postgres-integration-runtime.js';
+import { expectFullyVisible } from './support/fully-visible.js';
 import {
   captureAssignmentState,
   APP,
@@ -37,21 +38,6 @@ describe.skipIf(!hasPostgresIntegrationDatabase)('Assign Work channels', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
   }
 
-  async function expectFullyVisible(control: Locator) {
-    expect(await control.isVisible(), control.toString()).toBe(true);
-    const ratio = await control.evaluate(
-      (el) =>
-        new Promise<number>((resolve) => {
-          const observer = new IntersectionObserver(([entry]) => {
-            observer.disconnect();
-            resolve(entry.intersectionRatio);
-          });
-          observer.observe(el);
-        }),
-    );
-    expect(ratio, control.toString()).toBe(1);
-  }
-
   async function openChannels(joined = true) {
     const { page, origin, slack } = fixture.current;
     slack.joined = joined;
@@ -78,6 +64,13 @@ describe.skipIf(!hasPostgresIntegrationDatabase)('Assign Work channels', () => {
 
   it('searches Slack channels as pills, loads more as the pill area scrolls and keeps selections on refresh', async () => {
     const { page, box, pills, slack } = await openChannels();
+    // Workspace onboarding renders the same shared pill list as the dialog.
+    expect(
+      await page.locator('[data-slot="conversation-pill-list"]').count(),
+    ).toBe(1);
+    expect(await pills.first().getAttribute('data-slot')).toBe(
+      'conversation-pill',
+    );
     const gate = Promise.withResolvers<void>();
     slack.secondPageGate = gate.promise;
     try {
