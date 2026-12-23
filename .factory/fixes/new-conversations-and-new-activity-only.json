@@ -1,0 +1,24 @@
+{
+  "accounting_since": "2026-12-23T05:42:03.055473+00:00",
+  "base": "89fdfa4dd61483346ca05d5096150b8800ed9b0f",
+  "branch": "fix/new-conversations-and-new-activity-only",
+  "done_when": "With the Conversations page open, a conversation created on the server appears without a reload, and the existing Refresh button fetches it at once.",
+  "fix_kind": "ui",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "scope": [
+    "apps/core/test/e2e/conversations-auto-refresh.postgres.e2e.test.ts",
+    "apps/web/src/features/operations/operations-queries.ts",
+    "apps/web/src/features/operations/routes/conversations-route.tsx"
+  ],
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-23T05:42:03.028116+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true,
+  "why": "New conversations and new activity only appear after leaving the Conversations page and coming back, or after a reload, because the conversations query has no refetch interval or focus refetch."
+}
