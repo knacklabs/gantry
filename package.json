@@ -164,6 +164,7 @@
     "@gantry/web": {
       "zod": "$zod"
     },
+    "axios": "1.21.0",
     "express": {
       "body-parser": "2.4.0"
     },
