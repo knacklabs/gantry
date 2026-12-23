@@ -1,10 +1,12 @@
 import type { SettingsReloadWatcherOptions } from '../../runtime/settings-reload-watcher.js';
 import type { ChannelWiring } from './channel-wiring-types.js';
-import type { RuntimeSettings } from '../../config/settings/runtime-settings.js';
 import { stableSha256Json } from '../../shared/stable-hash.js';
 import { logger } from '../../infrastructure/logging/logger.js';
 import { sweepDeletedEmployeeBrowserProfiles } from '../../runtime/browser-profiles.js';
 
+type RuntimeSettings = Parameters<
+  NonNullable<SettingsReloadWatcherOptions['onSettingsApplied']>
+>[0];
 const channelSettingsKey = (settings: RuntimeSettings) =>
   stableSha256Json([settings.providers, settings.providerAccounts]);
 const channelSettingsChanged = (
