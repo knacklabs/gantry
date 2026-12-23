@@ -1,0 +1,22 @@
+{
+  "accounting_since": "2026-12-23T03:14:54.635003+00:00",
+  "base": "31170d696f6836eca924b01076e8f270b97619b7",
+  "branch": "fix/trivy-flags-axios-1-20-0-with-a-high-pro",
+  "done_when": "The Trivy image scan job in .github/workflows/image.yml passes on a pull request, and npm ls axios shows only axios 1.21.0.",
+  "fix_kind": "mechanical",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "scope": [
+    "package.json"
+  ],
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-23T03:14:54.611345+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true,
+  "why": "Trivy flags axios 1.20.0 with a high prototype pollution finding fixed in 1.21.0, and npm ls shows four packages pulling that version in, so every pull request's image check fails."
+}
