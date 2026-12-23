@@ -45,3 +45,16 @@ export async function listConversationEmployees(
   }
   return byConversation;
 }
+
+/** Ids of the conversations that have at least one stored message. */
+export async function listConversationIdsWithMessages(
+  db: Db,
+  appId: string,
+): Promise<Set<string>> {
+  const message = pgSchema.messagesPostgres;
+  const rows = await db
+    .selectDistinct({ conversationId: message.conversationId })
+    .from(message)
+    .where(eq(message.appId, appId));
+  return new Set(rows.map((row) => row.conversationId));
+}

@@ -243,7 +243,7 @@ export const conversationsQuery = queryOptions({
   staleTime: 0,
   queryFn: async ({ signal }): Promise<ChannelConversation[]> => {
     const response = await browserFetch(
-      '/ui/api/conversations?includeInactive=true',
+      '/ui/api/conversations?includeInactive=true&inUseOnly=true',
       { signal },
     );
     if (!response.ok) throw new Error('Conversations could not be loaded.');

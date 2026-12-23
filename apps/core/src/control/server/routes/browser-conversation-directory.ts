@@ -1,6 +1,9 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
-import { listConversationEmployees } from '../../../adapters/storage/postgres/repositories/conversation-directory.postgres.js';
+import {
+  listConversationEmployees,
+  listConversationIdsWithMessages,
+} from '../../../adapters/storage/postgres/repositories/conversation-directory.postgres.js';
 import { getRuntimeStorage } from '../../../adapters/storage/postgres/runtime-store.js';
 import { ConversationControlService } from '../../../application/conversations/conversation-control-use-cases.js';
 import { BuiltInControlChannelProviderCatalog } from '../../../channels/control-provider-catalog.js';
@@ -53,15 +56,30 @@ export async function sendBrowserConversationDirectory(
     sendError(res, 400, 'INVALID_REQUEST', 'Use true or false.');
     return;
   }
+  const inUseOnly =
+    new URL(req.url || '/', 'http://localhost').searchParams.get(
+      'inUseOnly',
+    ) === 'true';
   const storage = getRuntimeStorage();
-  const [conversations, accounts, employees] = await Promise.all([
+  const [listed, accounts, employees, withMessages] = await Promise.all([
     new ConversationControlService(storage.repositories).list({
       appId,
       includeInactive: includeInactive.data === 'true',
     }),
     storage.repositories.providerAccounts.listProviderAccounts(appId),
     listConversationEmployees(storage.service.db, appId),
+    inUseOnly
+      ? listConversationIdsWithMessages(storage.service.db, appId)
+      : Promise.resolve(new Set<string>()),
   ]);
+  // Channel discovery saves every channel it finds. Only a conversation with
+  // an AI employee or stored messages belongs in the directory.
+  const conversations = inUseOnly
+    ? listed.filter(
+        (conversation) =>
+          employees.has(conversation.id) || withMessages.has(conversation.id),
+      )
+    : listed;
   const accountById = new Map(accounts.map((account) => [account.id, account]));
   const chatAppLabels = new Map<string, string>(
     new BuiltInControlChannelProviderCatalog()
@@ -148,6 +166,13 @@ export const conversationDirectoryOpenApiPaths = {
           name: 'includeInactive',
           in: 'query',
           schema: includeInactiveSchema.toJSONSchema(),
+        },
+        {
+          name: 'inUseOnly',
+          in: 'query',
+          description:
+            'When true, list only conversations with an active AI employee or stored messages.',
+          schema: { type: 'string', enum: ['true', 'false'] },
         },
       ],
       responses: {
