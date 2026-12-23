@@ -71,6 +71,7 @@ export async function discoverConversationPage(
   if (
     !page.items.length &&
     !page.nextCursor &&
+    !input.cursor &&
     !(minimumMatches && input.query)
   )
     throw new ApplicationError(

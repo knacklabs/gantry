@@ -103,11 +103,11 @@ export function AgentConversationPicker({
       });
   }
   async function choose(choice: ConversationChoice) {
+    const state = joins[choice.id]?.state;
+    if (state === 'joining') return;
     const mine = ++attempt.current;
     if (selectedId === choice.id) return select(undefined);
-    const state = joins[choice.id]?.state;
     if (choice.joined || state === 'joined') return select(choice);
-    if (state === 'joining') return;
     select(undefined);
     setJoins((current) => ({ ...current, [choice.id]: { state: 'joining' } }));
     try {

@@ -87,6 +87,13 @@
   font-size: 12px;
   line-height: 1.5;
 }
+.assignment-channel-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .assignment .assignment-conversations {
   max-height: clamp(132px, 22dvh, 184px);
 }

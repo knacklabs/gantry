@@ -194,6 +194,11 @@ it('rejects invalid browser pages before Slack and preserves typed empty and sco
     status: 400,
     body: { error: { code: 'CONVERSATION_DISCOVERY_EMPTY' } },
   });
+  // A last page with nothing on it is the end of the list, not an empty account.
+  expect(await browserDiscovery({ cursor: 'last' })).toMatchObject({
+    status: 200,
+    body: { conversations: [], nextCursor: null },
+  });
   fetch.mockImplementationOnce(
     async () =>
       new Response(JSON.stringify({ ok: false, error: 'missing_scope' })),
