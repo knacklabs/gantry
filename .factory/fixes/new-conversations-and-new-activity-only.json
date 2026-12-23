@@ -18,13 +18,38 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
+  "known": [],
+  "review": {
+    "branch_diff": "40d07ec9b6b743aaf4650e44db6178c3169ae048fa9ee145359c456cc925b696",
+    "changed": "5157bdf132284e90c2ca6f8951a8bc0c609272fc2751fe37c016b224f53748b3",
+    "commit": "548b030fa27d9f62a58eb864d90ffa989e618d21",
+    "dismissals": [],
+    "finding_numbers": {},
+    "findings": [],
+    "id": "ddc835d0-8d08-4ad0-b8ca-6805961ec797",
+    "last_finding_number": 0,
+    "mechanical": true,
+    "review_inputs": {
+      "cited": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "product": "93a8b5e2c63097ce7982d8542283f2453db04f36a3813d912ed997aa9103c1e9",
+      "proof": "abdfccd2955bf211c15f1ae4da39f27e5bc2f1d6c4bafbdb653cb17964f38953",
+      "requirements": "46fea7ad9e4a1be2b02abd0c77b4d17d620f0ea45387313a01ca3481baba2108",
+      "review_level": "P1",
+      "tests_workflows": "b77c2ee4997a06c8ee0359d442cb92d70e8e0b8c8326e2261e1a3b8b666f78cb"
+    },
+    "skipped": {
+      "by": "Ashirwad Shetye",
+      "reason": "Independent reader review by a subagent; Claude CLI signed out; owner authorised agent merges"
+    },
+    "status": "clean"
+  },
   "round": 3,
   "scope": [
     "apps/core/test/e2e/conversations-auto-refresh.postgres.e2e.test.ts",
     "apps/web/src/features/operations/operations-queries.ts",
     "apps/web/src/features/operations/routes/conversations-route.tsx"
   ],
-  "status": "working",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-23T05:42:03.028116+00:00",
@@ -44,6 +69,10 @@
       "at": "2026-12-23T05:49:24.838026+00:00",
       "round": 3,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-23T06:56:28.518744+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
