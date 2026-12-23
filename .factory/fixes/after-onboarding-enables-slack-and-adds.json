@@ -1,5 +1,6 @@
 {
   "accounting_since": "2026-12-23T05:42:26.848600+00:00",
+  "allow_large": "Onboarding must connect Slack without a restart: startControlServer takes the existing settings-applied handler and a new small onboarding settings applier module keeps control/server/index.ts under 700 lines; 5 code files; reviewed by an independent subagent; owner asked for this fix and authorised agent decisions",
   "base": "89fdfa4dd61483346ca05d5096150b8800ed9b0f",
   "branch": "fix/after-onboarding-enables-slack-and-adds",
   "done_when": "After onboarding enables Slack for the first employee, an inbound Slack message gets a reply without restarting Gantry.",
