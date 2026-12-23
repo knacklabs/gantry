@@ -54,12 +54,22 @@ export type DialogSize =
   | 'wide'
   | 'editor';
 
+/** Sonner draws toasts outside the dialog, so Radix would count a click on one as outside. */
+function keepOpenForToast(event: Event) {
+  if (
+    event.target instanceof Element &&
+    event.target.closest('[data-sonner-toaster]')
+  )
+    event.preventDefault();
+}
+
 function DialogContent({
   className,
   children,
   drawer = false,
   size = 'default',
   showCloseButton = true,
+  onInteractOutside,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   drawer?: boolean;
@@ -78,6 +88,10 @@ function DialogContent({
           className,
         )}
         {...props}
+        onInteractOutside={(event) => {
+          keepOpenForToast(event);
+          onInteractOutside?.(event);
+        }}
       >
         {children}
         {showCloseButton && (
