@@ -66,6 +66,49 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
     );
 
     it(
+      'item 5 the conversation page has one back button, no updated line or Active pill, and Date range above the messages',
+      () =>
+        withSignedInConsole(async ({ page, runtime, origin }) => {
+          const roles = await seedPeopleRoles(runtime);
+          await seedSenderMessages(runtime, roles);
+
+          for (const width of [1440, 768]) {
+            await page.setViewportSize({ width, height: 900 });
+            await page.goto(
+              `${origin}/ui/conversations/${encodeURIComponent(roles.channelId)}`,
+            );
+            await article(page, 'The refund is ready for approval.').waitFor();
+            const main = page.getByRole('main');
+
+            expect(await main.getByText(/Updated /).count()).toBe(0);
+            expect(
+              await main.getByText('Active', { exact: true }).count(),
+            ).toBe(0);
+            // The title stays the page heading, in the top bar.
+            await page
+              .getByRole('heading', { name: roles.channelName })
+              .waitFor();
+
+            const back = main.getByRole('link', {
+              name: 'Conversations',
+              exact: true,
+            });
+            expect(await back.count()).toBe(1);
+            const range = page.getByRole('combobox', { name: 'Date range' });
+            const messages = page.getByRole('region', { name: 'Messages' });
+            const top = (el: typeof back) =>
+              el.evaluate((node) => node.getBoundingClientRect().top);
+            // Date range shares the back button's row, so the messages start right below it.
+            expect(
+              Math.abs((await top(range)) - (await top(back))),
+            ).toBeLessThan(24);
+            expect(await top(range)).toBeLessThan(await top(messages));
+          }
+        }),
+      120_000,
+    );
+
+    it(
       'item 1 the messages panel fills the screen and scrolls inside itself while the header stays in place',
       () =>
         withSignedInConsole(async ({ page, runtime, origin }) => {

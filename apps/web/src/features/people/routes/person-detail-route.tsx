@@ -1,8 +1,9 @@
 // forge-ui-ignore all-caps: the approved design uses uppercase DM Mono table headings.
 import { useQuery } from '@tanstack/react-query';
-import { Link, useParams } from '@tanstack/react-router';
-import { ArrowLeft, RefreshCw, SearchX, UserRound } from 'lucide-react';
+import { useParams } from '@tanstack/react-router';
+import { RefreshCw, SearchX, UserRound } from 'lucide-react';
 
+import { BackLink } from '../../../ui/compositions/back-link';
 import { MetricTile } from '../../../ui/compositions/metric-tile';
 import { PageContainer } from '../../../ui/compositions/page-container';
 import {
@@ -267,13 +268,9 @@ export function PersonDetailRoute() {
 
   return (
     <PageContainer className="[&_[data-slot=alert-description]]:text-text-secondary [&_[data-slot=alert-title]]:text-text [&_[data-variant=success]]:text-status-attention dark:[&_[data-variant=success]]:text-status-success">
-      <Link
-        className="inline-flex min-h-8 w-fit items-center gap-2 rounded-sm text-xs font-medium text-text-secondary no-underline hover:text-text hover:underline max-md:min-h-11"
-        search={defaultPeopleSearch}
-        to="/people"
-      >
-        <ArrowLeft size={15} aria-hidden="true" /> People
-      </Link>
+      <BackLink search={defaultPeopleSearch} to="/people">
+        People
+      </BackLink>
       {!person &&
         (directory.isPending && !directory.isPaused ? (
           <PendingTitle>Loading person</PendingTitle>

@@ -1,12 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
-import {
-  Link,
-  useNavigate,
-  useParams,
-  useSearch,
-} from '@tanstack/react-router';
-import { ArrowLeft, CalendarClock, SearchX } from 'lucide-react';
+import { useNavigate, useParams, useSearch } from '@tanstack/react-router';
+import { CalendarClock, SearchX } from 'lucide-react';
 
+import { BackLink } from '../../../ui/compositions/back-link';
 import { PageContainer } from '../../../ui/compositions/page-container';
 import {
   PageHeader,
@@ -47,13 +43,12 @@ function JobDetailContent() {
     );
   }
   const back = (
-    <Link
-      className="inline-flex min-h-11 w-fit items-center gap-2 text-ui text-text-secondary hover:text-text"
+    <BackLink
       search={{ q: '', status: 'all', page: 1, sort: 'next_run', desc: false }}
       to="/jobs"
     >
-      <ArrowLeft size={15} aria-hidden="true" /> Jobs
-    </Link>
+      Jobs
+    </BackLink>
   );
   if (!detail.data) {
     return (

@@ -1,19 +1,8 @@
-// forge-ui-ignore bold-text: The sample chat keeps its existing back link styling in this layout change.
 import { useQuery } from '@tanstack/react-query';
-import {
-  Link,
-  useNavigate,
-  useParams,
-  useSearch,
-} from '@tanstack/react-router';
-import {
-  ArrowLeft,
-  Files,
-  ListTree,
-  MessageSquareText,
-  SearchX,
-} from 'lucide-react';
+import { useNavigate, useParams, useSearch } from '@tanstack/react-router';
+import { Files, ListTree, MessageSquareText, SearchX } from 'lucide-react';
 
+import { BackLink } from '../../../ui/compositions/back-link';
 import { PageContainer } from '../../../ui/compositions/page-container';
 import { PageHeader, ConsoleTitle } from '../../../ui/compositions/page-header';
 import { PageState } from '../../../ui/compositions/page-state';
@@ -68,13 +57,9 @@ function ChatDetail() {
   return (
     <>
       <div className="flex items-center justify-between gap-3">
-        <Link
-          className="inline-flex min-h-8 items-center gap-2 text-xs font-semibold text-text-secondary no-underline hover:text-text"
-          search={{ q: '', status: 'all', agent: 'all' }}
-          to="/chat"
-        >
-          <ArrowLeft size={15} aria-hidden="true" /> Chat
-        </Link>
+        <BackLink search={{ q: '', status: 'all', agent: 'all' }} to="/chat">
+          Chat
+        </BackLink>
         <ChatSessionDrawer currentSessionId={session.id} sessions={sessions} />
       </div>
       <PageHeader
