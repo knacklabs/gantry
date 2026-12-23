@@ -41,8 +41,8 @@ import {
   getTriggerPattern,
   patchRuntimeModelDefaults,
   syncRuntimeSettingsFromProjection,
-  applySettingsRevisionWithMcpFenceRecovery,
   allowsOnboardingVerificationReply,
+  applySettingsRevisionWithMcpFenceRecovery,
 } from '../../config/index.js';
 import {
   resolveRuntimeSecurityPosture,
@@ -59,7 +59,7 @@ import {
 import { preflightModelProvider } from '../../adapters/llm/model-provider-preflight.js';
 import type { AppId } from '../../domain/app/app.js';
 import type { RuntimeLeasePort } from '../../domain/ports/runtime-lease.js';
-import { withSettingsProjectorLease } from '../../domain/ports/settings-projector-lease.js';
+import { createOnboardingSettingsApplier } from './onboarding-settings-applier.js';
 import { canAccessApp, makeAppGroup } from './app-identity.js';
 import {
   isValidControlId,
@@ -395,49 +395,15 @@ export function startControlServer(input: {
     createId: randomUUID,
     stableHash: (input) => createHash('sha256').update(input).digest('hex'),
   });
-  const applyOnboardingSettings = (appId: AppId): Promise<void> =>
-    withSettingsProjectorLease(leases, appId, async () => {
-      const storage = getRuntimeStorage();
-      const settingsRevisions = storage.repositories.settingsRevisions;
-      for (let attempt = 0; attempt < 4; attempt += 1) {
-        const revision =
-          await settingsRevisions.getLatestSettingsRevision(appId);
-        if (!revision) {
-          throw new Error(
-            'No saved settings revision is available for onboarding.',
-          );
-        }
-        const applied = await applySettingsRevisionWithMcpFenceRecovery({
-          runtimeHome: GANTRY_HOME,
-          ops: getRuntimeRepositories(),
-          repositories: storage.repositories,
-          appId,
-          revision,
-          reloadRuntimeState: () => input.app.loadState(),
-          revisionMirror: {
-            settingsRevisions,
-            pool: storage.service.pool,
-            createdBy: 'control-api:onboarding-projection',
-          },
-        });
-        const latest = await settingsRevisions.getLatestSettingsRevision(appId);
-        if (latest && latest.revision <= applied.revision) return;
-      }
-      throw new Error('Settings kept changing while applying onboarding.');
+  const { applyOnboardingSettings, applyAfterOnboardingWrite } =
+    createOnboardingSettingsApplier({
+      leases,
+      runtimeHome: GANTRY_HOME,
+      applyRevision: (
+        ...args: Parameters<typeof applySettingsRevisionWithMcpFenceRecovery>
+      ) => applySettingsRevisionWithMcpFenceRecovery(...args),
+      reloadRuntimeState: () => input.app.loadState(),
     });
-  // The write is already committed; a failed apply must not turn it into an
-  // error. The verification step applies again before it relies on the settings.
-  const applyAfterOnboardingWrite = async <T>(
-    appId: string,
-    result: T,
-  ): Promise<T> => {
-    try {
-      await applyOnboardingSettings(appId as AppId);
-    } catch (err) {
-      logger.warn({ err, appId }, 'Applying onboarding settings failed');
-    }
-    return result;
-  };
   const ctx: ControlRouteContext = {
     processTeamsActivity: input.processTeamsActivity,
     app: input.app,
