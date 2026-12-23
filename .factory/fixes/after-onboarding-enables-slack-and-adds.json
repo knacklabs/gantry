@@ -7,7 +7,7 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
-  "round": 1,
+  "round": 2,
   "scope": [
     "apps/core/src/app/bootstrap/channel-wiring-types.ts",
     "apps/core/src/app/bootstrap/channel-wiring.ts",
@@ -23,6 +23,11 @@
     {
       "at": "2026-12-23T05:42:42.225405+00:00",
       "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-23T05:50:19.660290+00:00",
+      "round": 2,
       "step": "resume"
     }
   ],
