@@ -19,6 +19,7 @@ describe('working steps', () => {
     recorder.record([
       activity('mcp__deepwiki__read_wiki_structure', 'sdk_tool_request', 'p1'),
       activity('mcp__deepwiki__read_wiki_structure', 'success', 'private-1'),
+      activity('mcp__gantry__list_tasks', 'success', 'g1'),
       activity('request_access', 'permission_wait', 'r1', {
         reason: 'needs ~/.ssh',
       }),
@@ -35,8 +36,9 @@ describe('working steps', () => {
 
     const steps = recorder.take() ?? [];
 
-    expect(steps.slice(0, 3)).toEqual([
-      { label: 'Deepwiki MCP Read wiki structure', status: 'done' },
+    expect(steps.slice(0, 4)).toEqual([
+      { label: 'Read wiki structure', status: 'done' },
+      { label: 'List tasks', status: 'done' },
       { label: 'Request access', status: 'refused' },
       { label: 'Run Command', status: 'failed' },
     ]);

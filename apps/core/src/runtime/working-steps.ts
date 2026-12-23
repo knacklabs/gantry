@@ -23,9 +23,11 @@ const STATUS_BY_PHASE: Readonly<Record<string, WorkingStepStatus>> = {
 // Only the tool name is read: reason, detail and input can quote secrets.
 // Words joined by a single underscore stay lower case ("Request access").
 function stepLabel(tool: string): string {
-  const name = tool.split('(')[0] ?? '';
+  // Gantry and MCP server tools show only their own tool name.
+  const full = tool.split('(')[0] ?? '';
   // Every Gantry browser tool shows as one "Browser" step label.
-  if (/^mcp__gantry__browser_/.test(name)) return 'Browser';
+  if (/^mcp__gantry__browser_/.test(full)) return 'Browser';
+  const name = full.replace(/^mcp__[^_]+__/, '');
   const [head = '', ...words] = name.split(/(?<!_)_(?!_)/);
   return [humanizeTechnicalIdentifier(head), ...words]
     .join(' ')
