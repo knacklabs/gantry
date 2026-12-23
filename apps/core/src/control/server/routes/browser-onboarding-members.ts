@@ -10,7 +10,10 @@ import { nowIso } from '../../../shared/time/datetime.js';
 import { ApplicationError } from '../../../application/common/application-error.js';
 import type { AppId } from '../../../domain/app/app.js';
 import { sendJson } from '../http.js';
-import { createBrowserConversationAdministrationService } from './browser-conversation-members.js';
+import {
+  createBrowserConversationAdministrationService,
+  readMemberPageLimit,
+} from './browser-conversation-members.js';
 import {
   resolveOnboardingAssignmentConversation,
   resolveWorkspace,
@@ -81,12 +84,7 @@ export async function handleOnboardingMembersRoute(
   ];
   if ([...params.keys()].some((key) => !fields.includes(key)))
     throw new ApplicationError('INVALID_REQUEST', 'Check member page fields.');
-  const limit = Number(params.get('limit') ?? 100);
-  if (!Number.isInteger(limit) || limit < 1 || limit > 100)
-    throw new ApplicationError(
-      'INVALID_REQUEST',
-      'Choose a member page size between 1 and 100.',
-    );
+  const limit = readMemberPageLimit(params);
   const { account, conversation: existing } =
     await resolveOnboardingAssignmentConversation(
       input,

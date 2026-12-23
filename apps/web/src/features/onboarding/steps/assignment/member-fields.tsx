@@ -5,6 +5,7 @@ import { Button } from '../../../../ui/primitives/button';
 import { Checkbox } from '../../../../ui/primitives/checkbox';
 import { Field, FieldLabel } from '../../../../ui/primitives/field';
 import { Input } from '../../../../ui/primitives/input';
+import { PeopleNamesHint } from '../../../../ui/compositions/people-names-hint';
 import { PersonPicker } from '../../../../ui/compositions/person-picker';
 import {
   matchesPerson,
@@ -12,7 +13,6 @@ import {
   PersonAvatar,
   PersonLabel,
 } from '../../../../ui/compositions/person-label';
-import { PeopleNamesHint } from './people-names-hint';
 import { Skeleton } from '../../../../ui/primitives/skeleton';
 import {
   Tooltip,
@@ -141,6 +141,7 @@ export function MemberFields({
                 </Field>
               ) : members.length > 0 ? (
                 <PersonPicker
+                  mode="single"
                   members={members}
                   value={
                     approver

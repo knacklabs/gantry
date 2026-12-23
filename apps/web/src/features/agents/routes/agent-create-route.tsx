@@ -2,12 +2,7 @@
 // forge-ui-ignore spacing-scale: the five padding values predate this fix and preserve the current layout.
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import {
-  useInfiniteQuery,
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { ArrowRight, X } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
@@ -46,14 +41,11 @@ import {
   channelAccountsQuery,
   channelConversationsQuery,
   channelProvidersQuery,
-  conversationApproversQuery,
   createChannelAccount,
   joinChannelConversation,
   installAgentConversation,
-  loadSlackConversationMembers,
   replaceConversationApprovers,
   slackAppManifestQuery,
-  verifyConversationApprovers,
 } from '../../channel-accounts/channel-account-queries';
 import {
   SlackAppSetup,
@@ -63,10 +55,12 @@ import {
   slackCredentialsSchema,
   type SlackCredentials,
 } from '../../channel-accounts/slack-setup/slack-tokens';
+import { AgentApproversStep } from '../components/agent-approvers-step';
 import { AgentConversationPicker } from '../components/agent-conversation-picker';
 import { AgentRoleSelector } from '../components/agent-role-selector';
 import { AgentModelSelect } from '../components/agent-model-select';
 import { AgentSetupManager } from '../components/agent-setup-manager';
+import { useConversationApprovers } from '../components/use-conversation-approvers';
 import {
   RoleEditorDialog,
   type RoleEditorTarget,
@@ -138,12 +132,15 @@ export function AgentCreateDialog({
   const [memoryScope, setMemoryScope] = useState<
     'conversation' | 'agent' | 'app'
   >('conversation');
-  const [approverIds, setApproverIds] = useState('');
-  const [slackMemberSearch, setSlackMemberSearch] = useState('');
   const accounts = useQuery(channelAccountsQuery());
   const providers = useQuery(channelProvidersQuery());
   const conversations = useQuery(channelConversationsQuery());
-  const approvers = useQuery(conversationApproversQuery(conversationId));
+  // Reading approvers asks the chat app for names, so wait until the step needs them.
+  const approvers = useConversationApprovers(
+    conversationId && (step === 'approvals' || step === 'review')
+      ? [conversationId]
+      : [],
+  );
   const savedAgent = useQuery({
     ...agentDetailQuery(agentId ?? ''),
     enabled: step === 'review' && !!agentId,
@@ -219,36 +216,13 @@ export function AgentCreateDialog({
       setStep('conversation');
     },
   });
-  function currentApproverIds() {
-    return parseMemberIds(
-      approverIds || approvers.data?.approvers.join(',') || '',
-    );
-  }
-  const verifyApprovers = useMutation({
-    mutationFn: () =>
-      verifyConversationApprovers(conversationId, currentApproverIds()),
-  });
-  const loadSlackMembers = useInfiniteQuery({
-    queryKey: [
-      ...channelAccountQueryKeys.all,
-      'conversation-members',
-      conversationId,
-    ],
-    queryFn: ({ pageParam }) =>
-      loadSlackConversationMembers(conversationId, pageParam),
-    initialPageParam: null as string | null,
-    getNextPageParam: (page) => page.nextCursor,
-    enabled: false,
-    retry: false,
-    gcTime: 0,
-  });
   const finishSetup = useMutation({
     mutationFn: async () => {
       if (!agentId || !providerAccountId || !conversationId) {
         throw new Error('Choose an account and conversation before finishing.');
       }
-      const userIds = currentApproverIds();
-      if (!userIds.length) throw new Error('Enter at least one approver ID.');
+      const userIds = approvers.idsOf(conversationId);
+      if (!userIds.length) throw new Error('Choose at least one approver.');
       if (selectedAccount?.providerId === 'slack')
         await joinChannelConversation(providerAccountId, conversationId);
       await replaceConversationApprovers(conversationId, userIds);
@@ -320,21 +294,13 @@ export function AgentCreateDialog({
   const accountConversations = (conversations.data?.conversations ?? []).filter(
     (conversation) => conversation.providerAccountId === providerAccountId,
   );
-  const isSlackConversation =
-    selectedAccount?.providerId === 'slack' && Boolean(conversationId);
-  const visibleSlackMemberIds = [
-    ...new Set(
-      loadSlackMembers.data?.pages.flatMap((page) => page.members) ?? [],
-    ),
-  ].filter((memberId) =>
-    memberId.toLowerCase().includes(slackMemberSearch.trim().toLowerCase()),
-  );
-  const approvalsVerified =
-    verifyApprovers.data?.verification.invalidUserIds.length === 0 &&
-    sameMemberIds(
-      verifyApprovers.data?.verification.validUserIds ?? [],
-      currentApproverIds(),
-    );
+  const approverConversations = accountConversations
+    .filter((conversation) => conversation.id === conversationId)
+    .map((conversation) => ({
+      id: conversation.id,
+      name: conversation.title ?? conversation.id,
+      kind: conversation.kind,
+    }));
   const submitAccount = isSlack
     ? slackForm.handleSubmit(({ appToken, botToken }) =>
         saveAccount.mutate({
@@ -739,12 +705,7 @@ export function AgentCreateDialog({
                     employee={name.trim() || 'your employee'}
                     conversations={accountConversations}
                     selectedId={conversationId}
-                    onSelect={(id) => {
-                      setConversationId(id);
-                      setApproverIds('');
-                      verifyApprovers.reset();
-                      setSlackMemberSearch('');
-                    }}
+                    onSelect={setConversationId}
                   />
                   <label className="grid content-start gap-1.5 text-xs font-semibold text-text">
                     Memory scope
@@ -770,144 +731,11 @@ export function AgentCreateDialog({
             </section>
           ) : null}
           {step === 'approvals' ? (
-            <section className="grid gap-4">
-              <div>
-                <h2 className="m-0 text-lg font-semibold">Approvals</h2>
-                <p className="mt-1 mb-0 text-sm text-text-secondary">
-                  Add provider member IDs for people who can approve risky
-                  actions in this conversation, then verify them before
-                  continuing.
-                </p>
-              </div>
-              <TextField
-                id="conversation-approver-ids"
-                hint={
-                  approvers.data?.approvers.length
-                    ? `Current approvers: ${approvers.data.approvers.join(', ')}`
-                    : 'Separate member IDs with commas.'
-                }
-                label="Provider member IDs"
-                placeholder="U0123ABC, U0456DEF"
-                value={approverIds}
-                onChange={(event) => {
-                  setApproverIds(event.target.value);
-                  verifyApprovers.reset();
-                }}
-              />
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  disabled={
-                    verifyApprovers.isPending || !currentApproverIds().length
-                  }
-                  size="sm"
-                  type="button"
-                  variant="secondary"
-                  onClick={() => verifyApprovers.mutate()}
-                >
-                  {verifyApprovers.isPending
-                    ? 'Verifying members…'
-                    : 'Verify member IDs'}
-                </Button>
-                {verifyApprovers.isSuccess ? (
-                  verifyApprovers.data.verification.invalidUserIds.length ? (
-                    <span className="text-xs text-danger" role="alert">
-                      Not in this conversation:{' '}
-                      {verifyApprovers.data.verification.invalidUserIds.join(
-                        ', ',
-                      )}
-                      {verifyApprovers.data.verification.reason
-                        ? ` · ${verifyApprovers.data.verification.reason}`
-                        : ''}
-                    </span>
-                  ) : (
-                    <span className="text-xs text-status-success">
-                      All member IDs are verified.
-                    </span>
-                  )
-                ) : null}
-                {verifyApprovers.isError ? (
-                  <span className="text-xs text-danger" role="alert">
-                    {verifyApprovers.error.message}
-                  </span>
-                ) : null}
-              </div>
-              {isSlackConversation ? (
-                <section className="grid gap-3 rounded-md border border-border bg-surface-muted p-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <h3 className="m-0 text-sm font-semibold">
-                        Slack members
-                      </h3>
-                      <p className="mt-1 mb-0 text-xs text-text-secondary">
-                        Load Slack member IDs to add them above, or paste IDs
-                        manually.
-                      </p>
-                    </div>
-                    {!loadSlackMembers.data || loadSlackMembers.hasNextPage ? (
-                      <Button
-                        disabled={loadSlackMembers.isFetching}
-                        size="sm"
-                        type="button"
-                        variant="secondary"
-                        onClick={() => void loadSlackMembers.fetchNextPage()}
-                      >
-                        {loadSlackMembers.isFetching
-                          ? 'Loading members…'
-                          : loadSlackMembers.data
-                            ? 'Load more'
-                            : 'Load members'}
-                      </Button>
-                    ) : null}
-                  </div>
-                  {loadSlackMembers.data ? (
-                    <>
-                      <TextField
-                        id="slack-member-search"
-                        label="Search loaded member IDs"
-                        placeholder="U0123ABC"
-                        value={slackMemberSearch}
-                        onChange={(event) =>
-                          setSlackMemberSearch(event.target.value)
-                        }
-                      />
-                      <div className="grid max-h-40 grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3">
-                        {visibleSlackMemberIds.map((memberId) => (
-                          <Button
-                            className="justify-start font-mono text-xs"
-                            key={memberId}
-                            size="sm"
-                            type="button"
-                            variant="ghost"
-                            onClick={() => {
-                              setApproverIds((current) =>
-                                appendMemberId(current, memberId),
-                              );
-                              verifyApprovers.reset();
-                            }}
-                          >
-                            {memberId}
-                          </Button>
-                        ))}
-                      </div>
-                      {visibleSlackMemberIds.length === 0 ? (
-                        <p className="m-0 text-xs text-text-secondary">
-                          No loaded member IDs match this search.
-                        </p>
-                      ) : null}
-                    </>
-                  ) : null}
-                  {loadSlackMembers.isError ? (
-                    <p className="m-0 text-xs text-danger" role="alert">
-                      {loadSlackMembers.error.message}
-                    </p>
-                  ) : null}
-                </section>
-              ) : null}
-              <p className="m-0 rounded-md border border-border bg-surface-muted p-3 text-xs text-text-secondary">
-                Directory recognition does not grant approval authority.
-                Approval authority is checked per conversation.
-              </p>
-            </section>
+            <AgentApproversStep
+              conversations={approverConversations}
+              approvers={approvers}
+              namesHint={selectedAccount?.providerId === 'slack'}
+            />
           ) : null}
           {step === 'review' && agentId ? (
             <section className="grid gap-4 rounded-lg border border-border bg-surface p-6">
@@ -1131,7 +959,7 @@ export function AgentCreateDialog({
                 Set up channels later
               </Button>
               <Button
-                disabled={!approvalsVerified}
+                disabled={!approvers.ready}
                 type="button"
                 onClick={() => setStep('review')}
               >
@@ -1310,28 +1138,6 @@ function formatCredentialLabel(key: string): string {
   return key
     .replaceAll('_', ' ')
     .replace(/\b\w/g, (character) => character.toUpperCase());
-}
-
-function parseMemberIds(value: string): string[] {
-  return [
-    ...new Set(
-      value
-        .split(',')
-        .map((id) => id.trim())
-        .filter(Boolean),
-    ),
-  ].sort((left, right) => left.localeCompare(right));
-}
-
-function appendMemberId(value: string, memberId: string): string {
-  return [...new Set([...parseMemberIds(value), memberId])].join(', ');
-}
-
-function sameMemberIds(left: string[], right: string[]): boolean {
-  return (
-    left.length === right.length &&
-    left.every((memberId, index) => memberId === right[index])
-  );
 }
 
 function ReviewCard({

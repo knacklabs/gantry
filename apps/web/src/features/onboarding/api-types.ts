@@ -1,4 +1,6 @@
 // Browser wire types only; keep server services and persistence types out of this feature.
+import type { NamesStatus, Person } from '../../ui/compositions/person-label';
+
 interface OnboardingOperationResult {
   setupId?: string;
   setupVersion?: number;
@@ -145,21 +147,13 @@ export interface OnboardingMembersRequest extends OnboardingPageRequest {
   externalConversationId: string;
   refresh?: 1;
 }
-export interface OnboardingPerson {
-  externalUserId: string;
-  displayName: string;
-  handle?: string;
-  avatarUrl?: string;
-}
+export type OnboardingPerson = Person;
 export interface OnboardingPeopleRequest {
   providerAccountId: string;
   externalUserIds: string[];
   refresh?: 1;
 }
-export type OnboardingNamesStatus =
-  | 'shown'
-  | 'needs_permission'
-  | 'unavailable';
+export type OnboardingNamesStatus = NamesStatus;
 export interface OnboardingPeopleResponse {
   people: OnboardingPerson[];
   namesStatus: OnboardingNamesStatus;
