@@ -472,6 +472,7 @@ export async function startGantryRuntime(
     }
 
     controlServerRef.current = startControlServer({
+      onSettingsApplied,
       processTeamsActivity,
       app,
       getBrowserStatus,
