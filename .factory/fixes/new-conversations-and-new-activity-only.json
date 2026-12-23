@@ -7,18 +7,31 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
+  "round": 1,
   "scope": [
     "apps/core/test/e2e/conversations-auto-refresh.postgres.e2e.test.ts",
     "apps/web/src/features/operations/operations-queries.ts",
     "apps/web/src/features/operations/routes/conversations-route.tsx"
   ],
-  "status": "started",
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-23T05:42:03.028116+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-23T05:42:26.835962+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
+  "stuck": {
+    "close": null,
+    "head": "44cf7bb562d9917ec825282ffd9b3deac89e7afe",
+    "keys": {},
+    "round": null
+  },
   "touch_tracking": true,
-  "why": "New conversations and new activity only appear after leaving the Conversations page and coming back, or after a reload, because the conversations query has no refetch interval or focus refetch."
+  "why": "New conversations and new activity only appear after leaving the Conversations page and coming back, or after a reload, because the conversations query has no refetch interval or focus refetch.",
+  "worker": "claude"
 }
