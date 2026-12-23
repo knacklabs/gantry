@@ -1,0 +1,70 @@
+{
+  "accounting_since": "2026-12-23T11:09:39.258639+00:00",
+  "base": "911f03e09cc4908a0b66ad9e24c2ac9a03b402c1",
+  "branch": "fix/steplabel-in-apps-core-src-runtime-worki",
+  "done_when": "A saved working step for a Gantry tool reads \"List tasks\" instead of \"Gantry List tasks\", and an MCP server tool step is saved with only its tool name, with no Gantry or MCP prefix.",
+  "fix_kind": "backend",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "known": [],
+  "review": {
+    "branch_diff": "4916a551927418d3d67d5afaeca785385a2c2d0429ff854fa7c09537ae90bbc1",
+    "changed": "7f052b18f5e9dbe84e37b9b82ebb12d89543abf9421fd9d6ff2eb6962bea9d6c",
+    "commit": "88e60550bfd0bb0cd8443ab5634fe5a193fa4c55",
+    "dismissals": [],
+    "finding_numbers": {},
+    "findings": [],
+    "id": "2347a436-710b-4cf4-a369-a826ab780c21",
+    "last_finding_number": 0,
+    "mechanical": true,
+    "review_inputs": {
+      "cited": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "product": "2ba2adee289e74b4fd945a036e42b7921d71c2fde490d64530b72fad6cbc736a",
+      "proof": "b723e57f6c8cf3c58a22e73733a32561a3830b393e913dc9fa0bead1c6e45b46",
+      "requirements": "e17930b1ede64a7e7f14ec56d7749eb13cdd034d37b0ee48f5809be76de476bb",
+      "review_level": "P1",
+      "tests_workflows": "c9ea59adf052a9778bde61241c645f1df53c60dd90466b4e1af5c7cddfa4f1a2"
+    },
+    "skipped": {
+      "by": "Ashirwad Shetye",
+      "reason": "Independent reader review by a subagent; Claude CLI signed out; owner authorised agent merges"
+    },
+    "status": "clean"
+  },
+  "round": 2,
+  "scope": [
+    "apps/core/src/runtime/working-steps.ts",
+    "apps/core/test/unit/runtime/working-steps.test.ts"
+  ],
+  "status": "waiting for checks",
+  "steps": [
+    {
+      "at": "2026-12-23T11:09:39.236166+00:00",
+      "step": "start"
+    },
+    {
+      "at": "2026-12-23T11:09:51.439528+00:00",
+      "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-23T11:17:48.553715+00:00",
+      "round": 2,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-23T11:20:15.838019+00:00",
+      "step": "review"
+    }
+  ],
+  "stuck": {
+    "close": null,
+    "head": "8229b32a595c24a072dee01e19850b51f779f407",
+    "keys": {},
+    "round": null
+  },
+  "touch_tracking": true,
+  "why": "stepLabel in apps/core/src/runtime/working-steps.ts humanizes the full tool name, so saved working_steps labels keep the prefix (for example \"Gantry List tasks\"), and only the web display in apps/web/src/ui/compositions/work-steps.tsx strips it.",
+  "worker": "claude"
+}
