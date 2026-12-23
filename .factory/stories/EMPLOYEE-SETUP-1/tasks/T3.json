@@ -1,0 +1,29 @@
+{
+  "accounting_since": "2026-12-23T08:27:32.348068+00:00",
+  "branch": "task/EMPLOYEE-SETUP-1-T3",
+  "human_touches": 0,
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-23T03:31:13.954303+00:00",
+      "dependency": "EMPLOYEE-SETUP-1/T2",
+      "ended_at": "2026-12-23T08:09:27.375473+00:00",
+      "phase": "pre_start",
+      "step": "dependency wait",
+      "wait_id": "1f389c2c-34d4-47f7-8892-1ca7daf7b75f"
+    },
+    {
+      "at": "2026-12-23T03:32:13.097842+00:00",
+      "dependency": "EMPLOYEE-SETUP-1/T1",
+      "ended_at": "2026-12-23T04:51:21Z",
+      "phase": "pre_start",
+      "step": "dependency wait",
+      "wait_id": "5a4bfed8-6cf2-488e-93b1-28ef19de627a"
+    },
+    {
+      "at": "2026-12-23T08:27:32.324159+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true
+}
