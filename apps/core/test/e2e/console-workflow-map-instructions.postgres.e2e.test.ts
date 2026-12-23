@@ -117,7 +117,10 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         await expectRosterAddress();
 
         await page.goto(`${origin}/ui/roles?q=example`);
-        await page.getByRole('link', { name: 'Back to directory' }).click();
+        await page
+          .getByRole('main')
+          .getByRole('link', { name: 'Roster', exact: true })
+          .click();
         await expectRosterAddress();
 
         await page.goto(`${origin}/ui/agents/new`);
