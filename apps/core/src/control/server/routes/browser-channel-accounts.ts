@@ -189,6 +189,7 @@ export async function handleBrowserChannelAccountRoutes(
   const needsAgentAdministration =
     isBrowserAgentChannelReadPath(pathname) ||
     AGENT_INSTALL_PATH.test(pathname) ||
+    CONVERSATION_APPROVERS_PATH.test(pathname) ||
     CONVERSATION_MEMBERS_PATH.test(pathname);
   const messagesMatch = pathname.match(CONVERSATION_MESSAGES_PATH);
   const requiredScope = messagesMatch

@@ -49,6 +49,7 @@ async function withPickerServer(
     headers: { cookie: string };
     conversationId: string;
     calls: SlackCall[];
+    pool: { query: (text: string, values: unknown[]) => Promise<unknown> };
   }) => Promise<void>,
 ) {
   vi.stubEnv('SECRET_ENCRYPTION_KEY', Buffer.alloc(32, 23).toString('base64'));
@@ -188,6 +189,7 @@ async function withPickerServer(
       headers: { cookie: 'gantry_session=picker-browser-session' },
       conversationId,
       calls,
+      pool: runtime.service.pool,
     });
   } finally {
     if (server)
@@ -251,37 +253,49 @@ maybeDescribe('conversation member picker (Postgres)', () => {
   }, 60_000);
 
   it("names a conversation's saved approvers", async () => {
-    await withPickerServer(async ({ baseUrl, headers, conversationId }) => {
-      const path = `${baseUrl}/ui/api/conversations/${encodeURIComponent(conversationId)}/approvers`;
-      expect(await (await fetch(path, { headers })).json()).toEqual({
-        approvers: [],
-        namesStatus: 'shown',
-      });
-      const saved = await fetch(path, {
-        method: 'PUT',
-        headers: {
-          ...headers,
-          origin: baseUrl,
-          'x-csrf-token': 'picker-csrf',
-          'content-type': 'application/json',
-        },
-        body: JSON.stringify({ userIds: ['U_SECOND', 'U_FIRST'] }),
-      });
-      expect(saved.status).toBe(200);
-      const named = await fetch(path, { headers });
-      expect(named.status).toBe(200);
-      expect(await named.json()).toEqual({
-        approvers: [
-          {
-            externalUserId: 'U_FIRST',
-            displayName: 'Alex Morgan',
-            avatarUrl: 'https://avatars.example/alex.png',
+    await withPickerServer(
+      async ({ baseUrl, headers, conversationId, calls, pool }) => {
+        const path = `${baseUrl}/ui/api/conversations/${encodeURIComponent(conversationId)}/approvers`;
+        expect(await (await fetch(path, { headers })).json()).toEqual({
+          approvers: [],
+          namesStatus: 'shown',
+        });
+        const saved = await fetch(path, {
+          method: 'PUT',
+          headers: {
+            ...headers,
+            origin: baseUrl,
+            'x-csrf-token': 'picker-csrf',
+            'content-type': 'application/json',
           },
-          { externalUserId: 'U_SECOND', displayName: 'Robin Lee' },
-        ],
-        namesStatus: 'shown',
-      });
-    });
+          body: JSON.stringify({ userIds: ['U_SECOND', 'U_FIRST'] }),
+        });
+        expect(saved.status).toBe(200);
+        const named = await fetch(path, { headers });
+        expect(named.status).toBe(200);
+        expect(await named.json()).toEqual({
+          approvers: [
+            {
+              externalUserId: 'U_FIRST',
+              displayName: 'Alex Morgan',
+              avatarUrl: 'https://avatars.example/alex.png',
+            },
+            { externalUserId: 'U_SECOND', displayName: 'Robin Lee' },
+          ],
+          namesStatus: 'shown',
+        });
+
+        // A viewer may not read named people or reload Slack's directory.
+        await pool.query(
+          "UPDATE console_access_grants SET role = 'viewer' WHERE app_id = $1",
+          ['default'],
+        );
+        const slackCallsBefore = calls.length;
+        for (const suffix of ['', '?refresh=1'])
+          expect((await fetch(path + suffix, { headers })).status).toBe(403);
+        expect(calls).toHaveLength(slackCallsBefore);
+      },
+    );
   }, 60_000);
 
   it('refuses a member page size outside 1 to 100 before calling Slack', async () => {
