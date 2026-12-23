@@ -1,0 +1,26 @@
+{
+  "accounting_since": "2026-12-23T05:42:15.203642+00:00",
+  "base": "89fdfa4dd61483346ca05d5096150b8800ed9b0f",
+  "branch": "fix/discovering-channels-in-the-onboard-an-a",
+  "done_when": "The Conversations page lists only conversations with an installed AI employee or stored message history, proven by a Postgres integration test that hides a discovered channel with no employee.",
+  "fix_kind": "backend",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "scope": [
+    "apps/core/src/adapters/storage/postgres/repositories/domain-repositories.postgres.ts",
+    "apps/core/src/application/conversations/conversation-control-use-cases.ts",
+    "apps/core/src/control/server/routes/browser-conversation-directory.ts",
+    "apps/core/src/domain/ports/repositories.ts",
+    "apps/core/test/integration/conversation-directory-browser.postgres.integration.test.ts"
+  ],
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-23T05:42:15.180287+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true,
+  "why": "Discovering channels in the Onboard an AI employee picker saves every channel as a conversation, so the Conversations page lists channels that no AI employee works in."
+}
