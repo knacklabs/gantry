@@ -33,14 +33,14 @@
     },
     "status": "clean"
   },
-  "round": 5,
+  "round": 6,
   "scope": [
     "apps/core/src/app/bootstrap/channel-wiring-types.ts",
     "apps/core/src/app/bootstrap/channel-wiring.ts",
     "apps/core/src/app/bootstrap/settings-applied.ts",
     "apps/core/test/unit/bootstrap/channel-wiring.test.ts"
   ],
-  "status": "waiting for checks",
+  "status": "fixing",
   "steps": [
     {
       "at": "2026-12-23T05:42:26.823192+00:00",
@@ -82,13 +82,18 @@
     {
       "at": "2026-12-23T07:42:26.804199+00:00",
       "step": "review"
+    },
+    {
+      "at": "2026-12-23T07:54:44.537586+00:00",
+      "round": 6,
+      "step": "resume"
     }
   ],
   "stuck": {
-    "close": "ae7d2fd4-5b87-4282-9102-85ca385c1e0b",
-    "head": "a18d4178ad2f2b8dd1669f7fefb0c4357a675df8",
+    "close": "af0815da-d88b-4c85-aaf3-48957b727cd6",
+    "head": "982bd5edb7d8cdea8e5e7f2b019410551af212fe",
     "keys": {},
-    "round": 4
+    "round": 5
   },
   "touch_tracking": true,
   "why": "After onboarding enables Slack and adds its account, Gantry does not connect Slack until it is restarted, so the first employee ignores Slack messages.",
