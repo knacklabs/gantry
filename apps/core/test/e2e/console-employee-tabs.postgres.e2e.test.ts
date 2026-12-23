@@ -28,7 +28,7 @@ import {
   hasPostgresIntegrationDatabase,
   type PostgresIntegrationRuntime,
 } from '../harness/postgres-integration-runtime.js';
-import { pageScrollAfterRender, scrollPageTo } from './support/page-scroll.js';
+import { expectSwitchKeepsScroll } from './support/page-scroll.js';
 
 const appId = 'default' as AppId;
 const agentId = 'agent:employee-tabs' as AgentId;
@@ -338,14 +338,24 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
           await page.getByRole('tabpanel').waitFor();
         }
 
-        // Switching tabs keeps the reader where they scrolled to. The tab bar
-        // stays in view at this offset, so focusing a tab does not scroll.
-        await page.setViewportSize({ width: 1440, height: 400 });
-        await scrollPageTo(page, 500);
-        await page.keyboard.press('ArrowLeft');
-        await waitForTab('usage');
-        await page.getByRole('tabpanel').waitFor();
-        expect(await pageScrollAfterRender(page)).toBe(500);
+        // Switching tabs keeps the reader where they scrolled to, even when a
+        // click swaps in a short tab.
+        await expectSwitchKeepsScroll(page, {
+          viewports: [
+            { width: 1024, height: 768 },
+            { width: 768, height: 1024 },
+          ],
+          open: async () => {
+            await page.goto(employeePath('settings'));
+            await waitForTab('settings');
+            await page.getByRole('tabpanel').waitFor();
+          },
+          switchTab: async () => {
+            await page.getByRole('tab', { name: 'Jobs', exact: true }).click();
+            await waitForTab('jobs');
+            await page.getByText(fixture.jobName).first().waitFor();
+          },
+        });
         await page.setViewportSize({ width: 1440, height: 900 });
 
         for (const viewport of [
