@@ -1,8 +1,20 @@
 {
   "accounting_since": "2026-12-23T03:04:58.029979+00:00",
+  "approval": {
+    "at": "2026-12-23T03:31:13.954303+00:00",
+    "by": "human-via-Claude",
+    "event": "toolu_01KMdwokp4CeridGWb7kaV3o",
+    "hash": "9ac89f313ddc7f7c68b92585f7ce2b62dfe22a0bf53e37c00effbfb9c8bce5a7",
+    "login": "kl-ashirwad",
+    "plan_hash": "e4674d9a1d766504b8e0f687112f1b90045a9b21",
+    "read_at": "2026-12-23T03:29:18.526529+00:00",
+    "round": 2,
+    "runtime": "claude",
+    "session": "c2b14367-ce7a-42ee-971b-905edbace09d"
+  },
   "doc": "plans/EMPLOYEE-SETUP-1.md",
-  "human_touches": 0,
-  "status": "read",
+  "human_touches": 1,
+  "status": "approved",
   "steps": [
     {
       "at": "2026-12-23T03:04:58.006412+00:00",
@@ -15,9 +27,16 @@
     {
       "at": "2026-12-23T03:29:18.549730+00:00",
       "step": "read"
+    },
+    {
+      "at": "2026-12-23T03:31:14.616057+00:00",
+      "step": "approved"
     }
   ],
   "title": "Make the Onboard an AI employee steps match workspace onboarding",
+  "touch_ids": [
+    "906d4ebc5ee58f39653b5ece"
+  ],
   "touch_tracking": true,
-  "touches": 0
+  "touches": 1
 }
