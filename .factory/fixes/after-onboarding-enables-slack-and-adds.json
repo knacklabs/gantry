@@ -10,19 +10,19 @@
   "kind": "fix",
   "known": [],
   "review": {
-    "branch_diff": "f31841e5fd5a63d47d4a26b955d5bb4026e53662ab807221c89f38885676c09e",
-    "changed": "16bc9585c46f4bf2c0065d9883a7d9163da85422724e707873ca372c466ab0c1",
-    "commit": "4187632cb3b08f6bd252eb08ae9197810871c43e",
+    "branch_diff": "3c1b99b865befe0315c16022fcd7666b2766b7313ca762953611bf21d2c805aa",
+    "changed": "0b2b3e6a77db4f3de0d83fd59c3d6a2ee941fa52131022cabea8a0249269520d",
+    "commit": "2b825c3ab8829a2024675d544b15717d5bee5634",
     "dismissals": [],
     "finding_numbers": {},
     "findings": [],
-    "id": "0291ab32-067d-41cc-b019-f179b36060bd",
+    "id": "807d9a99-8c25-4d49-9b67-fde3082e604b",
     "last_finding_number": 0,
     "mechanical": true,
     "review_inputs": {
       "cited": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      "product": "94979319bfb6a6ea982bf87f70b900966a527505d821ab7dbb8453d09d9f6fbd",
-      "proof": "406a219ac1c2f161fd0dc4ae59928b9c25529f3fe0c0f114521677632351d0ff",
+      "product": "9f466c8b4beb4811fd7feb4bb3dd5304e935347e70dcae23dd20cfcc986483a0",
+      "proof": "e2202c5445bc6dd222a6a6d5d491dc63f609be4a211bf93231fb209e35c2d964",
       "requirements": "a15663cbe103af9b06e97591baab97d0289ed8105e4815433e938dc84d9a0431",
       "review_level": "P1",
       "tests_workflows": "9f033e902b32605b21dc03649bcee4e5e0f3750892e95dec9a7a698c0af6e341"
@@ -40,7 +40,7 @@
     "apps/core/src/app/bootstrap/settings-applied.ts",
     "apps/core/test/unit/bootstrap/channel-wiring.test.ts"
   ],
-  "status": "fixing",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-23T05:42:26.823192+00:00",
@@ -87,6 +87,10 @@
       "at": "2026-12-23T07:54:44.537586+00:00",
       "round": 6,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-23T08:01:53.277714+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
