@@ -2,6 +2,17 @@
   "accounting_since": "2026-12-23T05:42:03.055473+00:00",
   "base": "89fdfa4dd61483346ca05d5096150b8800ed9b0f",
   "branch": "fix/new-conversations-and-new-activity-only",
+  "chat": {
+    "approval": null,
+    "claude": {
+      "id": "84debdda-b046-4dc5-a5b8-873678a9f1f8",
+      "rounds": 0,
+      "start": "4811b1b9266ce2216fdbea7e863ecd524c82d4f2"
+    },
+    "conversation": null,
+    "head": null,
+    "start": null
+  },
   "done_when": "With the Conversations page open, a conversation created on the server appears without a reload, and the existing Refresh button fetches it at once.",
   "fix_kind": "ui",
   "fix_kind_explicit": true,
