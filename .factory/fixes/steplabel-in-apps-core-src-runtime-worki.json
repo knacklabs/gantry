@@ -7,17 +7,30 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
+  "round": 1,
   "scope": [
     "apps/core/src/runtime/working-steps.ts",
     "apps/core/test/unit/runtime/working-steps.test.ts"
   ],
-  "status": "started",
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-23T11:09:39.236166+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-23T11:09:51.439528+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
+  "stuck": {
+    "close": null,
+    "head": "8229b32a595c24a072dee01e19850b51f779f407",
+    "keys": {},
+    "round": null
+  },
   "touch_tracking": true,
-  "why": "stepLabel in apps/core/src/runtime/working-steps.ts humanizes the full tool name, so saved working_steps labels keep the prefix (for example \"Gantry List tasks\"), and only the web display in apps/web/src/ui/compositions/work-steps.tsx strips it."
+  "why": "stepLabel in apps/core/src/runtime/working-steps.ts humanizes the full tool name, so saved working_steps labels keep the prefix (for example \"Gantry List tasks\"), and only the web display in apps/web/src/ui/compositions/work-steps.tsx strips it.",
+  "worker": "claude"
 }
