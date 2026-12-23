@@ -8,6 +8,7 @@ import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { PgBoss } from 'pg-boss';
 import { Pool, type PoolConfig } from 'pg';
 
+import { logger } from '../../../infrastructure/logging/logger.js';
 import { isLocalPostgresHost, parsePostgresConnectionUrl } from './url.js';
 import * as pgSchema from './schema/schema.js';
 import {
@@ -162,6 +163,13 @@ export class PostgresStorageService implements StorageService {
     private readonly security: PostgresConnectionSecurityOptions = {},
   ) {
     this.pool = new Pool(resolvePostgresPoolConfig(url, schemaName, security));
+    // An idle pooled connection that Postgres drops emits 'error' on the pool.
+    // Without a listener Node treats it as an uncaught exception and core
+    // exits. pg already discards the dead client, so the pool reconnects on
+    // the next query once Postgres is back.
+    this.pool.on('error', (err) => {
+      logger.warn({ err }, 'Postgres pool idle connection lost');
+    });
     this.db = drizzlePg(this.pool, { schema: pgSchema });
   }
 

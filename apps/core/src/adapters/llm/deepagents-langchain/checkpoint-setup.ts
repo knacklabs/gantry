@@ -1,5 +1,6 @@
 import pg from 'pg';
 import { PostgresSaver } from '@langchain/langgraph-checkpoint-postgres';
+import { logger } from '../../../infrastructure/logging/logger.js';
 
 const SETUP_POOL_MAX_CONNECTIONS = 1;
 export const DEEPAGENTS_CHECKPOINT_PACKAGE_NAME =
@@ -39,6 +40,9 @@ async function setupDeepAgentsCheckpointSchema(input: {
   const pool = new pg.Pool({
     connectionString: input.databaseUrl,
     max: SETUP_POOL_MAX_CONNECTIONS,
+  });
+  pool.on('error', (err) => {
+    logger.warn({ err }, 'DeepAgents checkpoint pool connection lost');
   });
   const saver = new PostgresSaver(pool, undefined, { schema: input.schema });
   try {
