@@ -2,6 +2,17 @@
   "accounting_since": "2026-12-23T05:42:15.203642+00:00",
   "base": "89fdfa4dd61483346ca05d5096150b8800ed9b0f",
   "branch": "fix/discovering-channels-in-the-onboard-an-a",
+  "chat": {
+    "approval": null,
+    "claude": {
+      "id": "df2d7078-e525-4044-ac13-68126f3527b8",
+      "rounds": 0,
+      "start": "c4349b61cda95c88fb3ed8ca0e38e2c2574978df"
+    },
+    "conversation": null,
+    "head": null,
+    "start": null
+  },
   "done_when": "The Conversations page lists only conversations with an installed AI employee or stored message history, proven by a Postgres integration test that hides a discovered channel with no employee.",
   "fix_kind": "backend",
   "fix_kind_explicit": true,
