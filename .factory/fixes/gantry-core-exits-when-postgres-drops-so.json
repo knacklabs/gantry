@@ -7,7 +7,7 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
-  "round": 1,
+  "round": 2,
   "scope": [
     "apps/core/src/adapters/storage/postgres/storage-service.ts",
     "apps/core/src/app/bootstrap/runtime-services.ts",
@@ -25,13 +25,18 @@
       "at": "2026-12-23T10:00:04.638922+00:00",
       "round": 1,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-23T10:06:20.685635+00:00",
+      "round": 2,
+      "step": "resume"
     }
   ],
   "stuck": {
-    "close": null,
-    "head": "d0ee93244b88110bc3477ff170402b7d5004f309",
+    "close": "ed9c53b6-49f7-4b61-b866-127cd58668d8",
+    "head": "7460c9d2adb7986f2994a6150d8b1c6288b39c45",
     "keys": {},
-    "round": null
+    "round": 1
   },
   "touch_tracking": true,
   "why": "Gantry core exits when Postgres drops, so after a temporary database outage the owner has to restart Gantry by hand.",
