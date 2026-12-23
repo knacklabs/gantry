@@ -9,14 +9,12 @@ import { createOnboardingSettingsApplier } from '@core/control/server/onboarding
 import { applySettingsRevisionWithMcpFenceRecovery } from '@core/config/settings/settings-import-service.js';
 import { createDefaultRuntimeSettings } from '@core/config/settings/runtime-settings.js';
 import type { Provider } from '@core/channels/provider-registry.js';
-import { SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { closeRuntimeStorage } from '@core/adapters/storage/postgres/runtime-store.js';
 import { PostgresOnboardingWorkspaceStore } from '@core/adapters/storage/postgres/repositories/onboarding/workspace-store.postgres.js';
 import { PostgresOnboardingSetupRepository } from '@core/adapters/storage/postgres/repositories/onboarding/setup-repository.postgres.js';
 import { PostgresOnboardingSetupStore } from '@core/adapters/storage/postgres/repositories/onboarding/setup-store.postgres.js';
-import { PostgresSettingsRevisionRepository } from '@core/adapters/storage/postgres/repositories/settings-revision-repository.postgres.js';
 import { createRepositoryRuntimeSecretProvider } from '@core/adapters/credentials/repository-runtime-secret-provider.js';
 import { OnboardingWorkspaceService } from '@core/application/onboarding/workspace-service.js';
 import { OnboardingSetupService } from '@core/application/onboarding/setup-service.js';
@@ -24,32 +22,18 @@ import { RuntimeSecretConversationDiscovery } from '@core/channels/control-provi
 import { SlackSetupDiscoveryClient } from '@core/channels/slack/setup-discovery.js';
 import { SLACK_REQUIRED_BOT_SCOPES } from '@core/cli/slack-install-scopes.js';
 import { editOnboardingWorkspaceSettings } from '@core/config/settings/onboarding-workspace-settings.js';
-import { SettingsDesiredStateService } from '@core/config/settings/desired-state-service.js';
 import { parseRuntimeSettings } from '@core/config/settings/runtime-settings.js';
 import { CURRENT_SETTINGS_READER_VERSION } from '@core/config/settings/settings-import-service.js';
-import type { ControlRouteContext } from '@core/control/server/handler-context.js';
-import {
-  settingsFromRevisionDocument,
-  settingsToRevisionDocument,
-} from '@core/config/settings/settings-revision-document.js';
+import { settingsToRevisionDocument } from '@core/config/settings/settings-revision-document.js';
 import type { OnboardingSetup } from '@core/domain/onboarding/types.js';
-import {
-  getOptionalRuntimeSecret,
-  normalizeRuntimeSecretRefString,
-} from '@core/domain/ports/runtime-secret-provider.js';
 import {
   createPostgresIntegrationRuntime,
   hasPostgresIntegrationDatabase,
   type PostgresIntegrationRuntime,
 } from '../harness/postgres-integration-runtime.js';
-import {
-  createOnboardingAssignmentService,
-  openOnboardingBrowserApi,
-} from '../harness/onboarding-browser-api.js';
 
 const APP = 'default' as never;
 const CHANNEL = 'C12345678';
-const SECOND_CHANNEL = 'C87654321';
 const ASSIGNMENT_CHANNEL = 'C99999999';
 const BOT = 'xoxb-onboarding-test-secret';
 const APP_TOKEN = 'xapp-onboarding-test-secret';
@@ -64,7 +48,6 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
     let runtime: PostgresIntegrationRuntime;
     let service: OnboardingWorkspaceService;
     let setups: PostgresOnboardingSetupRepository;
-    let revisions: PostgresSettingsRevisionRepository;
     let setup: OnboardingSetup;
     let empty: boolean;
     let providerError: string | undefined;
@@ -96,20 +79,6 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
     });
     const query = (sql: string, values: unknown[] = []) =>
       runtime.service.pool.query(sql, values);
-    const latest = async () => {
-      const revision = await revisions.getLatestSettingsRevision(APP);
-      if (!revision) throw new Error('Missing settings revision');
-      return settingsFromRevisionDocument(revision.settingsDocument);
-    };
-    const durableWorkspace = async () => ({
-      setup: await setups.getByAppId(APP),
-      revision: await revisions.getLatestSettingsRevision(APP),
-      accounts:
-        await runtime.repositories.providerAccounts.listProviderAccounts(APP),
-      secrets: (await query('SELECT * FROM capability_secrets')).rows,
-      receipts: (await query('SELECT * FROM onboarding_operations')).rows,
-      conversations: (await query('SELECT * FROM conversations')).rows,
-    });
     const workspace = () =>
       new OnboardingWorkspaceService(
         new PostgresOnboardingWorkspaceStore(
@@ -139,7 +108,6 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         [APP],
       );
       setups = new PostgresOnboardingSetupRepository(runtime.service.db);
-      revisions = new PostgresSettingsRevisionRepository(runtime.service.db);
       await new OnboardingSetupService(
         new PostgresOnboardingSetupStore(
           runtime.service.db,
