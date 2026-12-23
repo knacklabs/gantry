@@ -1,0 +1,21 @@
+{
+  "accounting_since": "2026-12-23T04:52:25.114148+00:00",
+  "branch": "task/EMPLOYEE-SETUP-1-T2",
+  "human_touches": 0,
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-23T03:31:13.954303+00:00",
+      "dependency": "EMPLOYEE-SETUP-1/T1",
+      "ended_at": "2026-12-23T04:04:54.169778+00:00",
+      "phase": "pre_start",
+      "step": "dependency wait",
+      "wait_id": "e1606577-86bd-4e05-aeed-06e4a9728b7d"
+    },
+    {
+      "at": "2026-12-23T04:52:25.091593+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true
+}
