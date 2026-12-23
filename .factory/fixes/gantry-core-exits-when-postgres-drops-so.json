@@ -1,0 +1,26 @@
+{
+  "accounting_since": "2026-12-23T09:59:53.769229+00:00",
+  "base": "a4a644e920a6ec14ffba53a9c2edd3de3d32bd07",
+  "branch": "fix/gantry-core-exits-when-postgres-drops-so",
+  "done_when": "After Postgres restarts, Gantry core keeps running, reconnects on its own, and resumes pg-boss, the connection pool and Slack handling without a manual restart.",
+  "fix_kind": "backend",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "scope": [
+    "apps/core/src/adapters/storage/postgres/storage-service.ts",
+    "apps/core/src/app/bootstrap/runtime-services.ts",
+    "apps/core/src/infrastructure/logging/logger.ts",
+    "apps/core/src/infrastructure/pgboss/scheduler-engine.ts",
+    "apps/core/test/integration/postgres-outage-recovery.postgres.integration.test.ts"
+  ],
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-23T09:59:53.745089+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true,
+  "why": "Gantry core exits when Postgres drops, so after a temporary database outage the owner has to restart Gantry by hand."
+}
