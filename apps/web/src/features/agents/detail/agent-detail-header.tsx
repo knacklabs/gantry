@@ -1,7 +1,4 @@
-import { Link } from '@tanstack/react-router';
-import { ArrowLeft } from 'lucide-react';
-
-import { buttonVariants } from '../../../ui/primitives/button';
+import { BackLink } from '../../../ui/compositions/back-link';
 import { ConsoleTitle } from '../../../ui/compositions/page-header';
 import type { AgentDirectoryItem } from '../agents-queries';
 
@@ -18,12 +15,7 @@ export function AgentDetailHeader({ agent }: { agent: AgentDirectoryItem }) {
   const { label, dot } = statusPresentation[agent.status];
   return (
     <header className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-      <Link
-        className={buttonVariants({ size: 'sm', variant: 'outline' })}
-        to="/agents"
-      >
-        <ArrowLeft size={13} aria-hidden="true" /> Roster
-      </Link>
+      <BackLink to="/agents">Roster</BackLink>
       <span className="inline-flex items-center gap-2 font-mono text-meta tracking-wide text-text-secondary">
         <span className={`size-2 rounded-full ${dot}`} aria-hidden="true" />
         {label}
