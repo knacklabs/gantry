@@ -18,7 +18,7 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
-  "round": 1,
+  "round": 2,
   "scope": [
     "apps/core/test/e2e/conversations-auto-refresh.postgres.e2e.test.ts",
     "apps/web/src/features/operations/operations-queries.ts",
@@ -33,6 +33,11 @@
     {
       "at": "2026-12-23T05:42:26.835962+00:00",
       "round": 1,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-23T05:42:36.751526+00:00",
+      "round": 2,
       "step": "resume"
     }
   ],
