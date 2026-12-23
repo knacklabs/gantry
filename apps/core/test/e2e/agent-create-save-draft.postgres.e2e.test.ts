@@ -40,7 +40,9 @@ function signedInConsole(
 }
 
 async function deferChannels(page: Page) {
-  await page.getByRole('heading', { name: 'Channel account', exact: true }).waitFor();
+  await page
+    .getByRole('heading', { name: 'Channel account', exact: true })
+    .waitFor();
   await page.getByRole('button', { name: 'Set up channels later' }).click();
   await page.getByRole('heading', { name: /^Review/ }).waitFor();
 }
@@ -106,6 +108,46 @@ it.skipIf(!hasPostgresIntegrationDatabase)(
       await page.getByText('Draft saved').waitFor();
       await page.waitForURL(/\/ui\/agents$/);
       await page.getByRole('row', { name: /Mara Support/ }).waitFor();
+    }),
+  90_000,
+);
+
+// reason: the create flow saves the employee through the real Postgres repositories.
+it.skipIf(!hasPostgresIntegrationDatabase)(
+  'shows the new employee on the roster right after Save draft from the roster dialog',
+  () =>
+    signedInConsole(async ({ page, origin }) => {
+      await page.goto(origin + '/ui/agents');
+      await page
+        .getByRole('heading', { name: 'Roster', exact: true })
+        .waitFor();
+      await page
+        .getByRole('button', { name: 'Onboard an AI employee', exact: true })
+        .click();
+      const dialog = page.getByRole('dialog');
+      await dialog
+        .getByRole('textbox', { name: 'AI employee name' })
+        .fill('Nina Roster');
+      await dialog
+        .getByRole('button', { name: /Built-in Gantry role/ })
+        .first()
+        .click();
+      await dialog.getByRole('button', { name: 'Continue & save' }).click();
+      await dialog
+        .getByRole('button', { name: 'Skip for now' })
+        .first()
+        .click();
+      await dialog.getByRole('heading', { name: /^Capabilities/ }).waitFor();
+      await dialog
+        .getByRole('button', { name: 'Skip for now' })
+        .first()
+        .click();
+      await deferChannels(page);
+      await dialog.getByRole('button', { name: 'Save draft' }).click();
+
+      await dialog.waitFor({ state: 'hidden' });
+      // No reload: the roster must already list the new employee.
+      await page.getByRole('row', { name: /Nina Roster/ }).waitFor();
     }),
   90_000,
 );

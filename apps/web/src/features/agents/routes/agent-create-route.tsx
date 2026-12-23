@@ -188,6 +188,8 @@ export function AgentCreateDialog({
       return response.json() as Promise<{ agent: { id: string } }>;
     },
     onSuccess: ({ agent }) => {
+      // The roster keeps its list until told otherwise, so a draft shows up at once.
+      void queryClient.invalidateQueries({ queryKey: agentQueryKeys.all });
       void queryClient.invalidateQueries({
         queryKey: navigationSummaryQuery.queryKey,
       });
