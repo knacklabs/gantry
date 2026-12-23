@@ -2,11 +2,19 @@
   "accounting_since": "2026-12-23T03:04:58.029979+00:00",
   "doc": "plans/EMPLOYEE-SETUP-1.md",
   "human_touches": 0,
-  "status": "planning",
+  "status": "read",
   "steps": [
     {
       "at": "2026-12-23T03:04:58.006412+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-23T03:28:05.838999+00:00",
+      "step": "read"
+    },
+    {
+      "at": "2026-12-23T03:29:18.549730+00:00",
+      "step": "read"
     }
   ],
   "title": "Make the Onboard an AI employee steps match workspace onboarding",
