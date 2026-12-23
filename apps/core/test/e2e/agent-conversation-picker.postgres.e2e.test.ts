@@ -656,6 +656,12 @@ describe.skipIf(!process.env.GANTRY_TEST_DATABASE_URL)(
           const row = dialog.getByRole('region', { name: room });
           await addApprover(page, row, 'Alex Morgan');
         }
+        // The first conversation also gets Sam, whom we take off after it is installed.
+        await addApprover(
+          page,
+          dialog.getByRole('region', { name: rooms[0]! }),
+          'Sam Rivera',
+        );
         await next.click();
         // Review lists every selected conversation.
         for (const [index, room] of rooms.entries())
@@ -697,14 +703,20 @@ describe.skipIf(!process.env.GANTRY_TEST_DATABASE_URL)(
           [idOf(rooms[0]!), idOf(rooms[2]!)].sort(),
         );
 
-        // Back on Approvals, swap Alex for a current member of that conversation.
+        // Back on Approvals, take Sam off the installed first conversation and
+        // swap Alex for a current member of the failed one.
         await dialog.getByRole('button', { name: 'Back' }).click();
+        await dialog
+          .getByRole('region', { name: rooms[0]! })
+          .getByRole('button', { name: 'Remove Sam Rivera' })
+          .click();
         const row = dialog.getByRole('region', { name: rooms[1]! });
         await row.getByRole('button', { name: /^Remove / }).click();
         await addApprover(page, row, 'Sam Rivera');
         await next.click();
 
-        // Saving again touches only the conversation that was not installed.
+        // Saving again writes the failed conversation and the edited installed
+        // one, and leaves the unchanged installed one alone.
         const writes: string[] = [];
         page.on('request', (request) => {
           if (request.method() !== 'GET' && request.url().includes('/ui/api/'))
@@ -714,18 +726,32 @@ describe.skipIf(!process.env.GANTRY_TEST_DATABASE_URL)(
         });
         await save.click();
         await dialog.waitFor({ state: 'hidden' });
-        const room04 = encodeURIComponent(idOf(rooms[1]!));
-        expect(writes.length).toBeGreaterThan(0);
-        for (const write of writes) expect(write).toContain(room04);
-        expect((await installed()).sort()).toEqual(rooms.map(idOf).sort());
-        const approvers = await page.request.get(
-          `${origin}/ui/api/conversations/${room04}/approvers`,
+        const [room07, room08, room09] = rooms.map((room) =>
+          encodeURIComponent(idOf(room)),
         );
-        expect(
-          (await approvers.json()).approvers.map(
+        for (const id of [room07, room08])
+          for (const kind of [
+            `PUT /ui/api/conversations/${id}/approvers`,
+            `/conversation-installs/${id}`,
+          ])
+            expect(
+              writes.some((write) => write.includes(kind)),
+              kind,
+            ).toBe(true);
+        expect(writes.filter((write) => write.includes(room09!))).toEqual([]);
+        expect((await installed()).sort()).toEqual(rooms.map(idOf).sort());
+        const approversOf = async (id: string | undefined) =>
+          (
+            await (
+              await page.request.get(
+                `${origin}/ui/api/conversations/${id}/approvers`,
+              )
+            ).json()
+          ).approvers.map(
             (person: { externalUserId: string }) => person.externalUserId,
-          ),
-        ).toEqual(['U44444444']);
+          );
+        expect(await approversOf(room08)).toEqual(['U44444444']);
+        expect(await approversOf(room07)).toEqual(['U12345678']);
 
         // After a reload the employee's Conversations tab lists all three.
         await page.goto(
