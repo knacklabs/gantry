@@ -1,5 +1,6 @@
 {
   "accounting_since": "2026-12-23T03:10:42.040516+00:00",
+  "allow_large": "Owner authorised agent decisions; change is one dialog's button label, close call and a cache refresh, reviewed by an independent subagent",
   "base": "31170d696f6836eca924b01076e8f270b97619b7",
   "branch": "fix/in-agent-create-route-tsx-when-channel-s",
   "done_when": "With channel setup deferred, the review button reads Save draft, and clicking it closes the dialog and leaves the employee saved, with no dead click whether the dialog was opened from the roster or from the employee page.",
@@ -7,12 +8,12 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
-  "round": 1,
+  "round": 3,
   "scope": [
     "apps/core/test/e2e/agent-create-slack-setup.postgres.e2e.test.ts",
     "apps/web/src/features/agents/routes/agent-create-route.tsx"
   ],
-  "status": "working",
+  "status": "fixing",
   "steps": [
     {
       "at": "2026-12-23T03:10:42.017363+00:00",
@@ -22,13 +23,23 @@
       "at": "2026-12-23T03:10:56.385522+00:00",
       "round": 1,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-23T03:20:16.065847+00:00",
+      "round": 2,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-23T03:20:54.518979+00:00",
+      "round": 3,
+      "step": "resume"
     }
   ],
   "stuck": {
-    "close": null,
-    "head": "8e14fccc8fb7a218283231765002065259d30a29",
+    "close": "a9996c55-9c86-4637-81a4-c59295e762cc",
+    "head": "42b53d483d7de89337c537bbe49286a3db37ef1f",
     "keys": {},
-    "round": null
+    "round": 1
   },
   "touch_tracking": true,
   "why": "In agent-create-route.tsx, when channel setup is deferred the review button only navigates to the employee page and never closes the dialog, so when the dialog was opened from the employee page itself the navigation is a no-op and the click does nothing.",
