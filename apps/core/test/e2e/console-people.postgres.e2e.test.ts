@@ -248,6 +248,15 @@ describe.skipIf(!hasPostgresIntegrationDatabase)(
         await page
           .getByRole('heading', { name: 'Accounts', exact: true })
           .waitFor();
+        // The back button is a compact button, not a bar across the page.
+        const widths = await page.getByRole('main').evaluate((main) => {
+          const back = main.querySelector('a[href^="/ui/people"]');
+          return {
+            back: back!.getBoundingClientRect().width,
+            main: main.getBoundingClientRect().width,
+          };
+        });
+        expect(widths.back).toBeLessThan(widths.main / 4);
         const providerIdentity = page
           .locator('article')
           .filter({ hasText: seeded.lastPersonName });

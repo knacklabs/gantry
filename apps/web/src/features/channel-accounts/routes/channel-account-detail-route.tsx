@@ -2,8 +2,9 @@
 // forge-ui-ignore all-caps: DESIGN.md uses uppercase DM Mono for eyebrows and table labels.
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from '@tanstack/react-router';
-import { ArrowLeft, Link2, RefreshCw } from 'lucide-react';
+import { Link2, RefreshCw } from 'lucide-react';
 
+import { BackLink } from '../../../ui/compositions/back-link';
 import { PageContainer } from '../../../ui/compositions/page-container';
 import {
   ConsoleTitle,
@@ -107,12 +108,7 @@ function ChannelAccountDetail() {
 
   return (
     <>
-      <Link
-        className="inline-flex w-fit items-center gap-1 text-xs font-semibold text-text-secondary no-underline hover:text-text"
-        to="/channel-accounts"
-      >
-        <ArrowLeft size={15} aria-hidden="true" /> Channel accounts
-      </Link>
+      <BackLink to="/channel-accounts">Channel accounts</BackLink>
       <header className="flex flex-wrap items-start justify-between gap-4 rounded-lg border border-border bg-surface px-5 py-5 shadow-panel">
         <div className="min-w-0">
           <p className="mb-1 font-mono text-[10px] font-semibold tracking-[0.14em] text-text-secondary uppercase">

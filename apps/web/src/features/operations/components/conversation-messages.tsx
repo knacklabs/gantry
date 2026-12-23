@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { MessagesSquare } from 'lucide-react';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
 import { ConsoleSearch } from '../../../ui/compositions/console-search';
 import { PageState } from '../../../ui/compositions/page-state';
@@ -41,11 +41,16 @@ function scrollToNewest(
   newest.top = body.scrollTop;
 }
 
-/** The conversation's messages: a date range, a search and a panel that scrolls inside itself. */
+/**
+ * The conversation's messages: a date range beside `leading`, a search in the top bar and a
+ * panel that scrolls inside itself.
+ */
 export function ConversationMessages({
   conversationId,
+  leading,
 }: {
   conversationId: string;
+  leading: ReactNode;
 }) {
   const [range, setRange] = useState<{
     option: MessageRangeOption;
@@ -128,8 +133,10 @@ export function ConversationMessages({
         value={search}
         onChange={setSearch}
       />
-      <div className="grid items-end gap-3 sm:max-w-48">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
+        {leading}
         <SelectField
+          size="compact"
           label="Date range"
           value={range.option}
           options={messageRangeOptions}

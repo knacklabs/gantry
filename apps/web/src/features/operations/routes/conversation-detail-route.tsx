@@ -1,15 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
-import { Link, useParams } from '@tanstack/react-router';
-import { ArrowLeft, MessagesSquare } from 'lucide-react';
+import { useParams } from '@tanstack/react-router';
+import { MessagesSquare } from 'lucide-react';
 
+import { BackLink } from '../../../ui/compositions/back-link';
 import { PageContainer } from '../../../ui/compositions/page-container';
 import {
-  PageHeader,
   ConsoleTitle,
   PendingTitle,
 } from '../../../ui/compositions/page-header';
 import { PageState } from '../../../ui/compositions/page-state';
-import { StatusBadge } from '../../../ui/compositions/status-badge';
 import { ConversationMessages } from '../components/conversation-messages';
 import { conversationsQuery } from '../operations-queries';
 
@@ -24,18 +23,20 @@ export function ConversationDetailRoute() {
   const loading = conversations.isPending;
   const unavailable = conversations.isError || !conversation;
 
+  const back = (
+    <BackLink
+      search={{ q: '', status: 'all', page: 1, sort: 'updated', desc: true }}
+      to="/conversations"
+    >
+      Conversations
+    </BackLink>
+  );
+
   return (
     <PageContainer className="wrap-anywhere">
-      <Link
-        className="inline-flex min-h-11 w-fit items-center gap-2 text-ui text-text-secondary no-underline hover:text-text"
-        search={{ q: '', status: 'all', page: 1, sort: 'updated', desc: true }}
-        to="/conversations"
-      >
-        <ArrowLeft size={15} aria-hidden="true" />
-        Conversations
-      </Link>
       {loading || unavailable ? (
         <>
+          {back}
           {loading ? (
             <PendingTitle>Loading conversation</PendingTitle>
           ) : (
@@ -52,14 +53,13 @@ export function ConversationDetailRoute() {
         </>
       ) : (
         <>
-          <PageHeader
-            title={conversation.title || 'Untitled conversation'}
-            description={`${conversation.kind} · Updated ${new Date(conversation.updatedAt).toLocaleString()}`}
-            action={<StatusBadge status={conversation.status} />}
-          />
+          <ConsoleTitle>
+            {conversation.title || 'Untitled conversation'}
+          </ConsoleTitle>
           <ConversationMessages
             key={conversationId}
             conversationId={conversationId}
+            leading={back}
           />
         </>
       )}
