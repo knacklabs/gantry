@@ -1,11 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
-import { Link, useNavigate, useSearch } from '@tanstack/react-router';
-import { ArrowLeft } from 'lucide-react';
+import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useEffect } from 'react';
 
+import { BackLink } from '../../../ui/compositions/back-link';
 import { PageContainer } from '../../../ui/compositions/page-container';
 import { PageHeader } from '../../../ui/compositions/page-header';
-import { buttonVariants } from '../../../ui/primitives/button';
 import { roleDirectoryQuery } from '../agents-queries';
 import { RolesLibrary } from '../components/roles-library';
 
@@ -38,13 +37,7 @@ export function RoleLibraryRoute() {
 
   return (
     <PageContainer>
-      <Link
-        className={buttonVariants({ variant: 'outline', className: 'w-fit' })}
-        to="/agents"
-      >
-        <ArrowLeft size={16} aria-hidden="true" />
-        Back to directory
-      </Link>
+      <BackLink to="/agents">Roster</BackLink>
       <PageHeader
         title="Role library"
         description="Reusable instructions for new employees."

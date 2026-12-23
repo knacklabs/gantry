@@ -12,7 +12,11 @@ export function BackLink({
   return (
     <Link
       {...link}
-      className={buttonVariants({ size: 'sm', variant: 'outline' })}
+      className={buttonVariants({
+        size: 'sm',
+        variant: 'outline',
+        className: 'w-fit',
+      })}
     >
       <ArrowLeft size={13} aria-hidden="true" /> {children}
     </Link>
