@@ -256,6 +256,11 @@ function unavailableControlSettingsImportPort(): ControlRouteContext['settingsIm
 
 export function startControlServer(input: {
   app: RuntimeApp;
+  /** Runs after onboarding saves settings, so new channels connect at once. */
+  onSettingsApplied?: (
+    previous: ReturnType<typeof getRuntimeSettingsForConfig>,
+    next: ReturnType<typeof getRuntimeSettingsForConfig>,
+  ) => Promise<void> | void;
   getBrowserStatus?: JobManagementServiceDeps['getBrowserStatus'];
   /** Built SPA directory. Defaults to the package's bundled `dist/ui`. */
   uiDistDir?: string;
@@ -395,15 +400,25 @@ export function startControlServer(input: {
     createId: randomUUID,
     stableHash: (input) => createHash('sha256').update(input).digest('hex'),
   });
-  const { applyOnboardingSettings, applyAfterOnboardingWrite } =
-    createOnboardingSettingsApplier({
-      leases,
-      runtimeHome: GANTRY_HOME,
-      applyRevision: (
-        ...args: Parameters<typeof applySettingsRevisionWithMcpFenceRecovery>
-      ) => applySettingsRevisionWithMcpFenceRecovery(...args),
-      reloadRuntimeState: () => input.app.loadState(),
-    });
+  const {
+    applyOnboardingSettings,
+    applyAfterOnboardingWrite,
+    wrapWorkspaceService,
+  } = createOnboardingSettingsApplier({
+    leases,
+    currentSettings: getRuntimeSettingsForConfig,
+    onSettingsApplied: input.onSettingsApplied,
+    runtimeHome: GANTRY_HOME,
+    storage: () => ({
+      ops: getRuntimeRepositories(),
+      repositories: getRuntimeStorage().repositories,
+      pool: getRuntimeStorage().service.pool,
+    }),
+    applyRevision: (
+      ...args: Parameters<typeof applySettingsRevisionWithMcpFenceRecovery>
+    ) => applySettingsRevisionWithMcpFenceRecovery(...args),
+    reloadRuntimeState: () => input.app.loadState(),
+  });
   const ctx: ControlRouteContext = {
     processTeamsActivity: input.processTeamsActivity,
     app: input.app,
@@ -456,20 +471,10 @@ export function startControlServer(input: {
     getDefaultModelConfig,
     getModelDefaults: getRuntimeModelDefaults,
     patchModelDefaults: patchRuntimeModelDefaults,
-    createOnboardingWorkspaceService: () => {
-      const service = createOnboardingWorkspaceService(
-        editOnboardingWorkspaceSettings,
-      );
-      // The store only appends a revision; apply it so settings.yaml changes
-      // and the running process connects the newly enabled channel.
-      const connect = service.connect.bind(service);
-      const join = service.join.bind(service);
-      service.connect = async (context, input) =>
-        applyAfterOnboardingWrite(context.appId, await connect(context, input));
-      service.join = async (context, input) =>
-        applyAfterOnboardingWrite(context.appId, await join(context, input));
-      return service;
-    },
+    createOnboardingWorkspaceService: () =>
+      wrapWorkspaceService(
+        createOnboardingWorkspaceService(editOnboardingWorkspaceSettings),
+      ),
     saveOnboardingAssignment: (context, choices) => {
       const storage = getRuntimeStorage();
       const secrets = createRepositoryRuntimeSecretProvider({
