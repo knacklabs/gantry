@@ -11,6 +11,7 @@ import { createDeepAgent, StateBackend } from 'deepagents';
 import type { FileData, FilesystemPermission } from 'deepagents';
 import { ProviderStrategy, ToolStrategy } from 'langchain';
 import pg from 'pg';
+import { logger } from '../../../../infrastructure/logging/logger.js';
 
 import type { NormalizedCacheProvider } from '../../../../shared/model-catalog.js';
 import type { OpenRouterProviderRouting } from '../../../../shared/model-catalog-provider-metadata.js';
@@ -447,6 +448,9 @@ async function openCheckpointer(input: {
   const pool = new pg.Pool({
     connectionString: databaseUrl,
     max: CHECKPOINT_POOL_MAX_CONNECTIONS,
+  });
+  pool.on('error', (err) => {
+    logger.warn({ err }, 'DeepAgents checkpoint pool connection lost');
   });
   const saver = new PostgresSaver(pool, undefined, { schema });
   if (input.resumeSessionId) {

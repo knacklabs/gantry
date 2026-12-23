@@ -13,7 +13,6 @@ export interface ToolchainBakeSenderOptions {
   connectionString: string;
   schema?: string;
   applicationName?: string;
-  logError?: (context: Record<string, unknown>, message: string) => void;
 }
 
 /**
@@ -36,11 +35,6 @@ export class ToolchainBakeSender implements ToolchainBakeQueuePort {
       migrate: true,
       application_name:
         this.options.applicationName ?? 'gantry-toolchain-bake-sender',
-    });
-    boss.on('error', (err) => {
-      // pg-boss re-polls after a lost connection; an unhandled 'error' event
-      // would otherwise crash the process.
-      this.options.logError?.({ err }, 'toolchain bake sender error');
     });
     await boss.start();
     await boss.createQueue(BAKE_QUEUE_DEAD_LETTER, {
