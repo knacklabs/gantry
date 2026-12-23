@@ -8,6 +8,7 @@
   "fix_kind_explicit": true,
   "human_touches": 1,
   "kind": "fix",
+  "round": 1,
   "scope": [
     "apps/core/test/e2e/console-conversation-messages.postgres.e2e.test.ts",
     "apps/web/src/features/agents/detail/agent-detail-header.tsx",
@@ -19,17 +20,29 @@
     "apps/web/src/features/runtime/routes/job-detail-route.tsx",
     "apps/web/src/ui/compositions/back-link.tsx"
   ],
-  "status": "started",
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-23T02:57:31.934645+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-23T02:57:52.301797+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
+  "stuck": {
+    "close": null,
+    "head": "05d6442fa1f7565252fdce29cad06aaae5ee962f",
+    "keys": {},
+    "round": null
+  },
   "touch_ids": [
     "74c1f3319784653b49347163"
   ],
   "touch_tracking": true,
   "touches": 1,
-  "why": "The conversation page repeats a \"channel \u00b7 Updated <date>\" line and an Active status pill that add nothing, the Date range control sits below the search and pushes messages down, and each detail page builds its own back link in a different style instead of the Roster outline button in agent-detail-header.tsx."
+  "why": "The conversation page repeats a \"channel \u00b7 Updated <date>\" line and an Active status pill that add nothing, the Date range control sits below the search and pushes messages down, and each detail page builds its own back link in a different style instead of the Roster outline button in agent-detail-header.tsx.",
+  "worker": "claude"
 }
