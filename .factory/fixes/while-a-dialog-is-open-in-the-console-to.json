@@ -7,16 +7,29 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
+  "round": 1,
   "scope": [
     "apps/web/src/styles.css"
   ],
-  "status": "started",
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-23T11:10:05.618464+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-23T11:10:17.148309+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
+  "stuck": {
+    "close": null,
+    "head": "e4628310d521adacc89bcc8ead933fec53b9c5fa",
+    "keys": {},
+    "round": null
+  },
   "touch_tracking": true,
-  "why": "While a dialog is open in the console, toasts show above it but their action and close buttons cannot be clicked or dismissed."
+  "why": "While a dialog is open in the console, toasts show above it but their action and close buttons cannot be clicked or dismissed.",
+  "worker": "claude"
 }
