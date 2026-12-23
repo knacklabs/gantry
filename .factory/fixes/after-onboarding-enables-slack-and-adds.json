@@ -10,13 +10,13 @@
   "kind": "fix",
   "known": [],
   "review": {
-    "branch_diff": "a8f7cdce976405e9f5414a6e87bbfd7c09b72f2c359c320001f9a628f396fff3",
-    "changed": "8e69dbd70a2d4ddd26799f0bb424d783b91ea8bac6e5e216f54094edf44e9cd1",
-    "commit": "0e4c9e837e780f82eb76afc1107e6f7813c1716b",
+    "branch_diff": "a812a8666902c3d05f75992cc092528923a31b5a114ff7c5512999426f011ec7",
+    "changed": "16bc9585c46f4bf2c0065d9883a7d9163da85422724e707873ca372c466ab0c1",
+    "commit": "481433370aaa78807112a1083b1965c94ab464c1",
     "dismissals": [],
     "finding_numbers": {},
     "findings": [],
-    "id": "011b2d8c-df21-408c-8825-d0680083c791",
+    "id": "f968b712-0f36-40f9-b4e4-78026d471f7a",
     "last_finding_number": 0,
     "mechanical": true,
     "review_inputs": {
@@ -25,7 +25,7 @@
       "proof": "96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7",
       "requirements": "a15663cbe103af9b06e97591baab97d0289ed8105e4815433e938dc84d9a0431",
       "review_level": "P1",
-      "tests_workflows": "47b29d85f78caf3cf6f10134ea59ed797578c85df66ad2260bbc8427d3fe122e"
+      "tests_workflows": "9f033e902b32605b21dc03649bcee4e5e0f3750892e95dec9a7a698c0af6e341"
     },
     "skipped": {
       "by": "Ashirwad Shetye",
@@ -40,7 +40,7 @@
     "apps/core/src/app/bootstrap/settings-applied.ts",
     "apps/core/test/unit/bootstrap/channel-wiring.test.ts"
   ],
-  "status": "fixing",
+  "status": "waiting for checks",
   "steps": [
     {
       "at": "2026-12-23T05:42:26.823192+00:00",
@@ -74,6 +74,10 @@
       "at": "2026-12-23T07:26:48.035299+00:00",
       "round": 5,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-23T07:37:11.273008+00:00",
+      "step": "review"
     }
   ],
   "stuck": {
