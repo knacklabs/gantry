@@ -364,11 +364,24 @@ export async function tryAcquireRuntimeAdvisoryLease(
     ? new Client({ ...pool.options, connectionTimeoutMillis: 5_000 })
     : undefined;
   const client = dedicated ?? (await pool.connect());
+  // Guard the connection for its whole life. A checked-out pooled client has no
+  // pool idle-error listener and a dedicated Client has none at all, so any
+  // error outside the lease's own `once` listener (a second error, one during
+  // end(), or one while connecting) would be uncaught and kill the process.
+  // It stays attached on destroyed and dedicated connections; it is removed
+  // only when a healthy pooled client goes back to the pool.
+  const guardError = (err: Error) => {
+    logger.warn({ err, key }, 'Runtime advisory lease connection error');
+  };
+  client.on('error', guardError);
   const releaseConnection = async (error?: Error) => {
     if (dedicated) await dedicated.end();
     else if ('release' in client && typeof client.release === 'function') {
       if (error) client.release(error);
-      else client.release();
+      else {
+        client.removeListener('error', guardError);
+        client.release();
+      }
     }
   };
   let released = false;
