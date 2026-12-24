@@ -7,7 +7,7 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
-  "round": 1,
+  "round": 2,
   "scope": [
     "apps/core/src/adapters/storage/postgres/repositories/onboarding/assignment-store.postgres.ts",
     "apps/core/src/cli/setup-add-conversation.ts",
@@ -24,13 +24,18 @@
       "at": "2026-12-24T10:42:39.666706+00:00",
       "round": 1,
       "step": "resume"
+    },
+    {
+      "at": "2026-12-24T11:02:04.523773+00:00",
+      "round": 2,
+      "step": "resume"
     }
   ],
   "stuck": {
-    "close": null,
-    "head": "b4ef967b7b8036d137a4c6a13ee149c99fd9e794",
+    "close": "4115f97a-3726-4048-bd52-bb676f96e35b",
+    "head": "d4e3b1b39829de68ab145760046e9ef73019a5ca",
     "keys": {},
-    "round": null
+    "round": 1
   },
   "touch_tracking": true,
   "why": "When two AI employees in the same Slack workspace both install the same channel, every later settings write fails with a provider account error and nothing can be saved until it is undone by hand.",
