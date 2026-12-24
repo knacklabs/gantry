@@ -1,6 +1,8 @@
 import { nowIso } from '../shared/time/datetime.js';
 import { findConversationRoutesForChat } from '../shared/thread-queue-key.js';
 import { ApplicationError } from '../application/common/application-error.js';
+import { logger } from '../infrastructure/logging/logger.js';
+import { ChannelOccupiedError } from '../domain/ports/group-join-onboarding.js';
 import type { ChannelOpts } from './channel-provider.js';
 
 export const GROUP_INSTALL_MANUAL_SETUP_MESSAGE =
@@ -85,13 +87,24 @@ export async function bootstrapGroupInstall(input: {
     return 'manual';
   }
 
-  const registered = await coordinator.seedInstaller({
-    id: record.id,
-    provider: input.provider,
-    externalId: input.chatJid.replace(/^[^:]+:/, ''),
-    title: input.title,
-    installerExternalId,
-  });
+  let registered;
+  try {
+    registered = await coordinator.seedInstaller({
+      id: record.id,
+      provider: input.provider,
+      externalId: input.chatJid.replace(/^[^:]+:/, ''),
+      title: input.title,
+      installerExternalId,
+    });
+  } catch (err) {
+    if (!(err instanceof ChannelOccupiedError)) throw err;
+    logger.warn(
+      { chatJid: input.chatJid, reason: err.message },
+      'Group install refused',
+    );
+    await sendBestEffort(input.send, err.message);
+    return 'manual';
+  }
   if (!registered) return 'deduplicated';
   await sendBestEffort(
     input.send,

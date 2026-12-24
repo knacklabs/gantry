@@ -77,3 +77,10 @@ export interface GroupJoinOnboardingCoordinator {
     chatJid: string;
   }): Promise<GroupJoinOnboardingRecord | null>;
 }
+
+/** The channel already has another AI employee, so no install is made. */
+export class ChannelOccupiedError extends Error {}
+
+export function channelOccupiedMessage(ownerName?: string): string {
+  return `This channel already has ${ownerName ?? 'another AI employee'}. One channel can have only one AI employee for now.`;
+}

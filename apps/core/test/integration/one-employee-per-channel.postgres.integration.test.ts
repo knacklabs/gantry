@@ -54,13 +54,15 @@ maybeDescribe('one AI employee per channel (Postgres)', () => {
       ['ava', 'C0123'],
       ['ben', 'C0123'],
       ['ben', 'C0999'],
+      ['ava', 'U777'],
+      ['ben', 'U777'],
     ] as const) {
       await runtime.repositories.conversations.saveConversation({
         id: `conversation:slack_${folder}:${channel}` as never,
         appId,
         providerAccountId: `slack_${folder}` as never,
         externalRef: { kind: 'conversation', value: channel },
-        kind: 'channel',
+        kind: channel.startsWith('U') ? 'direct' : 'channel',
         title: channel,
         status: 'active',
         createdAt: now,
@@ -110,6 +112,12 @@ maybeDescribe('one AI employee per channel (Postgres)', () => {
       status: 'active',
     });
     await expect(enable('ben', 'C0999')).resolves.toMatchObject({
+      status: 'active',
+    });
+
+    // Direct messages share the person's id across bots, so both may install.
+    await enable('ava', 'U777');
+    await expect(enable('ben', 'U777')).resolves.toMatchObject({
       status: 'active',
     });
   });

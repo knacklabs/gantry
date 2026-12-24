@@ -7,6 +7,7 @@ import type {
   ProviderAccountRepository,
 } from '../../domain/ports/repositories.js';
 import type { ProviderAccount } from '../../domain/provider/provider.js';
+import { channelOccupiedMessage } from '../../domain/ports/group-join-onboarding.js';
 import { ApplicationError } from '../common/application-error.js';
 
 /**
@@ -28,6 +29,7 @@ export async function assertOneEmployee(
   providerAccount: Pick<ProviderAccount, 'providerId'>,
 ): Promise<void> {
   if ((input.patch.status ?? 'active') !== 'active') return;
+  if (conversation.kind === 'direct') return;
   const channelId = conversation.externalRef?.value;
   if (!channelId) return;
   const conversations = await deps.conversations.listConversations({
@@ -50,9 +52,6 @@ export async function assertOneEmployee(
     );
     if (!taken) continue;
     const owner = await deps.agents.getAgent(taken.agentId);
-    throw new ApplicationError(
-      'CONFLICT',
-      `This channel already has ${owner?.name ?? 'another AI employee'}. One channel can have only one AI employee for now.`,
-    );
+    throw new ApplicationError('CONFLICT', channelOccupiedMessage(owner?.name));
   }
 }

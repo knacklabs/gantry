@@ -6,7 +6,14 @@ import type {
   GroupJoinOnboardingRepository,
 } from '../../domain/ports/group-join-onboarding.js';
 import { nowIso } from '../../shared/time/datetime.js';
-import { applyConversationInstallToSettings } from './conversation-install-settings.js';
+import {
+  channelOccupiedMessage,
+  ChannelOccupiedError,
+} from '../../domain/ports/group-join-onboarding.js';
+import {
+  applyConversationInstallToSettings,
+  findChannelOwnerInSettings,
+} from './conversation-install-settings.js';
 import {
   loadDesiredRuntimeSettingsForWrite,
   writeDesiredRuntimeSettings,
@@ -146,14 +153,23 @@ async function seedInstaller(
         `Provider Account not found: ${input.record.providerAccountId}`,
       );
     }
+    const conversation = {
+      id: `conversation:${input.record.providerAccountId}:${input.record.chatJid}` as never,
+      externalRef: { kind: 'conversation' as const, value: input.externalId },
+      kind: 'channel' as const,
+      title: input.title,
+    };
+    const owner = findChannelOwnerInSettings({
+      settings,
+      conversation,
+      providerAccountId: input.record.providerAccountId,
+      agentFolder: account.agentId,
+    });
+    if (owner)
+      throw new ChannelOccupiedError(channelOccupiedMessage(owner.name));
     applyConversationInstallToSettings({
       settings,
-      conversation: {
-        id: `conversation:${input.record.providerAccountId}:${input.record.chatJid}` as never,
-        externalRef: { kind: 'conversation', value: input.externalId },
-        kind: 'channel',
-        title: input.title,
-      },
+      conversation,
       providerAccountId: input.record.providerAccountId,
       agentFolder: account.agentId,
       controlApprovers: [input.installerExternalId],
