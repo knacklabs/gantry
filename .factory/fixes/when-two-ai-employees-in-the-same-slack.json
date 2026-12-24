@@ -7,19 +7,32 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
+  "round": 1,
   "scope": [
     "apps/core/src/adapters/storage/postgres/repositories/onboarding/assignment-store.postgres.ts",
     "apps/core/src/cli/setup-add-conversation.ts",
     "apps/core/src/config/settings/conversation-install-settings.ts",
     "apps/core/src/config/settings/onboarding-assignment-settings.ts"
   ],
-  "status": "started",
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-24T10:42:28.491423+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-24T10:42:39.666706+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
+  "stuck": {
+    "close": null,
+    "head": "b4ef967b7b8036d137a4c6a13ee149c99fd9e794",
+    "keys": {},
+    "round": null
+  },
   "touch_tracking": true,
-  "why": "When two AI employees in the same Slack workspace both install the same channel, every later settings write fails with a provider account error and nothing can be saved until it is undone by hand."
+  "why": "When two AI employees in the same Slack workspace both install the same channel, every later settings write fails with a provider account error and nothing can be saved until it is undone by hand.",
+  "worker": "claude"
 }
