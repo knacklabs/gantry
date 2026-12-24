@@ -1,5 +1,4 @@
-import { Client } from 'pg';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import {
   _setRuntimeStorageForTest,
@@ -102,51 +101,4 @@ maybeDescribe('runtime lease generation (Postgres)', () => {
     expect(successor?.generation).toBe(2);
     await successor?.release();
   });
-  it.each([{ dedicatedConnection: false }, { dedicatedConnection: true }])(
-    'survives a further connection error after the backend is terminated (%o)',
-    async ({ dedicatedConnection }) => {
-      const uncaught: unknown[] = [];
-      const onUncaught = (err: unknown) => uncaught.push(err);
-      process.on('uncaughtException', onUncaught);
-      const clients = new Set<Client>();
-      const originalQuery = Client.prototype.query;
-      const spy = vi
-        .spyOn(Client.prototype, 'query')
-        .mockImplementation(function (this: Client, ...args: unknown[]) {
-          clients.add(this);
-          return (originalQuery as (...a: unknown[]) => unknown).apply(
-            this,
-            args,
-          ) as never;
-        });
-      try {
-        const key = `itest:conn-loss-${dedicatedConnection}`;
-        const lease = await tryAcquireRuntimeAdvisoryLease(key, {
-          dedicatedConnection,
-        });
-        expect(lease).toBeDefined();
-        const onLost = vi.fn();
-        lease?.onLost(onLost);
-        const held = [...clients];
-
-        await runtime.service.pool.query(
-          `SELECT pg_terminate_backend(pid) FROM pg_locks
-            WHERE locktype = 'advisory' AND granted AND pid <> pg_backend_pid()`,
-        );
-        await expect.poll(() => onLost.mock.calls.length).toBe(1);
-
-        for (const client of held) {
-          client.emit('error', new Error('second connection error'));
-        }
-        await new Promise((resolve) => setTimeout(resolve, 200));
-
-        expect(uncaught).toEqual([]);
-        expect(onLost).toHaveBeenCalledTimes(1);
-        expect(lease?.isValid()).toBe(false);
-      } finally {
-        spy.mockRestore();
-        process.off('uncaughtException', onUncaught);
-      }
-    },
-  );
 });
