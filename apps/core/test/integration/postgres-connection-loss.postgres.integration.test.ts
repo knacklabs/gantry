@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import { Pool } from 'pg';
 import { PgBoss } from 'pg-boss';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -83,6 +84,38 @@ maybeDescribe('Postgres connection loss', () => {
       .toBe(true);
     const jobs = await boss.fetch('conn-loss', { batchSize: 10 });
     expect(jobs.length).toBeGreaterThanOrEqual(1);
+    expect(uncaught).toEqual([]);
+  }, 60_000);
+  it('rejects an in-flight transaction query and keeps running when its backend is terminated', async () => {
+    let pid = 0;
+    const tx = service.db.transaction(async (trx) => {
+      const res = await trx.execute(sql`SELECT pg_backend_pid() AS pid`);
+      pid = Number((res.rows[0] as { pid: number | string }).pid);
+      await trx.execute(sql`SELECT pg_sleep(30)`);
+    });
+    const outcome = tx.then(
+      () => 'resolved',
+      () => 'rejected',
+    );
+    await expect.poll(() => pid, { timeout: 10_000 }).toBeGreaterThan(0);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    await admin.query('SELECT pg_terminate_backend($1)', [pid]);
+
+    expect(await outcome).toBe('rejected');
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await expect
+      .poll(
+        async () => {
+          try {
+            await service.pool.query('SELECT 1');
+            return true;
+          } catch {
+            return false;
+          }
+        },
+        { timeout: 15_000 },
+      )
+      .toBe(true);
     expect(uncaught).toEqual([]);
   }, 60_000);
 });

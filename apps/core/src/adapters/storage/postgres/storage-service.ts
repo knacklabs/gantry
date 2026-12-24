@@ -170,6 +170,15 @@ export class PostgresStorageService implements StorageService {
     this.pool.on('error', (err) => {
       logger.warn({ err }, 'Postgres pool idle connection lost');
     });
+    // A checked-out client (Drizzle transactions, migration lock) has no pool
+    // idle listener, so a server-side drop during a query would be uncaught.
+    // One persistent listener per physical client; in-flight queries still
+    // reject normally.
+    this.pool.on('connect', (client) => {
+      client.on('error', (err) => {
+        logger.warn({ err }, 'Postgres client connection lost');
+      });
+    });
     this.db = drizzlePg(this.pool, { schema: pgSchema });
   }
 
