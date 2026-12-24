@@ -134,3 +134,41 @@ function configuredConversationKey(
   const hash = createHash('sha256').update(raw).digest('hex').slice(0, 12);
   return `${base}_${hash}`;
 }
+
+/**
+ * The AI employee that already has this channel installed, if it is not the
+ * given agent. Direct messages are exempt: the other person's id is the same
+ * for every bot.
+ */
+export function findChannelOwnerInSettings(input: {
+  settings: RuntimeSettings;
+  conversation: Pick<Conversation, 'id' | 'externalRef' | 'kind'>;
+  providerAccountId: string;
+  agentFolder: string;
+}): { agentId: string; name?: string } | undefined {
+  const { settings, conversation } = input;
+  if (conversation.kind === 'direct') return undefined;
+  const externalId = conversationExternalId(
+    conversation,
+    input.providerAccountId,
+  );
+  const provider = settings.providerAccounts[input.providerAccountId]?.provider;
+  for (const configured of Object.values(settings.conversations)) {
+    if (
+      configured.externalId !== externalId ||
+      settings.providerAccounts[configured.providerAccount]?.provider !==
+        provider
+    )
+      continue;
+    const taken = Object.values(configured.installedAgents).find(
+      (install) =>
+        install.status === 'active' && install.agentId !== input.agentFolder,
+    );
+    if (taken)
+      return {
+        agentId: taken.agentId,
+        name: settings.agents[taken.agentId]?.name,
+      };
+  }
+  return undefined;
+}

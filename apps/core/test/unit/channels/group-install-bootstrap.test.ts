@@ -7,6 +7,8 @@ import {
   GROUP_INSTALL_MANUAL_SETUP_MESSAGE,
 } from '@core/channels/group-install-bootstrap.js';
 import { createGroupJoinOnboardingCoordinator } from '@core/config/settings/group-join-onboarding.js';
+import { applyConversationInstallToSettings } from '@core/config/settings/conversation-install-settings.js';
+import { ensureConfiguredAgent } from '@core/config/settings/runtime-settings.js';
 import { createDefaultRuntimeSettings } from '@core/config/settings/runtime-settings-defaults.js';
 import type {
   GroupJoinOnboardingRecord,
@@ -251,5 +253,57 @@ describe('group install bootstrap', () => {
         GROUP_INSTALL_MANUAL_SETUP_MESSAGE,
       );
     }
+  });
+
+  it('refuses a channel another AI employee already has, tells the channel, and saves nothing', async () => {
+    const refused = harness({
+      resolve: async () => ({
+        status: 'resolved',
+        personId: 'person-111',
+        memoryHydrationEligible: true,
+      }),
+    });
+    ensureConfiguredAgent(refused.settings, {
+      agentId: 'ava',
+      agentFolder: 'ava',
+      agentName: 'Ava',
+    });
+    refused.settings.providerAccounts.telegram_ava = {
+      agentId: 'ava',
+      provider: 'telegram',
+      label: 'Ava Telegram',
+      runtimeSecretRefs: { bot_token: 'env:AVA_BOT_TOKEN' },
+      config: {},
+    };
+    applyConversationInstallToSettings({
+      settings: refused.settings,
+      conversation: {
+        id: 'conversation:telegram_ava:tg:-1001234' as never,
+        externalRef: { kind: 'conversation', value: '-1001234' },
+        kind: 'group',
+        title: 'Ops Room',
+      },
+      providerAccountId: 'telegram_ava',
+      agentFolder: 'ava',
+      controlApprovers: ['111'],
+      now: NOW,
+    });
+
+    await expect(
+      bootstrapGroupInstall({
+        opts: refused.opts,
+        provider: 'telegram',
+        providerAccountId: 'telegram_main',
+        chatJid: 'tg:-1001234',
+        title: 'Ops Room',
+        installerExternalId: '111',
+        send: refused.send,
+      }),
+    ).resolves.toBe('manual');
+    expect(refused.send).toHaveBeenCalledExactlyOnceWith(
+      'This channel already has Ava. One channel can have only one AI employee for now.',
+    );
+    expect(refused.writeSettings).not.toHaveBeenCalled();
+    expect(refused.repository.revertRegistered).toHaveBeenCalledOnce();
   });
 });
