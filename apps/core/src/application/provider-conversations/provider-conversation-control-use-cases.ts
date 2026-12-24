@@ -28,6 +28,7 @@ import type { Clock } from '../common/clock.js';
 import { ApplicationError } from '../common/application-error.js';
 import type { IdGenerator } from '../common/id-generator.js';
 import type { ProviderCatalogPort } from './provider-catalog-ports.js';
+import { assertOneEmployee } from './channel-employee-limit.js';
 import { discoverConversationPage } from './discover-conversation-pages.js';
 import {
   isForbiddenRuntimeSecretEnvName,
@@ -612,6 +613,7 @@ export class ConversationInstallControlService {
         'Provider account is owned by a different agent',
       );
     }
+    await assertOneEmployee(this.deps, input, conversation, providerAccount);
     const existing = await this.deps.providerAccounts.getConversationInstall({
       appId: input.appId,
       agentId: input.agentId,
