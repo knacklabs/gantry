@@ -1,5 +1,6 @@
 {
   "accounting_since": "2026-12-24T10:42:28.516277+00:00",
+  "allow_large": "Owner approved: 6th file is the shared refusal message and error used by both the install service and the Slack invite path; layering keeps it in the domain port",
   "base": "7ffd73e9f59531c287ffe08d26997eb4484bb972",
   "branch": "fix/when-two-ai-employees-in-the-same-slack",
   "done_when": "Installing a channel that another AI employee already has is refused with a clear message naming that employee, and settings writes keep working afterwards.",
