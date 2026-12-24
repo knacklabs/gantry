@@ -1,0 +1,25 @@
+{
+  "accounting_since": "2026-12-24T10:42:28.516277+00:00",
+  "base": "7ffd73e9f59531c287ffe08d26997eb4484bb972",
+  "branch": "fix/when-two-ai-employees-in-the-same-slack",
+  "done_when": "Installing a channel that another AI employee already has is refused with a clear message naming that employee, and settings writes keep working afterwards.",
+  "fix_kind": "backend",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "scope": [
+    "apps/core/src/adapters/storage/postgres/repositories/onboarding/assignment-store.postgres.ts",
+    "apps/core/src/cli/setup-add-conversation.ts",
+    "apps/core/src/config/settings/conversation-install-settings.ts",
+    "apps/core/src/config/settings/onboarding-assignment-settings.ts"
+  ],
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-24T10:42:28.491423+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true,
+  "why": "When two AI employees in the same Slack workspace both install the same channel, every later settings write fails with a provider account error and nothing can be saved until it is undone by hand."
+}
