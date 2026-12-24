@@ -7,17 +7,30 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
+  "round": 1,
   "scope": [
     "apps/core/src/adapters/storage/postgres/runtime-store.ts",
     "apps/core/test/integration/runtime-lease-generation.postgres.integration.test.ts"
   ],
-  "status": "started",
+  "status": "working",
   "steps": [
     {
       "at": "2026-12-24T13:17:19.983698+00:00",
       "step": "start"
+    },
+    {
+      "at": "2026-12-24T13:17:29.663071+00:00",
+      "round": 1,
+      "step": "resume"
     }
   ],
+  "stuck": {
+    "close": null,
+    "head": "3452100b90e0214879d7576cc0ee053d60b4094f",
+    "keys": {},
+    "round": null
+  },
   "touch_tracking": true,
-  "why": "Gantry core still crashes when Postgres drops, because the runtime advisory lease connection in tryAcquireRuntimeAdvisoryLease uses client.once('error') and then removes the listener, so a second error on that connection is uncaught."
+  "why": "Gantry core still crashes when Postgres drops, because the runtime advisory lease connection in tryAcquireRuntimeAdvisoryLease uses client.once('error') and then removes the listener, so a second error on that connection is uncaught.",
+  "worker": "claude"
 }
