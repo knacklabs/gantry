@@ -1,0 +1,23 @@
+{
+  "accounting_since": "2026-12-24T13:17:20.007829+00:00",
+  "base": "4c2dc259fd4ceda1b168ed8953a398d661bce380",
+  "branch": "fix/gantry-core-still-crashes-when-postgres",
+  "done_when": "After Postgres drops the lease connection, Gantry core keeps running and the lease holder is told the lease is lost.",
+  "fix_kind": "backend",
+  "fix_kind_explicit": true,
+  "human_touches": 0,
+  "kind": "fix",
+  "scope": [
+    "apps/core/src/adapters/storage/postgres/runtime-store.ts",
+    "apps/core/test/integration/runtime-lease-generation.postgres.integration.test.ts"
+  ],
+  "status": "started",
+  "steps": [
+    {
+      "at": "2026-12-24T13:17:19.983698+00:00",
+      "step": "start"
+    }
+  ],
+  "touch_tracking": true,
+  "why": "Gantry core still crashes when Postgres drops, because the runtime advisory lease connection in tryAcquireRuntimeAdvisoryLease uses client.once('error') and then removes the listener, so a second error on that connection is uncaught."
+}
