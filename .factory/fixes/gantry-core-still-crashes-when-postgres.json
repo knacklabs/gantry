@@ -7,7 +7,7 @@
   "fix_kind_explicit": true,
   "human_touches": 0,
   "kind": "fix",
-  "round": 2,
+  "round": 3,
   "scope": [
     "apps/core/src/adapters/storage/postgres/runtime-store.ts",
     "apps/core/test/integration/runtime-lease-generation.postgres.integration.test.ts"
@@ -26,6 +26,11 @@
     {
       "at": "2026-12-24T13:26:26.798209+00:00",
       "round": 2,
+      "step": "resume"
+    },
+    {
+      "at": "2026-12-24T13:29:46.811184+00:00",
+      "round": 3,
       "step": "resume"
     }
   ],
