@@ -364,6 +364,12 @@ export async function tryAcquireRuntimeAdvisoryLease(
     ? new Client({ ...pool.options, connectionTimeoutMillis: 5_000 })
     : undefined;
   const client = dedicated ?? (await pool.connect());
+  // A dedicated Client has no pool listener at all, so guard it for its whole
+  // life (connect, generation query, end). Pooled clients are guarded by the
+  // pool's 'connect' listener.
+  dedicated?.on('error', (err) => {
+    logger.warn({ err, key }, 'Runtime advisory lease connection error');
+  });
   const releaseConnection = async (error?: Error) => {
     if (dedicated) await dedicated.end();
     else if ('release' in client && typeof client.release === 'function') {

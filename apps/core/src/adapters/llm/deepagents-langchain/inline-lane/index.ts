@@ -452,6 +452,11 @@ async function openCheckpointer(input: {
   pool.on('error', (err) => {
     logger.warn({ err }, 'DeepAgents checkpoint pool connection lost');
   });
+  pool.on('connect', (client) => {
+    client.on('error', (err) => {
+      logger.warn({ err }, 'DeepAgents checkpoint client connection lost');
+    });
+  });
   const saver = new PostgresSaver(pool, undefined, { schema });
   if (input.resumeSessionId) {
     try {
